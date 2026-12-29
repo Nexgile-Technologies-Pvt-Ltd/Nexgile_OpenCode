@@ -4,9 +4,10 @@ import { linesOf, toneOf } from '../standing.ts'
 
 const good: Test = { at: '2026-12-28T08:00:00.000Z', by: null, ms: 900, leftOut: [], problem: null, costUsd: '0.000100' } as unknown as Test
 const bad: Test = { ...good, problem: { code: 'model_gone', message: 'It is gone.' } }
-const price = { input: '3.00', output: '15.00', from: 'settings' as const }
+const listed = { input: '3.00', output: '15.00' }
+const price = { ...listed, from: 'list' as const, changed: null }
 const model = (name: string, more: Partial<ModelOfRole> = {}): ModelOfRole =>
-  ({ connection: 'house', model: name, knownAs: null, when: null, price, contextTokens: null, doesNotTake: [], test: good, isTesting: false, away: null, stopped: null, staysOut: null, notAllowed: null, notFor: [], moreNotFor: false, ...more }) as ModelOfRole
+  ({ connection: 'house', model: name, knownAs: null, when: null, price, listed: more.price === null ? null : listed, limits: { reads: 200_000, writes: 64_000, listed: { reads: 200_000, writes: 64_000 } }, doesNotTake: [], test: good, isTesting: false, away: null, stopped: null, staysOut: null, notAllowed: null, notFor: [], moreNotFor: false, ...more }) as ModelOfRole
 const role = (models: ModelOfRole[]): Role => ({ role: 'main', writes: true, thinking: 'off', temperature: 0.2, topP: null, models }) as unknown as Role
 const value = (names: string[]) => ({ connection: 'house', model: names[0], prices: { input: '3.00', output: '15.00' }, temperature: 0.2, ...(names.length > 1 && { next: names.slice(1).map((name) => ({ connection: 'house', model: name })) }) })
 const lines = (models: ModelOfRole[], draft = draftOf(value(models.map(({ model }) => model))), tests = new Map<string, Test>(), running = new Set<string>()) => linesOf(draft, role(models), tests, running)
@@ -42,7 +43,26 @@ describe('why a model steps in for nobody', () => {
     const draft = withModel(free(['large']), 0, { connection: 'house', model: 'large', knownAs: 'example-large', when: ['away'] })
     expect(lines(saved, free(['large']))[0]).toMatchObject({ staysOut: 'no_price', isPriceOpen: false })
     expect(lines(saved, draft)[0]).toMatchObject({ test: null, staysOut: 'not_tested', isPriceOpen: true })
-    expect(lines([model('large', { knownAs: 'example-large', price: { ...price, from: 'list' } })], draft)[0]).toMatchObject({ test: good, staysOut: null, price: { input: '3.00' } })
+    expect(lines([model('large', { knownAs: 'example-large', price })], draft)[0]).toMatchObject({ test: good, staysOut: null, price: { input: '3.00', from: 'list' } })
+  })
+  test('where the price of a model comes from, also before anybody saves it', () => {
+    const own = { ...listed, from: 'settings' as const, changed: { at: good.at, by: { id: 'p-1', name: 'Ada' } } }
+    const of = (one: ModelOfRole, prices?: { input: string; output: string }) => lines([one], draftOf({ connection: 'house', model: 'a', temperature: 0.2, ...(prices && { prices }) }))[0]!
+    expect(of(model('a')).price).toEqual(price)
+    expect(of(model('a', { price: own }), listed).price).toEqual(own)
+    expect(of(model('a', { price: own }), { input: '2.50', output: '15.00' }).price).toEqual({ input: '2.50', output: '15.00', from: 'new', changed: null })
+    // the same amounts as in the list, written by hand: they stay when the list has others
+    expect(of(model('a'), listed).price).toEqual({ ...listed, from: 'new', changed: null })
+    // whoever empties the fields gets that of the list, and without one no agent works
+    expect(of(model('a', { price: own }))).toMatchObject({ price, staysOut: null })
+    expect(of(model('a', { price: own, listed: null }))).toMatchObject({ price: null, staysOut: 'no_price', isPriceOpen: false })
+    expect(of(model('a', { price: null }), { input: '0', output: '0' })).toMatchObject({ price: { input: '0', output: '0', from: 'new' }, staysOut: null })
+  })
+  test('how much it reads at once: what the settings say, and else the list, also when somebody has just emptied the field', () => {
+    const of = (one: ModelOfRole, more: object = {}) => lines([one], draftOf({ connection: 'house', model: 'a', temperature: 0.2, ...more }))[0]!.reads
+    const own = { limits: { reads: 32_000, writes: null, listed: { reads: 200_000, writes: 64_000 } } }
+    expect([of(model('a')), of(model('a', own), { contextTokens: 32_000 }), of(model('a', own)), of(model('a'), { contextTokens: 1 })]).toEqual([200_000, 32_000, 200_000, 1])
+    expect([of(model('a', { limits: { reads: null, writes: null, listed: null } })), of(model('a'), { knownAs: 'another' })]).toEqual([null, null])
   })
   test('away, stopped, and not for every agent', () => {
     const away = { reason: 'slow', since: good.at, nextTryAt: good.at, message: 'Too slow.' } as ModelOfRole['away']

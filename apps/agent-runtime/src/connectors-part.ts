@@ -14,7 +14,7 @@ import { McpSettingsSchema, programSigner } from '@nexgile/agent-runtime/connect
 import { PersonAccess } from '@nexgile/agent-runtime/connectors/person'
 import { ServiceNowSettingsSchema } from '@nexgile/agent-runtime/connectors/servicenow'
 import { SharePointSettingsSchema } from '@nexgile/agent-runtime/connectors/sharepoint'
-import { WebSettingsSchema } from '@nexgile/agent-runtime/connectors/web'
+import { type WebBrowser, WebSettingsSchema } from '@nexgile/agent-runtime/connectors/web'
 import { SftpSettingsSchema } from '@nexgile/agent-runtime/connectors/sftp'
 import { SqlSettingsSchema } from '@nexgile/agent-runtime/connectors/sql'
 import type { Clock, JsonObject, ToolConnector } from '@nexgile/agent-runtime/contracts'
@@ -141,7 +141,6 @@ export function checkSwitches({ connections, features }: { connections: readonly
     if (kind === 'a2a' && !features.includes('a2a')) ctx.addIssue({ code: 'custom', path: ['connections', name, 'kind'], message: 'is an agent of another platform, and those are off in this area. Write "features: [a2a]" beside "connections" to switch them on', input: undefined })
     if (kind === 'web' && !features.includes('web')) ctx.addIssue({ code: 'custom', path: ['connections', name, 'kind'], message: 'is the web, which is off in this area. Write "features: [web]" beside "connections" to switch it on', input: undefined })
     if (kind === 'index' && !features.includes('knowledge')) ctx.addIssue({ code: 'custom', path: ['connections', name, 'kind'], message: 'is where a knowledge base is searched, and those are off in this area. Write "features: [knowledge]" beside "connections" to switch them on', input: undefined })
-    if (kind === 'index' && settings.use === 'write') ctx.addIssue({ code: 'custom', path: ['connections', name, 'settings', 'use'], message: 'is "write", which this version cannot do yet. Write "read" for an index that is there already', input: undefined })
     const place = kind === 'mcp' && !features.includes('mcp') ? newInMcp(settings) : null
     if (place) ctx.addIssue({ code: 'custom', path: ['connections', name, 'settings', ...place], message: 'is a new part of MCP servers, which is off in this area. Write "features: [mcp]" beside "connections" to switch it on', input: undefined })
     const files = features.includes('files') ? null : kind === 'sftp' ? 'kind' : kind === 'sharepoint' && settings.files !== undefined ? 'files' : null
@@ -478,6 +477,6 @@ const ofAgents = (settings: Pick<Settings, 'areas' | 'address'>): Pick<Connector
  * The ways to systems that were made for one try: they have their own limits and access tokens. A person's own account is not used there, the
  * account of the area is one that this place gives (`accounts`), and a worker is none that anybody could make once more.
  */
-export const connectorsInWorld = ({ settings, store, network, secrets, toolChanged, clock, office }: Pick<ConnectorsBase, 'settings' | 'store' | 'network' | 'secrets' | 'toolChanged' | 'clock' | 'office'>, { urlOf, accounts }: WaysIntoWorld): Connectors =>
-  connectorsOf({ store, toolChanged, ...byFeatures({ settings, clock }), ...ofAgents(settings), documents: createDocumentReader({ office }), fetch: network.fetch, web: webOf(network), now: () => clock.now(), secretOf: (areaId, name) => secrets.toTry(areaId, name), urlOf, accounts })
+export const connectorsInWorld = ({ settings, store, network, secrets, toolChanged, clock, office, browser }: Pick<ConnectorsBase, 'settings' | 'store' | 'network' | 'secrets' | 'toolChanged' | 'clock' | 'office'> & { browser: WebBrowser | null }, { urlOf, accounts }: WaysIntoWorld): Connectors =>
+  connectorsOf({ store, toolChanged, ...byFeatures({ settings, clock }), ...ofAgents(settings), documents: createDocumentReader({ office }), fetch: network.fetch, web: { ...webOf(network), ...(browser && { browserFor: () => browser }) }, now: () => clock.now(), secretOf: (areaId, name) => secrets.toTry(areaId, name), urlOf, accounts })
 export type WaysIntoWorld = { urlOf: NonNullable<ConnectorsParts['urlOf']>; accounts: NonNullable<ConnectorsParts['accounts']> }

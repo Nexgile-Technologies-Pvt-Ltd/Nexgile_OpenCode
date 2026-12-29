@@ -4,8 +4,8 @@
  * happens in the accounts of the others too, so every connection of the same system is asked whether the event is its own.
  */
 import { createHmac, timingSafeEqual } from 'node:crypto'
-import { accountIn, entryInEvent, eventsIn, isMeant, signedBytes, startIn, timeFrom } from '@nexgile/agent-connectors/calls'
-import type { AppSenderToken, AppSignature, StartDescription } from '@nexgile/agent-connectors/schema'
+import { accountIn, entryInEvent, eventsIn, isMeant, signedBytes, startIn, timeFrom, valueAt } from '@nexgile/agent-connectors/calls'
+import type { AppSenderToken, AppSignature, Place, StartDescription } from '@nexgile/agent-connectors/schema'
 import { APPS } from '@nexgile/agent-connectors/all'
 import type { AppEntry, EventFound, Json, JsonObject, NotProvenEvent, SentEvent, WaitingStart } from '../../contracts/index.ts'
 import { bearerIn, type KeysDeps, KeysNotRead, readToken, SigningKeys } from '../../http/signing-keys.ts'
@@ -214,8 +214,18 @@ function held(signature: AppSignature, key: Uint8Array, { headerOf, body, addres
   const said = Buffer.from(given.slice(before.length), form)
   if (said.byteLength !== wanted.byteLength || !timingSafeEqual(said, wanted)) return 'wrong_signature'
   if (time === undefined) return null
-  const at = timeSaid(headerOf(time))
+  const at = timeSaid(typeof time === 'string' ? headerOf(time) : inBody(body, time.at))
   return at !== null && Math.abs(now.getTime() - at) <= MOST_AGE_MS ? null : 'old_time'
+}
+
+/** What stands at a place of a body that is signed. */
+function inBody(body: Uint8Array, place: Place): string | null {
+  try {
+    const value = valueAt(JSON.parse(new TextDecoder('utf-8', { fatal: true }).decode(body)) as Json, place)
+    return typeof value === 'string' || typeof value === 'number' ? String(value) : null
+  } catch {
+    return null
+  }
 }
 
 /** The time of a signature, in thousandths of a second. Systems write it as seconds, as thousandths, or as we do. */

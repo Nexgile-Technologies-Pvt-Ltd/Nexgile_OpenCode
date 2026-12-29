@@ -6,8 +6,7 @@ and the tests that belong to the open page, or to one criterion of it.
 
 ![The page of a spec on the left, narrower than before, with a criterion marked in the text; on the right the sheet with the map: the meeting and the criterion on top, below them the design, the work and the tests, joined by lines; one test that failed has an orange border and a dashed line](../ui/connections-map.webp)
 
-The button **Connections** stands at the top of a spec, a feature, a design, a work item, a theme, a test and a knowledge file. It is
-there with the [new screens](feature-flags.md) (`specs.new_screens`).
+The button **Connections** stands at the top of a spec, a feature, a design, a work item, a theme, a test and a knowledge file.
 
 ## The map
 
@@ -73,6 +72,8 @@ PDF of the same, which can be read without the app.
   The file is not kept by the app, so it does not change with the text. A new one names the new versions.
 - **Is it still as it was made?** Press the three dots beside the button, then **Check a file…**, and choose the file. The app says who made
   it and when, or that something in it was changed. The file stays in your browser: only its SHA-256 is compared.
+  Somebody from outside who has the file, such as an auditor, does the same at the end of **Shared with you**, as a
+  [guest](guests.md#for-guests) of the project.
 - **Under the three dots** you choose the paper too, A4 or US Letter. The browser remembers it.
 
 It holds what the person who makes it may read. A source that is not for them is written as "a source that the person who made this file

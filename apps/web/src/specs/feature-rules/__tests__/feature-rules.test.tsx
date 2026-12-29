@@ -331,7 +331,13 @@ describe('RUL-2: how far a rule can be relied on', () => {
     // an account that was deleted, or a person of another organisation: no name and no gap
     expect(textOf(one(certainty({ state: 'confirmed', confirmation: by({ by: null, byName: null }) })))).toContain('On 2026-12-21')
     const earlier = textOf(one(certainty({ state: 'without_evidence', confirmation: by({ current: false }), evidence: { pieces: 2, unchecked: 0, changed: 0, earlierWording: 2 } })))
-    for (const part of ['No evidence', 'Confirmed in an earlier wording', 'A cart is kept for 5 days.', 'By Ada Editor', '2 places in the code were named for an earlier wording']) expect(earlier).toContain(part)
+    // QAL-2: somebody looked, for other words: "no evidence" alone would hide that
+    for (const part of ['Its words changed after its lines of code were read', 'Confirmed in an earlier wording', 'A cart is kept for 5 days.', 'By Ada Editor', '2 places in the code were named for an earlier wording']) expect(earlier).toContain(part)
+    expect(textOf(one(certainty({ state: 'without_evidence', confirmation: null, evidence: NONE })))).toContain('No evidence')
+    const reworded = rules()
+    reworded.items = [{ ...reworded.items[1]!, decision: null, changes: [], state: 'live', certainty: certainty({ state: 'without_evidence', evidence: { ...NONE, pieces: 2, earlierWording: 2 } }) }]
+    reworded.certainty = { read: 1, concluded: 0, observed: 0, confirmed: 0, withoutEvidence: 1 }
+    expect(ruleMarksOf(reworded, t).map((m) => m.text)).toEqual(['words changed'])
     const moved = textOf(one(certainty({ evidence: { pieces: 3, unchecked: 1, changed: 2, earlierWording: 0 } })))
     expect(moved).toContain('The code of 2 places changed since it was read.')
     expect(moved).toContain('1 place in the code is not compared with its file yet.')
@@ -563,6 +569,8 @@ describe('RUL-4: what was decided about a rule that looks wrong', () => {
     expect(mark(fix('no_bug', { bug: null }))).toEqual(['Will change: OP-12'])
     expect(mark(fix('declined'))).toEqual(['Not fixed: BUG-31'])
     expect(mark(fix('wording'))).toEqual(['Needs new words: BUG-31'])
+    // the reason was given for other words or other code
+    expect(mark(keep({ changed: true }))).toEqual(['Changed since OP-12 was decided'])
     // a long reason is cut, and stays on one line
     const [long] = mark(keep({ reason: `${'😀'.repeat(50)}\n\n${'word '.repeat(40)}` }))
     expect(Array.from(long!).length).toBeLessThan(75)
@@ -587,6 +595,16 @@ describe('RUL-4: what was decided about a rule that looks wrong', () => {
     expect(list(keep(), { place: null })).not.toContain('<a ')
     // its mark is in the text, so there is a way to it
     expect(list(keep())).toContain('data-rule-show')
+  })
+
+  test('a rule that says already what is right is not called what the product does today', () => {
+    const right = rules().items[1]!.text
+    const said = (stage: NonNullable<FeatureRuleDecision['stage']>) => textOf(list(fix(stage, { right: `  ${right.replace(' ', '  ')} ` })))
+    for (const stage of ['bug', 'declined'] as const) {
+      expect(textOf(list(fix(stage)))).toContain('This text says what the product does today.')
+      expect(said(stage)).not.toContain('what the product does today')
+      expect(said(stage)).toContain('what is right')
+    }
   })
 
   test('It looks wrong stands at a rule nobody asked about, and again once a kept one has changed; the new words when it is time', () => {

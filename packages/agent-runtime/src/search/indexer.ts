@@ -57,6 +57,8 @@ export interface SearchIndexerParts {
   hasDocuments?(areaId: string): boolean
   /** Hears what a vendor counted. */
   onTokens?(areaId: string, model: string, tokens: number): void
+  /** A document of this area has its vectors now. */
+  onVectors?(areaId: string): void
   /** The model of this area answers again. */
   onAnswers?(areaId: string): void
 }
@@ -271,6 +273,7 @@ export class SearchIndexer {
         after = parts.at(-1)!.number
       }
       await store.inArea(areaId, (tx) => (done.refused > 0 ? giveUpSearchWork(tx, work, this.holder, clock.now()) : endSearchWork(tx, work, this.holder, clock.now())), 'search.end')
+      this.parts.onVectors?.(areaId)
       log.info('search_document_read', { area: areaId, document: work.document, parts: work.parts, copied, ...done, ms: Math.round(performance.now() - begun) })
     } catch (err) {
       if (isOurs) await letGo()

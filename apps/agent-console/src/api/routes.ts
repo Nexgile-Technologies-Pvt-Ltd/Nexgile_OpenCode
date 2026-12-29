@@ -213,6 +213,10 @@ export interface ApiRoutes {
         }>
         readable: Array<string>
         shownToPeople: Array<"card" | "iban" | "us_ssn" | "email" | "phone" | "secret" | "name" | "address" | "birth_date" | "user_name" | "tax_id" | "national_id" | "health_id" | "passport" | "driving_licence" | "number_plate" | "bank_code" | "ip_address" | "mac_address" | "location">
+        sources: {
+          least: string
+          below: "person" | "say_so" | "try_again"
+        } | null
         namesNotPossible: "too_little_memory" | "does_not_start" | "closed" | null
         harm: {
           places: {
@@ -2129,7 +2133,7 @@ export interface ApiRoutes {
     body: undefined
     answer: unknown
   }
-  /** Everybody who has a role in the area, by name, and where each role comes from. */
+  /** Everybody who has a role in the area, by name: since when they have each role, who gave it and why, or through what the settings give it. */
   'people.list': {
     params: {
       area: string
@@ -2149,7 +2153,14 @@ export interface ApiRoutes {
         lastSeenAt: string | null
         roles: Array<{
           role: string
+          since: string
           source: "group" | "hand"
+          through: string | null
+          givenBy: {
+            id: string
+            name: string | null
+          } | null
+          reason: string | null
         }>
       }>
       more: boolean
@@ -2196,6 +2207,83 @@ export interface ApiRoutes {
     body: undefined
     answer: {
       staysThroughSettings: boolean
+    }
+  }
+  /** Gives a person a role in the area by hand, or takes it back, with a reason that stands in the record. The last administrator of an area stays. */
+  'people.change_role': {
+    params: {
+      area: string
+      person: string
+    }
+    query: undefined
+    body: {
+      role: string
+      do: "give" | "take"
+      reason: string
+    }
+    answer: {
+      staysThroughSettings: boolean
+    }
+  }
+  /** The roles of the area: the five that every area has, and those that its active packages ask for or that somebody has, with what each one is asked for. */
+  'people.roles': {
+    params: {
+      area: string
+    }
+    query: undefined
+    body: undefined
+    answer: {
+      roles: Array<{
+        role: string
+        people: number
+        asks: Array<{
+          package: string
+          title: string
+          steps: Array<string>
+        }>
+      }>
+    }
+  }
+  /** Who had which role from when until when, who gave and took it and why. What changed last comes first. `day` leaves those that somebody had on that day. */
+  'people.role_times': {
+    params: {
+      area: string
+    }
+    query: {
+      person?: string
+      role?: string
+      search?: string
+      day?: string
+      after?: string
+      limit?: number
+    }
+    body: undefined
+    answer: {
+      timeZone: string
+      times: Array<{
+        person: {
+          id: string
+          name: string | null
+          email: string | null
+        }
+        role: string
+        since: string | null
+        source: "group" | "hand"
+        through: string | null
+        givenBy: {
+          id: string
+          name: string | null
+        } | null
+        reason: string | null
+        until: string | null
+        end: "taken" | "left" | "settings" | "away" | "closed" | null
+        takenBy: {
+          id: string
+          name: string | null
+        } | null
+        takenReason: string | null
+      }>
+      next: string | null
     }
   }
   /** Somebody has left: takes every role in the area away from them, also those of the settings. Those come back when they sign in again and are still in the group. Nobody can say it about themselves. */
@@ -4593,7 +4681,7 @@ export interface ApiRoutes {
       } | null
       notHeld: Array<{
         what: string
-        why: "not_known" | "no_server" | "no_places" | "no_judge"
+        why: "not_known" | "no_server" | "no_places" | "no_judge" | "no_part"
       }>
       takes: boolean | null
       isLocked: boolean
@@ -4643,7 +4731,7 @@ export interface ApiRoutes {
       } | null
       notHeld: Array<{
         what: string
-        why: "not_known" | "no_server" | "no_places" | "no_judge"
+        why: "not_known" | "no_server" | "no_places" | "no_judge" | "no_part"
       }>
       takes: boolean | null
       isLocked: boolean
@@ -4696,7 +4784,7 @@ export interface ApiRoutes {
       } | null
       notHeld: Array<{
         what: string
-        why: "not_known" | "no_server" | "no_places" | "no_judge"
+        why: "not_known" | "no_server" | "no_places" | "no_judge" | "no_part"
       }>
       takes: boolean | null
       isLocked: boolean
@@ -6579,12 +6667,22 @@ export interface ApiRoutes {
         waiting: number
         timeZone: string
       } | null
+      own: {
+        state: "empty" | "begins" | "fills" | "ready"
+        name: string | null
+        since: string | null
+        documents: number
+        parts: number
+        waiting: number
+        problem: string | null
+      } | null
       whyNot: "has_documents" | "only_in_file" | null
       documents: number
       stores: Array<{
         store: "pgvector" | "azure-ai-search" | "opensearch" | "elasticsearch" | "qdrant" | "weaviate" | "milvus" | "pinecone" | "mongodb-atlas" | "neptune" | "neptune-analytics"
         title: string
         example: string
+        writes: boolean
         fields: Array<{
           name: string
           type: "text" | "number" | "choice" | "long_text" | "yes" | "list" | "words" | "group" | "entries"
@@ -6641,7 +6739,7 @@ export interface ApiRoutes {
       }
     }
   }
-  /** From now on the knowledge base is searched in this index of the company, by agents and by people. It is tested first, and kept only when a search finds something in it. It is a change of the setting `connections.<name>` with its rules: another place, another field for the rights, or opening it to all needs a second administrator. The way back is to take this setting away. */
+  /** From now on the knowledge base is searched in this index of the company, by agents and by people. It is tested first, and kept only when a search finds something in it. It is a change of the setting `connections.<name>` with its rules: another place, another field for the rights, or opening it to all needs a second administrator. With `use: write` the documents stay where they are, and their vectors are written into an index that the Runtime makes there. The way back is `knowledge_bases.take_index_away`. */
   'knowledge_bases.save_index': {
     params: {
       area: string
@@ -6662,7 +6760,7 @@ export interface ApiRoutes {
       secret: "kept" | "missing" | "none"
     }
   }
-  /** Looks at an index of the company with settings and a secret that are not saved yet: how many parts it has, which field is which, whether the model of the area made its vectors, and whether three questions find something. It reads ten parts and shows none of them. Nothing is kept, and nothing is written there. */
+  /** Looks at an index of the company with settings and a secret that are not saved yet: how many parts it has, which field is which, whether the model of the area made its vectors, and whether three questions find something. It reads ten parts and shows none of them, and changes nothing there. With `use: write`, it makes a small index of its own, writes three made-up vectors into it, looks for them, and deletes it again. Nothing is kept. */
   'knowledge_bases.test_index': {
     params: {
       area: string
@@ -6718,6 +6816,28 @@ export interface ApiRoutes {
           ms: number | null
         }
       } | null
+      wrote: {
+        ms: number
+        foundAfterMs: number
+      } | null
+    }
+  }
+  /** From now on the knowledge base is searched in the database of the Runtime again, and the connection goes with its secret. An index of the company stays as it is. One that the Runtime has made is deleted in the store first. When the store does not answer, nothing changes, unless `leave` says that the index stays there. */
+  'knowledge_bases.take_index_away': {
+    params: {
+      area: string
+      base: string
+    }
+    query: undefined
+    body: {
+      replaces: number | null
+      reason: string
+      leave?: boolean
+    }
+    answer: {
+      state: "changed" | "waits"
+      proposal: string | null
+      dropped: number
     }
   }
   /** The questions of a knowledge base whose answer is known, or the drafts of a model that nobody has looked at, the newest first. For the owner, the editors and an administrator. */
@@ -9699,6 +9819,42 @@ export interface ApiRoutes {
         agents: number
         agentIds: Array<string>
         packages: Array<string>
+        usedBy: Array<{
+          package: string
+          title: string
+          version: string
+          agents: Array<{
+            id: string
+            title: string
+          }>
+          moreAgents: boolean
+          tests: {
+            at: string | null
+            again: {
+              why: "no_report" | "other_model" | "other_values" | "other"
+              was: string | null
+              message: string | null
+            } | null
+            last: {
+              id: string
+              state: "waiting" | "running" | "passed" | "failed" | "not_run"
+              by: {
+                id: string
+                name: string | null
+              }
+              at: string
+              endedAt: string | null
+              place: string
+              version: string | null
+              sameFiles: boolean | null
+              asNow: boolean | null
+              tests: number | null
+              right: number | null
+              why: string | null
+              message: string | null
+            } | null
+          } | null
+        }>
         labels: Array<string>
         thinking: "off" | "low" | "medium" | "high"
         temperature: number | null
@@ -9724,8 +9880,26 @@ export interface ApiRoutes {
             input: string
             output: string
             from: "settings" | "list"
+            changed: {
+              at: string
+              by: {
+                id: string
+                name: string | null
+              }
+            } | null
           } | null
-          contextTokens: number | null
+          listed: {
+            input: string
+            output: string
+          } | null
+          limits: {
+            reads: number | null
+            writes: number | null
+            listed: {
+              reads: number
+              writes: number
+            } | null
+          }
           sees: {
             pictures: boolean
             from: "settings" | "list"
@@ -9786,6 +9960,17 @@ export interface ApiRoutes {
               input: string
               output: string
               from: "settings" | "list"
+              changed: {
+                at: string
+                by: {
+                  id: string
+                  name: string | null
+                }
+              } | null
+            } | null
+            listed: {
+              input: string
+              output: string
             } | null
             test: {
               problem: {
@@ -9831,6 +10016,17 @@ export interface ApiRoutes {
               input: string
               output: string
               from: "settings" | "list"
+              changed: {
+                at: string
+                by: {
+                  id: string
+                  name: string | null
+                }
+              } | null
+            } | null
+            listed: {
+              input: string
+              output: string
             } | null
             test: {
               problem: {
@@ -9876,6 +10072,17 @@ export interface ApiRoutes {
               input: string
               output: string
               from: "settings" | "list"
+              changed: {
+                at: string
+                by: {
+                  id: string
+                  name: string | null
+                }
+              } | null
+            } | null
+            listed: {
+              input: string
+              output: string
             } | null
             test: {
               problem: {
@@ -9978,6 +10185,17 @@ export interface ApiRoutes {
           } | null
         } | null
       }>
+      priceList: {
+        version: string
+        day: string
+      }
+      tests: {
+        studio: "on" | "none" | "not_taken" | "not_connected"
+        places: Array<{
+          id: string
+          name: string
+        }>
+      }
     }
   }
   /** Tests a model with three small questions, with the connection, the key and the values of the body: whether it answers, calls a tool, answers in a shape, sends its words while it writes them, and reads a picture. Nothing of a case is in it. A good test holds for a day, also for a model that is saved after it. An administrator can test any model of the connections, an operator those of the settings. */
@@ -10033,6 +10251,27 @@ export interface ApiRoutes {
           at: string
         }>
       } | null
+    }
+  }
+  /** Starts the tests of a package again, with the models that this area has now: Studio orders them for the newest version of its project, they run in the area for tests `place` of this Runtime, and the report goes to Studio. Nothing here changes by itself: a release with the new report does. */
+  'models.run_tests': {
+    params: {
+      area: string
+    }
+    query: undefined
+    body: {
+      package: string
+      place: string
+    }
+    answer: {
+      id: string
+      state: "waiting" | "running" | "passed" | "failed" | "not_run"
+      by: {
+        id: string
+        name: string | null
+      }
+      at: string
+      place: string
     }
   }
   /** Tests the model of a search as the settings of the area name it: the one that makes vectors with a question and its answer in another language, the one that sorts with this answer and a text about something else. No word of a document is in it. */
@@ -10317,6 +10556,11 @@ export interface ApiRoutes {
         most: number
         lookedBy: string | null
       } | null
+      examples: Array<{
+        id: string
+        title: string
+        input: Record<string, unknown>
+      }>
     }
   }
   /** Starts a run of the active release, and answers before its work begins. The same case gives the run that is there. For an operator, a builder, and who has a role that the start is open to. With the header Idempotency-Key, the same request can be sent again. */
@@ -13608,6 +13852,7 @@ export interface ApiRoutes {
       money: string
       spentUsd: string
       canChange: boolean
+      roles: Array<string>
       change: number | null
     }
   }
@@ -16816,6 +17061,9 @@ people.list GET ~/people administrator,auditor
 people.find GET ~/find-person administrator
 people.give_role PUT ~/people/{person}/roles/{role} administrator
 people.take_role DELETE ~/people/{person}/roles/{role} administrator
+people.change_role POST ~/people/{person}/roles administrator
+people.roles GET ~/roles administrator,auditor
+people.role_times GET ~/role-times administrator,auditor
 people.has_left DELETE ~/people/{person} administrator
 access_keys.list GET ~/access-keys administrator,auditor
 access_keys.create POST ~/access-keys administrator
@@ -16922,6 +17170,7 @@ knowledge_bases.search POST ~/knowledge-bases/{base}/search *
 knowledge_bases.index GET ~/knowledge-bases/{base}/index administrator
 knowledge_bases.save_index PUT ~/knowledge-bases/{base}/index administrator
 knowledge_bases.test_index POST ~/knowledge-bases/{base}/index/test administrator
+knowledge_bases.take_index_away POST ~/knowledge-bases/{base}/index/take-away administrator
 knowledge_bases.questions GET ~/knowledge-bases/{base}/questions *
 knowledge_bases.add_question POST ~/knowledge-bases/{base}/questions *
 knowledge_bases.mark_part PUT ~/knowledge-bases/{base}/questions/mark *
@@ -16998,6 +17247,7 @@ settings.approve POST ~/settings/proposals/{proposal}/approve administrator
 settings.refuse POST ~/settings/proposals/{proposal}/refuse administrator
 models.list GET ~/models builder,operator,auditor,administrator
 models.test POST ~/models/test operator,administrator
+models.run_tests POST ~/models/release-tests operator,administrator
 models.test_search POST ~/models/roles/{role}/test operator,administrator
 models.connection GET ~/models/connections/{connection} administrator
 models.save_connection PUT ~/models/connections/{connection} administrator

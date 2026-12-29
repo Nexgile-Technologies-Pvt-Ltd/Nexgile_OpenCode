@@ -5,6 +5,7 @@
  */
 import { dirname, resolve } from 'node:path'
 import { type BoxLimits, SITE } from '@nexgile/agent-runtime/box'
+import { networkSettings, type NetworkSettings } from '@nexgile/agent-runtime/http'
 import { z } from 'zod'
 import { listenAt, readGroups, secretsFrom, serviceKey, SettingsError, type SettingsSource, settingsText } from './settings.ts'
 
@@ -16,6 +17,15 @@ export type BoxMakerSettings =
   /** `gvisor`: the name of its runtime in Docker. Null: containers without rights, for code of the company's own people. */
   | { kind: 'docker'; address: string; gvisor: string | null }
   | { kind: 'kubernetes'; namespace: string | null; runtimeClass: string; nodeSelector: Record<string, string>; tolerations: Array<Record<string, unknown>>; pullSecrets: string[]; requests: { memory: number; processors: number } | null }
+
+/** Of the boxes with a browser (CNX-10): they are made as the others are, from an image of their own. */
+export interface BrowserSettings {
+  image: string
+  most: number
+  warm: number
+  processors: number
+  limits: BoxLimits
+}
 
 export interface BoxesSettings {
   listen: { host: string; port: number }
@@ -32,6 +42,12 @@ export interface BoxesSettings {
   limits: BoxLimits
   /** Hosts in the company's own network that a box may reach when a call names them. */
   sitesInside: string[]
+  /** Null: no agent opens a page in a browser here. */
+  browser: BrowserSettings | null
+  /** The company's proxy and its certificate authorities, for the lines to the sites that a call names. */
+  network: NetworkSettings
+  /** Where relative paths begin. */
+  folder: string
   /** What no box may reach, and what the trial at each start tries beside the internet. */
   unreachable: Array<{ what: string; host: string; port: number }>
   /** It stops when its standard input ends. For whoever starts it from another program, so that none is left over when that one is killed. */
@@ -47,10 +63,17 @@ function schemas(source: SettingsSource) {
   const secret = secretsFrom(source)
   const count = (least: number, most: number, usual: number) => z.int().min(least).max(most).default(usual)
   const words = z.string().min(1).max(253)
+  const image = z.string().max(500).regex(IMAGE, 'is not the name of an image, such as registry.example.com/nexgile/agent-box@sha256:…')
+  const processors = (usual: number) => z.number().min(0.1).max(64).default(usual)
+  const limits = (usual: Record<'seconds' | 'memoryMb' | 'processes' | 'diskMb' | 'outputKb' | 'files', number>) =>
+    z
+      .strictObject({ seconds: count(1, 3600, usual.seconds), memoryMb: count(64, 65_536, usual.memoryMb), processes: count(1, 4096, usual.processes), diskMb: count(1, 10_240, usual.diskMb), outputKb: count(1, 65_536, usual.outputKb), files: count(1, 10_000, usual.files) })
+      .prefault({})
+      .transform((v): BoxLimits => ({ seconds: v.seconds, memory: v.memoryMb * MB, processes: v.processes, disk: v.diskMb * MB, output: v.outputKb * 1024, files: v.files }))
   return {
     listen: listenAt(BOXES_PORT),
     key: serviceKey(secret),
-    image: z.string().max(500).regex(IMAGE, 'is not the name of an image, such as registry.example.com/nexgile/agent-box@sha256:…'),
+    image,
     docker: z
       .strictObject({
         address: z.string().regex(/^(?:unix:\/\/\/\S+|http:\/\/[A-Za-z0-9.-]+:\d{1,5})$/, 'is not where a Docker Engine is, such as unix:///var/run/docker.sock').default('unix:///var/run/docker.sock'),
@@ -73,11 +96,14 @@ function schemas(source: SettingsSource) {
     most: count(1, 1000, 10),
     warm: count(0, 100, 2),
     waitSeconds: count(0, 600, 60),
-    processors: z.number().min(0.1).max(64).default(1),
-    limits: z
-      .strictObject({ seconds: count(1, 3600, 60), memoryMb: count(64, 65_536, 512), processes: count(1, 4096, 64), diskMb: count(1, 10_240, 100), outputKb: count(1, 65_536, 1024), files: count(1, 10_000, 100) })
-      .prefault({})
-      .transform((v): BoxLimits => ({ seconds: v.seconds, memory: v.memoryMb * MB, processes: v.processes, disk: v.diskMb * MB, output: v.outputKb * 1024, files: v.files })),
+    processors: processors(1),
+    limits: limits({ seconds: 60, memoryMb: 512, processes: 64, diskMb: 100, outputKb: 1024, files: 100 }),
+    // a page may need as much as a few programs, and has a program for each of its parts
+    browser: z
+      .strictObject({ image, most: count(1, 1000, 4), warm: count(0, 100, 1), processors: processors(2), limits: limits({ seconds: 80, memoryMb: 1536, processes: 400, diskMb: 300, outputKb: 256, files: 50 }) })
+      .nullish()
+      .transform((v): BrowserSettings | null => v ?? null),
+    network: networkSettings.omit({ insideHosts: true }).nullish().transform((v): NetworkSettings => ({ ...networkSettings.parse({}), ...v })),
     sitesInside: z.array(z.string().max(300).regex(SITE, 'is not a site, such as prices.example.com or *.example.com')).max(100).default([]),
     endsWithInput: z.boolean().default(false),
     unreachable: z.array(z.strictObject({ name: z.string().trim().min(1).max(100), host: z.string().max(253).regex(HOST, 'is not a host'), port: z.int().min(1).max(65_535) }).transform(({ name, ...v }) => ({ what: name, ...v }))).max(20).default([]),
@@ -89,8 +115,8 @@ export function parseBoxesSettings(text: string, source: SettingsSource): BoxesS
   const { given, found, problems, problem } = readGroups(text, schemas(source))
   if (('docker' in given) === ('kubernetes' in given)) problem(['docker' in given ? 'docker' : 'the file'], 'needs "docker" or "kubernetes", and not both: what makes the boxes')
   if (problems.length > 0) throw new SettingsError(problems)
-  const { docker, kubernetes, waitSeconds, ...rest } = found as Omit<BoxesSettings, 'maker' | 'waitMs'> & { docker?: BoxMakerSettings; kubernetes?: BoxMakerSettings; waitSeconds: number }
-  return { ...rest, maker: (docker ?? kubernetes)!, waitMs: waitSeconds * 1000 }
+  const { docker, kubernetes, waitSeconds, ...rest } = found as Omit<BoxesSettings, 'maker' | 'waitMs' | 'folder'> & { docker?: BoxMakerSettings; kubernetes?: BoxMakerSettings; waitSeconds: number }
+  return { ...rest, folder: source.folder, maker: (docker ?? kubernetes)!, waitMs: waitSeconds * 1000 }
 }
 
 export function readBoxesSettings(path: string, env: Record<string, string | undefined>): BoxesSettings {

@@ -49,7 +49,7 @@ import { NewChecksOffer } from '../differences/ChecksOffer'
 import { CodeAreasSetting } from './CodeAreas'
 import { CodeFolders } from './CodeFolders'
 import { CodePagesSetting } from './CodePages'
-import { RepositoryFolders, WhyUnread } from './ConnectedRepositories'
+import { RepairUnread, RepositoryFolders, WhyUnread } from './ConnectedRepositories'
 import { ShellLink, SkeletonRows, SpecsProblemNotice } from './parts'
 import { ProjectEmpty } from './ProjectEmpty'
 import { PROJECT_SETTINGS_SECTION, ProjectSettingsHeading } from './ProjectSettingsParts'
@@ -227,7 +227,7 @@ export function RepositoriesSettings({ org, project, client }: { org: CurrentOrg
           <span className="break-all font-mono" data-repository-name="">{r.fullName}</span>
           <WhyUnread repository={r} />
           {!r.removed && relayNote(r.gitRepositoryId)}
-          {!r.removed && <CodeReadCell {...codeRead} repositoryId={r.gitRepositoryId} />}
+          {!r.removed && !r.unread && <CodeReadCell {...codeRead} repositoryId={r.gitRepositoryId} />}
           {choosesReads && !r.removed && (
             <span className="text-foreground/70" data-agent-reads={r.agentReads}>
               {t(r.agentReads === 'kept_open' ? 'specs.project.repositories.keptOpen' : opensOthers ? 'specs.project.repositories.whenNeeded' : 'specs.project.repositories.notReadNow')}
@@ -304,6 +304,7 @@ export function RepositoriesSettings({ org, project, client }: { org: CurrentOrg
           onRetry={() => void (connected.status === 'error' ? connectedList.load() : connectedList.loadMore())}
         />
       )}
+      <RepairUnread org={org} repositories={hosted} />
       {connected.status === 'ready' && connected.items.length > 0 && <CodeFolders orgId={org.orgId} projectId={project.id} repositories={connected.items} client={client} />}
       {connected.status === 'ready' && connected.items.length > 0 && <CodeAreasSetting orgId={org.orgId} projectId={project.id} repositories={connected.items} client={client} />}
       {/* RPO-12: who owns the code, and who that is here */}
@@ -429,7 +430,8 @@ export function RepositoryPicker({ org, project, client, repositories, connected
 }) {
   const { t } = useTranslation()
   const id = useId()
-  const [picked, setPicked] = useState<Repository | null>(null)
+  /** Undefined: the person has not looked at the list yet. */
+  const [picked, setPicked] = useState<Repository | null | undefined>(undefined)
   const search = useRepositorySearch(client, org.orgId, truncated)
   const offered = useMemo(() => {
     const listed = search.found ?? repositories
@@ -448,7 +450,9 @@ export function RepositoryPicker({ org, project, client, repositories, connected
       client.call('specs.repositories.connect', { params: { orgId: org.orgId, projectId: project.id }, body }, { idempotencyKey })),
     [client, org.orgId, project.id],
   )
-  const chosen = picked ? offered.find(r => placeOf(r) === placeOf(picked)) : undefined
+  // the first one of a project, and there is no other: nothing to choose
+  const only = picked === undefined && !truncated && connected.size === 0 && offered.length === 1 && !elsewhere.has(offered[0]!.id) ? offered[0] : undefined
+  const chosen = picked ? offered.find(r => placeOf(r) === placeOf(picked)) : only
   const sharedWith = chosen ? elsewhere.get(chosen.id) ?? [] : []
   const specsFault = touched ? rootFault(specsRoot) : null
   const steeringFault = touched ? steeringRootFault(specsRoot, steeringRoot) : null
@@ -466,7 +470,7 @@ export function RepositoryPicker({ org, project, client, repositories, connected
     setBusy(false)
     if (outcome.kind === 'done') {
       onConnected(outcome.value)
-      setPicked(null)
+      setPicked(undefined)
       search.change('')
       setTouched(false)
     } else if (outcome.kind === 'failed') {

@@ -23,6 +23,7 @@ as before, and tells its numbers when the line is back.
 | which version of the [rules of the organisation](content-rules.md) holds there, whether it takes new ones, and which kinds of rules do not hold | the number of the newest version, and its signed file |
 | each step of a [try](try-a-draft.md) with its values, and the result of a try or of tests, because somebody in Studio asked for it | what this person says to the try: yes or no, an answer, "go on now" |
 | the models that an area for tests can try, by their names | |
+| "run the tests of this package again in this area for tests", because [the models of another area have changed](models.md#whose-tests-have-to-run-again). It names the package and its active release, and neither that area nor its models | |
 | a [test made of a real case](case-tests.md), with made-up data in the place of people and after two people of the area have agreed | |
 | | [the rules and budgets of units](units.md#in-a-runtime): allowed models and ready connections, content rules, and what a unit may still use this month |
 
@@ -34,7 +35,8 @@ area [switches that off](case-tests.md#switch-it-off).
 **Studio cannot** approve, stop, activate or read anything in a Runtime. There is no message for it. The list says which releases exist, and
 which were taken back. An operator of the Runtime [installs and activates](releases.md#four-ways-to-install) them there. When one was taken
 back, the Runtime lets no new run take it, and an operator can decide otherwise. A draft runs only in an area that the Runtime's own settings mark as one for
-tests, and the settings decide whether the Runtime takes drafts at all. The rules of units can only take something away: they stand beside the
+tests, and the settings decide whether the Runtime takes drafts at all. It works with the models of that area. Only when somebody of another area of this Runtime
+asked for the tests, on the page of the Runtime itself, do they run with the models of theirs. The rules of units can only take something away: they stand beside the
 Runtime's own settings, and the stricter of the two counts. Whether it takes them, its settings decide too.
 
 ## Pair a Runtime
@@ -179,6 +181,7 @@ has nothing of the real work:
   the process over its standard input and stand in no file. They cost as in the real work: each case runs three times,
   as often with the release before and with the reserve, and [one agent alone](teams.md) runs them too in the place of a team.
   Give the area a [budget](budgets.md) for the day, and a key of its own with a limit at the provider.
+  When somebody of an area with real work asked for the tests [on its page](models.md#whose-tests-have-to-run-again), the models, values and keys of that area take the place of these.
 - **One run after the other** in each program of the Runtime, and each needs as much memory as a second Runtime: with the tests of the example
   `refund`, a Runtime that had little else to do needed 512 MiB. The Helm chart allows 1 GiB for a pod (`resources`). Give it more when the real
   work needs most of that, because a pod that needs more than it may have is killed, with its real work.
@@ -280,6 +283,7 @@ run `studio leave` in the copy.
 | `POST /api/v1/studio-link/numbers` | the numbers of the last days. They take the place of those that were told before. Answers with `leftOut` when a day has more lines than Studio keeps |
 | `POST /api/v1/studio-link/agents` | the numbers of the agents of the last days, and of each area the whole list of its agents: when each worked last, and whether it answers. A list takes the place of the one before. It is told when it changed, and every 6 hours. A Studio that does not know the request answers 404, and is asked again after an hour |
 | `POST /api/v1/studio-link/cases` | a [test from a real case](case-tests.md) that two people agreed to, for the project of its package. Answers with `problem`: null when Studio has it, else `package_unknown`, `full` or `not_usable`. The same one again changes nothing |
+| `POST /api/v1/studio-link/tests` | somebody of the Runtime wants the [tests of a package again](models.md#whose-tests-have-to-run-again). Studio orders them for the newest version of its project, under the `id` of the request, so the Runtime knows them again. Answers with `problem`: null when they are ordered, else `package_unknown`, `tests_running` or `no_place`, with a `message`. The same one again changes nothing. A Studio that does not know the request answers 404 |
 | `GET /api/v1/studio-link/releases/:digest` | the file of a release |
 | `GET /api/v1/studio-link/content-rules/:digest` | the signed file of a version of the content rules |
 | `GET /api/v1/studio-link/orders/:orderId/package` | the draft of an order |

@@ -56,7 +56,7 @@ settings.
 
 Every notification email ends with two links: **Unsubscribe from these emails** (this kind, from this organisation)
 and **Unsubscribe from all emails** (from this organisation; the ones your account needs still come). A link opens a
-page that asks first, for example "Stop emails about “A thread failed” from Acme?", and changes nothing until you
+page that asks first, for example "Stop emails about “The agent stopped with an error” from Acme?", and changes nothing until you
 press **Unsubscribe**; **Cancel** leaves everything as it was. You do not need to be signed in. The page takes the link's code out of the address bar at once.
 
 A link that is too old, or was changed, says it has expired: sign in and use **Account → Notifications** instead.

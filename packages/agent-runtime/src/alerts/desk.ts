@@ -23,7 +23,7 @@ import { keyOfSecret } from '../triggers/signature.ts'
 import { type Cause, type Causes, causesOf } from './causes.ts'
 import { isQuiet } from './quiet.ts'
 import { type AlertRule, type AlertRules, type AlertWay, type AlertWhen, type EmailWay, wayKey } from './rule.ts'
-import { emailOf, headOf, type Said, sayingOf, slackBodyOf, teamsBodyOf, testSaying } from './words.ts'
+import { emailOf, headOf, isUsedUp, type Said, sayingOf, slackBodyOf, teamsBodyOf, testSaying } from './words.ts'
 
 const SECOND = 1000
 const MINUTE = 60 * SECOND
@@ -232,7 +232,9 @@ export class AlertDesk {
       endTold: false,
     }
     const asked = { when: rule.when, forMinutes: rule.forMinutes } as unknown as JsonObject
-    return { ...row, asked, found: cause.found, since: isOpen && before.since < since ? before.since : since, seenAt: now, fineSince: null, openedAt: row.openedAt ?? (isDue ? now : null) }
+    // somebody gave more, and that is used up too
+    const isUsedUpAnew = isOpen && isUsedUp(cause) && !isUsedUp(before)
+    return { ...row, ...(isUsedUpAnew && { againAt: now }), asked, found: cause.found, since: isOpen && before.since < since ? before.since : since, seenAt: now, fineSince: null, openedAt: row.openedAt ?? (isDue ? now : null) }
   }
 
   /** One that was over a moment ago and came back has to be gone for longer now: else it opens and ends all day. */
@@ -260,24 +262,27 @@ export class AlertDesk {
     const { now, timeZone, rules } = around
     const rule = rules[time.alert]
     if (!rule || time.takenBy !== null || isQuiet(rule.quiet, now, timeZone)) return
-    const told = new Set((await listAlertMessages(tx, [time.id])).map(({ way }) => way))
+    const before = await listAlertMessages(tx, [time.id])
+    const told = new Set(before.map(({ way }) => way))
     const ways = rule.tell.map((way, place) => ({ way, place })).filter(({ way }) => !way.onlyIfFailed)
     const next = rule.againMinutes === null ? null : later(now, rule.againMinutes * MINUTE)
     const isFirst = time.telling === 0
-    const isAgain = !isFirst && time.againAt !== null && time.againAt <= now && next !== null
+    // whoever heard of 80 % does not know that nothing is left now, and runs may wait since then
+    const isWorse = !isFirst && isUsedUp(time) && before.at(-1)?.says.isUsedUp !== true
+    const isAgain = !isFirst && (isWorse || (time.againAt !== null && time.againAt <= now && (next !== null || isUsedUp(time))))
     // somebody changed the alert while it is open: a way that is new hears of it at once
     const those = isFirst || isAgain ? ways : ways.filter(({ way }) => !told.has(wayKey(way)))
     // a shorter time between two messages holds from now on too
     const againAt = isFirst || isAgain ? next : next === null ? null : time.againAt === null || time.againAt > next ? next : time.againAt
     const row: AlertTimeRow = { ...time, telling: isFirst || isAgain ? time.telling + 1 : time.telling, againAt }
     if (row.telling !== time.telling || row.againAt?.getTime() !== time.againAt?.getTime()) await putAlertTime(tx, row)
-    for (const { way, place } of those) await this.tellBy(tx, row, rule, { way, place, kind: isAgain ? 'again' : 'open' }, around)
+    for (const { way, place } of those) await this.tellBy(tx, row, rule, { way, place, kind: isAgain ? 'again' : 'open', isWorse }, around)
   }
 
-  private async tellBy(tx: AreaTx, time: AlertTimeRow, rule: Pick<AlertRule, 'againMinutes'>, { way, place, kind }: { way: AlertWay; place: number; kind: AlertMessageKind }, around: Around): Promise<void> {
+  private async tellBy(tx: AreaTx, time: AlertTimeRow, rule: Pick<AlertRule, 'againMinutes'>, { way, place, kind, isWorse = false }: { way: AlertWay; place: number; kind: AlertMessageKind; isWorse?: boolean }, around: Around): Promise<void> {
     const { now, timeZone, area } = around
     const when = (time.asked as unknown as { when: AlertWhen }).when
-    const says = sayingOf(kind, when, time, { at: now, timeZone, area, alert: time.alert, againMinutes: rule.againMinutes }) as unknown as JsonObject
+    const says = sayingOf(kind, when, time, { at: now, timeZone, area, alert: time.alert, againMinutes: rule.againMinutes, isWorse }) as unknown as JsonObject
     const one = { timeId: time.id, kind, telling: time.telling, way: wayKey(way), place, by: way.by, says, at: now }
     if (way.by !== 'email') return void (await addAlertMessages(tx, [{ ...one, id: Bun.randomUUIDv7(), target: way.by === 'webhook' ? way.address : way.name, personId: null }]))
     const to = this.options.mailer === null ? 'no_mail' : await this.readersOf(tx, way, time)

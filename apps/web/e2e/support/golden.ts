@@ -52,7 +52,7 @@ export async function createWorkspace(page: Page, org: TestOrg, hex: string): Pr
   // the box asks "Where is the code?" in place; without a repository its list leads to the Git page
   await page.locator('[data-direct-chat]').getByRole('button', { name: new RegExp(`^${en('cloud.cowork.repository')}`) }).click()
   await page.locator('[data-code-picker]').getByRole('link', { name: en('cloud.start.code.connect') }).click()
-  await page.getByRole('button', { name: en('cloud.github.install') }).click()
+  await page.getByRole('button', { name: en('cloud.github.connect') }).click()
   await expect(page).toHaveURL(url => url.origin === new URL(stack.fakeGithub).origin && url.pathname.endsWith('/installations/new'))
   // the field by its exact name: a repository's description on the page may say "accounts" (shop-demo's does)
   await page.getByRole('textbox', { name: 'Account', exact: true }).fill(account)

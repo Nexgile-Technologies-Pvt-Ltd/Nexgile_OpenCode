@@ -445,11 +445,20 @@ const RULE: Shape = {
 
 const writes = level((tool) => (typeof tool === 'string' && tool.startsWith('action:') ? 1 : 0))
 
+const DATA_FIELDS = ['type', 'title', 'description', 'nullable', 'properties', 'required']
+
 /** More objects that a helper may change. Other ones are neither more nor less. */
 const handsOver: Compare = (before, after) => {
   const [was, is] = [before, after].map((helper) => (own(helper, 'hands_over') ?? []) as string[]) as [string[], string[]]
   const [gone, come] = [was.some((object) => !is.includes(object)), is.some((object) => !was.includes(object))]
   return gone && come ? null : come ? 1 : gone ? -1 : 0
+}
+/** The helper as a whole. Other releases of another package, or other shapes, may give more or less: nobody can tell from here. */
+const helps: Compare = (before, after) => {
+  const [was, is] = [before, after].map((helper) => own(own(helper, 'expects'), 'changes') === true) as [boolean, boolean]
+  if (was !== is) return is ? 1 : -1
+  const others = (helper: Json | undefined) => JSON.stringify([own(helper, 'release'), own(helper, 'expects')])
+  return others(before) === others(after) ? handsOver(before, after) : null
 }
 
 const budget = (name: string): Shape => ({
@@ -538,12 +547,17 @@ const AGENT: Shape = {
       shape: {
         name: 'agent.team',
         fields: {
-          helpers: { as: 'items', covers: ['agent', 'hands_over'], like: (helper) => helper.agent as string, one: more(handsOver) },
+          helpers: {
+            as: 'items', covers: ['agent', 'package', 'release', 'expects', 'expects.changes', ...['input', 'output'].flatMap((side) => [side, ...DATA_FIELDS.map((field) => `${side}.${field}`)]).map((field) => `expects.${field}`), 'hands_over'],
+            like: (helper) => [helper.package, helper.agent].join('/'), one: more(helps),
+          },
           tools: { as: 'set', one: more(writes), optional: true },
           at_once: value(more(count), absent(4)),
         },
       },
     },
+    // the agents of these packages may ask it, with its own rights and limits
+    open_to: { as: 'set', one: gives(), optional: true },
     budget: { as: 'group', shape: budget('agent.budget') },
     // it costs a little each day, and it can do nothing: more of it is not more risk
     sign_of_life: { as: 'group', optional: true, shape: { name: 'agent.sign_of_life', fields: { question: text } } },
@@ -736,7 +750,18 @@ export const STEP: Shape = {
         on_failure,
       }),
       code: step({ connection: value(unclear), function: value(unclear), version: value(unclear), output: { as: 'data', in: 'output' }, ...working }),
-      workflow: step({ workflow: value(unclear), with: with_, on_failure }),
+      workflow: step({
+        workflow: value(unclear),
+        package: value(unclear, optional),
+        // a later release does what its owner has written into it
+        release: value(unclear, optional),
+        expects: {
+          as: 'group', optional: true,
+          shape: { name: 'step.expects', fields: { input: { as: 'data', in: 'input' }, output: { as: 'data', in: 'output', optional: true }, changes: value(more(yes), absent(false)) } },
+        },
+        with: with_,
+        on_failure,
+      }),
       end: step({ result: value(), state: value(neutral, absent('done')), message: optionalText }),
     },
   },
@@ -779,6 +804,8 @@ const WORKFLOW: Shape = {
     budget: { as: 'group', shape: budget('workflow.budget'), risk: guards(), optional: true },
     on_failure: { as: 'steps', optional: true },
     // Without it, nobody tells the person why, and how to ask for a review
+    // these packages may call it, with its own rights and limits
+    open_to: { as: 'set', one: gives(), optional: true },
     decides_about: value(guards(), {
       ...optional,
       covers: ['person', 'review', 'review.by', 'review.how'],
@@ -951,6 +978,7 @@ const TEST: Shape = {
     answers: value(neutral, { ...optional, covers: ['step', 'by', 'answer', 'value', 'reason', 'after'] }),
     faults: { as: 'items', covers: ['connection', 'fault', 'tool', 'times', 'delay'], like: (item) => `${item.connection} ${item.fault} ${item.tool ?? ''}`, one: guards('neutral'), optional: true },
     recorded: value(neutral, { ...optional, covers: ['read', 'action', 'function', 'with', 'gave', 'refused', 'refused.code', 'refused.message', 'after'] }),
+    others: value(neutral, { ...optional, covers: ['package', 'workflow', 'agent', 'with', 'gave', 'refused', 'refused.code', 'refused.message', 'takes'] }),
     expect: { as: 'group', shape: EXPECT },
   },
 }

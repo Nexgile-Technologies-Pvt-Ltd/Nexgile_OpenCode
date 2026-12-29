@@ -204,17 +204,24 @@ export { PRICES as PRICES_MEETING, RETURNS as RETURNS_MEETING, WEEKLY as WEEKLY_
 const secondsOf = (at: string): number => at.split(':').reduce((sum, part) => sum * 60 + Number(part), 0);
 const clockOf = (seconds: number): string => [Math.floor(seconds / 3600), Math.floor(seconds / 60) % 60, seconds % 60].map((n) => String(n).padStart(2, '0')).join(':');
 
+/** So long is a line said. */
+const SPOKEN_SECONDS = 5;
+
 /** The meeting as a transcript file that somebody uploads (WebVTT). */
 export function vttOf(meeting: Pick<MadeUpMeeting, 'lines'>): string {
-  return `WEBVTT\n\n${meeting.lines.map(([at, who, words]) => `${at}.000 --> ${clockOf(secondsOf(at) + 5)}.000\n${who ? `<v ${who}>` : ''}${words}\n`).join('\n')}`;
+  return `WEBVTT\n\n${meeting.lines.map(([at, who, words]) => `${at}.000 --> ${clockOf(secondsOf(at) + SPOKEN_SECONDS)}.000\n${who ? `<v ${who}>` : ''}${words}\n`).join('\n')}`;
 }
 
-/** The meeting as the text of the file has it: blocks under the time they begin, about two minutes each. */
+/**
+ * The meeting as the text of the file has it: blocks under the time they begin, about two minutes each. A pause of ten seconds ends a
+ * block of one voice, and one in which nobody is named.
+ */
 export function passagesOf(meeting: Pick<MadeUpMeeting, 'lines'>): MeetingPassage[] {
   const blocks: MeetingLine[][] = [];
   for (const line of meeting.lines) {
     const block = blocks.at(-1);
-    if (block && secondsOf(line[0]) - secondsOf(block[0]![0]) < 120) block.push(line);
+    const isAfterPause = block !== undefined && secondsOf(line[0]) - secondsOf(block.at(-1)![0]) >= SPOKEN_SECONDS + 10 && block.every(([, who]) => who === line[1]);
+    if (block && !isAfterPause && secondsOf(line[0]) - secondsOf(block[0]![0]) < 120) block.push(line);
     else blocks.push([line]);
   }
   return blocks.map((block) => {

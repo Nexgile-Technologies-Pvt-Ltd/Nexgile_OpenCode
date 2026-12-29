@@ -86,6 +86,22 @@ test('a step with an agent that writes files says which ones (FIL-4)', () => {
   expect(said(`${text}write_files: { kinds: [pdf], templates: [{ template: claim.docx, name: "Claim \${input.letter}" }] }\n`)).toMatch(/Writes files a PDF and claim\.docx, called “Claim .+”/)
 })
 
+test('a step with an agent says how many sentences of its answer need a source, and the step says it in place of the agent (SAF-5)', () => {
+  const agent = 'agents/letter-reader.yaml'
+  const flow = 'workflows/refund.yaml'
+  const files = fixture('refund')
+  const read = (path: string) => new TextDecoder().decode(files.get(path))
+  const said = (ofAgent: string, ofStep = '') => {
+    const text = read(flow).replace(/( *)(agent: letter-reader\n)/, (line, space: string) => line + (ofStep && `${space}sources: ${ofStep}\n`))
+    const both = new Map(files).set(agent, new TextEncoder().encode(read(agent) + (ofAgent && `sources: ${ofAgent}\n`))).set(flow, new TextEncoder().encode(text))
+    return plain(details(look(both, 'refund'), 'read-letter').replace(/<[^>]+>/g, ' ').replace(/\s+/g, ' '))
+  }
+  expect(said('')).not.toContain('Sentences of its answer')
+  expect(said('{ every_sentence: true }')).toContain('Sentences of its answer at least 80% of them need a source. With fewer, a person decides before the answer goes on')
+  expect(said('{ every_sentence: true }', '{ every_sentence: true, least: "0.9", below: say_so }')).toContain('Sentences of its answer at least 90% of them need a source. With fewer, the answer goes on')
+  expect(said('{ every_sentence: true }', '{ every_sentence: false }')).toContain('Sentences of its answer no, this is switched off')
+})
+
 describe('notes in the list of steps (FLW-8)', () => {
   const note = (id: string, at: object) => ({ id, text: `About ${id}`, at: { workflow: 'refund', ...at }, by: 'Mia', on: '2026-12-28' }) as PackageNote
   const draw = (notes: PackageNote[] | undefined) =>

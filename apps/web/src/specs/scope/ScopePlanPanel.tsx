@@ -6,6 +6,7 @@
 import { SPECS_LINK } from '../components/specs-styles'
 import { useEffect, useId, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
+import { ChevronDown } from 'lucide-react'
 import type { ScopeBoard, ScopePlan } from '@nexgile/platform-client'
 import { formatDate, formatNumber, formatPercent } from '../../format'
 import { Notice, PrimaryButton, SecondaryButton } from '../../pages/page-parts'
@@ -18,8 +19,37 @@ import { COLUMN_KEYS, columnOf, daysText, faultText, movesOf, planFormOf, planOf
 /** The changes of a cut that are listed; the rest is a number. */
 const MOVES_SHOWN = 20
 
-/** A field with its name before it. */
-const IN_LINE = '!flex-row flex-wrap items-center !gap-2 [&>input]:!w-28 [&>input[type=date]]:!w-40'
+const tooMany = (planned: number, capacity: number | null) => (capacity === null ? 0 : Math.round((planned - capacity) * 100) / 100)
+
+/** On the new screens: the days there are, what is planned of them and how many of the requirements fit, on the button that opens the two panels. */
+export function PlanToggle({ board, panel, isOpen, onToggle }: { board: ScopeBoard; panel: string; isOpen: boolean; onToggle(): void }) {
+  const { t } = useTranslation()
+  const { capacityDays } = board.plan
+  const sums = sumsOf(board)
+  const { planned } = sums
+  const over = tooMany(planned, capacityDays)
+  const must = tooMuchMust(sums, board.settings)
+  const { rows } = board.cut
+  const fits = rows.filter((r) => r.state === 'in').length
+  const inDays = (n: number) => t('specs.scope.days', { count: n, days: daysText(n, formatNumber) })
+  return (
+    <button
+      type="button"
+      aria-expanded={isOpen}
+      aria-controls={panel}
+      onClick={onToggle}
+      className="inline-flex min-h-8 max-w-full min-w-0 flex-wrap items-center gap-x-1.5 rounded-md border border-border bg-background px-2.5 py-1 text-start text-label-sm outline-none hover:bg-fill-hover focus-visible:ring-2 focus-visible:ring-accent pointer-coarse:min-h-11"
+      data-scope-plan-toggle=""
+    >
+      <span className="font-medium">{t('specs.scope.plan.title')}</span>
+      <span className={`text-foreground/70 ${capacityDays === null ? 'max-sm:hidden' : ''}`}>{capacityDays === null ? t('specs.scope.line.noDays') : t('specs.scope.line.of', { planned: daysText(planned, formatNumber), capacity: inDays(capacityDays) })}</span>
+      {over > 0 && <strong className="font-semibold text-destructive">{t('specs.scope.line.over', { days: inDays(over) })}</strong>}
+      {capacityDays !== null && fits < rows.length && <span className="text-foreground/70">{t('specs.scope.line.fits', { fits, all: rows.length })}</span>}
+      {over <= 0 && must !== null && <strong className="font-semibold">{t('specs.scope.line.must', { share: formatPercent(Math.ceil(must)) })}</strong>}
+      <ChevronDown aria-hidden="true" className={`size-3.5 shrink-0 text-foreground/70 ${isOpen ? 'rotate-180' : ''}`} />
+    </button>
+  )
+}
 
 export interface PlanPanelProps {
   board: ScopeBoard
@@ -29,11 +59,9 @@ export interface PlanPanelProps {
   releasesHref: string
   onPlan(plan: ScopePlan, was: ScopePlan): Promise<void>
   onStale(): void
-  /** The new screens: a line above the board, not a box of its own. */
-  isLine?: boolean
 }
 
-export function PlanPanel({ board, editable, releasesHref, onPlan, onStale, isLine = false }: PlanPanelProps) {
+export function PlanPanel({ board, editable, releasesHref, onPlan, onStale }: PlanPanelProps) {
   const { t } = useTranslation()
   const id = useId()
   const { plan } = board
@@ -62,7 +90,7 @@ export function PlanPanel({ board, editable, releasesHref, onPlan, onStale, isLi
   const sums = sumsOf(board)
   const must = tooMuchMust(sums, board.settings)
   const inDays = (n: number) => t('specs.scope.days', { count: n, days: daysText(n, formatNumber) })
-  const over = plan.capacityDays === null ? 0 : Math.round((sums.planned - plan.capacityDays) * 100) / 100
+  const over = tooMany(sums.planned, plan.capacityDays)
   const without = board.cut.withoutEffort.length
   const unsorted = board.requirements.filter((r) => r.importance === null).length
   const fault = tried && 'fault' in parsed ? faultText({ key: parsed.fault, ...(parsed.values ? { values: parsed.values } : {}) }, t, formatNumber) : null
@@ -76,22 +104,22 @@ export function PlanPanel({ board, editable, releasesHref, onPlan, onStale, isLi
     })
   }
   return (
-    <section className={isLine ? 'flex min-w-0 flex-wrap items-center gap-x-4 gap-y-1 text-label-sm' : `${SPECS_PANEL} flex min-w-0 flex-col gap-3 p-4 text-label-sm sm:px-5`} aria-labelledby={`${id}-title`} data-scope-plan={plan.capacityDays ?? ''}>
-      <h3 id={`${id}-title`} className={isLine ? 'sr-only' : 'text-label font-semibold'}>{t('specs.scope.plan.title')}</h3>
+    <section className={`${SPECS_PANEL} flex min-w-0 flex-col gap-3 p-4 text-label-sm sm:px-5`} aria-labelledby={`${id}-title`} data-scope-plan={plan.capacityDays ?? ''}>
+      <h3 id={`${id}-title`} className="text-label font-semibold">{t('specs.scope.plan.title')}</h3>
       {editable ? (
         <form
           noValidate
-          className={`flex min-w-0 flex-wrap gap-3 ${isLine ? 'items-center' : 'items-end'}`}
+          className="flex min-w-0 flex-wrap items-end gap-3"
           onSubmit={(event) => {
             event.preventDefault()
             save()
           }}
         >
-          <Labelled id={`${id}-days`} label={t('specs.scope.plan.days')} fault={fault} className={isLine ? IN_LINE : 'w-40'}>
+          <Labelled id={`${id}-days`} label={t('specs.scope.plan.days')} fault={fault} className="w-40">
             <input ref={days} id={`${id}-days`} inputMode="decimal" autoComplete="off" maxLength={20} className={FIELD} disabled={busy} value={form.days} onChange={(event) => setForm((f) => ({ ...f, days: event.target.value }))} {...describedBy(`${id}-days`, { fault })} data-scope-capacity="" />
           </Labelled>
           {!isRelease && (
-            <Labelled id={`${id}-until`} label={t('specs.scope.plan.until')} className={isLine ? IN_LINE : 'w-44'}>
+            <Labelled id={`${id}-until`} label={t('specs.scope.plan.until')} className="w-44">
               <input id={`${id}-until`} type="date" className={FIELD} disabled={busy} value={form.until} onChange={(event) => setForm((f) => ({ ...f, until: event.target.value }))} data-scope-until="" />
             </Labelled>
           )}

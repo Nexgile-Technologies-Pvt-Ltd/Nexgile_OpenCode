@@ -3,7 +3,10 @@
  * for each flow and mix of work item statuses.
  */
 import { describe, expect, it } from 'bun:test';
-import { FEATURE_SECTIONS, FEATURES_ROOT, featureFilePath, featureTitleOf, MAX_FEATURES_PER_PROJECT, MAX_FEATURES_PER_SPEC, newFeatureMarkdown, specFinished, type FinishItemStatus, type FinishWorkflow, buildFeatureUpdatePrompt, FEATURE_UPDATE_INSTRUCTION } from '../features.ts';
+import { FEATURE_SECTIONS, FEATURES_ROOT, featureFilePath, featureTitleOf, MAX_FEATURES_PER_PROJECT, MAX_FEATURES_PER_SPEC, newFeatureMarkdown, newFeatureHeading, featureHeadingLanguage, featureSectionsIn, specFinished, type FinishItemStatus, type FinishWorkflow, buildFeatureUpdatePrompt, FEATURE_UPDATE_INSTRUCTION } from '../features.ts';
+import { EARS_LANGUAGES, SPEC_LANGUAGES } from '../ears-languages.ts';
+import { parseFeatureRules } from '../feature-rules.ts';
+import { hasOwnText } from '../starter-text.ts';
 import { approvePhase, createWorkflowState, flowPhases, reopenPhase, SPEC_FLOWS, type SpecFlow } from '../flows.ts';
 import { MAX_PROJECT_DOC_BYTES } from '../project-docs.ts';
 
@@ -30,6 +33,36 @@ describe('newFeatureMarkdown', () => {
     expect(newFeatureMarkdown('  Paiement   sécurisé 🔒 決済 ').split('\n')[0]).toBe('# Paiement sécurisé 🔒 決済');
     expect(newFeatureMarkdown('Saved\ncards').split('\n')[0]).toBe('# Saved cards');
     expect(newFeatureMarkdown('   ').split('\n')[0]).toBe('# Untitled feature');
+  });
+
+  it('starts in the language of the project (LNG-3): the same five sections, whose rules every reader finds', () => {
+    const german = newFeatureMarkdown('Rückerstattung über die Straßenkasse', 'de')
+    expect(german.startsWith('# Rückerstattung über die Straßenkasse\n')).toBe(true)
+    expect([...german.matchAll(/^## (.+)$/gm)].map((m) => m[1])).toEqual(['Überblick', 'Begriffe', 'Anforderungen', 'Verhalten und Regeln', 'Nicht im Umfang'])
+    expect([...newFeatureMarkdown('Remboursement', 'fr').matchAll(/^## (.+)$/gm)].map((m) => m[1])).toEqual(["Vue d'ensemble", 'Terminologie', 'Exigences', 'Comportement et règles', 'Hors périmètre'])
+    for (const language of SPEC_LANGUAGES) {
+      const md = newFeatureMarkdown('X1', language)
+      // one line of guidance under each heading, and none of it is text of the team or a rule
+      for (const block of md.split(/^## /m).slice(1)) expect(block.split('\n').filter((l) => l.startsWith('_') && l.endsWith('_'))).toHaveLength(1)
+      expect({ language, own: hasOwnText(md, [md]), rules: parseFeatureRules(md) }).toEqual({ language, own: false, rules: [] })
+      // the headings that programs look for are the ones of the language
+      const { terminology, requirements, behaviourRules } = EARS_LANGUAGES[language].headings
+      expect(featureSectionsIn(language).slice(1, 4)).toEqual([terminology.text, requirements.text, behaviourRules.text])
+      const filled = md.replace(`## ${requirements.text}\n\n`, `## ${requirements.text}\n\n- Eins.\n\n`).replace(`## ${behaviourRules.text}\n\n`, `## ${behaviourRules.text}\n\n- Zwei.\n\n`)
+      expect(parseFeatureRules(filled).map((r) => [r.section, r.text])).toEqual([['requirements', 'Eins.'], ['behaviour', 'Zwei.']])
+    }
+    expect(newFeatureMarkdown('  ', 'de').split('\n')[0]).toBe('# Funktion ohne Titel')
+    expect(newFeatureHeading('Saved\ncards')).toBe('# Saved cards')
+  });
+
+  it('knows the language of a document by its headings, also in decomposed letters or with some of them gone', () => {
+    for (const language of SPEC_LANGUAGES) for (const fallback of SPEC_LANGUAGES) expect(featureHeadingLanguage(newFeatureMarkdown('X1', language), fallback)).toBe(language)
+    expect(featureHeadingLanguage('# F\n\n## Überblick\n'.normalize('NFD'), 'en')).toBe('de')
+    expect(featureHeadingLanguage('# F\n\n## Exigences ##\n', 'en')).toBe('fr')
+    // headings of its own, or as many of one language as of the other: the project's
+    expect(featureHeadingLanguage('# F\n\n## Ablauf\n', 'de')).toBe('de')
+    expect(featureHeadingLanguage('# F\n\n## Overview\n\n## Begriffe\n', 'de')).toBe('de')
+    expect(featureHeadingLanguage('', 'en')).toBe('en')
   });
 
   it('fits a project document with the longest title (200 characters of four bytes)', () => {
@@ -139,6 +172,26 @@ describe('buildFeatureUpdatePrompt (DOC-1.2)', () => {
     expect(prompt).toContain('"Karten 💳"')
   })
 })
+
+describe('buildFeatureUpdatePrompt in another language (LNG-3)', () => {
+  const markdown = newFeatureMarkdown('Kasse', 'de')
+  const input = { feature: { name: 'kasse', title: 'Kasse', markdown }, specName: 'Saved cards', specType: 'feature', flow: 'quick', documents: [] } as const
+
+  it('names the sections the document has and keeps its language', () => {
+    const prompt = buildFeatureUpdatePrompt({ ...input, language: 'de' })
+    expect(prompt).toContain("Keep the document's sections (Überblick, Begriffe, Anforderungen, Verhalten und Regeln, Nicht im Umfang)")
+    expect(prompt).toContain('- Write all of it in German (Deutsch), also where a source, the code or the person\'s instruction is in another language.')
+    const rule = { action: 'change', criterionId: '1.1', ref: null, text: 'Eine Karte wird geprüft.' } as const
+    expect(buildFeatureUpdatePrompt({ ...input, language: 'de', rules: [rule] as never })).toContain('which lines of **Anforderungen** and **Verhalten und Regeln** this spec changes')
+  });
+
+  it('says nothing about it while all is English, and names the English sections of an English feature in a German project', () => {
+    const english = buildFeatureUpdatePrompt({ ...input, feature: { ...input.feature, markdown: newFeatureMarkdown('Checkout') } })
+    expect(english).toContain('(Overview, Terminology, Requirements, Behaviour and rules, Out of scope)')
+    expect(english).not.toContain('Write all of it in')
+    expect(buildFeatureUpdatePrompt({ ...input, language: 'de', feature: { ...input.feature, markdown: newFeatureMarkdown('Checkout') } })).toContain('(Overview, Terminology, ')
+  });
+});
 
 describe('a feature in a repository (DOC-1.3)', () => {
   it('is .nexgile/features/<name>.md', () => {

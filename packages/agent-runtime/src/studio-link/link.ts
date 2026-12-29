@@ -3,7 +3,7 @@
  * numbers of each day. It is never in the way of the work: nothing here is needed to start, end or stop a run, to ask for an approval, or
  * to be ready. When Studio is away, it tries again, and what it did not tell is told later.
  */
-import { readOrder, STUDIO_LINK_DAY_NUMBERS, STUDIO_LINK_LIMITS as L, STUDIO_LINK_VERSION, type StudioLinkArea, type StudioLinkAreaNow, StudioLinkAsk, type StudioLinkAgent, type StudioLinkAgentDay, type StudioLinkAnswer, type StudioLinkAreaBudget, type StudioLinkCase, type StudioLinkDay, type StudioLinkDayNumber, type StudioLinkNews, type StudioLinkNumber, type StudioLinkOrderKind, type StudioLinkRelease, StudioLinkReleases, type StudioLinkContentRules, type StudioLinkTakes, type SystemWithFields, takesOrder, type OrderProgress } from '@nexgile/agent-spec/studio-link'
+import { readOrder, STUDIO_LINK_DAY_NUMBERS, STUDIO_LINK_LIMITS as L, STUDIO_LINK_VERSION, type StudioLinkArea, type StudioLinkAreaNow, StudioLinkAsk, type StudioLinkAgent, type StudioLinkAgentDay, type StudioLinkAnswer, type StudioLinkAreaBudget, type StudioLinkCase, type StudioLinkDay, type StudioLinkDayNumber, type StudioLinkNews, type StudioLinkNumber, type StudioLinkOrderKind, type StudioLinkRelease, type StudioLinkTestsTaken, type StudioLinkTestsWanted, StudioLinkReleases, type StudioLinkContentRules, type StudioLinkTakes, type SystemWithFields, takesOrder, type OrderProgress } from '@nexgile/agent-spec/studio-link'
 import { pause } from '../clock/index.ts'
 import type { Clock, Json } from '../contracts/index.ts'
 import type { Fetch } from '../http/index.ts'
@@ -533,8 +533,8 @@ export class StudioLink {
     while (!signal.aborted) {
       let wait = TELL_EVERY_MS
       try {
-        // the one that counts has nothing for a moment after the start
-        if (teller.isTaken) {
+        // the one that counts has nothing for a moment after the start; and what waits here stands in Studio soon after the pairing
+        if (teller.isTaken && (await this.open())) {
           // first, because its answer says whether the cost of the days may stay here
           await this.tellNow()
           await this.tellDays()
@@ -582,6 +582,18 @@ export class StudioLink {
       }
       await pause(clock, wait, signal).catch(() => {})
     }
+  }
+
+  /** Asks for the tests of a package. Null: this Runtime is not connected, or Studio does not know it any more. */
+  async askTests(wanted: StudioLinkTestsWanted): Promise<StudioLinkTestsTaken | null> {
+    const link = await this.open()
+    return link && link.row.refused === null ? link.client.askTests(wanted, this.over.signal) : null
+  }
+
+  /** Whether this Runtime has a Studio that listens to it. */
+  async isConnected(): Promise<boolean> {
+    const link = await this.open()
+    return link !== null && link.row.refused === null
   }
 
   // ── what people hear of it ─────────────────────────────────────────────────

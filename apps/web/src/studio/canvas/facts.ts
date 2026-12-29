@@ -2,12 +2,12 @@
 import type { TFunction } from 'i18next'
 import type { Json } from '@nexgile/agent-spec/expr'
 import { lookAt, type PackageFiles, type PackageModel } from '@nexgile/agent-spec/files'
-import { ApprovalSchema, filePath, isScriptLanguage, LimitSchema, needsApproval, OutsideSchema, QuestionMailSchema, kindToWrite, REMEMBER_WAYS, wayOfWriting, WRITING_WAYS, WRITTEN_KINDS, type Action, type PartName, type StepKind } from '@nexgile/agent-spec/schema'
+import { ApprovalSchema, filePath, isScriptLanguage, LimitSchema, needsApproval, nameOfHelper, OutsideSchema, QuestionMailSchema, kindToWrite, REMEMBER_WAYS, wayOfWriting, WRITING_WAYS, WRITTEN_KINDS, type Action, type PartName, type StepKind } from '@nexgile/agent-spec/schema'
 import { factsOf, isError, isFields, textOf, type FactName, type Fields, type Picture, type PictureLane, type PictureStep } from '@nexgile/agent-picture'
 import { formatLanguageName, formatList } from '../../format'
 import { approvalWords, conditionWords, durationWords, expressionWords, fixedCondition, limitWords, mailWords, numberWords, outsideFiles, outsideWords, roleWords, scheduleWords, templateWords } from '../words'
 import { reshapeFact } from '../reshape/words'
-import { calculates, classOfStep, columnsOf, count as counted, money, scoredBy, scriptLanguage, scriptLimits, setRight, type Speaker, writes } from '../changes/values'
+import { calculates, classOfStep, columnsOf, count as counted, money, scoredBy, scriptLanguage, scriptLimits, setRight, sourcesOfAnswer, type Speaker, writes } from '../changes/values'
 import { formLine, limitLines, resultWords, shapeLines, speakerOf } from '../data-words'
 
 /** What the words need beside the step. */
@@ -99,7 +99,7 @@ export function whatWords(context: Context, step: PictureStep): string {
     case 'write-file': return fileWords(context, value)
     case 'code': return t('studio.canvas.what.code', { name: given('function'), system: given('connection') })
     case 'remember': return keepWords(context, value)
-    case 'workflow': return usedTitle(context, 'workflows', given('workflow'))
+    case 'workflow': return field('package') ? `${field('package')}/${given('workflow')}` : usedTitle(context, 'workflows', given('workflow'))
     case 'end': return value.state === 'failed' ? t('studio.canvas.what.endFailed', { result: given('result') }) : t('studio.canvas.what.end', { result: given('result') })
   }
 }
@@ -252,8 +252,11 @@ export function rowsOf(context: Context, step: PictureStep): Row[] {
     )
     if (agent.calculate) rows.push({ label: t('studio.canvas.row.calculates'), text: calculates(agent.calculate as Json, saying) })
     if (agent.write_files) rows.push({ label: t('studio.canvas.row.writes'), text: writes(agent.write_files as Json, saying) })
-    if (agent.team) rows.push({ label: t('studio.canvas.row.helpers'), text: agent.team.helpers.map((helper) => usedTitle(context, 'agents', helper.agent)) })
+    if (agent.team) rows.push({ label: t('studio.canvas.row.helpers'), text: agent.team.helpers.map((helper) => (helper.package === undefined ? usedTitle(context, 'agents', helper.agent) : nameOfHelper(helper))) })
   }
+  // The step says it in place of the agent
+  const sources = step.known === 'agent' ? (value.sources ?? agent?.sources) : undefined
+  if (sources !== undefined) say('sources', t('studio.canvas.row.sources'), sourcesOfAnswer(sources as Json, saying))
   if (step.known === 'classify' || step.known === 'rank' || step.known === 'improve') scoreRows(context, step, say, saying)
   say('question', t('studio.canvas.row.question'), templateWords(t, textOf(value.question), titles))
   if (Array.isArray(value.form)) say('form', t('studio.canvas.row.form'), value.form.filter(isFields).map((field) => formLine(field as Json, saying)))

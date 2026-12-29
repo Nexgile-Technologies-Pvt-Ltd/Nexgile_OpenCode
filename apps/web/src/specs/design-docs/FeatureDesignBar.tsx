@@ -2,7 +2,8 @@
  * The Design level tab of a spec's design document (SPC-09 step 8): the level the document is written at (from its
  * headings), **Add low-level sections** (the missing headings of the low-level template, in its order, as one change
  * or one suggestion) and **Add to Affects** (a link to a system design document in the Affects section, one change or
- * one suggestion too). Changing the spec's own design level stays SPC-01's spec setting.
+ * one suggestion too). Whoever may neither write nor suggest reads the level and is not offered either. Changing the
+ * spec's own design level stays SPC-01's spec setting.
  */
 import { useEffect, useReducer, useState } from 'react'
 import { CheckCircle2, Layers3, Link2, ListPlus } from 'lucide-react'
@@ -39,6 +40,7 @@ export function FeatureDesignBar({ ctx, client = platform }: { ctx: SpecDocument
   const level = designLevelOf(names)
   const missing = missingLowLevelHeadings(names)
   const LevelIcon = missing.length === 0 ? CheckCircle2 : Layers3
+  const mayWrite = ctx.allowed.includes('document.edit') || ctx.allowed.includes('document.suggest')
   const canChange = ctx.mode !== 'viewing' && editor.isEditable && !isSending
 
   // In Suggesting the new blocks are one whole-block suggestion
@@ -69,22 +71,26 @@ export function FeatureDesignBar({ ctx, client = platform }: { ctx: SpecDocument
         {t(level === 'low-level' ? 'specs.designDocs.feature.lowLevel' : 'specs.designDocs.feature.highLevel')}
       </p>
       {missing.length > 0 && <p className="text-label-sm text-foreground/70" data-feature-design-missing={missing.length}>{t('specs.designDocs.feature.missing', { sections: missing.join(', ') })}</p>}
-      <SecondaryButton
-        className="min-h-9 w-full gap-2 wrap-anywhere"
-        disabled={!canChange || missing.length === 0}
-        onClick={() => void addSections()}
-        data-add-low-level=""
-      >
-        <ListPlus aria-hidden="true" className="size-4 shrink-0" />
-        {t('specs.designDocs.feature.addLowLevel')}
-      </SecondaryButton>
-      <div className="flex flex-col gap-2 border-t border-border pt-3">
-        <p className="text-label-sm text-secondary">{t('specs.designDocs.feature.affectsHint')}</p>
-        <SecondaryButton className="min-h-9 w-full gap-2 wrap-anywhere" disabled={!canChange} onClick={addAffects} data-add-affects="">
-          <Link2 aria-hidden="true" className="size-4 shrink-0" />
-          {t('specs.designDocs.feature.addAffects')}
-        </SecondaryButton>
-      </div>
+      {mayWrite && (
+        <>
+          <SecondaryButton
+            className="min-h-9 w-full gap-2 wrap-anywhere"
+            disabled={!canChange || missing.length === 0}
+            onClick={() => void addSections()}
+            data-add-low-level=""
+          >
+            <ListPlus aria-hidden="true" className="size-4 shrink-0" />
+            {t('specs.designDocs.feature.addLowLevel')}
+          </SecondaryButton>
+          <div className="flex flex-col gap-2 border-t border-border pt-3">
+            <p className="text-label-sm text-secondary">{t('specs.designDocs.feature.affectsHint')}</p>
+            <SecondaryButton className="min-h-9 w-full gap-2 wrap-anywhere" disabled={!canChange} onClick={addAffects} data-add-affects="">
+              <Link2 aria-hidden="true" className="size-4 shrink-0" />
+              {t('specs.designDocs.feature.addAffects')}
+            </SecondaryButton>
+          </div>
+        </>
+      )}
       {failed && <Notice>{t(failed)}</Notice>}
     </div>
   )

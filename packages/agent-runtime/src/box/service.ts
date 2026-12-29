@@ -7,7 +7,7 @@ import { createHash, timingSafeEqual } from 'node:crypto'
 import { z } from 'zod'
 import { BadFrame, fileFrames, frameOf, FrameReader, piecesOf } from './frames.ts'
 import { type BoxKeeper, MOST_PROGRAM } from './keeper.ts'
-import { BOX_LANGUAGES, type BoxCall, type BoxEnd } from '../contracts/index.ts'
+import { BOX_LANGUAGES, type BoxCall, type BoxEnd, BROWSER, type ServiceState } from '../contracts/index.ts'
 
 /** The type of what goes to the service and comes back: frames (`frames.ts`). */
 export const FRAMES = 'application/x-nexgile-box'
@@ -15,8 +15,9 @@ export const FRAMES = 'application/x-nexgile-box'
 const Limit = z.number().positive()
 export const CallHead = z.object({
   do: z.literal('call'),
-  language: z.enum(BOX_LANGUAGES),
+  language: z.enum([...BOX_LANGUAGES, BROWSER]),
   sites: z.array(z.string().max(300)).max(1000),
+  never: z.array(z.string().max(300)).max(1000).optional(),
   limits: z.object({ seconds: Limit, memory: Limit, processes: Limit, disk: Limit, output: Limit, files: Limit }),
   writtenBy: z.enum(['people', 'agent']),
 })
@@ -62,8 +63,13 @@ function framesOfEnd(end: BoxEnd): Uint8Array[] {
 
 const sameKey = (one: string, other: string): boolean => timingSafeEqual(createHash('sha256').update(one).digest(), createHash('sha256').update(other).digest())
 
+type Keeper = Pick<BoxKeeper, 'run' | 'state' | 'stop'> & { hasTried?: boolean }
+const NO_BROWSER: BoxEnd = { kind: 'refused', code: 'no_box', message: 'The service of the sealed boxes has no box with a browser here.' }
+
 export interface ServiceOptions {
-  keeper: Pick<BoxKeeper, 'run' | 'state' | 'stop'> & { hasTried?: boolean }
+  keeper: Keeper
+  /** Of the boxes with a browser. Without it, there are none. */
+  browser?: Keeper
   /** The Runtime sends it with each request. */
   key: string
   listen: { host: string; port: number }
@@ -71,7 +77,7 @@ export interface ServiceOptions {
 }
 
 /** Opens the port. */
-export function serveBoxes({ keeper, key, listen, onError }: ServiceOptions): { url: string; stop(): Promise<void> } {
+export function serveBoxes({ keeper, browser, key, listen, onError }: ServiceOptions): { url: string; stop(): Promise<void> } {
   const mostBytes = keeper.state.limits.disk + MOST_PROGRAM + 4 * 1024 * 1024
   const server = Bun.serve({
     hostname: listen.host,
@@ -84,7 +90,7 @@ export function serveBoxes({ keeper, key, listen, onError }: ServiceOptions): { 
       // whether it lives, and not whether boxes work: a new start of the service makes no Docker
       if (pathname === '/health/live') return new Response('ok')
       if (!sameKey(request.headers.get('authorization') ?? '', `Bearer ${key}`)) return Response.json({ error: 'This key is not right.' }, { status: 401 })
-      if (pathname === '/v1/state' && request.method === 'GET') return Response.json({ ...keeper.state, hasTried: keeper.hasTried })
+      if (pathname === '/v1/state' && request.method === 'GET') return Response.json({ ...keeper.state, browser: browser?.state ?? null, hasTried: keeper.hasTried && browser?.hasTried !== false } satisfies ServiceState & { hasTried?: boolean })
       if (pathname !== '/v1/run' || request.method !== 'POST') return Response.json({ error: 'There is nothing here.' }, { status: 404 })
       // a program may take longer than a line may be silent
       own.timeout(request, 0)
@@ -96,7 +102,7 @@ export function serveBoxes({ keeper, key, listen, onError }: ServiceOptions): { 
         throw error
       }
       try {
-        return new Response(Buffer.concat(framesOfEnd(await keeper.run(call, request.signal))), { headers: { 'content-type': FRAMES } })
+        return new Response(Buffer.concat(framesOfEnd(await (call.language !== BROWSER ? keeper.run(call, request.signal) : (browser?.run(call, request.signal) ?? NO_BROWSER)))), { headers: { 'content-type': FRAMES } })
       } catch (error) {
         // nobody waits for the answer any more
         if (request.signal.aborted) return new Response(null, { status: 499 })
@@ -112,7 +118,7 @@ export function serveBoxes({ keeper, key, listen, onError }: ServiceOptions): { 
     url: `http://${listen.host.includes(':') ? `[${listen.host}]` : listen.host}:${server.port}`,
     async stop() {
       await server.stop(true)
-      await keeper.stop()
+      await Promise.all([keeper.stop(), browser?.stop()])
     },
   }
 }

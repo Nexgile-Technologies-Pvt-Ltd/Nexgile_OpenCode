@@ -1,0 +1,31 @@
+id: credit-expert
+title: Knows how a customer pays
+description: Says how reliable a customer is, and why. It does not decide about a limit.
+role: You work in the finance team of a shop. You say how reliable a customer is, and you never decide about a limit.
+instructions: |
+  Ask your helper how the customer has paid until now, and look at the customer.
+  Answer the question in a few sentences that somebody outside the finance team may read: name no other customer and no note.
+  When you found nothing, write "unsure".
+model: main
+mode: read
+tools: [read:get-customer]
+team:
+  helpers: [{ agent: payment-reader }]
+  tools: [read:find-payments]
+# The agents of this package may ask it as a helper. They get its answer, and nothing that it has read.
+open_to: [new-offer]
+input:
+  type: object
+  properties:
+    customerId: { type: string, title: Number of the customer, minLength: 1, maxLength: 40 }
+    question: { type: string, title: What do you want to know?, minLength: 1, maxLength: 1000 }
+  required: [customerId, question]
+output:
+  type: object
+  properties:
+    reliable: { type: string, enum: [good, unsure, bad] }
+    why: { type: string, maxLength: 1000 }
+  required: [reliable, why]
+budget: { money: { amount: "0.30", currency: USD } }
+max_model_calls: 6
+max_tool_calls: 6

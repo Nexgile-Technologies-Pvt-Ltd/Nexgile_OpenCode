@@ -2,9 +2,10 @@
  * The scripted model plays the agents of four examples, so that somebody without a key can try them from the letter to the refund: the return
  * desk and its two helpers in packages/adk/examples/returned-goods, the reader of letters in packages/agent-runtime/examples/refund, the
  * help desk in packages/agent-runtime/examples/helpdesk, with which people talk, and the dispatcher in packages/agent-spec/fixtures/v1/parcels,
- * who asks the agent of a freight company. It also keeps the minutes of a conversation that has become long. It is a program of a few rules and does what their instructions say, with what their tools give. Whoever asks something else gets the fixed
+ * who asks the agent of a freight company. It also keeps the minutes of a conversation that has become long, and answers questions about runs (`asked-about-runs.ts`). It is a program of a few rules and does what their instructions say, with what their tools give. Whoever asks something else gets the fixed
  * sentence.
  */
+import { playRunQuestion } from './asked-about-runs.ts'
 import { messageText, offeredToolName, type FakeResponder, type FakeTurn } from '../../apps/electron/e2e/support/fake-llm-server.ts'
 
 interface Message { role: string; content: unknown }
@@ -200,6 +201,13 @@ export const playMadeUpAgents: FakeResponder = (body) => {
   // the test of a model (docs/agents/models.md, "The test of a model"): it is one that agents can work with
   const [note, word] = [tool('^note$'), /^Call the tool "note" with the word "(\w+)"\.$/.exec(messageText(messages.at(-1) ?? {}).trim())?.[1]]
   if (note && word) return call(note, { word })
+
+  // a person asks about runs in plain language
+  const offered = ((body?.tools ?? []) as Array<{ function?: { name?: string } }>).map(({ function: one }) => one?.name)
+  if (offered.at(-1) === 'answer' && offered.every((name) => ['count_runs', 'compare_times', 'find_runs', 'open_run', 'answer'].includes(name ?? ''))) {
+    const { name, values } = playRunQuestion(messageText(messages.find(({ role }) => role === 'user') ?? {}), seen.map(messageText))
+    return call(name, values)
+  }
 
   const [goods, books] = [tool('goods-helper'), tool('books-helper')]
   if (goods && books) {

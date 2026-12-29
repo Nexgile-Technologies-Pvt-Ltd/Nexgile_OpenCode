@@ -5,7 +5,7 @@
 import { afterAll, beforeAll, describe, expect, setSystemTime, test } from 'bun:test'
 import type { SpecProjectRepository } from '@nexgile/platform-client'
 import { project, render, textOf } from '../../__tests__/fixtures'
-import { WhyUnread } from '../ConnectedRepositories'
+import { RepairUnread, WhyUnread } from '../ConnectedRepositories'
 import { UnreadRepositories, type UnreadRepositoriesProps, type UnreadRepository } from '../UnreadRepositories'
 
 const NOW = '2026-12-21T12:00:00.000Z'
@@ -56,4 +56,16 @@ test('the list of the project’s repositories says why; an older server says on
   expect(say({ removed: false, unread: { why: 'removed', since: NOW } })).toBe('No longer in its Git connection')
   expect(say({ removed: false, unread: { why: 'suspended', since: NOW } })).toBe('The GitHub App is suspended on GitHub, so it cannot be read')
   expect(say({ removed: false, unread: { why: 'refused', since: null } })).toBe('The Git host refuses its access token, so it cannot be read')
+})
+
+test('under that list: who can repair it has the way there, everybody else reads who can; nothing while all can be read', () => {
+  const say = (repositories: Pick<SpecProjectRepository, 'removed' | 'unread'>[], role: 'owner' | 'editor' = 'owner') => render(<RepairUnread org={{ slug: 'acme', role }} repositories={repositories} />)
+  expect(say([])).toBe('')
+  expect(say([{ removed: false }, { removed: false, unread: null }])).toBe('')
+  for (const r of [{ removed: true }, { removed: false, unread: { why: 'suspended' as const, since: NOW } }, { removed: false, unread: { why: 'refused' as const, since: null } }]) {
+    expect(say([{ removed: false }, r])).toContain('href="/o/acme/settings/git"')
+    expect(textOf(say([{ removed: false }, r]))).toBe('Open the Git settings')
+    expect(textOf(say([{ removed: false }, r], 'editor'))).toBe('An owner or admin can repair this in Settings, Git.')
+    expect(say([{ removed: false }, r], 'editor')).not.toContain('<a ')
+  }
 })

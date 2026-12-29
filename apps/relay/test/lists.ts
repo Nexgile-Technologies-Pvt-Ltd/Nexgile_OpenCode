@@ -1,6 +1,6 @@
 /** SRC-10 (#913), tests: access lists that Samba made (fixtures/descriptors.json), and a directory that is a table. */
-import { ConnectorError } from '../../platform-api/src/knowledge/connectors/connector.ts'
-import { COMPANY, type GroupRead, type SourceGroup, type SourcePerson, type SourcePrincipal } from '../../platform-api/src/knowledge/connectors/readers.ts'
+import { ConnectorError } from '@nexgile/document-systems/connector'
+import { COMPANY, type GroupRead, type SourceGroup, type SourcePerson, type SourcePrincipal } from '@nexgile/document-systems/readers'
 import { idOfSid, sidOfId, type Directory } from '../src/directory.ts'
 import descriptors from './fixtures/descriptors.json'
 

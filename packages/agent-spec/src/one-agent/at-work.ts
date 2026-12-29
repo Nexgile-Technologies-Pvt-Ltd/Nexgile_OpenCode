@@ -1,5 +1,5 @@
 /** Who works on a case of a workflow. */
-import { type Agent, agentOfStep, type AgentPackage, listsInside, type Step, walkSteps, type Workflow, workflowsOf } from '../schema/index.ts'
+import { type Agent, agentOfStep, type AgentPackage, listsInside, type Step, walkSteps, type Workflow, workflowsOf, agentsOfTeam } from '../schema/index.ts'
 
 type Parts = Pick<AgentPackage, 'agents' | 'workflows'>
 
@@ -15,7 +15,8 @@ export function agentsOfSteps(pkg: Parts, workflows: Iterable<Workflow>): Agent[
   return [...found]
 }
 
-export const helpersOf = (pkg: Pick<AgentPackage, 'agents'>, { team }: Agent): Agent[] => (team?.helpers ?? []).flatMap(({ agent }) => (Object.hasOwn(pkg.agents, agent) ? [pkg.agents[agent]!] : []))
+/** The helpers of an agent, and theirs. */
+export const helpersOf = (pkg: Pick<AgentPackage, 'agents'>, { id }: Pick<Agent, 'id'>): Agent[] => agentsOfTeam(pkg.agents, id).slice(1).map((one) => pkg.agents[one]!)
 
 /** The ids of all agents that can work on one case of this workflow, helpers too. */
 export const agentsAtWork = (pkg: Parts, workflow: string): string[] => [...new Set(agentsOfSteps(pkg, workflowsOf(pkg.workflows, workflow).values()).flatMap((agent) => [agent, ...helpersOf(pkg, agent)]).map(({ id }) => id))]

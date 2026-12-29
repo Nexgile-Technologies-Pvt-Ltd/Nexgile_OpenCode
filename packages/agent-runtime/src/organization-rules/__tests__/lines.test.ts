@@ -23,6 +23,14 @@ describe('a line comes from the organisation', () => {
     expect(from).toEqual([])
   })
 
+  test('sources of answers, unless the area asks for more', () => {
+    const rules: OrganizationRules = { content: { sources: { least: '0.9', below: 'try_again' } } }
+    const from = (sources?: unknown) => lines(rules, { sources }).from
+    expect([undefined, { least: '0.5', below: 'say_so' }, { least: '0.90', below: 'try_again' }].map(from)).toEqual([['sources'], ['sources'], ['sources']])
+    expect([{ least: '0.95' }, { below: 'person' }].map(from)).toEqual([[], []])
+    expect(lines({ content: { marks: { coded_part: 'approval' } } }, { sources: {} }).from).not.toContain('sources')
+  })
+
   test('words and topics by their place in the list that holds, because both sides can use one name', () => {
     const own = (then: 'note' | 'refuse') => ({ name: 'Projects', words: ['Bluebird'], then })
     const rules: OrganizationRules = { content: { own: [own('refuse')], topics: [{ name: 'Law', about: 'Advice on the law', then: 'refuse' }] } }

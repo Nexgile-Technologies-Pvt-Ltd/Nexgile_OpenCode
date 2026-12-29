@@ -161,7 +161,7 @@ describe('sharedConnectionError', () => {
     for (const code of ['billing_error', 'invalid_api_key', 'invalid_credentials', 'expired_oauth_token', 'data_policy_error'] as const) {
       const shared = sharedConnectionError(createAgentError(code, 'raw'))
       expect(shared).toMatchObject({ code, title: createAgentError(code).title, originalError: 'raw' })
-      expect(shared.message).toContain('ask an organisation admin to repair it')
+      expect(shared.message).toContain('an owner or admin can repair it')
       expect(shared.message).not.toMatch(/Your (account|API key|session)/)
       expect(shared.actions.map(action => action.action)).toEqual(['retry'])
     }
@@ -169,9 +169,9 @@ describe('sharedConnectionError', () => {
 
   it('a model the provider does not know: the admin repairs the list, the other models still answer', () => {
     const shared = sharedConnectionError(createAgentError('invalid_model', 'raw'))
-    expect(shared.message).toBe("The provider does not know this model. Your organisation shares this connection: ask an organisation admin to repair it in the organisation's AI settings, or choose another model.")
+    expect(shared.message).toBe("The provider does not know this model. Your organisation shares this connection: an owner or admin can repair it in the organisation's AI settings, or you choose another model.")
     const full = sharedConnectionError(createAgentError('context_full', 'raw'))
-    expect(full.message).toBe("The chat and the agent's instructions fill the context window that this AI connection gives the model. Your organisation shares this connection: ask an organisation admin to repair it in the organisation's AI settings, or choose another model.")
+    expect(full.message).toBe("The chat and the agent's instructions fill the context window that this AI connection gives the model. Your organisation shares this connection: an owner or admin can repair it in the organisation's AI settings, or you choose another model.")
   })
 
   it('keeps the reason the key proxy names', () => {

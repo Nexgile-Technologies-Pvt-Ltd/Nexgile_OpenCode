@@ -141,4 +141,27 @@ describe.skipIf(typeof browser === 'string')('the steps of the sign-in page', ()
       expect(await button(page, en['web.signIn.continue']).count()).toBe(0)
     }, { account: false })
   }, 60_000)
+
+  test('a sidebar of the browser leaves the page its size; enlarged by the browser, it keeps the size it had', async () => {
+    await inPage(async (page) => {
+      const button = page.getByRole('button', { name: en['web.signIn.email.continue'], exact: true })
+      /** What stands on the screen when the window has this size around the page and the browser enlarges by `zoom`. */
+      const height = async (outer: [width: number, height: number], [width, height]: [width: number, height: number], zoom = 1) => {
+        await page.evaluate(([outerWidth, outerHeight]) => {
+          Object.defineProperty(window, 'outerWidth', { value: outerWidth, configurable: true })
+          Object.defineProperty(window, 'outerHeight', { value: outerHeight, configurable: true })
+        }, outer)
+        await page.setViewportSize({ width: Math.round(width / zoom), height: Math.round(height / zoom) })
+        await page.evaluate(() => new Promise(done => { window.dispatchEvent(new Event('resize')); requestAnimationFrame(() => requestAnimationFrame(done)) }))
+        return (await button.boundingBox())!.height * zoom
+      }
+      const usual = await height([1280, 988], [1280, 900])
+      expect(usual).toBeGreaterThanOrEqual(24)
+      expect(await height([1600, 988], [1280, 900])).toBe(usual)
+      // Letters are not drawn at every size: a tenth less or more is no difference
+      expect(Math.abs(await height([1280, 988], [1280, 900], 1.25) / usual - 1)).toBeLessThan(0.1)
+      // The sidebar is closed and the page not enlarged any more
+      expect(await height([1280, 988], [1280, 900])).toBe(usual)
+    })
+  }, 60_000)
 })

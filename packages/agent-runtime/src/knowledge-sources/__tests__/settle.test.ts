@@ -72,6 +72,9 @@ describe('what a reading comes to', () => {
 
   test('what a person has taken out does not come back, also not under another address', () => {
     expect(ofAll([page('/a', { isLeftOut: true, digest: 'one' }), page('/b', { digest: 'one' }), page('/c')])).toEqual(['/a left_out', '/b left_out', '/c new put'])
+    // and who has done it is said also when the site has no page there any more, or when nobody asks for it
+    expect(oneOf(page('/a', { isLeftOut: true, ...lost('gone', 'not_found') }))).toMatchObject({ group: 'left_out', why: 'person', does: null })
+    expect(oneOf(page('/a', { isLeftOut: true, isAsked: false }))).toMatchObject({ group: 'left_out', why: 'person', does: null })
   })
 
   test('a document of somebody else stays theirs', () => {

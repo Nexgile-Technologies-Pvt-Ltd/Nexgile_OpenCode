@@ -1,8 +1,11 @@
-/** Who has which role in the area, and for administrators the way to say that somebody has left. In a large area people are looked for by name. */
+/**
+ * Who has which role in the area, since when and by whom, and for administrators the way to give one, to take one back and to say that somebody has left. In a large area
+ * people are looked for by name.
+ */
 import { useRef, useState } from 'react'
 import { ApiError, type Answer } from '../../api/client.ts'
-import type { TextKey } from '../../i18n/index.ts'
 import type { AreaOfMe } from '../../pages/index.ts'
+import { Link } from '../../ui/Link.tsx'
 import { useAnswer, useConsole, useTexts } from '../../state/console.tsx'
 import { failureOf, Lost, useLostRemoval } from '../../state/lost.ts'
 import { Button } from '../../ui/Button.tsx'
@@ -18,11 +21,12 @@ import { KnownPart } from '../../ui/Page.tsx'
 import { Question } from '../../ui/Question.tsx'
 import { momentIn } from '../../ui/time.ts'
 import { Said } from '../../ui/Voice.tsx'
-import { EVERYBODY, peopleQuery, type AskedPeople } from '../asked.ts'
+import { EVERYBODY, pathToTimes, peopleQuery, type AskedPeople } from '../asked.ts'
+import { givenWords, roleName, RUNTIME_ROLES } from '../words.ts'
+import { FindPerson } from './FindPerson.tsx'
+import { GiveRole, TakeRole, type TakenRole } from './RoleDialogs.tsx'
 
 type Person = Answer<'people.list'>['people'][number]
-
-const ROLE_NAMES: Record<string, TextKey> = { builder: 'role.builder', approver: 'role.approver', operator: 'role.operator', auditor: 'role.auditor', administrator: 'role.administrator' }
 
 export interface PeopleProps {
   area: AreaOfMe
@@ -33,19 +37,26 @@ export interface PeopleProps {
 }
 
 export function People({ area, me, asked, go }: PeopleProps) {
-  const { t, language } = useTexts()
+  const texts = useTexts()
+  const { t, language } = texts
   const known = useAnswer('people.list', { params: { area: area.id }, query: peopleQuery(asked) })
   const { data, refresh } = known
   const isAsked = asked.person + asked.role + asked.after !== ''
   const isLong = useIsLong(isAsked || data?.more === true)
   const heading = useRef<HTMLHeadingElement>(null)
-  const [gone, setGone] = useState<{ name: string } | null>(null)
-  const roleName = (role: string): string => (ROLE_NAMES[role] ? t(ROLE_NAMES[role]) : role)
+  /** What was done last, in words. */
+  const [done, setDone] = useState<string | null>(null)
   const isAdministrator = area.roles.includes('administrator')
   const isThere = ({ id }: Person): boolean => data?.people.some((one) => one.id === id) !== false
   const [onGone, onLost] = useLostRemoval(JSON.stringify(asked), known.at, isThere, ({ name }) => {
-    setGone({ name })
+    setDone(t('access.hasLeft.done', { name: visible(name) }))
     // its button is not there any more
+    heading.current?.focus()
+  })
+  const hasStill = ({ person, role }: TakenRole): boolean => data?.people.some(({ id, roles }) => id === person.id && roles.some((given) => given.role === role && given.source === 'hand')) !== false
+  const [onTaken, onTakeLost] = useLostRemoval(JSON.stringify(asked), known.at, hasStill, ({ person, role }) => {
+    const stays = person.roles.some((given) => given.role === role && given.source !== 'hand')
+    setDone(t(stays ? 'access.take.stays' : 'access.take.done', { name: visible(person.name), role: roleName(texts, role) }))
     heading.current?.focus()
   })
   return (
@@ -53,8 +64,13 @@ export function People({ area, me, asked, go }: PeopleProps) {
       <h2 ref={heading} tabIndex={-1} id="people" className="mb-2 text-label-lg font-semibold">
         {t('access.people')}
       </h2>
-      <Said when={gone} className="mb-3 empty:hidden">
-        {gone && <Notice kind="good">{t('access.hasLeft.done', { name: visible(gone.name) })}</Notice>}
+      <p className="mb-3 text-label">
+        <Link to={pathToTimes(area.id)} className="text-link underline underline-offset-2 hover:no-underline">
+          {t('access.times')}
+        </Link>
+      </p>
+      <Said when={done} className="mb-3 empty:hidden">
+        {done && <Notice kind="good">{done}</Notice>}
       </Said>
       {isLong && (
         <ListForm
@@ -70,9 +86,9 @@ export function People({ area, me, asked, go }: PeopleProps) {
           <ListField label={t('access.people.role')} className="basis-48">
             <select name="role" className={FIELD}>
               <option value="">{t('access.people.role.any')}</option>
-              {[...new Set([...Object.keys(ROLE_NAMES), ...area.roles, ...(asked.role ? [asked.role] : [])])].map((role) => (
+              {[...new Set([...RUNTIME_ROLES, ...area.roles, ...(asked.role ? [asked.role] : [])])].map((role) => (
                 <option key={role} value={role}>
-                  {roleName(role)}
+                  {roleName(texts, role)}
                 </option>
               ))}
             </select>
@@ -86,9 +102,30 @@ export function People({ area, me, asked, go }: PeopleProps) {
             <li key={person.id} className="px-4 py-3">
               <p className="font-medium break-words">{visible(person.name)}</p>
               {person.email && <p className="text-label break-all text-secondary">{person.email}</p>}
-              <p className="text-label break-words">{person.roles.map(({ role, source }) => (source === 'group' ? t('access.roleFromGroup', { role: roleName(role) }) : roleName(role))).join(', ')}</p>
+              <ul className="my-2 space-y-2">
+                {person.roles.map((given) => (
+                  <li key={`${given.role} ${given.source}`} data-role={given.role} className="flex flex-wrap items-start justify-between gap-x-4 gap-y-1">
+                    <div className="min-w-0 text-label wrap-anywhere">
+                      <p>{roleName(texts, given.role)}</p>
+                      <p className="text-secondary">{t('access.since', { at: momentIn(language, Date.parse(given.since)), how: givenWords(texts, given) })}</p>
+                      {given.reason !== null && <p className="text-secondary">{t('access.reason', { reason: visible(given.reason) })}</p>}
+                    </div>
+                    {isAdministrator && given.source === 'hand' && <TakeRole area={area.id} person={person} role={given.role} at={known.at} refresh={refresh} onTaken={onTaken} onLost={onTakeLost} heading={() => heading.current} />}
+                  </li>
+                ))}
+              </ul>
               {person.lastSeenAt && <p className="text-label text-secondary">{t('access.lastSeen', { at: momentIn(language, Date.parse(person.lastSeenAt)) })}</p>}
-              {isAdministrator && person.id !== me && <HasLeft area={area.id} person={person} at={known.at} refresh={refresh} onGone={onGone} onLost={onLost} />}
+              <p className="mt-1 text-label">
+                <Link to={pathToTimes(area.id, { search: person.email ?? person.name })} className="text-link underline underline-offset-2 hover:no-underline">
+                  {t('access.times.of', { name: visible(person.name) })}
+                </Link>
+              </p>
+              {isAdministrator && (
+                <div className="mt-2 flex flex-wrap items-start gap-2">
+                  <GiveRole area={area.id} person={person} at={known.at} refresh={refresh} onDone={setDone} />
+                  {person.id !== me && <HasLeft area={area.id} person={person} at={known.at} refresh={refresh} onGone={onGone} onLost={onLost} />}
+                </div>
+              )}
             </li>
           ))}
         </ul>
@@ -98,6 +135,7 @@ export function People({ area, me, asked, go }: PeopleProps) {
           on={data?.next ? { text: t('agents.list.more'), go: () => go({ ...asked, after: data.next! }) } : null}
         />
       </KnownPart>
+      {isAdministrator && <FindPerson area={area.id} people={data?.people ?? []} at={known.at} refresh={refresh} onDone={setDone} />}
     </section>
   )
 }
@@ -136,7 +174,7 @@ function HasLeft({ area, person, at, refresh, onGone, onLost }: HasLeftProps) {
     await refresh()
   }
   return (
-    <div className="mt-2">
+    <div className="min-w-0">
       <Lingers isShown={state === 'idle'}>
         <Button
           autoFocus={wasAsked.current}

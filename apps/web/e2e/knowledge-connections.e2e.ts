@@ -24,6 +24,7 @@ import { gotoReady } from './support/load.ts'
 import { platformClient } from './support/platform.ts'
 import { browserStorageText, en } from './support/session-checks.ts'
 import { stack } from './support/stack.ts'
+import { filesHere, openFile } from './specs/support/knowledge-page.ts'
 
 const words = (key: string, values?: Record<string, string | number>) => en(`web.settings.connections.${key}`, values)
 const connections = (org: TestOrg) => `/o/${org.slug}/settings/connections`
@@ -304,11 +305,15 @@ test('files name the connection they came through; removing it asks what happens
   await filesThrough(connection.id, project.id, org.id, 3)
 
   // the first Specs page of a development server takes its time to load
-  const openKnowledge = () => gotoReady(page, `/o/${org.slug}/specs/HAN/knowledge`, () => expect(page.getByText('Chapter 1.md').first()).toBeVisible({ timeout: 45_000 }))
-  await openKnowledge()
+  const openKnowledge = (files: number) => gotoReady(page, `/o/${org.slug}/specs/HAN/knowledge`, async () => expect(await filesHere(page)).toBe(files))
+  const chapters = [1, 2, 3].map((n) => `Chapter ${n}.md`)
+  await openKnowledge(3)
   // with its tenant, which tells two connections of one name apart (SRC-8)
-  await expect(page.locator('[data-knowledge-source-connection]')).toHaveText(Array.from({ length: 3 }, () => en('specs.knowledge.source.through', { connection: 'Company SharePoint (fabrikam.onmicrosoft.test)' })))
-  await expect(page.locator('[data-knowledge-source-disconnected]')).toHaveCount(0)
+  for (const name of chapters) {
+    const file = await openFile(page, name)
+    await expect(file.locator('[data-knowledge-source-connection]')).toHaveText(en('specs.knowledge.source.through', { connection: 'Company SharePoint (fabrikam.onmicrosoft.test)' }))
+    await expect(file.locator('[data-knowledge-source-disconnected]')).toHaveCount(0)
+  }
 
   await openPage(page, org)
   await expect(card(page, 'Company SharePoint')).toContainText(words('files_other', { count: 3 }))
@@ -326,9 +331,12 @@ test('files name the connection they came through; removing it asks what happens
   await expect(page.getByText(words('removedKept_other', { name: 'Company SharePoint', count: 5 }))).toBeVisible()
   await expect(card(page, 'Company SharePoint')).toHaveCount(0)
 
-  await openKnowledge()
-  await expect(page.locator('[data-knowledge-source-disconnected]')).toHaveText(Array.from({ length: 5 }, () => en('specs.knowledge.source.disconnected')))
-  await expect(page.locator('[data-knowledge-source-connection]')).toHaveCount(0)
+  await openKnowledge(5)
+  for (const name of [...chapters, 'Annex 1.md', 'Annex 2.md']) {
+    const file = await openFile(page, name)
+    await expect(file.locator('[data-knowledge-source-disconnected]')).toHaveText(en('specs.knowledge.source.disconnected'))
+    await expect(file.locator('[data-knowledge-source-connection]')).toHaveCount(0)
+  }
 })
 
 test('SRC-9: the end of the sign-in is said before it comes; when the person who looks after it leaves, an Owner takes it; a refused one says since when', async ({ page, org, addMember, signInAs }) => {

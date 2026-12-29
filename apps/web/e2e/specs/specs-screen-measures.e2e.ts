@@ -45,7 +45,8 @@ const spec = (tab: string) => (shop: BigProject) => `/s/${shop.specs[0]!.slug}/$
 
 const PAGES: Record<string, Row> = {
   // The 22 places of a project
-  'specs': { path: '', content: '[data-spec-list-section]', today: { wide: [546, 24], laptop: [546, 24], phone: [940, 17] }, presses: { today: 0, target: 1, to: '/requirements' } },
+  // The home: what the project is in one sentence, and then its five numbers
+  'specs': { path: '', content: '[data-stages] [data-stage]', reached: ['first', 'controls'], target: { wide: [167, 15], laptop: [167, 15], phone: [226, 15] }, today: { wide: [546, 24], laptop: [546, 24], phone: [940, 17] }, presses: { today: 0, target: 1, to: '/requirements' } },
   // The page Requirements of the new screens: the four lists, the two views and the filters are one line above the table, and its headings are what
   // is measured. Before: 200 and 13 on a computer to the line, on a phone 450 to the table
   'list of requirements': { path: '/requirements', content: '[data-spec-list]', reached: ['first', 'controls'], target: { wide: [182, 18], laptop: [182, 18], phone: [342, 15] }, today: { wide: [546, 24], laptop: [546, 24], phone: [940, 17] } },
@@ -59,7 +60,8 @@ const PAGES: Record<string, Row> = {
   // The six lists of the tests with the search and the filters are one line above the table, and its headings are what is measured: 10 controls
   // of the header and the bar, and 8 in the line. On a phone the lists take two lines, the search one, the filters one, and the tick one
   'tests': { path: '/tests', content: '[data-tests-table]', reached: ['first', 'controls'], target: { wide: [180, 18], laptop: [206, 18], phone: [342, 15] }, today: { wide: [478, 34], laptop: [478, 34], phone: [995, 27] }, presses: { today: 1, target: 1 } },
-  'feedback': { path: '/feedback', content: '[data-feedback-table]', today: { wide: [444, 28], laptop: [444, 28], phone: [731, 18] }, presses: { today: 1, target: 1 } },
+  // The themes that grow stand at the left; on a phone they are the page
+  'feedback': { path: '/feedback', content: '[data-desk-list]', reached: ['first', 'controls'], today: { wide: [444, 28], laptop: [444, 28], phone: [731, 18] }, presses: { today: 1, target: 1 } },
   // The project's lists are one line; below it the name of the group and what it is for, above its first document. On a phone the lists take two
   'product': { path: '/product', content: '[data-product-list]', reached: ['first', 'controls'], target: { wide: [212, 15], laptop: [212, 15], phone: [318, 15] }, today: { wide: [347, 24], laptop: [347, 23], phone: [594, 14] }, presses: { today: 1, target: 2 } },
   // The project's four lists and the three orders of the tree with their search are one line: 8 controls, after 10 of the header and the bar. On a
@@ -86,15 +88,16 @@ const PAGES: Record<string, Row> = {
   'sources to check': { path: '/sources-to-check', content: '[data-check-empty]', reached: ['first', 'controls'], target: { wide: [217, 15], laptop: [217, 15], phone: [248, 15] }, today: { wide: [489, 21], laptop: [489, 21], phone: [625, 11] }, presses: { today: 2, target: 2 } },
   // The two views of the demands are one line above the lists
   'demands': { path: '/demands', content: '[data-demand-lists]', reached: ['first', 'controls'], target: { wide: [185, 15], laptop: [185, 15], phone: [223, 15] }, today: { wide: [439, 24], laptop: [439, 24], phone: [632, 14] }, presses: { today: 2, target: 2 } },
-  // The three columns begin below the line that says what the plan holds and how much of it is confirmed; on a phone its parts take a line each
-  'scope': { path: '/scope', content: '[data-scope-columns]', reached: ['first', 'controls'], target: { wide: [230, 15], laptop: [230, 15], phone: [435, 15] }, today: { wide: [664, 25], laptop: [664, 25], phone: [870, 18] }, presses: { today: 2, target: 2 } },
+  // What the board shows and the button of its days stand on one line above the columns; on a phone they take a line each
+  'scope': { path: '/scope', content: '[data-scope-columns]', reached: ['first', 'controls'], target: { phone: [200, 15] }, today: { wide: [664, 25], laptop: [664, 25], phone: [870, 18] }, presses: { today: 2, target: 2 } },
   // A phone starts no higher: the header, the name of the project and the bar take 154 pixels
   'releases': { path: '/releases', content: '[data-releases-list]', reached: ['first', 'controls'], target: { phone: [173, 15] }, today: { wide: [355, 22], laptop: [355, 22], phone: [548, 12] }, presses: { today: 2, target: 2 } },
-  // The state, the filters and the time this quarter are one line above the list; on a phone two
-  'changes': { path: '/changes', content: '[data-changes-list]', reached: ['first', 'controls'], target: { wide: [183, 15], laptop: [183, 15], phone: [257, 15] }, today: { wide: [439, 28], laptop: [439, 28], phone: [690, 18] }, presses: { today: 2, target: 2 } },
+  // A state is a choice only when it leaves some of the requests, and here there is one: the list is the first thing below the bar
+  'changes': { path: '/changes', content: '[data-changes-list]', reached: ['first', 'controls'], target: { phone: [173, 15] }, today: { wide: [439, 28], laptop: [439, 28], phone: [690, 18] }, presses: { today: 2, target: 2 } },
   // The filters are one line above the first day
   'history': { path: '/history', content: '[data-history-day]', reached: ['first', 'controls'], target: { wide: [175, 15], laptop: [175, 15], phone: [214, 15] }, today: { wide: [441, 27], laptop: [441, 27], phone: [711, 17] }, presses: { today: 2, target: 2 } },
-  'settings': { path: '/settings/general', content: '[data-project-settings] form', today: { wide: [342, 21], laptop: [342, 21], phone: [528, 11] }, presses: { today: 2, target: 1 } },
+  // The name of the part and one sentence on what it is for stand above its first field; on a phone the choice of the part too
+  'settings': { path: '/settings/general', content: '[data-project-settings] form', reached: ['first', 'controls'], target: { wide: [214, 15], laptop: [214, 15], phone: [323, 15] }, today: { wide: [342, 21], laptop: [342, 21], phone: [528, 11] }, presses: { today: 2, target: 1 } },
   // The kinds of documents
   'spec': { path: spec('requirements'), content: PAPER, reached: ['first', 'controls'], today: { wide: [728, 75], laptop: [743, 74], phone: [1135, 45] }, live: '[data-presence="2"]' },
   // The panel brings its own controls: its tabs, a new chat, the older ones, close. On a phone it covers the page
@@ -109,19 +112,23 @@ const PAGES: Record<string, Row> = {
   'component of the design': { path: '/design/components/Checkout', content: '.frame-column', reached: ['first', 'controls'], today: { wide: [255, 22], laptop: [255, 21], phone: [327, 12] } },
   'knowledge file': { path: shop => `/knowledge/${shop.files[0]}`, content: DOCUMENT, reached: ['first', 'controls'], today: { wide: [251, 9], laptop: [251, 9], phone: [233, 6] } },
   // The pages of one thing
-  'board': { path: '/items/board', content: '[data-board-region]', today: { wide: [398, 35], laptop: [398, 35], phone: [836, 28] } },
+  // On a phone the views take one line and the search with the filters another
+  'board': { path: '/items/board', content: '[data-board-region]', reached: ['first', 'controls'], target: { phone: [191, 15] }, today: { wide: [398, 35], laptop: [398, 35], phone: [836, 28] } },
   // On a phone the fields are a line of chips between the title and the purpose (WRK-2)
   'work item': { path: shop => `/items/${shop.items[9]}`, content: '[data-item-section="purpose"] [data-comment-body]', reached: ['first', 'controls'], target: { phone: [280, 15] }, today: { wide: [788, 41], laptop: [788, 40], phone: [1610, 34] } },
   // The second thing of the page: title and purpose come first, and the four fields stand beside the purpose, not above it
   'criteria of a work item': { path: shop => `/items/${shop.items[9]}`, content: '[data-item-section="acceptance"] [data-comment-body]', reached: ['first', 'controls'], target: { wide: [231, 18], laptop: [231, 18], phone: [368, 15] }, today: { wide: [858, 44], laptop: [858, 43], phone: [1698, 35] } },
   // The steps come first, under their own heading
   'test case': { path: '/tests/cases/1', content: '[data-case-step-list]', reached: ['first', 'controls'], target: { wide: [172, 15], laptop: [172, 15], phone: [210, 15] }, today: { wide: [692, 30], laptop: [692, 29], phone: [1001, 23] } },
-  // Executions or bugs, the search and the filters are one line above the table, and its headings are what is measured; on a phone three lines
+  // Executions or bugs, the search and the filters are one line above the table, and its headings are what is measured; on a phone three lines,
+  // and then the box for all of them
   'test run': { path: shop => `/tests/runs/${shop.testRunId}`, content: '[data-run-table]', reached: ['first', 'controls'], target: { wide: [178, 15], laptop: [178, 15], phone: [294, 15] }, today: { wide: [652, 41], laptop: [652, 40], phone: [1112, 31] } },
   // The three views of the feedback, the filters and the order are one line above the list; on a phone two, the first of them with two lines of words
   'themes': { path: '/feedback/themes', content: '[data-themes-list]', reached: ['first', 'controls'], target: { wide: [183, 15], laptop: [183, 15], phone: [295, 15] }, today: { wide: [443, 26], laptop: [443, 26], phone: [588, 16] } },
-  'theme': { path: shop => `/feedback/themes/${shop.themes[0]}`, content: '[data-theme-item]', today: { wide: [991, 38], laptop: [1009, 37], phone: [1409, 25] } },
-  'feedback item': { path: shop => `/feedback/${shop.feedback[0]}`, content: '[data-feedback-body]', today: { wide: [353, 24], laptop: [353, 23], phone: [496, 14] } },
+  // The question stands below the key and the title of the theme; on a phone the way back to the list stands above them
+  'theme': { path: shop => `/feedback/themes/${shop.themes[0]}`, content: '[data-desk-question]', reached: ['first', 'controls'], target: { wide: [198, 15], laptop: [198, 15], phone: [285, 15] }, today: { wide: [991, 38], laptop: [1009, 37], phone: [1409, 25] } },
+  // The same, and who sent it, how, when and what became of it
+  'feedback item': { path: shop => `/feedback/${shop.feedback[0]}`, content: '[data-feedback-body]', reached: ['first', 'controls'], target: { wide: [267, 15], laptop: [267, 15], phone: [349, 15] }, today: { wide: [353, 24], laptop: [353, 23], phone: [496, 14] } },
   'automation': { path: shop => `/automations/${shop.automationId}`, content: '[data-automation-form]', reached: ['first', 'controls'], target: { phone: [172, 15] }, today: { wide: [593, 26], laptop: [611, 25], phone: [788, 16] } },
   'run of an automation': { path: shop => `/automations/runs/${shop.automationRunId}`, content: '[data-run-reason], [data-automation-run-page] dl', reached: ['first', 'controls'], today: { wide: [287, 22], laptop: [317, 21], phone: [502, 12] } },
 }

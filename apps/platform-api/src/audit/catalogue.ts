@@ -7218,6 +7218,18 @@ export const AUDIT_ACTIONS = {
     description: 'A person opened the trial in their browser. What they do in it is in the record of the trial itself.',
     sample: {},
   },
+  'studio.trial.release_sent': {
+    targetType: 'studio_trial',
+    details: z.strictObject({ projectId: Uuid, releaseId: Uuid, version: ReleaseNumber, digest: ReleaseDigest }),
+    description: 'A person sent a release that was signed to the trial of the organisation, where it is installed and activated (HST-2).',
+    sample: { projectId: '01934f5e-7a1b-7c3d-8e9f-000000000f02', releaseId: '01934f5e-7a1b-7c3d-8e9f-000000000f03', version: '1.0.0', digest: SAMPLE_RELEASE_DIGEST },
+  },
+  'studio.trial.release_active': {
+    targetType: 'studio_trial',
+    details: z.strictObject({ releaseId: Uuid, version: ReleaseNumber, digest: ReleaseDigest }),
+    description: 'A release that a person sent to the trial is active there, and the made-up systems that it needs answer.',
+    sample: { releaseId: '01934f5e-7a1b-7c3d-8e9f-000000000f03', version: '1.0.0', digest: SAMPLE_RELEASE_DIGEST },
+  },
   'studio.trial.end_asked': {
     targetType: 'studio_trial',
     details: z.strictObject({}),
@@ -7233,7 +7245,7 @@ export const AUDIT_ACTIONS = {
   'studio.runtime.ordered': {
     targetType: 'studio_runtime',
     details: z.strictObject({ kind: z.enum(['try', 'tests', 'judge', 'tables', 'fields', 'text', 'simulate', 'classify', 'groups', 'improve']), orderId: Uuid, projectId: Uuid, version: Count }),
-    description: 'A person let a Runtime run a version of a project in a test area: one try of it, its tests, a judge that looks at marked answers, a model that says how sure it is of marked cases (`classify`), a look into a test database (`tables`), the question which fields the company has in a system (`fields`), a round of simulated users (`simulate`), a look at what goes wrong in real work (`groups`), or a change that is tried for it (`improve`).',
+    description: 'A person let a Runtime run a version of a project in a test area: one try of it, its tests (also when somebody at the Runtime asked for them, and then the actor is the system `studio-link`), a judge that looks at marked answers, a model that says how sure it is of marked cases (`classify`), a look into a test database (`tables`), the question which fields the company has in a system (`fields`), a round of simulated users (`simulate`), a look at what goes wrong in real work (`groups`), or a change that is tried for it (`improve`).',
     sample: { kind: 'try', orderId: '01934f5e-7a1b-7c3d-8e9f-000000000f01', projectId: '01934f5e-7a1b-7c3d-8e9f-000000000f02', version: 7 },
   },
   'studio.runtime.order_stopped': {

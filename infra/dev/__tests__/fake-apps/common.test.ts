@@ -140,6 +140,14 @@ describe('an order of a fault', () => {
     expect(apps.waitingFaults()).toEqual([])
   })
 
+  it('can name what the call says, where a question and a change go the same way', async () => {
+    const say = (text: string) => ask(`${apps.at('slack.com')}/api/chat.postMessage`, 'POST', { channel: 'C0GENERAL', text }, BOT)
+    apps.fault({ fault: 'error_500', says: 'mutation' })
+    expect((await say('a question')).status).toBe(200)
+    expect((await say('a mutation')).status).toBe(500)
+    expect((await say('a mutation')).status).toBe(200)
+  })
+
   it('uses up the oldest first, and is taken back by DELETE', async () => {
     apps.fault({ fault: 'error_500' })
     apps.fault({ fault: 'limit_429' })
@@ -150,7 +158,7 @@ describe('an order of a fault', () => {
   })
 
   it('is refused with a sentence when it is wrong, and then nothing is ordered', async () => {
-    const wrong: unknown[] = [null, [], 'text', {}, { fault: 'fire' }, { fault: 'slow', ms: -1 }, { fault: 'slow', ms: 1.5 }, { fault: 'error_500', times: 0 }, { fault: 'error_500', times: 100_001 }, { fault: 'error_500', time: 1 }, { fault: 'error_500', service: 'fax' }, { fault: 'error_500', ms: 5 }, { fault: 'error_500', path: '' }, { fault: 'error_500', method: 'P OST' }, { fault: 'wrong_signature', method: 'POST' }, { fault: 'small_pages', size: 0 }, { fault: 'wrong_shape', as: 'xml' }, { fault: 'limit_429', retry_after: 'soon' }]
+    const wrong: unknown[] = [null, [], 'text', {}, { fault: 'fire' }, { fault: 'slow', ms: -1 }, { fault: 'slow', ms: 1.5 }, { fault: 'error_500', times: 0 }, { fault: 'error_500', times: 100_001 }, { fault: 'error_500', time: 1 }, { fault: 'error_500', service: 'fax' }, { fault: 'error_500', ms: 5 }, { fault: 'error_500', says: '' }, { fault: 'error_500', says: 1 }, { fault: 'sent_twice', says: 'x' }, { fault: 'error_500', path: '' }, { fault: 'error_500', method: 'P OST' }, { fault: 'wrong_signature', method: 'POST' }, { fault: 'small_pages', size: 0 }, { fault: 'wrong_shape', as: 'xml' }, { fault: 'limit_429', retry_after: 'soon' }]
     for (const order of wrong) {
       expect(() => readFaultOrder(order, 1)).toThrow(BadOrder)
       const got = await ask(`${apps.url}/_dev/faults`, 'POST', order)

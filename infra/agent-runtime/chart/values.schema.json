@@ -117,7 +117,8 @@
             "processors": { "type": "number" },
             "limits": { "type": "object" },
             "sitesInside": { "$ref": "#/definitions/names" },
-            "unreachable": { "type": "array", "items": { "type": "object" } }
+            "unreachable": { "type": "array", "items": { "type": "object" } },
+            "network": { "type": "object" }
           }
         },
         "controlPlane": {
@@ -127,6 +128,32 @@
         },
         "targets": { "$ref": "#/definitions/targets" },
         "resources": { "type": "object" }
+      }
+    },
+    "browser": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "enabled": { "type": "boolean" },
+        "image": {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "repository": { "type": "string", "pattern": "^[^@\\s]*$" },
+            "digest": { "type": "string", "pattern": "^(sha256:[0-9a-f]{64})?$" },
+            "tag": { "type": "string" }
+          }
+        },
+        "settings": {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "most": { "type": "integer", "minimum": 1 },
+            "warm": { "type": "integer", "minimum": 0 },
+            "processors": { "type": "number" },
+            "limits": { "type": "object" }
+          }
+        }
       }
     },
     "office": {

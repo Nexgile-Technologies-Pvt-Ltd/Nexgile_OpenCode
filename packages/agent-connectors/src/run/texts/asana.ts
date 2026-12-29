@@ -11,7 +11,15 @@ import { type Block, inBold, type Inline, inRuns, type Parts, rawOf, There } fro
 export function readAsana(text: string | null | undefined): { blocks: Block[]; there: There<string> } {
   const there = new There<string>()
   const reader = new HtmlReader(there, { hasLines: true, own })
-  return { blocks: reader.blocks(tagsIn(text ?? '')), there }
+  return { blocks: reader.blocks(tagsIn(text ?? '')).map(withHead), there }
+}
+
+/** Asana has no head of a table. One whose first row is as `inBold` writes it was meant so, by us too. */
+function withHead(block: Block): Block {
+  if (block.kind !== 'table' || block.head || block.rows.length < 2) return block
+  const [first, ...rows] = block.rows as [Inline[][], ...Inline[][][]]
+  const isBold = first.every((cell) => cell.every((piece) => piece.kind !== 'text' || (piece.strong === true) !== (piece.code === true))) && first.some((cell) => cell.some((piece) => piece.kind === 'text' && piece.strong))
+  return isBold ? { ...block, head: first.map((cell) => cell.map((piece) => (piece.kind === 'text' ? { ...piece, strong: undefined } : piece))), rows } : block
 }
 
 function own({ name, attrs, inside, raw }: Tag, _look: Look, { there }: HtmlReader<string>): Array<Block | Inline> | null {

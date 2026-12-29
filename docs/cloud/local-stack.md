@@ -173,7 +173,9 @@ bun run admin flags set studio.gaps.hst --allow-org acme-dev
 Then open http://localhost:5180/o/acme-dev/studio/runtimes/trial and ask for one. Its Console answers at
 `http://<label>.trials.localhost:4100`. Sign in as `operator@nexgile.test` to see the page as an operator of Nexgile does.
 `local:dev` starts no fake model: set `STUDIO_TRIALS_MODEL_ADDRESS` and `STUDIO_TRIALS_MODEL_KEY` in `infra/.env.local`, or
-run `bun infra/dev/fake-llm.ts`. A trial ends with the platform's program, and goes on after its next start. **End the
+run `bun infra/dev/fake-llm.ts`. The fake model reads no question: an agent of a workflow gets the first answer that fits what
+it has to say, and somebody who talks with an agent gets one sentence. The made-up systems of a trial are programs of this
+machine too. The Console of a trial is the last one that was built (`cd apps/agent-console && bun run build`). A trial ends with the platform's program, and goes on after its next start. **End the
 trial** on the page deletes its database and its folder.
 
 ## Prerequisites
@@ -711,7 +713,7 @@ and 1003, and the three Globex people installation 1002 as well.
 Every `/api/v3` and GraphQL request without a `token` or `bearer` header answers 401, and an
 expired or unknown token answers 401 "Bad credentials".
 
-**The install page.** What New workspace's "Install the Nexgile GitHub App" opens on the local
+**The install page.** What New workspace's "Connect GitHub" opens on the local
 stack (WEB-04). PLT-05's `git.install` answers `<fake>/apps/nexgile-dev/installations/new?state=<state>`,
 so the person sees the page, keeps or changes the account name, chooses repositories and presses
 Install. The fake then:

@@ -154,7 +154,7 @@ export function buildRecheckPrompt(input: RecheckInput): { prompt: string; cut: 
     '3. Name the lines that show a changed or new rule, as they are numbered now.',
     'Say `changed` or `gone` only when the difference shows it, or the lines named under the rule do. What a rule names and the difference does not name is as it was: when lines are gone, look what stood in them before you say that something the rule names went with them.',
     'When you cannot tell, leave the rule out: a person looks at it then.',
-    'Write in the present tense, in the words the feature uses, one sentence for each rule, with the values as the code has them. Say what the product does for people, never how the code does it.',
+    'Write in the present tense, in the words and the language the feature uses (`why` too), one sentence for each rule, with the values as the code has them. Say what the product does for people, never how the code does it.',
     '',
     ...weaknessPrompt('the rules and every `why`'),
     '',

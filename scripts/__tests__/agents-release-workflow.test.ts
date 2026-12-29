@@ -43,6 +43,7 @@ describe('the workflow', () => {
     expect(image.strategy!.matrix.include).toEqual([
       ...machines.map((machine) => ({ image: 'agent-runtime', dockerfile: 'infra/Dockerfile.agent-runtime', ...machine })),
       ...machines.map((machine) => ({ image: 'agent-box', dockerfile: 'infra/agent-runtime/box/Dockerfile', ...machine })),
+      ...machines.map((machine) => ({ image: 'agent-browser', dockerfile: 'infra/agent-runtime/browser/Dockerfile', ...machine })),
       ...machines.map((machine) => ({ image: 'agent-office', dockerfile: 'infra/Dockerfile.agent-runtime', build_args: 'OFFICE=libreoffice', ...machine })),
     ])
     expect(String(step(image, 'Build').with!['build-args'])).toContain('${{ matrix.build_args }}')
@@ -58,15 +59,16 @@ describe('the workflow', () => {
     const sign = 'Sign the images and attest their SBOMs (keyless)'
     const chart = 'The chart, with the images by their digests'
     expect(names(release).slice(-4)).toEqual(['Each image for both processors', sign, chart, 'Keep the chart, the list of images and the SBOMs'])
-    expect(step(release, sign).run).toMatch(/for name in agent-runtime agent-box agent-office; do\s+cosign sign --yes --recursive "\$\(cat "release\/ref-\$name"\)"[\s\S]*cosign attest --yes --type cyclonedx/)
+    expect(step(release, sign).run).toMatch(/for name in agent-runtime agent-box agent-browser agent-office; do\s+cosign sign --yes --recursive "\$\(cat "release\/ref-\$name"\)"[\s\S]*cosign attest --yes --type cyclonedx/)
     expect(step(release, chart).run).toContain('cosign sign --yes "$REGISTRY/charts/nexgile-agents@$digest"')
   })
 
-  test('tries the ways out of the box in gVisor before the image of the box is pushed', () => {
+  test('tries the ways out of a box in gVisor before an image of one is pushed', () => {
     const order = names(image)
     expect(order.indexOf('gVisor for the sealed box')).toBeLessThan(order.indexOf('Release rules'))
+    expect((step(image, 'gVisor for the sealed box') as { if?: string }).if).toBe("${{ matrix.image == 'agent-box' || matrix.image == 'agent-browser' }}")
     expect(step(image, 'gVisor for the sealed box').run).toBe('sudo sh infra/agent-runtime/box/install-gvisor.sh')
-    expect(step(image, 'Release rules').env).toMatchObject({ NEXGILE_IMAGE_ONLY: '${{ matrix.image }}', NEXGILE_IMAGE_AGENT_BOX: '${{ env.TAG }}', NEXGILE_BOX_GVISOR: "${{ matrix.image == 'agent-box' && '1' || '' }}" })
+    expect(step(image, 'Release rules').env).toMatchObject({ NEXGILE_IMAGE_ONLY: '${{ matrix.image }}', NEXGILE_IMAGE_AGENT_BOX: '${{ env.TAG }}', NEXGILE_IMAGE_AGENT_BROWSER: '${{ env.TAG }}', NEXGILE_BOX_GVISOR: "${{ (matrix.image == 'agent-box' || matrix.image == 'agent-browser') && '1' || '' }}" })
   })
 
   test('scans with the same tools and stops at the same findings as the release of the cloud', () => {
@@ -89,27 +91,29 @@ describe('the chart of a release', () => {
   const digest = (one: string) => `sha256:${one.repeat(64)}`
   const runtime = { image: `ghcr.io/acme/agent-runtime@${digest('a')}`, parts: { 'linux/amd64': digest('b'), 'linux/arm64': digest('c') } }
   const box = { image: `ghcr.io/acme/agent-box@${digest('d')}`, parts: { 'linux/amd64': digest('e'), 'linux/arm64': digest('f') } }
+  const browser = { image: `ghcr.io/acme/agent-browser@${digest('3')}`, parts: { 'linux/amd64': digest('4'), 'linux/arm64': digest('5') } }
   const office = { image: `ghcr.io/acme/agent-office@${digest('0')}`, parts: { 'linux/amd64': digest('1'), 'linux/arm64': digest('2') } }
-  const made = { version: '1.4.0', runtime, box, office }
+  const made = { version: '1.4.0', runtime, box, browser, office }
 
   test('names each image by its digest, and says which images there are', () => {
     const folder = writeChart(made, out)
     const text = (file: string) => readFileSync(join(folder, file), 'utf8')
     expect(yaml.load(text('Chart.yaml'))).toMatchObject({ name: 'nexgile-agents', version: '1.4.0', appVersion: '1.4.0' })
-    const values = yaml.load(text('values.yaml')) as { image: object; boxes: { enabled: boolean; image: object }; office: { enabled: boolean; image: object } }
+    const values = yaml.load(text('values.yaml')) as { image: object; boxes: { enabled: boolean; image: object }; browser: { enabled: boolean; image: object }; office: { enabled: boolean; image: object } }
     expect(values.image).toMatchObject({ repository: 'ghcr.io/acme/agent-runtime', digest: digest('a') })
     expect(values.boxes).toMatchObject({ enabled: false, image: { repository: 'ghcr.io/acme/agent-box', digest: digest('d') } })
+    expect(values.browser).toMatchObject({ enabled: false, image: { repository: 'ghcr.io/acme/agent-browser', digest: digest('3') } })
     expect(values.office).toMatchObject({ enabled: false, image: { repository: 'ghcr.io/acme/agent-office', digest: digest('0') } })
-    expect(text('images.txt').split('\n').filter((line) => line && !line.startsWith('#'))).toEqual([runtime.image, box.image, office.image])
-    for (const part of ['agent-runtime@' + digest('b'), 'agent-runtime@' + digest('c'), 'agent-box@' + digest('e'), 'agent-box@' + digest('f'), 'agent-office@' + digest('1'), 'agent-office@' + digest('2')]) expect(text('images.txt')).toContain(`ghcr.io/acme/${part}`)
-    // apart from the six lines with the images it is the chart that was tested
+    expect(text('images.txt').split('\n').filter((line) => line && !line.startsWith('#'))).toEqual([runtime.image, box.image, browser.image, office.image])
+    for (const part of ['agent-runtime@' + digest('b'), 'agent-runtime@' + digest('c'), 'agent-box@' + digest('e'), 'agent-box@' + digest('f'), 'agent-browser@' + digest('4'), 'agent-browser@' + digest('5'), 'agent-office@' + digest('1'), 'agent-office@' + digest('2')]) expect(text('images.txt')).toContain(`ghcr.io/acme/${part}`)
+    // apart from the eight lines with the images it is the chart that was tested
     expect(text('templates/deployment.yaml')).toBe(read('infra/agent-runtime/chart/templates/deployment.yaml'))
     const lines = read('infra/agent-runtime/chart/values.yaml').split('\n')
-    expect(text('values.yaml').split('\n').filter((line, n) => line !== lines[n])).toHaveLength(6)
+    expect(text('values.yaml').split('\n').filter((line, n) => line !== lines[n])).toHaveLength(8)
   })
 
   test('takes no image without a digest, and no word that is no version', () => {
-    for (const which of ['runtime', 'box', 'office'] as const) {
+    for (const which of ['runtime', 'box', 'browser', 'office'] as const) {
       expect(() => writeChart({ ...made, [which]: { ...made[which], image: 'ghcr.io/acme/agent-runtime:1.4.0' } }, out)).toThrow('by its digest')
       expect(() => writeChart({ ...made, [which]: { ...made[which], parts: { 'linux/arm64': '' } } }, out)).toThrow('linux/arm64')
     }

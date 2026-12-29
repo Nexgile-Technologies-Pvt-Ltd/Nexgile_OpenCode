@@ -140,7 +140,7 @@ function startersOf(d: FactSource, settings: StarterSettings): string[] {
     case 'design':
       return designStarters(d.title, type, settings)
     case 'feature':
-      return [newFeatureMarkdown(d.title)]
+      return SPEC_LANGUAGES.map((language) => newFeatureMarkdown(d.title, language))
     case 'system_design': {
       const scope = d.scope ?? 'overview'
       const today = d.createdAt.toISOString().slice(0, 10)

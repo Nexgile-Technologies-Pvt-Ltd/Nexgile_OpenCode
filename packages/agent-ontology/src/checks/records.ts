@@ -77,7 +77,7 @@ export function recordTable(object: EntryContent, answers: readonly AnsweredReco
 }
 
 /** `rows`: each record once. `answers`: as they came, because a key that is there twice is only wrong within one answer. */
-function questionsAbout(rows: readonly Values[], answers: readonly (readonly Values[])[]): RowQuestions {
+export function questionsAbout(rows: readonly Values[], answers: readonly (readonly Values[])[]): RowQuestions {
   return {
     fill: async ({ columns, times, today }) => {
       const values = new Map(columns.map((name) => [name, rows.map((row) => textOf(row[name]))]))

@@ -57,7 +57,7 @@ function MayDo({ agent, orgSlug }: { agent: StudioAgentItem; orgSlug: string }) 
                 </ul>
               )}
             </Said>
-            {helpers.length > 0 && <Said label={t('studio.agents.helpers')} name="helpers"><ul role="list" className="flex min-w-0 flex-wrap gap-x-4 gap-y-1">{helpers.map((helper) => <li key={helper} className="min-w-0"><ShellLink href={studioAgentPath(orgSlug, project.id, helper)} className={`${LINK} wrap-anywhere`}>{helper}</ShellLink></li>)}</ul></Said>}
+            {helpers.length > 0 && <Said label={t('studio.agents.helpers')} name="helpers"><ul role="list" className="flex min-w-0 flex-wrap gap-x-4 gap-y-1">{helpers.map((helper) => <li key={helper} className="min-w-0">{helper.includes('/') ? <span className="wrap-anywhere">{helper}</span> : <ShellLink href={studioAgentPath(orgSlug, project.id, helper)} className={`${LINK} wrap-anywhere`}>{helper}</ShellLink>}</li>)}</ul></Said>}
             {model && <Said label={t('studio.agents.model')} name="model">{written(model)}</Said>}
           </dl>
         </>

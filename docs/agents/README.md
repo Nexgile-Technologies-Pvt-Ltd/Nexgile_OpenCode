@@ -14,7 +14,7 @@ The Runtime works without a line to Studio. Whoever writes code can also make an
 Nobody has to begin with an empty page: Studio's [app store](app-store.md) has whole projects that work, for seven areas of work, and those that your own people put in.
 The first time you open Studio, a [short tour](tours.md) offers to go with you from one of them to a first try. You find it again under **Help**.
 Before you build one, look whether your company has it already: [all agents](agents-list.md) of every project stand in one list.
-What an agent has to know for a task is a [skill](skills.md), with files and programs beside its text. What holds for the whole company, such as how it writes to customers, is written once: [shared texts](shared-texts.md). A project can be for
+What an agent has to know for a task is a [skill](skills.md), with files and programs beside its text. What holds for the whole company, such as how it writes to customers, is written once: [shared texts](shared-texts.md). What belongs to one department and is needed by others is called, not copied: [flows and agents of other packages](other-packages.md). A project can be for
 only some people and groups: [members of a project](project-members.md). During an audit it can be [locked](project-locks.md).
 A large company divides its work into [units](units.md), each with its own people, projects and Runtimes.
 Who has no Runtime yet can ask for one that Nexgile runs for two weeks, with made-up data, where the installation offers it: [try it hosted by Nexgile](trial-runtime.md).

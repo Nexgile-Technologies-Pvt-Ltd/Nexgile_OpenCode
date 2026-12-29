@@ -2,8 +2,10 @@
  * The runs of an area, found by everything that is known of them: the filter in the address, three charts of what it finds, the list itself,
  * and the views that people keep. It stands in areas that have the part `runs`; the others have `RunList`.
  */
-import { useEffect, useState } from 'react'
-import { isInNavigation, maySee, seesAllRuns, type ConsolePageProps } from '../../pages/index.ts'
+import { type ReactNode, useEffect, useState } from 'react'
+import { withLateTexts } from '../../i18n/index.ts'
+import { isHere, isInNavigation, maySee, seesAllRuns, type ConsolePageProps } from '../../pages/index.ts'
+import { OpenPage } from '../../shell/OpenPage.tsx'
 import { areaPath } from '../../state/address.ts'
 import { useAnswer, useConsole, usePlace, useTexts } from '../../state/console.tsx'
 import { Button } from '../../ui/Button.tsx'
@@ -12,6 +14,7 @@ import { Link, LinkButton } from '../../ui/Link.tsx'
 import { ListPages } from '../../ui/ListPages.tsx'
 import { Notice } from '../../ui/Notice.tsx'
 import { KnownPart, Page } from '../../ui/Page.tsx'
+import { useIsWide } from '../../ui/use-is-wide.ts'
 import { Said, useHeard } from '../../ui/Voice.tsx'
 import { addressOf, BAD, type Beside, type Filter, filterOf, isMore, queryOf, withFields, withTime } from '../filter.ts'
 import { timesIn } from '../times.ts'
@@ -25,6 +28,10 @@ const EVERY_MS = 5_000
 /** So many runs are added up in half a second, and nobody has to do that all the time. */
 const MANY_RUNS = 50_000
 const MANY_EVERY_MS = 30_000
+/** From this width on the questions stand beside the list. */
+const BESIDE = 1280
+/** Only for areas that have the part `run_questions`. */
+const ASK = { path: 'runs/ask', load: async () => (await withLateTexts(import('../ask/AskRuns.tsx'), 'runs.ask', 'runs.find')).AskRuns }
 
 export function FindRuns({ area }: Pick<ConsolePageProps, 'area'>) {
   const { t, language } = useTexts()
@@ -65,6 +72,8 @@ export function FindRuns({ area }: Pick<ConsolePageProps, 'area'>) {
   useHeard(() => (list.data && count !== undefined ? (runs.length === 0 ? t('runs.find.nothing') : count) : null), { when: JSON.stringify([filter, before]) })
   const pressedPath = ({ from: first, to: end, isBad }: Pressed): string => pathOf(withFields(withTime(filter, { from: first, to: end }), isBad ? { state: BAD } : {}))
   const isEmpty = found?.hasRuns === false
+  const isBeside = useIsWide(BESIDE)
+  const ask = isHere({ feature: 'run_questions' }, area) && !isEmpty && <OpenPage page={ASK} area={area} filter={filter} choices={choices} isBeside={isBeside} pathOf={(next: Filter) => pathOf(next, { view: '' })} />
   return (
     <Page
       title={t('runs.title')}
@@ -118,7 +127,9 @@ export function FindRuns({ area }: Pick<ConsolePageProps, 'area'>) {
           </KnownPart>
         </div>
       )}
-      <section aria-labelledby="list">
+      {ask && !isBeside && ask}
+      <Beside beside={isBeside && ask}>
+      <section aria-labelledby="list" className={ask && isBeside ? 'min-w-0 flex-1' : undefined}>
         <h2 id="list" className="sr-only">
           {t('runs.find.list')}
         </h2>
@@ -162,7 +173,19 @@ export function FindRuns({ area }: Pick<ConsolePageProps, 'area'>) {
           {runs.length > 0 && <p className="mt-4 text-label text-secondary">{t('runs.find.zone', { zone: timeZone })}</p>}
         </KnownPart>
       </section>
+      </Beside>
     </Page>
+  )
+}
+
+/** The list, with something at its right that stays in sight while somebody goes down the list. */
+function Beside({ beside, children }: { beside: ReactNode; children: ReactNode }) {
+  if (!beside) return children
+  return (
+    <div className="flex items-start gap-4">
+      {children}
+      <div className="sticky top-4 w-80 shrink-0 min-[90rem]:w-[23rem]">{beside}</div>
+    </div>
   )
 }
 

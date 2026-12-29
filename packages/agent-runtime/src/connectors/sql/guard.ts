@@ -79,6 +79,8 @@ export async function openedInTime<T>(signal: AbortSignal, open: () => Promise<T
   }
 }
 
+const sizeOf = (row: ReadonlyArray<string | null>): number => row.reduce((sum, cell) => sum + (cell?.length ?? 0), 0)
+
 /** Collects the rows of an answer up to the limit of rows, and refuses one that is too large. */
 export class Rows {
   readonly all: Array<Array<string | null>> = []
@@ -88,10 +90,15 @@ export class Rows {
 
   /** False: there are more rows than the limit, and no other one is needed. */
   add(row: Array<string | null>): boolean {
-    this.bytes += row.reduce((sum, cell) => sum + (cell?.length ?? 0), 0)
+    this.bytes += sizeOf(row)
     if (this.bytes > MAX_ANSWER_BYTES) throw tooLarge()
     this.all.push(row)
     return this.all.length <= this.limit
+  }
+
+  /** Only the first ones stay: the others come once more in another order. */
+  keepFirst(count: number): void {
+    this.bytes -= this.all.splice(count).reduce((sum, row) => sum + sizeOf(row), 0)
   }
 
   get answer(): { rows: Array<Array<string | null>>; more: boolean } {

@@ -4,10 +4,11 @@
  * area with its rules, as each other connection.
  */
 import { createHmac, randomBytes } from 'node:crypto'
+import type { SettingAnswer, SettingsDesk } from '@nexgile/agent-runtime/area-settings'
 import { type CompanyIndexSettings, aboutStore, connectionOfBase, IndexAway, LEAST_REASON, StoreProblem } from '@nexgile/agent-runtime/connectors/company-index'
 import type { Clock, Json, JsonObject } from '@nexgile/agent-runtime/contracts'
-import { type NotUsable, type TriedIndex, whyNotUsable } from '@nexgile/agent-runtime/search'
-import { listBases, listSources, type Store } from '@nexgile/agent-runtime/store'
+import { type NotUsable, type OwnIndexNow, type OwnIndexWriter, type TriedIndex, type TriedOwn, whyNotUsable } from '@nexgile/agent-runtime/search'
+import { getBase, listBases, listShelfModels, listSources, sizeOfVectors, type Store } from '@nexgile/agent-runtime/store'
 import type { CompanyIndexes } from './company-indexes.ts'
 import type { ConnectionAnswer, SavedConnections } from './saved-connections.ts'
 
@@ -24,14 +25,26 @@ export interface IndexToSave extends IndexToTry {
   reason: string
 }
 
-export type IndexTest = { ok: boolean; /** Why not. */ code: string | null; message: string | null; /** Null: nobody got so far. */ found: TriedIndex | null }
+export type IndexTest = { ok: boolean; /** Why not. */ code: string | null; message: string | null; /** Null: nobody got so far, or the Runtime makes the index itself. */ found: TriedIndex | null; /** What came of a small index that was made for the test. Null: none was. */ wrote: TriedOwn | null }
 type NotTried = Exclude<Awaited<ReturnType<SavedConnections['toTry']>>, { kind: 'ready' }>
 export type IndexRefused = { kind: 'has_documents'; documents: number }
 export type IndexTried = { kind: 'tried'; test: IndexTest } | NotTried | IndexRefused
 export type IndexSaved = Extract<ConnectionAnswer, { kind: 'saved' }> | { kind: 'not_usable'; test: IndexTest } | NotTried | IndexRefused
 
+/** Its connection goes, and the base is searched in the database of the Runtime again. */
+export interface IndexToTakeAway {
+  replaces: number | null
+  reason: string
+  by: string
+  /** What the Runtime has made in the store stays there: a person says so, because the store does not answer. */
+  leave: boolean
+}
+export type IndexTakenAway = { kind: 'gone'; /** Indexes of ours that were deleted in the store. */ dropped: number } | { kind: 'waits'; proposal: string } | { kind: 'not_there' } | { kind: 'only_in_file' } | { kind: 'away'; message: string } | (SettingAnswer & { kind: 'refused' })
+
 interface Parts {
   indexes: CompanyIndexes
+  writer: Pick<OwnIndexWriter, 'now' | 'takeAway' | 'hurry'>
+  desk: Pick<SettingsDesk, 'wouldBe' | 'goBack'>
   saved: Pick<SavedConnections, 'toTry' | 'save'>
   store: Pick<Store, 'inArea'>
   clock: Pick<Clock, 'now'>
@@ -42,12 +55,14 @@ const EACH_MS = 15_000
 const ALL_MS = 60_000
 /** So long a test that went well counts for the same settings with the same secret: somebody reads it, and then keeps the index. */
 const COUNTS_MS = 5 * 60_000
+/** Of the vectors in a test, when the base has none yet. */
+const USUAL_SIZE = 1_024
 /** Stands in the settings for the time of a test, so that they have their form. */
 const NOT_SAID = 'x'.repeat(LEAST_REASON)
 
 export class IndexDesk {
   private readonly right = new Map<string, { at: number; test: IndexTest }>()
-  private readonly own = randomBytes(32)
+  private readonly ofThisProgram = randomBytes(32)
 
   constructor(private readonly parts: Parts) {}
 
@@ -78,7 +93,33 @@ export class IndexDesk {
     }
     const answer = await this.parts.saved.save(areaId, { kind: 'index', name: ready.name, settings: { ...asked.settings, base }, secret: asked.secret, secretEndsAt, test: false, replaces: asked.replaces, reason, by: asked.by })
     if (answer.kind === 'not_right') throw new TypeError('only a database is asked when it is saved')
+    if (answer.kind === 'saved' && answer.saved.proposal === null) await this.parts.writer.hurry(areaId, base)
     return answer
+  }
+
+  /** How far the index is that this base keeps for itself. Null: it has none. */
+  own(areaId: string, base: string): Promise<OwnIndexNow | null> {
+    return this.parts.writer.now(areaId, base)
+  }
+
+  /** What the Runtime has made over there goes first: without the connection nobody could delete it any more. */
+  async takeAway(areaId: string, base: string, { replaces, reason, by, leave }: IndexToTakeAway): Promise<IndexTakenAway> {
+    const { indexes, writer, desk } = this.parts
+    const connection = indexes.connectionOf(areaId, base)
+    if (!connection) return { kind: 'not_there' }
+    const change = { name: `connections.${connection.name}`, replaces, reason, by }
+    const would = await desk.wouldBe(areaId, { ...change, value: null })
+    if (would.kind === 'refused') return would.code === 'unchanged' ? { kind: 'only_in_file' } : would
+    let dropped = 0
+    if (would.kind === 'changed' && !leave) {
+      try {
+        ;({ dropped } = await writer.takeAway(areaId, base, AbortSignal.timeout(ALL_MS)))
+      } catch (error) {
+        return { kind: 'away', message: notTested(error).message! }
+      }
+    }
+    const answer = await desk.goBack(areaId, { ...change, to: 0 })
+    return answer.kind === 'changed' ? { kind: 'gone', dropped } : answer
   }
 
   /** By the rules for settings, with the secret. `form`: what they are held to. */
@@ -90,30 +131,49 @@ export class IndexDesk {
     const whole = { ...form, base }
     const may = await this.parts.saved.toTry(areaId, { kind: 'index', name, settings: whole, secret, test: false, replaces, by })
     if (may.kind !== 'ready') return may
-    const key = createHmac('sha256', this.own).update(JSON.stringify([areaId, base, inOrder(settings), may.secret])).digest('hex')
+    const key = createHmac('sha256', this.ofThisProgram).update(JSON.stringify([areaId, base, inOrder(settings), may.secret])).digest('hex')
     return { kind: 'ready', key, name, settings: whole, matched, secret: may.secret }
   }
 
   private async ask(areaId: string, { key, name, settings, matched, secret }: { key: string; name: string; settings: JsonObject; matched: { fields: boolean; rights: boolean }; secret: string }): Promise<IndexTest> {
     const its = settings as unknown as CompanyIndexSettings
-    const test = await this.look(areaId, name, its, matched, secret === '' ? null : secret)
+    const given = secret === '' ? null : secret
+    const test = await (its.use === 'write' ? this.write(areaId, name, its, given) : this.look(areaId, name, its, matched, given))
     const at = this.parts.clock.now().getTime()
     for (const [other, one] of this.right) if (at - one.at > COUNTS_MS) this.right.delete(other)
     if (test.ok) this.right.set(key, { at, test })
     return test
   }
 
+  private async write(areaId: string, name: string, settings: CompanyIndexSettings, secret: string | null): Promise<IndexTest> {
+    const size = await this.parts.store.inArea(areaId, async (tx) => {
+      const shelf = (await getBase(tx, settings.base))?.shelf
+      const [model] = shelf === undefined ? [] : await listShelfModels(tx, shelf)
+      return model ? sizeOfVectors(tx, { shelf: shelf!, model: model.model }) : null
+    }, 'indexes.size')
+    try {
+      return { ok: true, code: null, message: null, found: null, wrote: await this.parts.indexes.tryOwn(areaId, { name, settings }, secret, { size: size ?? USUAL_SIZE, signal: AbortSignal.timeout(ALL_MS) }) }
+    } catch (error) {
+      return notTested(error)
+    }
+  }
+
   private async look(areaId: string, name: string, settings: CompanyIndexSettings, matched: { fields: boolean; rights: boolean }, secret: string | null): Promise<IndexTest> {
     try {
       const found = await this.parts.indexes.tryOut(areaId, { name, settings }, secret, matched, { withinMs: EACH_MS, signal: AbortSignal.timeout(ALL_MS) })
       const wrong: { code: NotUsable; message: string } | null = whyNotUsable(found, aboutStore(settings.store).title)
-      return { ok: wrong === null, code: wrong?.code ?? null, message: wrong?.message ?? null, found }
+      return { ok: wrong === null, code: wrong?.code ?? null, message: wrong?.message ?? null, found, wrote: null }
     } catch (error) {
-      if (error instanceof IndexAway || error instanceof StoreProblem) return { ok: false, code: error.code, message: error.message, found: null }
-      if (error instanceof DOMException && error.name === 'TimeoutError') return { ok: false, code: 'too_slow', message: `The index did not answer all questions within ${ALL_MS / 1_000} seconds.`, found: null }
-      throw error
+      return notTested(error)
     }
   }
+}
+
+/** What the store has said in place of an answer. Anything else is a mistake of the program. */
+function notTested(error: unknown): IndexTest {
+  if (error instanceof IndexAway || error instanceof StoreProblem) return { ok: false, code: error.code, message: error.message, found: null, wrote: null }
+  if (error instanceof DOMException && error.name === 'TimeoutError') return { ok: false, code: 'too_slow', message: `The store did not answer all questions within ${ALL_MS / 1_000} seconds.`, found: null, wrote: null }
+  throw error
 }
 
 /** Somebody who has not matched the fields yet, or not said who may see the parts, can test the rest already. It is not kept like this. */

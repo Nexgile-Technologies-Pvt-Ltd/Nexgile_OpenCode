@@ -5,8 +5,9 @@
 import type { Json, JsonObject } from '../contracts/json.ts'
 import { type Talk, talkColumns, type TalkRow, toTalk } from './a2a-talks.ts'
 import { toArea, type AreaRow } from './areas.ts'
+import { appendTo } from './area-events.ts'
 import { all, one, pageSize, partOf, sqlOf, type AdminTx } from './internal.ts'
-import type { ReceiverName } from './events.ts'
+import type { AreaEventRow, EventPlace, NewAreaEvent, ReceiverName } from './events.ts'
 import type { RulesChangeOfStore, RulesChoiceRow, RulesRow, RulesVersionRow } from './organization-rules.ts'
 import type { KeyRole } from './people.ts'
 import type { StopRow } from './stops.ts'
@@ -50,6 +51,11 @@ export async function openRunsByArea(tx: AdminTx): Promise<Map<string, number>> 
 /** Where a run belongs. An id of a run is there once in all areas. */
 export async function areaOfRun(tx: AdminTx, runId: string): Promise<string | null> {
   return one(await sqlOf(tx)<{ area: string }>`select area_id as area from runs where id = ${runId}`)?.area ?? null
+}
+
+/** The area whose models they are to run with. Null: nobody here has asked for this order. */
+export async function areaOfAskedTests(tx: AdminTx, id: string): Promise<string | null> {
+  return one(await sqlOf(tx)<{ area: string }>`select area_id as area from asked_tests where id = ${id}`)?.area ?? null
 }
 
 export interface PersonRow {
@@ -156,17 +162,62 @@ export async function rolesInAreas(tx: AdminTx, personId: string): Promise<Array
     where r.person_id = ${personId} and p.deactivated_at is null and a.closed_at is null order by 1, 3`)
 }
 
-/** Puts the roles that a person has through groups in place of the ones from before. Roles that were given by hand stay. */
-export async function setGroupRoles(tx: AdminTx, personId: string, roles: ReadonlyArray<{ area: string; role: string }>, at: Date): Promise<void> {
+/** A role that the settings give: through a group of the sign-in service (`group:<group>`), or an address (`email`). */
+export interface RoleOfSettings {
+  area: string
+  role: string
+  through?: string
+}
+
+/** What changed for a person. `since`: when they got it, for one that they have not any more, and null for a new one. */
+export interface ChangedRole {
+  personId: string
+  area: string
+  role: string
+  through: string | null
+  since: Date | null
+}
+
+/** `appendAreaEvent` from a transaction over all areas, such as a sign-in that changes what somebody may do in several of them. */
+export async function appendAreaEventIn(tx: AdminTx, area: string, make: (place: EventPlace) => NewAreaEvent): Promise<AreaEventRow | null> {
+  return await appendTo(tx, area, make)
+}
+
+/**
+ * Puts the roles that a person has through the settings in place of the ones from before, and says what changed, for the record of each area. Roles that were
+ * given by hand stay. Mostly nothing changes, and then no area is held.
+ */
+export async function setGroupRoles(tx: AdminTx, personId: string, roles: readonly RoleOfSettings[], at: Date): Promise<ChangedRole[]> {
   const sql = sqlOf(tx)
   const wanted = JSON.stringify(roles)
+  const others = all(await sql<{ area: string }>`
+    with wanted as (select x.area, x.role from jsonb_to_recordset(${wanted}::text::jsonb) as x (area text, role text) join areas a on a.id = x.area),
+      has as (select area_id as area, role from area_roles where person_id = ${personId} and source = 'group')
+    select distinct d.area from ((table wanted except table has) union all (table has except table wanted)) d order by 1`).map(({ area }) => area)
+  // through another group now: the role is the same
   await sql`
+    update area_roles r set through = x.through from (select area, role, min(through) as through from jsonb_to_recordset(${wanted}::text::jsonb) as x (area text, role text, through text) group by 1, 2) x
+    where r.person_id = ${personId} and r.source = 'group' and r.area_id = x.area and r.role = x.role and x.through is not null and r.through is distinct from x.through`
+  if (others.length === 0) return []
+  await holdAreas(tx, others)
+  const gone = await sql<ChangedRole>`
     delete from area_roles where person_id = ${personId} and source = 'group'
-      and (area_id, role) not in (select x.area, x.role from jsonb_to_recordset(${wanted}::text::jsonb) as x (area text, role text))`
-  await sql`
-    insert into area_roles (area_id, person_id, role, source, given_at)
-    select distinct x.area, ${personId}, x.role, 'group', ${at}::timestamptz from jsonb_to_recordset(${wanted}::text::jsonb) as x (area text, role text) join areas a on a.id = x.area
-    on conflict (area_id, person_id, role, source) do nothing`
+      and (area_id, role) not in (select x.area, x.role from jsonb_to_recordset(${wanted}::text::jsonb) as x (area text, role text))
+    returning person_id as "personId", area_id as area, role, through, given_at as since`
+  const given = await sql<ChangedRole>`
+    insert into area_roles (area_id, person_id, role, source, given_at, through)
+    select x.area, ${personId}, x.role, 'group', ${at}::timestamptz, min(x.through) from jsonb_to_recordset(${wanted}::text::jsonb) as x (area text, role text, through text) join areas a on a.id = x.area group by x.area, x.role
+    on conflict (area_id, person_id, role, source) do nothing returning person_id as "personId", area_id as area, role, through, null::timestamptz as since`
+  return inOrder([...all(gone), ...all(given)])
+}
+
+/** Whoever takes a role holds its area first, and the record of each area is written at the end, always in this order. */
+async function holdAreas(tx: AdminTx, areas: readonly string[]): Promise<void> {
+  await sqlOf(tx)`select id from areas where id in (select jsonb_array_elements_text(${JSON.stringify(areas)}::text::jsonb)) order by id for no key update`
+}
+const inOrder = (changes: ChangedRole[]): ChangedRole[] => {
+  const place = ({ area, personId, role }: ChangedRole): string => JSON.stringify([area, personId, role])
+  return changes.sort((a, b) => (place(a) < place(b) ? -1 : 1))
 }
 
 export interface SignInRow {
@@ -255,9 +306,16 @@ export async function takeSignInsToCheck(tx: AdminTx, due: { id?: string; before
   return rows.map((row) => ({ ...row, refreshToken: new Uint8Array(row.refreshToken) }))
 }
 
-/** Takes the roles of the settings from people who were not here since `before`: nobody can say any more whether they still have their groups. */
-export async function deleteOldGroupRoles(tx: AdminTx, before: Date): Promise<number> {
-  return (await sqlOf(tx)`delete from area_roles r using people p where p.id = r.person_id and r.source = 'group' and coalesce(p.last_seen_at, p.created_at) < ${before} returning r.role`).length
+/** Takes the roles of the settings from people who were not here since `before`: nobody can say any more whether they still have their groups. Gives them, for the record of each area. */
+export async function deleteOldGroupRoles(tx: AdminTx, before: Date): Promise<ChangedRole[]> {
+  const sql = sqlOf(tx)
+  const areas = all(await sql<{ area: string }>`
+    select distinct r.area_id as area from area_roles r join people p on p.id = r.person_id where r.source = 'group' and coalesce(p.last_seen_at, p.created_at) < ${before}`).map(({ area }) => area)
+  if (areas.length === 0) return []
+  await holdAreas(tx, areas)
+  return inOrder(all(await sql<ChangedRole>`
+    delete from area_roles r using people p where p.id = r.person_id and r.source = 'group' and coalesce(p.last_seen_at, p.created_at) < ${before} and r.area_id in (select jsonb_array_elements_text(${JSON.stringify(areas)}::text::jsonb))
+    returning r.person_id as "personId", r.area_id as area, r.role, r.through, r.given_at as since`))
 }
 
 export async function endSignIn(tx: AdminTx, signInId: string, at: Date): Promise<boolean> {

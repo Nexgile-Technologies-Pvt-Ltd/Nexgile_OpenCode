@@ -489,6 +489,8 @@ interface OpenGrant {
   endsAt: Date
   title: string
   whole: boolean
+  /** SGN-7: a feature with everything under it. */
+  area: boolean
   /** SCP-6: how many questions, for the ones of a set. */
   questions: number | null
 }
@@ -496,7 +498,7 @@ interface OpenGrant {
 /** What an open invitation gives; also to somebody who has a role on another project as a guest, which hides this one from them (SGN-10). */
 async function invitationGrants(tx: OrgTx, invitationId: string, now: Date): Promise<OpenGrant[]> {
   return tx.named('guests.invitation_grants')<OpenGrant>`
-    select gr.role, gr.ends_at as "endsAt", coalesce(d.title, s.title, q.title, p.name) as title, gr.spec_id is null and gr.document_id is null and gr.question_person_id is null as whole,
+    select gr.role, gr.ends_at as "endsAt", coalesce(d.title, s.title, q.title, p.name) as title, gr.spec_id is null and gr.document_id is null and gr.question_person_id is null as whole, gr.with_area as area,
       case when gr.question_person_id is not null then (select count(*)::int from question_asks a where a.org_id = gr.org_id and a.person_id = gr.question_person_id) end as questions
     from org_guest_grants gr join spec_projects p on p.org_id = gr.org_id and p.id = gr.project_id left join spec_documents d on d.org_id = gr.org_id and d.id = gr.document_id left join specs s on s.org_id = gr.org_id and s.id = gr.spec_id
       left join question_set_people qp on qp.org_id = gr.org_id and qp.id = gr.question_person_id left join question_sets q on q.org_id = qp.org_id and q.id = qp.set_id
@@ -517,6 +519,7 @@ export async function lookupInvitation(env: Pick<GuestsEnv, 'db' | 'now'>, found
         orgName: found.orgName.slice(0, 200),
         inviterName: found.inviterName?.slice(0, 200) ?? null,
         ...(first.whole ? { wholeProject: true as const } : {}),
+        ...(first.area ? { withArea: true as const } : {}),
         role: first.role,
         endsOn: lastDayOf(first.endsAt),
         expiresAt: new Date(found.expiresAt).toISOString(),

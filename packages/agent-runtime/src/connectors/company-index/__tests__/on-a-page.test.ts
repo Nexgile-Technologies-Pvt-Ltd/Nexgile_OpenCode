@@ -61,6 +61,12 @@ describe('the test of a connection', () => {
     for (const code of ['sign_in_needed', 'no_login', 'no_secret']) expect(of(await tried(away(code, false)))).toEqual([false, 'reached yes', 'certificate yes', `sign_in ${code}`, 'can_read not_tested', 'no_write not_tested'])
     expect(of(await tried(() => Promise.reject(new StoreProblem('no_index', 'It is not there.'))))).toEqual([false, 'reached yes', 'certificate yes', 'sign_in not_tested', 'can_read no_index', 'no_write not_tested'])
   })
+  test('and does not miss an index that the Runtime has not made yet', async () => {
+    const notMadeYet = await testOfIndex({ title: 'Qdrant', isEncrypted: true, notMadeYet: true }, () => Promise.reject(new StoreProblem('no_index', 'It is not there.')))
+    expect(of(notMadeYet)).toEqual([true, 'reached yes', 'certificate yes', 'sign_in yes', 'can_read yes', 'no_write not_tested'])
+    expect(notMadeYet.steps.find(({ question }) => question === 'can_read')!.message).toBe('The Runtime makes the index as soon as a document has its vectors.')
+    expect(of(await testOfIndex({ title: 'Qdrant', isEncrypted: true, notMadeYet: true }, away('sign_in_needed', false)))[3]).toBe('sign_in sign_in_needed')
+  })
   test('a mistake of the program is not said to be one of the store', async () => {
     expect(await tried(() => Promise.reject(new TypeError('x'))).catch((error: Error) => error.name)).toBe('TypeError')
   })

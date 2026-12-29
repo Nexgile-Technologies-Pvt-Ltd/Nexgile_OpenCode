@@ -337,6 +337,13 @@ describe('what happens with personal data in texts', () => {
     expect(read(topics + models).areas[0]!.content.topics).toEqual([{ name: 'Legal advice', about: 'Advice about a lawsuit.', places: ['to_system'], then: 'refuse' }])
   })
 
+  test('sources of answers need the part that holds the sentences against what was read', () => {
+    const sources = content('{ sources: { below: try_again } }')
+    expect(problems(sources)).toMatchObject([{ field: 'areas.finance.content.sources', message: expect.stringContaining('"answer_sources" under "features"') }])
+    expect(read(sources.replace('    content:', '    features: [answer_sources]\n    content:')).areas[0]!.content.sources).toEqual({ least: '0.8', below: 'try_again' })
+    expect(read(content('{}')).areas[0]!.content.sources).toBeNull()
+  })
+
   test.each([
     ['a place that does not exist', '{ places: { to_models: { email: hide } } }', 'places.to_models', 'is not a setting'],
     ['a kind that does not exist', '{ places: { to_model: { mail: hide } } }', 'places.to_model.mail', 'is not a setting'],
@@ -694,6 +701,14 @@ describe('the business systems of an area', () => {
     const all = problems(withFiles((text) => text.replace(FILES, FILES.replace(from, to))))
     expect(all).toMatchObject([{ field: `areas.finance.connections.${at}`, line: expect.any(Number), message: expect.stringContaining(says) }])
     expect(JSON.stringify(all)).not.toContain('hidden-word')
+  })
+
+  test('an area for tests goes without some, and no other area does', () => {
+    const leaves = (names: string, forTests = true) => withThem((text) => `    connectionsLeftOut: ${names}\n${forTests ? '    forTests: true\n' : ''}${text}`)
+    expect(read(leaves('[erp, warehouse]')).areas.map(({ connectionsLeftOut }) => connectionsLeftOut)).toEqual([['erp', 'warehouse'], []])
+    expect(problems(leaves('[erp]', false))).toMatchObject([{ field: 'areas.finance.connectionsLeftOut', message: expect.stringContaining('only for an area with "forTests: true"') }])
+    expect(problems(leaves('[erp, ledger]'))).toMatchObject([{ field: 'areas.finance.connectionsLeftOut.1', message: 'is also under "connections"' }])
+    expect(problems(leaves('[Ledger]'))).toMatchObject([{ field: 'areas.finance.connectionsLeftOut.0', message: 'is not the name of a connection' }])
   })
 
   const field = 'areas.finance.connections'

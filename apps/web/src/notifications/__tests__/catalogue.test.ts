@@ -172,6 +172,8 @@ describe('linesOf', () => {
     expect(said('setup.handover_finished', { step: 'sign_in', personName: 'Kim', hasNote: true })).toEqual([null, 'inbox.stepDone.sign_in', { name: 'Kim' }])
     expect(said('setup.handover_ending', { step: 'git', personName: 'Kim', opened: true, expiresAt: '2027-01-15T10:00:00.000Z' })).toEqual([null, 'inbox.stepEnds.git', { name: 'Kim', date: 'Jan 15, 2027' }])
     expect(said('member.access_ending', { memberName: 'Eli', endsOn: '2027-01-15' })).toEqual(['Eli', 'inbox.lastDay', { date: 'Jan 15, 2027' }])
+    const added = { projectId: 'p1', projectKey: 'PAY', projectName: 'Payments', role: 'editor' }
+    expect(said('specs.member.added', { ...added, actorName: 'Alex' })).toEqual([null, 'email.specs.member.added.subject', { name: 'Payments', actorName: 'Alex' }])
     expect(said('specs.programme.joined', { projectId: 'p1', projectKey: 'PAY', programmeId: 'g1', programme: 'Tax 2027' })).toEqual(['Tax 2027', 'email.specs.programme.joined.subject', { projectKey: 'PAY' }])
     expect(said('specs.standards.exception_decided', { projectKey: 'PAY', ruleNumber: '2.1', until: '2027-01-15', decision: 'approved' })).toEqual([null, 'email.specs.standards.exception_approved.subject', { ruleNumber: '2.1', projectKey: 'PAY', until: 'Jan 15, 2027' }])
   })

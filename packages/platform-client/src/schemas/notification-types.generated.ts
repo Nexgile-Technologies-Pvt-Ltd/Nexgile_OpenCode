@@ -149,6 +149,7 @@ export const NOTIFICATION_TYPES_PUBLIC: readonly PublicNotificationTypeEntry[] =
   entry('automations.run_as_requested', 'specs', true, true, false),
   entry('automations.paused', 'specs', true, true, false),
   entry('specs.deputy.changed', 'specs', true, true, false),
+  entry('specs.member.added', 'specs', true, true, false),
   entry('specs.programme.joined', 'specs', true, true, false),
   entry('specs.programme.week_sent', 'specs', true, true, false),
   entry('handover.left', 'specs', true, true, false),

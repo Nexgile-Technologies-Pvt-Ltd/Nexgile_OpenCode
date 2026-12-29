@@ -172,7 +172,7 @@ export function foundTitle(texts: Texts, told: ToldAbout, timeZone: string): str
       const said = t(`alerts.found.cost.${when.per!}`, { amount: dollarsIn(language, String(found.usd)) })
       return of === null ? said : t('alerts.found.cost.of', { said, whose: of })
     }
-    case 'budget': return t('alerts.when.budget.one', { budget: quoted(texts, about.budget ?? ''), percent: number('percent') })
+    case 'budget': return t(number('percent') >= 100 && found.subjects === undefined ? 'alerts.found.budget.used_up' : 'alerts.when.budget.one', { budget: quoted(texts, about.budget ?? ''), percent: number('percent') })
     case 'score': return t('alerts.found.score', { whose: of ?? '', score: scoreIn(language, number('score')) })
     case 'connection_away': return t(found.refused === true ? 'alerts.found.connection_refused' : 'alerts.when.connection_away.one', { connection: text('connection') })
     case 'approval_waits': return t('alerts.found.approval_waits', { count: number('waiting'), role: roleTitle(texts, about.role ?? '') })
@@ -198,7 +198,10 @@ export function foundMore(texts: Texts, { asked, found, titles }: Pick<Told, 'as
   switch (when.kind) {
     case 'runs_failed': return [{ name: 'alerts.fact.failed', text: t('alerts.fact.failed.of', { failed: Number(found.failed), count: Number(found.ended) }) }, ...(found.most === undefined ? [] : [{ name: 'alerts.fact.most' as const, text: visible(titles.workflow ?? String(found.most)) }])]
     case 'run_slow': return [{ name: 'alerts.fact.slowest', text: lasting(texts, Number(found.slowestSeconds)) }]
-    case 'budget': return [{ name: 'alerts.fact.until', text: moment('until') }]
+    case 'budget': {
+      const end = (['wait', 'refuse', 'warn'] as const).find((one) => one === found.atEnd)
+      return [...(end === undefined ? [] : [{ name: 'budgets.column.end' as const, text: t(`budgets.end.${end}`) }]), { name: 'alerts.fact.until', text: moment('until') }]
+    }
     case 'score': return [{ name: 'alerts.fact.judged', text: String(found.judged) }]
     case 'approval_waits': return [{ name: 'alerts.fact.oldest', text: moment('oldest') }]
     case 'schedule_late': return [{ name: 'alerts.fact.due', text: moment('due') }]

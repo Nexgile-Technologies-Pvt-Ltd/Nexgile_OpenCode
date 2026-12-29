@@ -1,12 +1,12 @@
 /** The way through the company's sign-in service and back (`src/sign-in/attempts.ts`), and the end of a session. */
-import { addSignIn, endSignIn, findSignIn, putPerson, setGroupRoles, sha256 } from '@nexgile/agent-runtime/store'
+import { addSignIn, endSignIn, findSignIn, putPerson, sha256 } from '@nexgile/agent-runtime/store'
 import { z } from 'zod'
 import { route } from '../http/routes.ts'
 import { errorWords } from '../log.ts'
 import { Attempts, challengeOf, type Context, pathAfter, random, redirect } from '../sign-in/attempts.ts'
 import { refreshPlace } from '../sign-in/checks.ts'
 import { signInPage, type PageKind } from '../sign-in/pages.ts'
-import { rolesFromSettings } from '../sign-in/roles.ts'
+import { giveSettingsRoles, rolesFromSettings } from '../sign-in/roles.ts'
 import { seal } from '../sign-in/sealed.ts'
 import { ServiceDown, SignInRefused, type Identity } from '../sign-in/service.ts'
 import { cookie, cookieName, newSessionToken, readCookie } from '../sign-in/session.ts'
@@ -46,7 +46,7 @@ export async function beginSession({ runtime, request }: Context, issuer: string
     // the browser forgets its old session now, so that one ends
     const old = before === null ? null : await findSignIn(tx, sha256(before), at)
     if (old) await endSignIn(tx, old.id, at)
-    await setGroupRoles(tx, row.id, rolesFromSettings(settings.areas, person), at)
+    await giveSettingsRoles(tx, clock, row.id, rolesFromSettings(settings.areas, person), at)
     const refreshToken = person.refreshToken === null ? null : seal(settings.encryptionKeys, refreshPlace(id), person.refreshToken)
     await addSignIn(tx, { id, personId: row.id, tokenHash: sha256(token), groups: person.groups, refreshToken, at, endsAt: new Date(at.getTime() + lasts) })
     return row

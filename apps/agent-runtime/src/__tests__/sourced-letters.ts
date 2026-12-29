@@ -13,13 +13,13 @@ owner: role:finance-lead
 valid: { from: 2026-01-01, until: null }
 `
 
-/** `sources`: what the file of the agent says about them. */
-export const sourcedLetters = (sources = '{ every_sentence: true }'): Record<string, string> => ({
+/** `sources`: what the file of the agent says about them. Null: nothing. */
+export const sourcedLetters = (sources: string | null = '{ every_sentence: true }'): Record<string, string> => ({
   ...LETTER_FILES,
   'workflows/reply.yaml': LETTER_FILES['workflows/reply.yaml']!
     .replace('letter: { type: string, maxLength: 20000 } }, required: [number, letter]', 'letter: { type: string, maxLength: 20000 }, to: { type: string, maxLength: 200 }, address: { type: string, maxLength: 400 } }, required: [number, letter, to, address]')
     .replace('to: "${steps.write.output.to}", address: "${steps.write.output.address}", born: "${steps.write.output.born}"', 'to: "${input.to}", address: "${input.address}", born: "-"'),
-  'agents/writer.yaml': LETTER_FILES['agents/writer.yaml']!.replace(/^output: .*$/m, 'output: { type: object, properties: { text: { type: string, maxLength: 4000 } }, required: [text] }').replace('tools: []', 'tools: [read:get-order, read:find-rules]').replace('budget:', `sources: ${sources}\nbudget:`),
+  'agents/writer.yaml': LETTER_FILES['agents/writer.yaml']!.replace(/^output: .*$/m, 'output: { type: object, properties: { text: { type: string, maxLength: 4000 } }, required: [text] }').replace('tools: []', 'tools: [read:get-order, read:find-rules]').replace('budget:', sources === null ? 'budget:' : `sources: ${sources}\nbudget:`),
   'tests/comes-back.yaml': LETTER_FILES['tests/comes-back.yaml']!.replace('letter: Hello }', 'letter: Hello, to: Ada Example, address: Example Street 1 }'),
   'ontology/objects/order.yaml': `id: order
 title: Order

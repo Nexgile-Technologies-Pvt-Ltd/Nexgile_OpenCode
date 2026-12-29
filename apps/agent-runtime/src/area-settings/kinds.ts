@@ -12,7 +12,7 @@ import { type Quality, QUALITY_ID, qualitySchema } from '@nexgile/agent-runtime/
 import { type RunQuestionsSetting, USUAL_RUN_QUESTIONS } from '@nexgile/agent-runtime/run-questions'
 import { type UsageRules, USUAL_USAGE } from '@nexgile/agent-runtime/usage'
 import { DOOR_REQUESTS_PER_MINUTE } from '../door-limit.ts'
-import { AREA_VALUES, type AreaSettings, CONFIRM_WITHIN_DAYS, contentSchema, problemOfImproving, problemsOfChecks, readValue, type Settings, withoutPlaces } from '../settings.ts'
+import { AREA_VALUES, type AreaSettings, CONFIRM_WITHIN_DAYS, contentSchema, NEEDS_ANSWER_SOURCES, problemOfImproving, problemsOfChecks, readValue, type Settings, withoutPlaces } from '../settings.ts'
 import { alertsKind } from './alerts.ts'
 import { channelsKind } from './channels.ts'
 import { type AroundConnections, connectionsKind, serverRules, type ServerRules } from './connections.ts'
@@ -110,7 +110,10 @@ export function areaSettingKinds({ areas, checks, models, development, signIn, f
       read: (_id, value) => readValue(contentSchema, value),
       write: writeContentPolicy,
       isNoSecret: (path) => path.length === 3 && path[0] === 'places' && path[2] === 'secret',
-      needs: (_id, would, now) => (would.topics.length > 0 && !(JUDGE in (now('models') as object)) ? [{ path: ['topics'], message: 'needs a model that says whether a text is about them: "models.judge"' }] : []),
+      needs: (id, would, now) => [
+        ...(would.topics.length > 0 && !(JUDGE in (now('models') as object)) ? [{ path: ['topics'], message: 'needs a model that says whether a text is about them: "models.judge"' }] : []),
+        ...(would.sources && !byId.get(id)?.features.includes('answer_sources') ? [{ path: ['sources'], message: NEEDS_ANSWER_SOURCES }] : []),
+      ],
     }),
     doorRequestsPerMinute: most('doorRequestsPerMinute'),
     // cases of this area work in another one then, with made-up data, and the names of what went wrong go to Studio
@@ -183,7 +186,6 @@ export function areaSettingKinds({ areas, checks, models, development, signIn, f
         ]
       },
     }),
-    schedules: schedulesKind({ areas }, aroundSchedules),
     // a file that says no is meant for good: no page lets a case out then
     // a model that the area has already reads numbers that a person may see: it gives no right, and what it may cost is an amount
     runQuestions: oneKind<RunQuestionsSetting>({
@@ -197,6 +199,7 @@ export function areaSettingKinds({ areas, checks, models, development, signIn, f
       write: (value) => ({ ...value }),
       needs: (_id, { model }, now) => (model in (now('models') as object) ? [] : [{ path: ['model'], message: `needs a model with this role: "models.${model}"` }]),
     }),
+    schedules: schedulesKind({ areas }, aroundSchedules),
     testsFromCases: oneKind<boolean>({
       console: { how: 'stricter', than: 'written', join: (file, own) => file && own },
       looser: (from, to) => (to && !from ? [{ path: [], message: 'lets tests of real cases go to Studio' }] : []),

@@ -5101,6 +5101,9 @@ export const ISOLATION_FIXTURES: Record<RouteId, IsolationFixture> = {
   'studioLink.cases': {
     exempt: 'signed with the key of one Runtime, and kept in a project of its organisation alone (src/studio/case-tests/__tests__/case-tests.integration.ts)',
   },
+  'studioLink.tests': {
+    exempt: 'signed with the key of one Runtime, and orders the tests of a project of its organisation alone, in that Runtime (src/studio/releases/__tests__/wanted-by-a-runtime.integration.ts)',
+  },
   'studioLink.release': {
     exempt: "signed with the key of one Runtime; a release of another organisation is a 404 (src/studio/runtimes/__tests__/runtimes.integration.ts)",
     // the last part of its address is a digest
@@ -6215,6 +6218,8 @@ export const ISOLATION_FIXTURES: Record<RouteId, IsolationFixture> = {
   'guest.orgs': guestFixture(() => ({}), { expect: 200 }),
   'guest.documents.list': guestFixture((_g, ctx) => ({ params: { orgId: A(ctx) } }), { mixed: false }),
   'guest.documents.get': guestFixture((g, ctx) => ({ params: { orgId: A(ctx), documentId: g.documentId } })),
+  // the file of A is one that nobody made here, for B and for a guest of A
+  'guest.evidence.check': guestFixture((_g, ctx) => ({ params: { orgId: A(ctx) }, query: { sha256: 'a'.repeat(64) } }), { mixed: false }),
   'guest.documents.approve': guestFixture((g, ctx) => ({ params: { orgId: A(ctx), documentId: g.documentId }, body: { revision: 1 } })),
   'guest.documents.withdrawApproval': guestFixture((g, ctx) => ({ params: { orgId: A(ctx), documentId: g.documentId } })),
   'guest.documents.sendBack': guestFixture((g, ctx) => ({ params: { orgId: A(ctx), documentId: g.documentId }, body: { reason: 'Sent back by B' } })),
@@ -7690,6 +7695,8 @@ export const ISOLATION_FIXTURES: Record<RouteId, IsolationFixture> = {
   'studio.trial.wake': studioTrialFixture({ state: 'sleeping', body: () => ({}) }),
   'studio.trial.end': studioTrialFixture({ body: (trialId) => ({ trialId }) }),
   'studio.trial.enter': studioTrialFixture(),
+  'studio.trial.release': studioReleaseFixture({ ofRelease: true }),
+  'studio.trial.send': studioReleaseFixture({ ofRelease: true, body: {} }),
   'me.trials.list': { exempt: 'only for the operators whom the settings of the installation name; everybody else gets 404 (studio/hosted/__tests__/operators.integration.ts)' },
   'me.trials.longer': { exempt: 'only for the operators whom the settings of the installation name; everybody else gets 404 (studio/hosted/__tests__/operators.integration.ts)' },
   'me.trials.stop': { exempt: 'only for the operators whom the settings of the installation name; everybody else gets 404 (studio/hosted/__tests__/operators.integration.ts)' },

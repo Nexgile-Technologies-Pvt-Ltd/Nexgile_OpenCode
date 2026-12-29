@@ -5,6 +5,7 @@ import { asksForHarm, asksForMeanings, CONTENT_CHECK_LIMITS, DEFAULT_HARM_POLICY
 import { AWAY_RULES, CLOUD_KINDS, FOUND_RULES, isCloudKind, USUAL_FOUND } from '@nexgile/agent-runtime/company-checks'
 import { CONTENT_HARMS, CONTENT_PLACES, CONTENT_RULES, CONTENT_SHAPES, HARM_LEVELS, HARM_RULES, ORDER_MARKS } from '@nexgile/agent-runtime/contracts'
 import { linesOf } from '@nexgile/agent-runtime/organization-rules'
+import { BELOW } from '@nexgile/agent-spec/schema'
 import { z } from 'zod'
 import { AREA_FEATURES, type AreaFeature, hasFeature } from '../features.ts'
 import { HttpError } from '../http/errors.ts'
@@ -70,6 +71,8 @@ const Content = z.object({
   readable: z.array(z.string()),
   /** Whoever decides about an approval or answers a question reads the true values of these kinds. */
   shownToPeople: z.array(z.enum(CONTENT_SHAPES)),
+  /** Every sentence of an answer needs a source, whatever its agent says of itself: so many of them, and what follows under it. Null: each agent says it, or the area does not have the part `answer_sources`, and then nobody holds the rule. */
+  sources: z.object({ least: z.string(), below: z.enum(BELOW) }).nullable(),
   /** Why names and addresses cannot be looked for here now, so that the area takes nothing in. Null: they can, or the area does not ask for it. */
   namesNotPossible: z.enum(['too_little_memory', 'does_not_start', 'closed']).nullable(),
   /** Null: nobody looks for texts that can hurt people. */
@@ -103,7 +106,7 @@ const Content = z.object({
     /** Of the version that holds. */
     number: z.int(),
     /**
-     * Which of the lines above are as they are because the organisation asks for it: `places.input.email`, `marks.<mark>`, `checks.<id>`,
+     * Which of the lines above are as they are because the organisation asks for it: `places.input.email`, `marks.<mark>`, `checks.<id>`, `sources`,
      * and `own.0` or `topics.2` for their place in the list. Every other line is the area's own.
      */
     from: z.array(z.string()),
@@ -187,9 +190,9 @@ export const meRoutes = [
       const found = await runtime.store.inArea(area, (tx) => getArea(tx))
       if (!found) throw new HttpError('not_found', 'There is no such area, or you have no role in it.')
       const content = runtime.areaSettings.of(area, 'content')
-      const { places, marks, own, topics, readable, shownToPeople, harm } = content
+      const { places, marks, own, topics, readable, shownToPeople, harm, sources } = content
       const why = asksForMeanings(content) || asksForHarm(content) ? await runtime.meanings.whyNot() : null
-      return { id: found.id, name: found.name, timeZone: found.timeZone, content: { fromStudio: (runtime.studioRules?.contentOf(area).length ?? 0) > 0, places, marks, own: own.map(({ name, places }) => ({ name, places })), topics: topics.map((topic) => ({ ...topic, places: [...topic.places] })), readable: [...readable], shownToPeople: [...shownToPeople], namesNotPossible: asksForMeanings(content) ? why : null, harm: harm && { places: harm.places, away: harm.away, says: textsOf(harm), tell: [...harm.tell], notPossible: asksForHarm(content) ? why : null }, harmWords: textsOf(DEFAULT_HARM_POLICY), checks: checksOf(runtime, area), organization: organizationIn(runtime, area), packages: await packagesIn(runtime, area), limits: [...CONTENT_CHECK_LIMITS] }, ...featuresOf(runtime, area) }
+      return { id: found.id, name: found.name, timeZone: found.timeZone, content: { fromStudio: (runtime.studioRules?.contentOf(area).length ?? 0) > 0, places, marks, own: own.map(({ name, places }) => ({ name, places })), topics: topics.map((topic) => ({ ...topic, places: [...topic.places] })), readable: [...readable], shownToPeople: [...shownToPeople], sources: sources && hasFeature(runtime.settings, area, 'answer_sources') ? { ...sources } : null, namesNotPossible: asksForMeanings(content) ? why : null, harm: harm && { places: harm.places, away: harm.away, says: textsOf(harm), tell: [...harm.tell], notPossible: asksForHarm(content) ? why : null }, harmWords: textsOf(DEFAULT_HARM_POLICY), checks: checksOf(runtime, area), organization: organizationIn(runtime, area), packages: await packagesIn(runtime, area), limits: [...CONTENT_CHECK_LIMITS] }, ...featuresOf(runtime, area) }
     },
   }),
 ]

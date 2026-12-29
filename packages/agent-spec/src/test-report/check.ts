@@ -89,13 +89,9 @@ export async function checkReport({ report: bytes, package: pkg, digest, models,
   if (other.length > 0) add('another_tool', `The tests ran with another version of ${other.join(', ')}. Run them again.`)
 
   if (models) {
-    const tested = mainPart(report).models
-    for (const role of rolesAtWork(pkg)) {
-      const [here, there] = [nameOf(models[role]), tested[role]?.name]
-      // a role without a model here cannot work at all, and the Runtime says so when it is asked
-      if (here === undefined) continue
-      if (here !== there) add('another_model', `The model of "${role}" is ${here} here. ${there === undefined ? 'The tests ran without this role' : `The tests ran with ${there}`}. Run them with ${here}.`)
-      else for (const words of otherValues(pkg, role, valuesOf(models[role]), tested[role]!.values)) add('another_model', `The model of "${role}" has ${words}. Run them again.`)
+    for (const { role, here, there, values } of otherModels(mainPart(report).models, pkg, models)) {
+      if (here !== there) add('another_model', `The model of "${role}" is ${here} here. ${there === null ? 'The tests ran without this role' : `The tests ran with ${there}`}. Run them with ${here}.`)
+      else for (const words of values) add('another_model', `The model of "${role}" has ${words}. Run them again.`)
     }
   }
 
@@ -110,6 +106,26 @@ export async function checkReport({ report: bytes, package: pkg, digest, models,
   const isWarning = ({ code }: Reason) => isStepBack && BY_TIME.includes(code)
   const refused = reasons.filter((one) => !isWarning(one))
   return refused.length > 0 ? { ok: false, reasons: refused, report: honest } : { ok: true, report: honest, warnings: reasons }
+}
+
+export interface OtherModel {
+  role: string
+  /** The exact name of the model that it has here. */
+  here: string
+  /** The one of the tests. Null: they ran without this role. */
+  there: string | null
+  /** It is the same model: what is different between its values, as `otherValues` says it. */
+  values: string[]
+}
+/** The roles whose agents work with another model here, or with other values, than in the tests. A role without a model here is none: it cannot work at all. */
+export function otherModels(tested: ReportPart['models'], pkg: Pick<AgentPackage, 'agents' | 'workflows' | 'judges'>, models: Readonly<Record<string, ModelHere>>): OtherModel[] {
+  return rolesAtWork(pkg).flatMap((role): OtherModel[] => {
+    const [here, there] = [nameOf(models[role]), tested[role]?.name ?? null]
+    if (here === undefined) return []
+    if (here !== there) return [{ role, here, there, values: [] }]
+    const values = otherValues(pkg, role, valuesOf(models[role]), tested[role]!.values)
+    return values.length > 0 ? [{ role, here, there, values }] : []
+  })
 }
 
 /**

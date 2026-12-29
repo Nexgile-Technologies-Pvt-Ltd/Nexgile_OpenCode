@@ -174,12 +174,12 @@ describe('people, roles and keys', () => {
       const [ada, bo] = [await addPerson(`ada-${round}`), await addPerson(`bo-${round}`)]
       for (const personId of [ada, bo]) expect(await inFinance((tx) => store.giveRole(tx, { personId, role: 'administrator', by: 'settings', at: at(0) }))).toBe(true)
       const answers = await Promise.all([ada, bo].map((personId) => inFinance((tx) => store.takeRole(tx, { personId, role: 'administrator' }))))
-      expect(answers.sort()).toEqual(['last', 'taken'])
+      expect(answers.map((answer) => (typeof answer === 'string' ? answer : answer.role)).sort()).toEqual(['administrator', 'last'])
       const [left] = await inFinance((tx) => store.listAreaPeople(tx, { role: 'administrator' }))
       // one who has the role through a group too is no reason to refuse
       const group = await addPerson(`group-${round}`)
       await asAdmin((tx) => store.setGroupRoles(tx, group, [{ area: 'finance', role: 'administrator' }], at(1)))
-      expect(await inFinance((tx) => store.takeRole(tx, { personId: left!.id, role: 'administrator' }))).toBe('taken')
+      expect(await inFinance((tx) => store.takeRole(tx, { personId: left!.id, role: 'administrator' }))).toMatchObject({ role: 'administrator', source: 'hand', since: at(0), givenBy: 'settings' })
       await asAdmin((tx) => store.setGroupRoles(tx, group, [], at(2)))
     }
   })
@@ -309,10 +309,80 @@ describe('people, roles and keys', () => {
     await asAdmin((tx) => store.addSignIn(tx, { id: 'of here', personId: here, tokenHash: 'of here', groups: [], refreshToken: null, at: at(0), endsAt: at(5000) }))
     await asAdmin((tx) => store.touchSignIn(tx, 'of here', { at: at(3000) }))
     await asAdmin((tx) => store.renamePerson(tx, away, { name: 'Away Now', email: null }))
-    await asAdmin((tx) => store.deleteOldGroupRoles(tx, at(2000)))
+    expect(await asAdmin((tx) => store.deleteOldGroupRoles(tx, at(2000)))).toEqual([{ personId: away, area: 'finance', role: 'operator', through: null, since: at(0) }])
+    expect(await asAdmin((tx) => store.deleteOldGroupRoles(tx, at(2000)))).toEqual([])
     const roles = async (id: string) => (await inFinance((tx) => store.rolesOf(tx, id))).map((r) => r.role)
     expect([await roles(here), await roles(away)]).toEqual([['auditor', 'operator'], ['auditor']])
     expect(await asAdmin((tx) => store.getPerson(tx, away))).toMatchObject({ name: 'Away Now', email: null, lastSeenAt: at(0) })
+  })
+
+  test('what the settings change is said once, for each area, and a new group for the same role is no change', async () => {
+    const nia = await addPerson('nia')
+    const set = (roles: store.RoleOfSettings[], n: number) => asAdmin((tx) => store.setGroupRoles(tx, nia, roles, at(n)))
+    const through = async () => (await inFinance((tx) => store.rolesOf(tx, nia))).map((r) => [r.role, r.through, r.givenAt.getTime()])
+    const FINANCE = { area: 'finance', role: 'operator', through: 'group:Finance' }
+    expect(await set([{ area: 'sales', role: 'auditor', through: 'email' }, FINANCE, FINANCE], 1)).toEqual([
+      { personId: nia, area: 'finance', role: 'operator', through: 'group:Finance', since: null }, { personId: nia, area: 'sales', role: 'auditor', through: 'email', since: null },
+    ])
+    expect(await set([{ area: 'sales', role: 'auditor', through: 'email' }, { ...FINANCE, through: 'group:Accounts' }], 2)).toEqual([])
+    expect(await through()).toEqual([['operator', 'group:Accounts', at(1).getTime()]])
+    // two programs look at the same person at the same moment: one of them has changed it, and the other says nothing
+    const both = await Promise.all([set([], 3), set([], 3)])
+    expect(both.map(({ length }) => length).sort()).toEqual([0, 2])
+    expect(both.flat().map(({ area, since }) => [area, since])).toEqual([['finance', at(1)], ['sales', at(1)]])
+  })
+
+  test('who had which role from when until when, also with what the record says of before', async () => {
+    const [ora, pia, quin] = [await addPerson('ora'), await addPerson('pia'), await addPerson('quin')]
+    const note = (n: number, type: string, actor: store.AreaActor, details: Record<string, string | boolean>) => inFinance((tx) => store.appendAreaEvent(tx, () => ({ at: at(n), type, v: 1, actor, details, digest: 'b'.repeat(64) })))
+    const ADA = { kind: 'person', id: ora } as const
+    // of before: an event says only who and which role
+    await note(10, 'role.given', ADA, { person: pia, role: 'auditor' })
+    await note(20, 'role.taken', ADA, { person: pia, role: 'auditor' })
+    await note(30, 'role.given', ADA, { person: pia, role: 'auditor' })
+    await note(40, 'role.taken', ADA, { person: pia, role: 'auditor', hasLeft: true })
+    // the settings gave it before the record knew that
+    await note(50, 'role.taken', { kind: 'system' }, { person: pia, role: 'builder', source: 'group' })
+    // of today
+    await note(60, 'role.taken', ADA, { person: pia, role: 'finance-lead', source: 'hand', since: at(5).toISOString(), givenBy: ora, givenReason: 'Leads the team.', reason: 'Another team now.' })
+    await note(65, 'role.taken', { kind: 'system' }, { person: pia, role: 'operator', source: 'group', through: 'group:Ops', since: at(6).toISOString(), away: true })
+    await inFinance((tx) => store.giveRole(tx, { personId: pia, role: 'approver', by: ora, at: at(70), reason: 'Holidays of Ora.' }))
+    await inFinance((tx) => store.giveRole(tx, { personId: quin, role: 'approver', by: 'settings', at: at(7) }))
+    const list = (question: store.RoleTimesQuestion) => inFinance((tx) => store.listRoleTimes(tx, question))
+    const short = (times: store.RoleTime[]) => times.map(({ role, since, until, end, givenBy, reason, takenReason }) => [role, since && (since.getTime() - at(0).getTime()) / (at(1).getTime() - at(0).getTime()), until && (until.getTime() - at(0).getTime()) / (at(1).getTime() - at(0).getTime()), end, givenBy === ora, reason, takenReason])
+    expect(short(await list({ personId: pia }))).toEqual([
+      ['approver', 70, null, null, true, 'Holidays of Ora.', null],
+      ['operator', 6, 65, 'away', false, null, null],
+      ['finance-lead', 5, 60, 'taken', true, 'Leads the team.', 'Another team now.'],
+      ['builder', null, 50, 'settings', false, null, null],
+      ['auditor', 30, 40, 'left', true, null, null],
+      ['auditor', 10, 20, 'taken', true, null, null],
+    ])
+    const during = async (from: number, to: number) => short(await list({ personId: pia, during: { from: at(from), to: at(to) } })).map(([role]) => role)
+    expect(await during(0, 5)).toEqual(['builder'])
+    expect(await during(0, 6)).toEqual(['finance-lead', 'builder'])
+    // the moment at which it ends is after it
+    expect(await during(20, 30)).toEqual(['operator', 'finance-lead', 'builder'])
+    expect(await during(39, 41)).toEqual(['operator', 'finance-lead', 'builder', 'auditor'])
+    expect(await during(70, 71)).toEqual(['approver'])
+    expect(short(await list({ role: 'auditor', search: 'PIA' })).map(([role]) => role)).toEqual(['auditor', 'auditor'])
+    // page by page they are the same
+    const paged: store.RoleTime[] = []
+    for (let after: store.RoleTimesQuestion['after'] | undefined; ; ) {
+      const page = await list({ personId: pia, limit: 2, ...(after && { after }) })
+      paged.push(...page)
+      const last = page.at(-1)
+      if (!last) break
+      after = { at: store.changedAt(last)!, key: last.key }
+    }
+    expect(paged).toEqual(await list({ personId: pia }))
+    // whose account is closed has nothing since then
+    await asAdmin((tx) => store.deactivatePerson(tx, quin, at(80)))
+    expect(short(await list({ personId: quin }))).toEqual([['approver', 7, 80, 'closed', false, null, null]])
+    expect(await list({ personId: quin, during: { from: at(81), to: at(82) } })).toEqual([])
+    expect((await list({ personId: pia, role: 'approver' }))[0]).toMatchObject({ personName: expect.any(String), givenByName: expect.any(String), takenBy: null })
+    // nothing of another area
+    expect(await inFinance((tx) => store.listRoleTimes(tx, { personId: 'nobody' }))).toEqual([])
   })
 
   test('a key works until its end or until it is revoked, for at most a year', async () => {

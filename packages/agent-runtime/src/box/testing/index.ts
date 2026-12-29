@@ -11,6 +11,8 @@ export interface SeenCall {
   language: string
   limits: BoxLimits
   files: Map<string, Buffer>
+  /** What the program may trust beside the usual ones. */
+  authorities: string | null
 }
 export interface MadeUpBox {
   say(head: object, body?: Uint8Array | string): void
@@ -101,15 +103,17 @@ export class MadeUpMaker implements BoxMaker {
     const box: MadeUpBox = { say: (head, body = '') => put(frameOf(head, Buffer.from(body as string))), sayRaw: (bytes) => put(bytes), die: () => end() }
     const reader = new FrameReader()
     const files = new Map<string, Buffer>()
+    let authorities: string | null = null
     const write = (bytes: Uint8Array) => {
       for (const { head, body } of reader.push(bytes)) {
         if (head.do === 'hello') box.say({ is: 'ready' })
         else if (head.do === 'file') files.set(String(head.name), Buffer.concat([files.get(String(head.name)) ?? Buffer.alloc(0), body]))
+        else if (head.do === 'authorities') authorities = Buffer.from(body).toString()
         else if (head.do === 'run') {
           if (files.has('places.json')) {
             this.trials++
-            prints({ program: this.trialAnswer(), language: 'python', limits: LIMITS, files }, box)
-          } else void this.behave({ program: Buffer.from(body).toString(), language: String(head.language), limits: head.limits as BoxLimits, files }, box)
+            prints({ program: this.trialAnswer(), language: 'python', limits: LIMITS, files, authorities }, box)
+          } else void this.behave({ program: Buffer.from(body).toString(), language: String(head.language), limits: head.limits as BoxLimits, files, authorities }, box)
         }
       }
     }

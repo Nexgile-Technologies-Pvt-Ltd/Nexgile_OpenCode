@@ -22,7 +22,7 @@ const textOf = (end: BoxEnd) => ('output' in end ? end.output : `${end.kind}: ${
 
 describe('one call', () => {
   test('a new box for each, and none is left', async () => {
-    const maker = new MadeUpMaker(({ program, files, language }, box) => prints({ program: `${language} ${program} ${[...files].map(([name, bytes]) => `${name}=${bytes}`)}`, files, language, limits: LIMITS }, box))
+    const maker = new MadeUpMaker(({ program, files, language }, box) => prints({ program: `${language} ${program} ${[...files].map(([name, bytes]) => `${name}=${bytes}`)}`, files, language, limits: LIMITS, authorities: null }, box))
     const keeper = await keeperOf(maker)
     const [first, second] = [await keeper.run(callOf('one', { files: [{ name: 'a.txt', bytes: Buffer.from('1') }, { name: 'empty', bytes: new Uint8Array(0) }] })), await keeper.run(callOf('two', { language: 'javascript' }))]
     expect([first, second].map(textOf)).toEqual(['python one a.txt=1,empty=', 'javascript two '])
@@ -251,5 +251,53 @@ describe('many calls', () => {
     expect((await running).kind).toBe('lost')
     expect(await keeper.run(callOf('2'))).toMatchObject({ kind: 'refused', code: 'no_box' })
     expect(maker.open.size).toBe(0)
+  })
+
+  test('a box that is being made when the service ends, or when who asked goes away, is taken away too', async () => {
+    const maker = new MadeUpMaker()
+    const keeper = await keeperOf(maker)
+    await until(() => maker.open.size === 0)
+    maker.startMs = 60
+    const before = maker.made.length
+    const gone = new AbortController()
+    const canceled = keeper.run(callOf('1'), gone.signal).catch((error: Error) => error.name)
+    const running = keeper.run(callOf('2'))
+    await until(() => keeper.state.atWork === 2)
+    gone.abort()
+    await keeper.stop()
+    // both were made after that, and the end of the service waited for them
+    expect(maker.made.length - before).toBe(2)
+    expect(maker.open.size).toBe(0)
+    expect(await canceled).toBe('AbortError')
+    expect((await running).kind).toBe('refused')
+  })
+})
+
+describe('boxes with a browser', () => {
+  const call = (more: Partial<BoxCall> = {}) => callOf('{}', { language: 'browser', writtenBy: 'agent', sites: ['shop.example.com'], ...more })
+
+  test('they run no program, and the others have no browser', async () => {
+    const browser = await keeperOf(new MadeUpMaker(), { runs: 'browser' })
+    expect(await browser.run(call())).toMatchObject({ kind: 'ended', output: '{}' })
+    expect(await browser.run(callOf('print(1)'))).toEqual({ kind: 'refused', code: 'bad_call', message: 'This box has a browser, and runs no program.' })
+    expect(await (await keeperOf(new MadeUpMaker())).run(call())).toEqual({ kind: 'refused', code: 'bad_call', message: 'There are boxes for Python and for JavaScript.' })
+  })
+
+  test('the lists of an area fit in, and a site without a name does not', async () => {
+    const [browser, programs] = [await keeperOf(new MadeUpMaker(), { runs: 'browser' }), await keeperOf(new MadeUpMaker())]
+    const many = (count: number) => Array.from({ length: count }, (_, at) => `s${at}.example.com`)
+    expect(await browser.run(call({ sites: many(500), never: many(500) }))).toMatchObject({ kind: 'ended' })
+    for (const wrong of [{ sites: many(500), never: many(501) }, { sites: ['*'] }, { never: ['https://shop.example.com'] }]) expect(await browser.run(call(wrong))).toMatchObject({ kind: 'refused', code: 'bad_call' })
+    expect(await programs.run(callOf('x', { sites: many(500) }))).toMatchObject({ kind: 'refused', code: 'bad_call' })
+  })
+
+  test('without gVisor no page of the web is opened', async () => {
+    expect(await (await keeperOf(new MadeUpMaker(prints, 'container'), { runs: 'browser' })).run(call())).toEqual({ kind: 'refused', code: 'too_weak', message: 'The walls of the boxes on this server are not strong enough for what a page of the web brings along. That needs gVisor.' })
+  })
+
+  test('only a call that may reach a site gets the authorities of the company', async () => {
+    const keeper = await keeperOf(new MadeUpMaker(({ authorities, ...more }, box) => prints({ ...more, authorities, program: String(authorities) }, box)), { sites: { inside: [], authorities: 'PEM' } })
+    expect(textOf(await keeper.run(callOf('x', { sites: ['shop.example.com'] })))).toBe('PEM')
+    expect(textOf(await keeper.run(callOf('x')))).toBe('null')
   })
 })

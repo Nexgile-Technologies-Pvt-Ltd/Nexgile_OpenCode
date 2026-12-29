@@ -9,7 +9,7 @@ This page is for everybody who works on several projects, for owners and admins,
 
 A programme is a space of its own kind. It has everything a project has: documents, features, work items, comments,
 approvals, releases, members and settings. It has a key like a project's, so its spec `TAX` / *Filing rules* is found,
-linked and approved like any other. In front of its tabs it has one more, **Projects**, with three pages: the projects
+linked and approved like any other. Its menu begins with one entry more, **Projects**, with three pages: the projects
 that are in it, its [releases](#the-releases-of-a-programme) and its [weekly state](#the-weekly-state).
 
 People make one with **New programme** on the Specs home, under their projects. Whoever may make a project may make a

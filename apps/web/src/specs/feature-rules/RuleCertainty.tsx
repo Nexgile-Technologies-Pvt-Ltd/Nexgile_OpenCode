@@ -14,7 +14,7 @@ import { codeOf, reasonOf } from '../../shell/errors'
 import type { SpecDocumentContext } from '../editor/registries'
 import type { SpecsClient } from '../hooks/useSpecsProject'
 import { specsProblem, type SpecsProblem } from '../specs-errors'
-import { CERTAINTY_WORDS, evidenceNotes } from './certainty'
+import { certaintyWordsOf, evidenceNotes } from './certainty'
 import { ruleLabel, type Words } from './model'
 
 /** Who may say that a rule is right: who edits the document, also while it is approved (the server's `checkRight`). */
@@ -39,7 +39,7 @@ export function RuleCertaintyState({ certainty, marked, date }: { certainty: Fea
   const { state, reason, confirmation } = certainty
   const notes = evidenceNotes(certainty)
   if (!marked && state === 'without_evidence' && !confirmation && notes.length === 0) return null
-  const words = CERTAINTY_WORDS[state]
+  const words = certaintyWordsOf(certainty)
   return (
     <div className="flex min-w-0 flex-col gap-1" data-rule-certainty={state}>
       <p className="font-medium">

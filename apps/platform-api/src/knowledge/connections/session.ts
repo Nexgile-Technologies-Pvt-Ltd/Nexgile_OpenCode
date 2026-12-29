@@ -44,6 +44,8 @@
  * The credential is in no message, and nothing here logs.
  */
 import { createHash, X509Certificate, type KeyObject } from 'node:crypto'
+import { googleReasonOf } from '@nexgile/document-systems/google-drives'
+import type { SignedFor } from '@nexgile/document-systems/session'
 import { KNOWLEDGE_CONNECTION_RIGHTS, type KnowledgeConnectionKind } from '@nexgile/platform-client'
 import { importPKCS8, SignJWT } from 'jose'
 import { setTimeout as sleep } from 'node:timers/promises'
@@ -64,7 +66,7 @@ export interface SessionOptions {
   rules?: FetchRules
 }
 
-export type SignedFor = 'site' | 'organisation' | 'members' | 'users' | 'bot'
+export { googleReasonOf, type SignedFor }
 
 export type SessionRequest = Pick<SafeFetchOptions, 'method' | 'headers' | 'body' | 'timeoutMs' | 'maxBytes' | 'readBody' | 'stream' | 'maxRedirects' | 'signal'> & {
   /** An address that carries its own right, such as an upload's: the token is not sent to it. */
@@ -206,15 +208,6 @@ export function googleSignInProblem(res: SafeResponse): ConnectionProblem {
   const { error } = jsonOf(res)
   if (error === 'admin_policy_enforced' || error === 'org_internal' || error === 'access_denied') return new ConnectionProblem('policy_blocked', "A rule of the customer's Google administrator refuses the service account.")
   return new ConnectionProblem('credential_refused', 'Google refused the key. It was deleted or turned off, or its service account was.')
-}
-
-/** The one word Google's answers say an error with: `error.errors[].reason`, or in newer ones `error.details[].reason`. */
-export function googleReasonOf(res: SafeResponse): string | null {
-  const error = jsonOf(res).error as { errors?: unknown; details?: unknown } | null | undefined
-  for (const list of [error?.errors, error?.details]) {
-    for (const entry of Array.isArray(list) ? (list as Array<{ reason?: unknown } | null>) : []) if (typeof entry?.reason === 'string' && entry.reason !== '') return entry.reason.slice(0, 100)
-  }
-  return null
 }
 
 const GOOGLE_BUSY = new Set(['rateLimitExceeded', 'userRateLimitExceeded', 'dailyLimitExceeded', 'quotaExceeded', 'RATE_LIMIT_EXCEEDED'])

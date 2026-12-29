@@ -23,6 +23,8 @@ async function seesRuns(tx: OrgTx, caller: Caller, projectId: string): Promise<b
 }
 
 export function lineTestHandlers(deps: AppDeps): Handlers<typeof SPECS_LINE_TEST_ROUTES> {
+  /** A run's steps, and with them how it was tried out, have a switch of their own (CWK-2). */
+  const seesTries = (tx: OrgTx, caller: Caller) => deps.flags.isEnabled('specs.run_steps', { orgId: tx.orgId, userId: caller.userId })
   setBriefTests(async (tx, projectId, viewerId, items) => {
     if (!deps.flags.isEnabled('specs.tests', { orgId: tx.orgId, userId: viewerId }) || !(await mayOnTests(tx, viewerId, projectId, 'tests.read'))) return null
     // a project that has no test case works without them: nothing to say about its lines
@@ -46,7 +48,7 @@ export function lineTestHandlers(deps: AppDeps): Handlers<typeof SPECS_LINE_TEST
         }
         const rows = new Map((await readItemsByIds(tx, ids)).map((row) => [row.id, row]))
         const runs = await seesRuns(tx, callerOf(ctx.principal)!, params.projectId)
-        const items = await lineTestsOf(tx, ids.flatMap((id) => (rows.has(id) ? [linesOf(rows.get(id)!)] : [])), runs)
+        const items = await lineTestsOf(tx, ids.flatMap((id) => (rows.has(id) ? [linesOf(rows.get(id)!)] : [])), runs, seesTries(tx, callerOf(ctx.principal)!))
         return { items, runs, allowed: await allowedTestsActions(tx, ctx.principal, params.projectId) }
       },
     },
@@ -67,7 +69,7 @@ export function lineTestHandlers(deps: AppDeps): Handlers<typeof SPECS_LINE_TEST
         await changeLineTests(tx, testsEnv(deps, ctx), testsActorOf(ctx), params.projectId, found.id, read, body.line, { add: body.add ?? [], remove: body.remove ?? [] })
         const item = await read()
         const runs = await seesRuns(tx, callerOf(ctx.principal)!, params.projectId)
-        return { items: item ? await lineTestsOf(tx, [item], runs) : [], runs, allowed: await allowedTestsActions(tx, ctx.principal, params.projectId) }
+        return { items: item ? await lineTestsOf(tx, [item], runs, seesTries(tx, callerOf(ctx.principal)!)) : [], runs, allowed: await allowedTestsActions(tx, ctx.principal, params.projectId) }
       },
     },
   }

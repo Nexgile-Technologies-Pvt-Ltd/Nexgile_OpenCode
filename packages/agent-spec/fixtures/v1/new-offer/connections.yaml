@@ -1,0 +1,5 @@
+connections:
+  offerly:
+    kind: http
+    title: Offerly, the system of the sales team
+    access: itself

@@ -13,6 +13,7 @@ It is a new part of the Runtime. An area has it when its settings say `features:
 | In the package, folder `documents/` ([knowledge.md](knowledge.md#documents-of-a-package)) | They belong to one package, and change with a release of it. They explain and never decide |
 | In a knowledge base of the area (this page) | Several packages share them, the departments change them themselves, and agents may decide by them when their owner says so |
 | In SharePoint, connected directly ([sharepoint.md](sharepoint.md)) | They stay there, and Microsoft searches in them with the rights of the person |
+| On a website | A base [reads it by itself](#websites-as-a-source) and keeps it up to date, when agents answer from it again and again. For a look at a page now and then there is a [connection to the web](web.md) |
 
 ## On the page
 
@@ -22,6 +23,7 @@ The page **Knowledge bases** of the [Console](console.md) does all of this witho
 | --- | --- |
 | The list | All bases that you may see, with the owner, how many documents there are, which agents search in them, the last change and the state. A search, the owner and the state narrow it, and the address keeps that |
 | **Documents** | Adds files or a whole folder, by a button or dropped anywhere on the page. Finds, chooses and takes out documents, one, a page of them, or all that a search finds |
+| **Sources** | The [websites](#websites-as-a-source) that the base reads by itself: what they brought the last time, and what became of each page. Whoever may change documents reads them now or pauses them, and the owner says which ones there are |
 | **How it searches** | The [settings](#how-it-is-searched). What is wrong is said beside its field before anything is sent, and the question before saving names each change with what holds now |
 | **Test a search** | [Asks a question](#test-a-search) as an agent would, or as another person, and says for each part why it is there. After you have changed who searches or how, the list says that it is the one from before. **Right one** and **Wrong one** keep the question with its answer. Beside it stand the settings, to try others without keeping them, and below it how many of the [known questions](#questions-whose-answer-is-known) find their answer with each way, before and after. **Run again** measures, **Each question** shows what each of them found with each way, and **Keep these settings** makes yours those of the base |
 | **Questions with a known answer**, behind that tab | Writes, changes and deletes them, brings and saves them as a table, and lets a model write drafts that a person reads one by one |
@@ -82,7 +84,13 @@ All routes stand in the [description of the interface](runtime-openapi.json) und
 
 A base can read a website by itself, again and again: help pages, a price page, the intranet. Each page is a document of the base. When a page of the site changes, the base gets a new version with the new text, and nobody has to copy anything. The program reads from where the Runtime runs, so it reaches the sites inside your own network too.
 
-The owner of the base or an administrator names the site. One address is enough:
+The owner of the base or an administrator names the site: on the page of the base under **Sources**, **Add a website**. One address is enough, and **Add and read it** begins at once. A card then stands for the site:
+
+- **How it stands:** when it was read the last time, how far it is while it is read, and in red why it could not be read. **Read now** and **Pause** are beside it.
+- **Pages to take** has the paths in one line, and `not` before those that are left out: `/guides/*, not /guides/old/*`. **More settings** has the first pages, the name, files, the sign-in and the way to delete the source.
+- **What the last reading brought:** how many pages are new, have changed, are gone or could not be read. Each number leads to these pages, and **See what changed** to the report. There a page is found by a part of its address or title, a changed one shows **What is different**, and one that somebody has taken out is taken in again.
+
+The document of a page says that it comes from a website, and leads to the original. The same with a command:
 
 ```sh
 curl -X POST "$RUNTIME/api/v1/areas/finance/knowledge-bases/refund-rules/sources" -H "Authorization: Bearer $KEY" -H 'Content-Type: application/json' -d '{
@@ -92,7 +100,7 @@ curl -X POST "$RUNTIME/api/v1/areas/finance/knowledge-bases/refund-rules/sources
 
 | Field | What it says | When it is left out |
 | --- | --- | --- |
-| `start` | The first pages, up to 10. **Only their hosts are read**, whatever a page or a redirect leads to. `www.` in front is a host of its own | It has to be there |
+| `start` | The first pages, up to 10. **Only their hosts are read**, whatever a page or a redirect leads to. `help.example.com` and `www.help.example.com` are one site | It has to be there |
 | `take`, `leave` | Which pages become documents: a path, or a whole address, in which `*` stands for anything. `/guides/*` is the page `/guides` and everything below it. `leave` wins | Every page of these hosts |
 | `depth` | So many clicks away from a first page, at most 20 | 4 |
 | `most` | So many pages of one reading, at most 10,000 | 2,000 |
@@ -111,7 +119,7 @@ The links on a first page are followed also when `take` leaves the page itself o
 - **It leaves out what is on every page.** Menus, heads, feet, cookie questions and what only a program can see are no text. Headings, lists and tables stay what they are. A picture has no text, except for its description.
 - **One page is one document**, also when many addresses lead to it: the parts of an address that only follow visitors are cut off (`utm_source`, the number of a visit), and two pages with the same text are one.
 - **Each part has an address.** A person who follows an answer lands at the heading where it stands, `https://help.example.com/guides/2/#steps`, or on the page of the PDF.
-- **The second time it takes only what is new.** It asks the site whether a page has changed since then. A page whose text is the same makes no version, also when its date or its advertisements are others.
+- **The second time it takes only what is new.** It asks the site whether a page has changed since then, and remembers the links of one that has not. A page whose text is the same makes no version, also when its date or its advertisements are others.
 - **It fills in no form** and presses no button. A page that shows its text only to a browser that runs its scripts stands in the report with "The page shows its text only to a browser that runs its scripts": there is nothing to read in it.
 
 The text of a page goes through the [content checks](content-checks.md) of the area like every text from outside when an agent finds it. Words on a page that look like an order to a model, or that a person cannot see, are marked in the report (`?marked=true`). What nobody can see never becomes a part of the text.
@@ -127,7 +135,7 @@ The text of a page goes through the [content checks](content-checks.md) of the a
 | `missing` | It could not be read this time. Its text stays for now |
 | `gone` | Its text is out of the base: two readings, one after the other, heard that the page is not there any more (404, 410) or that the site does not want it read, or seven in a row could not read it |
 | `closed` | The site does not want it read (`robots.txt`, `noindex`, a sign-in), and the base has nothing of it |
-| `broken` | It could never be read |
+| `broken` | There is a link to it, and no good answer: it was never there, or its text is out of the base since it is gone. It is asked for with each reading, and comes when it is there |
 | `unreadable` | There is something, but no text: only pictures, only scripts, an empty page |
 | `left_out` | Your settings leave it out, there are more pages than `most`, or somebody has taken its document out |
 
@@ -252,6 +260,10 @@ A base says itself how it is searched, so that no package has to be changed for 
 **Two people at once:** send `seen` of the settings that you have looked at. When somebody else was faster, nothing is changed and you hear it (409).
 
 **A base from before there were settings** is searched as it always was, until somebody changes a setting of it.
+
+### In a store of your company
+
+The parts of a base and their vectors lie in the database of the Runtime. An administrator can connect a vector store of the company in its place: one that has an index already, which the Runtime then only reads, or one in which the base keeps the vectors of its own documents. [An index of your company](company-index.md) says how, for PostgreSQL with pgvector, Azure AI Search, OpenSearch, Elasticsearch, Qdrant, Weaviate, Milvus, Pinecone, MongoDB Atlas and Neptune. Who may see what stays the same.
 
 ## Test a search
 
@@ -407,7 +419,7 @@ A base in which an agent or a workflow searches cannot be deleted. The answer na
 | `packages/agent-runtime/src/knowledge-bases` | `known.ts`: what it means that the right part was found, and the numbers. `questions.ts`: the known questions. `measurements.ts`: beginning one and reading it. `measurer.ts`: does it in the background, and has a model write drafts. `for-decision.ts`: what a read that decides may use |
 | `packages/agent-runtime/src/connectors/knowledge` | How the gateway searches in a base, and `stand-in.ts` for a try of a draft |
 | `apps/agent-runtime/src/knowledge-part.ts`, `src/routes/knowledge-bases.ts`, `src/routes/knowledge-questions.ts`, `src/routes/knowledge-sources.ts` | All of it in the program, as `runtime.bases`, `runtime.questionsOfBases`, `runtime.measurements` and `runtime.sourcesOfBases`, and the routes |
-| `packages/agent-runtime/migrations/0137_knowledge_sources.sql`, `src/store/knowledge-sources.ts` | The websites, their readings and their pages |
+| `packages/agent-runtime/migrations/0137_knowledge_sources.sql`, `0141_links_of_pages.sql`, `src/store/knowledge-sources.ts` | The websites, their readings and their pages |
 | `packages/agent-runtime/src/knowledge-sources` | `sources.ts`: what people and programs may do. `keeper.ts`: which reading is whose turn. `website.ts`: one reading, page by page. `site.ts`: asks a site, with `robots.ts` and `gates.ts` for its rules and pauses. `page.ts`: the text of a page, in a process of its own. `settle.ts`: what became of each page, without a clock and without a database. `finish.ts`: the change of the base. `words.ts`: the reasons in sentences |
 | `infra/dev/fake-website.ts` | A made-up site with everything that goes wrong on real ones: circles, doubles, redirects to places that nobody may ask, broken pages, pauses. `bun run agents:dev --features=knowledge` starts it on http://127.0.0.1:4166 |
 | `apps/agent-runtime/src/knowledge/question-table.ts`, `src/runs/search-of-run.ts` | The tables of questions and measurements, and what a run has asked |

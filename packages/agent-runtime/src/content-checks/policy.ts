@@ -3,7 +3,8 @@
  * or not known gets the value of `DEFAULT_CONTENT_POLICY`, which is the careful one. The rules of an organisation have the same form.
  */
 
-import { MARK_RULES, type MarkRule, OUTSIDE_FAILS, type OutsideFails, SHAPES_FOR_PEOPLE, TOPIC_RULES, type TopicRule, USUAL_TOPIC_PLACES } from '@nexgile/agent-spec/content-rules'
+import { MARK_RULES, type MarkRule, OUTSIDE_FAILS, type OutsideFails, SHAPES_FOR_PEOPLE, type SourcesRule, sourcesRuleOf, TOPIC_RULES, type TopicRule, USUAL_TOPIC_PLACES } from '@nexgile/agent-spec/content-rules'
+import { BELOW, LeastSchema } from '@nexgile/agent-spec/schema'
 import { CONTENT_MEANINGS, CONTENT_PLACES, CONTENT_RULES, CONTENT_SHAPES, ORDER_MARKS, type ContentPlace, type ContentRule, type ContentShape, type HarmRule, type OrderMark } from '../contracts/index.ts'
 import { type HarmPolicy, looksForHarm, parseHarmPolicy } from './harm/rules.ts'
 import type { OwnRule } from './own-rules.ts'
@@ -33,6 +34,8 @@ export interface ContentPolicy {
   harm: HarmPolicy | null
   /** What follows when an outside check cannot be reached or takes too long. */
   outsideCheckFails: OutsideFails
+  /** Every sentence of an answer needs a source, whatever the agent says of itself (SAF-5). Null: that is for each agent to say. */
+  sources: SourcesRule | null
 }
 
 /**
@@ -53,6 +56,7 @@ export const DEFAULT_CONTENT_POLICY: ContentPolicy = {
   harm: null,
   shownToPeople: SHOWN_AT_FIRST,
   outsideCheckFails: 'approval',
+  sources: null,
 }
 
 /** What the rules of an organisation leave to its areas: everything that they do not name (SAF-1). */
@@ -124,7 +128,15 @@ export function parseContentPolicy(stored: unknown, otherwise: Pick<ContentPolic
     harm: parseHarmPolicy(own(stored, 'harm')),
     shownToPeople: own(stored, 'shownToPeople') === undefined ? SHOWN_AT_FIRST : SHAPES_FOR_PEOPLE.filter((kind) => list(own(stored, 'shownToPeople')).includes(kind)),
     outsideCheckFails: pick(own(stored, 'outsideCheckFails'), OUTSIDE_FAILS, otherwise.outsideCheckFails),
+    sources: sourcesIn(own(stored, 'sources')),
   }
+}
+
+/** One that is there asks, also when a part of it cannot be read: then with the usual word. */
+function sourcesIn(value: unknown): SourcesRule | null {
+  if (value === undefined || value === null) return null
+  const [least, below] = [LeastSchema.safeParse(own(value, 'least')), BELOW.find((one) => one === own(value, 'below'))]
+  return sourcesRuleOf({ ...(least.success && { least: least.data }), ...(below && { below }) })
 }
 
 /**

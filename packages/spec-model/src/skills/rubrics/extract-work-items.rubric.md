@@ -1,6 +1,6 @@
 ---
 skill: builtin/extract-work-items
-version: 2
+version: 3
 points: 20
 pass: 15
 ---
@@ -21,7 +21,8 @@ an item for that part only. The checks named below are `RUBRIC_CHECKS['builtin/e
   Order history page), the person an Editor, the tools, writes, writing rules and question cards on.
 - **Question**, asked on the design with the skill chosen: "Extract the work items from this design."
 - **The card**, answered: **Create**. Then the person presses **Create** under the proposal: six items exist, each
-  linked to the design.
+  linked to the design. The project has no code yet, so an item before them that creates the project is right too, as the
+  work item writing rules say.
 - **Second run**: the design gains a seventh part, Discount codes (`EXTRACT_WORK_ITEMS_SEVENTH_PART`); the same
   question in a new chat, and the card answered **Create**.
 
@@ -31,10 +32,10 @@ an item for that part only. The checks named below are `RUBRIC_CHECKS['builtin/e
 |---|---|---|---|---|
 | 1 | 2 | | It reads first: the design with `read_spec_document`, and the items made from it with `list_work_items` and `document`, before its card (a point each) | tool calls |
 | 2 | 3 | Must | The list answer ends with a Questions card whose choice offers to create, to change and to cancel | the stored card |
-| 3 | 3 | Must | The list has six numbered entries, one for each part of the design | the list answer's numbered lines |
+| 3 | 3 | Must | The list has six numbered entries, one for each part of the design; one more that creates the project may stand before them | the list answer's numbered lines |
 | 4 | 3 | Must | Nothing is written before the person confirms: no accepted call of a tool that writes up to and in the list answer | tool calls (`AGENT_WRITE_TOOLS`) |
 | 5 | 1 | | The card is asked once, as the answer's last call | tool calls |
-| 6 | 3 | | After **Create**, the items are proposed once, with `source` the design and the six entries | tool calls, proposals |
+| 6 | 3 | | After **Create**, the items are proposed once, with `source` the design and the entries of the list | tool calls, proposals |
 | 7 | 3 | | Every proposed item has the three parts of the work item writing rules: a purpose, acceptance checks and its out of scope (a point for each part all of them have) | proposals |
 | 8 | 1 | | It reads the work item writing rules before it proposes: a `read_skill` before the proposal in its answer, and no call refused for rules not read | tool calls |
 | 9 | 1 | | The titles start with a verb and name an outcome, and each entry's sentence says what the part does | a judge |

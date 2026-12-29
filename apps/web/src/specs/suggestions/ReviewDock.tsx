@@ -20,6 +20,7 @@ import type { Editor } from '@tiptap/core'
 import { ArrowRight, Check, ChevronDown, ChevronUp, CircleCheck, Undo2, X } from 'lucide-react'
 import type { PendingSuggestionsDocuments, PlatformClient, Suggestion } from '@nexgile/platform-client'
 import { suggestionsIn } from '@nexgile/spec-editor'
+import { isFocusLost } from '@nexgile/ui/focus-soon'
 import { isMac } from '@/lib/platform'
 import { ConfirmDialog } from '../../settings/components/ConfirmDialog'
 import { navigateShell, useShellPath, useShellSearch } from '../../shell/router'
@@ -30,6 +31,9 @@ import { useChatChanges } from '../agent/chat/changes-live'
 import { GoesOn } from '../agent/chat/TodoCard'
 import { requestApprove, useSpecApprovals } from '../approvals/store'
 import { WriteRequestLink } from '../change-requests/WriteRequestLink'
+import { inOrder, isOpenFinding } from '../comments/kinds'
+import { useDocumentComments, useFindings } from '../comments/useFindings'
+import { useGoThrough } from '../comments/walk/useGoThrough'
 import { MoreMenu, type PageBarGroup } from '../components/PageBar'
 import { useProjectEventsOf } from '../design-docs/links-store'
 import { choosingWords } from '../editor/chosen-words'
@@ -91,6 +95,11 @@ export interface ReviewDockViewProps {
   undoWaits?: boolean
   /** The file that the person may approve now, once nothing is left in it. */
   approveFile: string | null
+  /** Flags that are open in the document: they come before the approval. */
+  flags?: number
+  /** The questions about the flags stand beside the text already. */
+  isAskedAboutFlags?: boolean
+  onFlags?(): void
   note: DockNote | null
   problem: string | null
   problemAction?: ReactNode
@@ -151,7 +160,9 @@ export function ReviewDockView(props: ReviewDockViewProps) {
   const isEmpty = total === 0
   const isDone = isEmpty && !props.isReading
   const { accept: accepted, reject: rejected } = props.decided
-  const decidedWords = [accepted > 0 && t('specs.suggestions.dock.accepted', { count: accepted }), rejected > 0 && t('specs.suggestions.dock.rejected', { count: rejected })].filter(Boolean).join(', ')
+  // the bar is about what is left here: with another document next, or other changes, the flags wait for their turn
+  const flags = isDone && props.hidden === 0 && props.next === null ? (props.flags ?? 0) : 0
+  const decidedWords = [accepted > 0 && t('specs.suggestions.dock.accepted', { count: accepted }), rejected > 0 && t('specs.suggestions.dock.rejected', { count: rejected }), flags > 0 && t('specs.suggestions.dock.flags', { count: flags })].filter(Boolean).join(', ')
   const isWaiting = busy !== null
   const place = props.place !== null && props.place.documents > 1 ? props.place : null
   return (
@@ -198,13 +209,14 @@ export function ReviewDockView(props: ReviewDockViewProps) {
             <span className="review-dock-words" data-dock-all-decided="">
               <CircleCheck aria-hidden="true" />
               <span>
-                <strong>{props.hidden > 0 ? t('specs.suggestions.dock.noneOfThese') : props.next !== null ? t('specs.suggestions.dock.allDecidedHere') : t('specs.suggestions.dock.allDecided')}</strong>
+                <strong>{props.hidden > 0 ? t('specs.suggestions.dock.noneOfThese') : props.next !== null ? t('specs.suggestions.dock.allDecidedHere') : flags > 0 ? t('specs.suggestions.dock.allChangesDecided') : t('specs.suggestions.dock.allDecided')}</strong>
                 {decidedWords !== '' && <span data-dock-decided={`${accepted}/${rejected}`}> {decidedWords}</span>}
               </span>
             </span>
             {props.hidden > 0 && <DockButton onClick={props.onShowAll} data={{ 'data-dock-show-all': '' }}>{t('specs.suggestions.dock.showOthers', { count: props.hidden })}</DockButton>}
             {props.undo !== null && <DockButton hint={props.undo} busy={busy === 'undo'} off={isWaiting || props.undoWaits === true} onClick={props.onUndo} data={{ 'data-dock-undo': '' }}>{t('specs.suggestions.dock.undo')}</DockButton>}
-            {props.approveFile !== null && <DockButton look="main" onClick={props.onApprove} data={{ 'data-dock-approve': '' }}>{t('specs.approvals.actions.approveFile', { file: props.approveFile })}</DockButton>}
+            {flags > 0 && !props.isAskedAboutFlags && <DockButton look="main" onClick={() => props.onFlags?.()} data={{ 'data-dock-flags': String(flags) }}>{t('specs.alerts.goThrough', { count: flags })}</DockButton>}
+            {flags === 0 && props.approveFile !== null && <DockButton look="main" onClick={props.onApprove} data={{ 'data-dock-approve': '' }}>{t('specs.approvals.actions.approveFile', { file: props.approveFile })}</DockButton>}
           </div>
         )}
         <div className="review-dock-end">
@@ -266,6 +278,8 @@ type Asking = { kind: 'one'; id: string; from: From } | { kind: 'all' }
 
 /** After this time a decided change counts as gone although its marks are still there (the text's own connection is broken). */
 const MARKS_GO_MS = 2000
+/** What a person loses when the focus goes from there: an open menu closes, and what they type goes nowhere. */
+const IN_USE = 'input, textarea, select, [contenteditable="true"], [role="menu"], [role="listbox"], [role="dialog"], [role="alertdialog"], dialog'
 /** Something else than a suggestion event that changes which documents wait, or who may decide. */
 const WAY_EVENTS: ReadonlySet<string> = new Set(['suggestion.changed', 'approval.changed', 'spec.changed'])
 /**
@@ -358,6 +372,11 @@ export function ReviewDock({ ctx, deps }: { ctx: SpecDocumentContext; deps: Revi
   const navigate = deps.navigate ?? navigateShell
   const me = useSession().session?.user.id ?? null
 
+  // a flag is a question about the text: whoever approves it answers that first
+  const comments = useDocumentComments(ctx)
+  const { threads, all: flags, positions: places } = useFindings(comments)
+  const { isWalking, go } = useGoThrough(ctx, comments)
+
   // ── what waits in the text ─────────────────────────────────────────────────
   const records = useMemo(() => deps.records ?? suggestionRecordsFor(client, orgId, documentId), [client, documentId, orgId, deps.records])
   useSyncExternalStore(records.subscribe, records.version, records.version)
@@ -436,12 +455,21 @@ export function ReviewDock({ ctx, deps }: { ctx: SpecDocumentContext; deps: Revi
   /** The change to bring into view once its card is there, and the button that gets the focus. */
   const sightNext = useRef<string | null>(null)
   const focusNext = useRef<{ id: string; on: Decision } | { until: number } | null>(null)
+  /** What had the focus when the person decided. */
+  const decidedFrom = useRef<Element | null>(null)
+  /** The person went on while the answer was on its way, to a menu or a field: nothing takes the focus from there (QAL-1). */
+  const isElsewhere = (): boolean => {
+    if (document.querySelector('[role="menu"][data-state="open"]')) return true
+    const at = document.activeElement
+    if (isFocusLost() || at === null || at === decidedFrom.current || dock()?.contains(at) || host?.contains(at)) return false
+    return at.closest(IN_USE) !== null
+  }
   const show = (id: string, how: { focus?: Decision; select?: boolean } = {}) => {
     const m = marks.get(id)
     setCurrent({ id, from: m?.from ?? 0 })
     sightNext.current = id
     if (how.focus) focusNext.current = { id, on: how.focus }
-    if (how.select && m && editor && !editor.isDestroyed) choosingWords(editor, m).focus(undefined, { scrollIntoView: false }).run()
+    if (how.select && m && editor && !editor.isDestroyed && (editor.view.dom.contains(document.activeElement) || !isElsewhere())) choosingWords(editor, m).focus(undefined, { scrollIntoView: false }).run()
   }
   useEffect(() => {
     if (sightNext.current !== null && sightNext.current === shownId && host?.isConnected) {
@@ -453,6 +481,7 @@ export function ReviewDock({ ctx, deps }: { ctx: SpecDocumentContext; deps: Revi
     if ('until' in next) {
       if (list.length > 0 && Date.now() < next.until) return
       focusNext.current = null
+      if (isElsewhere()) return
       const bar = dock()
       ;(bar?.querySelector<HTMLElement>('[data-dock-next-document], [data-dock-back]') ?? bar)?.focus({ preventScroll: true })
       return
@@ -461,7 +490,7 @@ export function ReviewDock({ ctx, deps }: { ctx: SpecDocumentContext; deps: Revi
     const button = host.querySelector<HTMLElement>(`[data-change-decision="${next.on}"]`) ?? host.querySelector<HTMLElement>('[data-change-card]')
     if (!button) return
     focusNext.current = null
-    button.focus({ preventScroll: true })
+    if (!isElsewhere()) button.focus({ preventScroll: true })
   })
 
   // a change that the caret is in before it is listed (one just typed, whose record comes after its marks) is shown once it is listed
@@ -527,6 +556,7 @@ export function ReviewDock({ ctx, deps }: { ctx: SpecDocumentContext; deps: Revi
   const decideThese = (ids: readonly string[], decision: Decision, from: From, what: Exclude<DockBusy, 'undo' | null>, send: () => Promise<{ decided: readonly string[]; said?: string }>) => {
     if (!canDecide || isAtWork.current || ids.length === 0) return
     isAtWork.current = true
+    decidedFrom.current = document.activeElement
     const at = Date.now()
     const settle = decidesHere(ids)
     const order = list.map((r) => r.id)
@@ -602,7 +632,7 @@ export function ReviewDock({ ctx, deps }: { ctx: SpecDocumentContext; deps: Revi
     const nextId = changeAfter(settling.order, new Set(gone), new Set(list.map((r) => r.id)))
     if (nextId === null) {
       if (settling.from !== 'text') focusNext.current = { until: Date.now() }
-      announce([settling.said, nextDocument ? t('specs.suggestions.dock.allDecidedHere') : t('specs.suggestions.dock.allDecided'), nextDocument && t('specs.suggestions.dock.nextDocument', { name: changedDocumentName(nextDocument, t) })].filter(Boolean).join(' '))
+      announce([settling.said, nextDocument ? t('specs.suggestions.dock.allDecidedHere') : flags > 0 ? `${t('specs.suggestions.dock.allChangesDecided')} ${t('specs.suggestions.dock.flags', { count: flags })}.` : t('specs.suggestions.dock.allDecided'), nextDocument && t('specs.suggestions.dock.nextDocument', { name: changedDocumentName(nextDocument, t) })].filter(Boolean).join(' '))
       return
     }
     show(nextId, { ...(settling.from === 'card' ? { focus: settling.decision } : {}), select: settling.from === 'text' })
@@ -614,6 +644,7 @@ export function ReviewDock({ ctx, deps }: { ctx: SpecDocumentContext; deps: Revi
   const undo = (entry: DecidedEntry | null, from: From = 'bar') => {
     if (entry === null || isAtWork.current) return
     isAtWork.current = true
+    decidedFrom.current = document.activeElement
     setBusy('undo')
     setProblem(null)
     setNote(null)
@@ -630,7 +661,7 @@ export function ReviewDock({ ctx, deps }: { ctx: SpecDocumentContext; deps: Revi
         waitsAgain(here)
         setStuck((ids) => new Set([...ids].filter((id) => !here.includes(id))))
         setReturning({ ids: here, from })
-      } else if (from === 'bar') dock()?.focus({ preventScroll: true })
+      } else if (from === 'bar' && !isElsewhere()) dock()?.focus({ preventScroll: true })
       void records.refresh()
       if (goesOn) lookAhead()
     })
@@ -813,6 +844,12 @@ export function ReviewDock({ ctx, deps }: { ctx: SpecDocumentContext; deps: Revi
         undo={last && undoWords(last, t)}
         undoWaits={unanswered > 0}
         approveFile={approvePhase ? documentName(approvePhase) : null}
+        flags={flags}
+        isAskedAboutFlags={isWalking}
+        onFlags={() => {
+          const flag = inOrder(threads.filter(isOpenFinding), places, 'text')[0]
+          if (flag) void go(flag.id)
+        }}
         note={note}
         problem={problem?.key ?? null}
         problemAction={problem && problem.ids.length > 0 ? <WriteRequestLink errorKey={problem.key} suggestionIds={problem.ids} documentId={documentId} /> : null}

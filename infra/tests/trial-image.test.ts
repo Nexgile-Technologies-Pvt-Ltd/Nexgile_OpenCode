@@ -13,6 +13,7 @@ import { tmpdir } from 'node:os'
 import { dirname, join, relative } from 'node:path'
 import { RUNNER_COMMAND, RUNNER_WORKDIR } from '../../apps/platform-api/src/modules/runners/providers/fly-machines-host.ts'
 import { createRunnerCa, RunnerCaIssuer } from '../../apps/platform-api/src/modules/runners/providers/runner-ca.ts'
+import { TRIAL_SYSTEMS } from '../../packages/agent-spec/src/trial/index.ts'
 import { parseDockerfile, safetyProblems, type Instruction } from '../dockerfile-rules.ts'
 import { ROOT } from '../image-rules.ts'
 import { GATEWAY_COMMAND, GATEWAY_WORKDIR } from '../runner/security/docker-egress.ts'
@@ -24,18 +25,28 @@ const runner = parseDockerfile(read('infra/Dockerfile.runner'))
 const runtime = parseDockerfile(read('infra/Dockerfile.agent-runtime'))
 const last = (list: Instruction[], keyword: string) => list.findLast((one) => one.keyword === keyword)?.args
 
-/** Made before the build. */
+/** One file each, made before the build, with everything that they import. */
 const GATEWAY = 'infra/trial/dist/egress-gateway.ts'
+const SYSTEMS = 'infra/trial/dist/systems.ts'
+const BUNDLES = [GATEWAY, SYSTEMS]
+/** Which command of the Dockerfile's first lines makes it, and what it makes. */
+function bundle(file: string, folder: string): string {
+  const command = [...text.matchAll(/^#\s+(bun build .+)$/gm)].map(([, one]) => one!).find((one) => one.endsWith(` --outfile ${file}`))!
+  const out = join(folder, file.split('/').at(-1)!)
+  const made = Bun.spawnSync(command.replace(file, out).split(' '), { cwd: ROOT, stderr: 'pipe' })
+  expect([made.exitCode, made.exitCode === 0 ? '' : made.stderr.toString()]).toEqual([0, ''])
+  return out
+}
 
 /** The files and folders of the repository that a COPY takes from the build's context. */
 const copied = (list: Instruction[]) => list.filter(({ keyword, args }) => keyword === 'COPY' && !args.startsWith('--')).flatMap(({ args }) => args.split(' ').slice(0, -1).map((one) => one.replace(/\/$/, '')))
 const has = (places: string[], file: string) => places.some((one) => file === one || file.startsWith(`${one}/`))
 
-/** Every file of the repository that a program needs, by its imports. */
+/** Every file of the repository that a program needs, by its imports. What is a bundle in the image needs nothing. */
 function needs(entry: string, found = new Set<string>()): Set<string> {
   if (found.has(entry)) return found
   found.add(entry)
-  if (!/\.tsx?$/.test(entry)) return found
+  if (!/\.tsx?$/.test(entry) || entry === 'infra/dev/trial-systems.ts') return found
   const { imports } = new Bun.Transpiler({ loader: entry.endsWith('x') ? 'tsx' : 'ts' }).scan(read(entry).replace(/^#!.*/, ''))
   for (const { path } of imports) if (path.startsWith('.')) needs(relative(ROOT, join(ROOT, dirname(entry), path)), found)
   return found
@@ -66,8 +77,9 @@ describe('infra/trial/Dockerfile', () => {
 
   test('every file that the program imports is in the image: its own, or in the image of the Runtime', () => {
     const here = copied(steps)
-    const files = [...needs('infra/trial/index.ts')]
+    const files = [...needs('infra/trial/index.ts')].filter((file) => file !== 'infra/dev/trial-systems.ts')
     expect(files.length).toBeGreaterThan(50)
+    expect(steps.find(({ args }) => args.startsWith(SYSTEMS))?.args).toBe(`${SYSTEMS} /app/infra/dev/trial-systems.ts`)
     expect(files.filter((file) => !has(here, file) && !has(copied(runtime), file) && !file.endsWith('/package.json'))).toEqual([])
     // and the build gets each of them, and nothing else of the repository
     const allowed = read('infra/trial/Dockerfile.dockerignore').split('\n').filter((line) => line !== '' && !line.startsWith('#'))
@@ -76,23 +88,20 @@ describe('infra/trial/Dockerfile', () => {
     const globs = allowed.slice(1).map((line) => new Bun.Glob(line.slice(1)))
     for (const file of files.filter((one) => has(here, one))) expect({ file, sent: globs.some((glob) => glob.match(file)) }).toEqual({ file, sent: true })
     for (const file of ['infra/.env.local', 'infra/dev/staging-db.env', 'infra/dev/fly-workspaces.env']) expect(globs.some((glob) => glob.match(file))).toBe(false)
-    for (const place of here) expect({ place, there: place === GATEWAY || existsSync(join(ROOT, place)) }).toEqual({ place, there: true })
+    for (const place of here) expect({ place, there: BUNDLES.includes(place) || existsSync(join(ROOT, place)) }).toEqual({ place, there: true })
   })
 
   test('the gateway of a machine is in it too: one file, where the platform starts it, and it lets nothing out but what it was told', async () => {
     expect(steps.find(({ args }) => args.startsWith(GATEWAY))?.args).toBe(`${GATEWAY} ${GATEWAY_COMMAND.at(-1)}`)
     expect(last(steps, 'WORKDIR')).toBe(GATEWAY_WORKDIR)
-    const [, command] = /^#\s+(bun build .+)$/m.exec(text)!
-    expect(command).toEndWith(` --outfile ${GATEWAY}`)
     const folder = mkdtempSync(join(tmpdir(), 'trial-gateway-'))
     try {
-      const made = Bun.spawnSync(command!.replace(GATEWAY, join(folder, 'gateway.ts')).split(' '), { cwd: ROOT, stderr: 'pipe' })
-      expect(made.exitCode).toBe(0)
+      const file = bundle(GATEWAY, folder)
       // a folder with nothing beside it: whatever it still needed would be missing
       const free = Bun.listen({ hostname: '127.0.0.1', port: 0, socket: { data() {} } })
       const { port } = free
       free.stop(true)
-      const gateway = Bun.spawn(['bun', 'run', '--no-install', join(folder, 'gateway.ts')], {
+      const gateway = Bun.spawn(['bun', 'run', '--no-install', file], {
         cwd: folder, stdout: 'ignore', stderr: 'pipe',
         env: { PATH: process.env.PATH ?? '', NEXGILE_ENV: 'test', NEXGILE_EGRESS_HOST: '127.0.0.1', NEXGILE_EGRESS_PORT: String(port), NEXGILE_EGRESS_WORKSPACE_ID: 'w1', NEXGILE_EGRESS_ALLOWED_DOMAINS: 'studio.invalid', NEXGILE_EGRESS_ONLY_LISTED: '1' },
       })
@@ -114,6 +123,28 @@ describe('infra/trial/Dockerfile', () => {
         gateway.kill()
         await gateway.exited
       }
+    } finally {
+      rmSync(folder, { recursive: true, force: true })
+    }
+  }, 20_000)
+
+  test('so are the made-up systems: with nothing beside them each one answers, and begins anew where it is asked for again', async () => {
+    const folder = mkdtempSync(join(tmpdir(), 'trial-systems-'))
+    try {
+      bundle(SYSTEMS, folder)
+      writeFileSync(join(folder, 'try.ts'), `
+        import { startSystems } from './systems.ts'
+        const systems = await startSystems()
+        const wanted = ${JSON.stringify(TRIAL_SYSTEMS)}.map((system) => ({ name: system, system, begins: null }))
+        const urlsOf = (made) => made.map(({ connection: { settings } }) => settings.url ?? settings.made_up)
+        const [first, second] = [urlsOf(await systems.connect(wanted)), urlsOf(await systems.connect(wanted))]
+        // whatever it says about a page that nobody knows: somebody is there
+        const there = await Promise.all(second.map((url) => fetch(url).then(({ status }) => status < 500 && status > 0)))
+        await systems.stop()
+        console.log(JSON.stringify({ there, anew: first.every((url, i) => url !== second[i]), here: second.every((url) => new URL(url).hostname === '127.0.0.1') }))`)
+      const tried = Bun.spawnSync(['bun', 'run', '--no-install', join(folder, 'try.ts')], { cwd: folder, stderr: 'pipe', env: { PATH: process.env.PATH ?? '', NO_PROXY: '127.0.0.1,localhost' } })
+      expect([tried.exitCode, tried.stderr.toString().slice(0, 1_000)]).toEqual([0, ''])
+      expect(JSON.parse(tried.stdout.toString())).toEqual({ there: TRIAL_SYSTEMS.map(() => true), anew: true, here: true })
     } finally {
       rmSync(folder, { recursive: true, force: true })
     }

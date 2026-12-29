@@ -92,6 +92,27 @@ describe('the sealed boxes of an area', () => {
     }
   }, 30_000)
 
+  test('the page of a connection offers a browser only when the service has boxes with one', async () => {
+    const withBrowser = new BoxKeeper({ maker: new MadeUpMaker(), runs: 'browser', clock: { now: () => new Date('2026-12-28T10:00:00Z') }, limits: LIMITS, most: 1, warm: 0, waitMs: 1000, againMs: 20, log: { info: () => {}, warn: () => {} } })
+    const both = serveBoxes({ keeper, browser: withBrowser, key: KEY, listen: { host: '127.0.0.1', port: 0 }, onError: (error) => { throw error } })
+    withBrowser.start()
+    try {
+      await until(() => withBrowser.state.way !== null)
+      for (const [address, isThere] of [[both.url, true], [service.url, false], [null, false]] as const) {
+        const program = await t.start({}, { ...t.settings(withFeatures('web', 'connections', 'settings')), boxes: address === null ? null : { address, key: KEY } })
+        try {
+          const { status, body } = await get(program, await addPerson(program, 'Adam', { finance: ['administrator'] }), '/api/v1/areas/finance/connection-forms')
+          const web = (body.forms as Array<{ kind: string }>).find(({ kind }) => kind === 'web')
+          expect([address, status, JSON.stringify(web).includes('"browser"'), JSON.stringify(web).includes('"forms"')]).toEqual([address, 200, isThere, isThere])
+        } finally {
+          await program.stop()
+        }
+      }
+    } finally {
+      await withBrowser.stop()
+    }
+  }, 30_000)
+
   test('without a service, with one that is away and with one that does not take the key, the page says so, and the switch works all the same', async () => {
     for (const [address, key, is] of [[null, KEY, 'none'], ['http://127.0.0.1:1', KEY, 'silent'], [service.url, 'another-key-0123456789abcdef-0123456789', 'silent']] as const) {
       await withProgram(address, { key }, async (program) => {

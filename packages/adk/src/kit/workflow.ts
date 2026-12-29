@@ -15,12 +15,13 @@ import { conditionText, describing, expressionText, isExpr, itemsOf, namedValue,
 import { isKept, keptOf, WAY_FIELDS, type GivenByWay, type Kept, type KeptWay } from './kept.ts'
 import type { With as WithMore } from './list-types.ts'
 import type { ActionEntry, ReadEntry, RuleEntry, Sent } from './map.ts'
+import { isOther, writtenOther, type OtherWorkflow } from './others.ts'
 import { CLASSIFY_FIELDS, classifyFields, IMPROVE_FIELDS, improveFields, RANK_FIELDS, rankFields, type Classified, type Classifying, type Improved, type Improving, type Ranked, type Ranking } from './scores.ts'
 import type { ScriptEntry } from './scripts.ts'
 import { callerPlace, sayPlace, type CodePlace } from './place.ts'
 import { givenByWriting, WRITTEN_FIELDS, writtenFields, type FileFromRows, type FileWithPlaces, type WrittenFile } from './written-files.ts'
 
-export const WORKFLOW_FIELDS = ['title', 'description', 'timeZone', 'case', 'triggers', 'input', 'kept', 'deadline', 'budget', 'onFailure', 'decidesAbout'] as const
+export const WORKFLOW_FIELDS = ['title', 'description', 'timeZone', 'case', 'triggers', 'input', 'kept', 'deadline', 'openTo', 'budget', 'onFailure', 'decidesAbout'] as const
 export const TRIGGER_FIELDS = ['id', 'title', 'kind', 'openTo', 'caseKey', 'limit', 'proof', 'cron', 'timeZone', 'whenMissed', 'connection', 'start', 'version', 'with', 'input'] as const
 /** What every step can say beside what it does. */
 export const STEP_OPTIONS = ['title', 'description', 'after', 'when', 'onFailure', 'retry', 'timeout'] as const
@@ -434,6 +435,16 @@ export interface StepBuilder<I extends Shape = Shape> {
    */
   workflow<WI extends Shape>(id: string, workflow: Ref<WorkflowEntry<WI>>, input: With<WI>, options?: StepOptions<I>): Step
   /**
+   * Does a workflow of another package as one step: `otherWorkflow()` says which one, and what this package expects of it. It runs with its
+   * own rights, limits and approvals, and only its result comes back.
+   *
+   * @example
+   * const check = w.workflow('check-customer', checkCustomer, { customerId: w.input.customerId, amount: w.input.total }, { onFailure: 'stop' })
+   * // what this package expects back, and nothing else
+   * w.end('pays-first', { when: check.output.onAccount.is(false) })
+   */
+  workflow<WI extends Shape, WO extends Shape>(id: string, workflow: OtherWorkflow<WI, WO>, input: With<WI>, options?: StepOptions<I>): Step<ObjectExpr<WO>>
+  /**
    * The case ends here. `result` says how, in one word.
    *
    * @example
@@ -456,6 +467,8 @@ export interface WorkflowSpec<I extends Shape> {
   input: Described<I>
   /** What it keeps from one run for the next one: `kept('last-letter', …)`. The step `remember` works with it. */
   kept?: readonly Kept[]
+  /** The packages that may use this workflow as a step, by their names: `['new-offer']`. Without it, no other package can. It runs with the rights, limits and approvals of this package, and only what it gives back goes there. */
+  openTo?: readonly string[]
   /** After this time the case is overdue: the run ends, and "onFailure" is done. */
   deadline: Duration
   /** What all agents of one case may cost together. Without it, only the budget of each agent counts. */
@@ -511,6 +524,7 @@ export function workflow<const I extends Shape>(id: string, spec: WorkflowSpec<I
       description: spec.description,
       time_zone: spec.timeZone,
       case: said({ key, keep: spec.case.keep }),
+      open_to: spec.openTo,
       triggers: (spec.triggers ?? []).map(triggerOf),
       input: objectOf(spec.input),
       kept: remembered.written,
@@ -689,7 +703,12 @@ class Builder {
   action(id: string, ref: Ref<ActionEntry>, input: unknown, options?: WorkOptions) {
     return this.target('action', id, ref, input, options, (entry: ActionEntry) => this.out(id, entry.output ? objectOf(entry.output) : { type: 'object', properties: {} }, `the action "${entry.id}"`))
   }
-  workflow(id: string, ref: Ref<WorkflowEntry>, input: unknown, options?: StepOptions) {
+  workflow(id: string, ref: Ref<WorkflowEntry> | OtherWorkflow, input: unknown, options?: StepOptions) {
+    if (isOther(ref)) {
+      if (ref.kind !== 'workflow') throw new DescriptionError(`The step "${id}" starts a workflow, and "${ref.id}" of "${ref.package}" is an agent. An agent of another package is a helper: team: { helpers: [otherAgent('${ref.package}', …)] }.`)
+      const { output = { type: 'object', properties: {} } } = writtenOther(ref).expects as { output?: unknown }
+      return this.add(id, 'workflow', options, () => said({ ...writtenOther(ref), with: input === undefined ? undefined : passedOn(input, `the input of the step "${id}"`) }), () => this.out(id, output, `the workflow "${ref.id}" of "${ref.package}"`), FAILING)
+    }
     return this.target('workflow', id, ref, input, options, (entry: WorkflowEntry) => this.out(id, undefined, `the workflow "${entry.id}"`))
   }
 

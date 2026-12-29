@@ -93,7 +93,7 @@ test('SCP-4: freeze, read, compare, download and delete a baseline by keyboard; 
   await expect(viewer.locator('[data-release-delete]')).toHaveCount(0)
   expect(await hasTool(viewer, '[data-release-new], [data-release-policy-open]')).toBe(false)
   await press(viewer, '[data-release-link]')
-  await expect(viewer.locator('[data-release-banner]')).toContainText(en('specs.releases.view.readOnly'))
+  await expect(viewer.locator('[data-release-banner], [data-release-in-short]')).toContainText(en('specs.releases.view.readOnly'))
   await expect(viewer.locator('[data-release-documents]')).toContainText('Our rules')
   await expect(viewer.locator('[data-release-documents]')).not.toContainText('Refunds')
   await expectNoSeriousViolations(viewer, { include: '[data-release-page]' })
@@ -129,7 +129,7 @@ test('SCP-4: freeze, read, compare, download and delete a baseline by keyboard; 
   await expect(viewer).toHaveURL(inRelease)
 
   // ---- what changed since ----
-  await press(viewer, '[data-release-banner] [data-release-compare]')
+  await press(viewer, '[data-release-compare]')
   const comparison = viewer.locator('[data-release-comparison="differs"]')
   await expect(comparison.locator('[data-compare-summary]')).toContainText(en('specs.releases.compare.requirementsSum', { added: 2, removed: 1, changed: 1, renumbered: 0 }))
   const renamed = comparison.locator(`[data-compare-document="${rules.id}"]`)

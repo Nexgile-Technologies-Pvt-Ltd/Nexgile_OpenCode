@@ -8,7 +8,7 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { createFakeDirectory, serveDirectory, type DirectoryServer, type FakeDirectory } from '../../platform-api/test/fakes/fake-directory.ts'
 import { createRunnerCa } from '../../platform-api/src/modules/runners/providers/runner-ca.ts'
-import { COMPANY, type SourceGroup } from '../../platform-api/src/knowledge/connectors/readers.ts'
+import { COMPANY, type SourceGroup } from '@nexgile/document-systems/readers'
 import { directoryOf, idOfSid, type Directory } from '../src/directory.ts'
 import { hostEntryOf, HostNotListed } from '../src/hosts.ts'
 

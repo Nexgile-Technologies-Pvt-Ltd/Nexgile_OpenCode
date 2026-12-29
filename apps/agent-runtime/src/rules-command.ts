@@ -9,6 +9,7 @@ import { systemClock } from '@nexgile/agent-runtime/clock'
 import { useKeyOfPrograms } from '@nexgile/agent-runtime/keys'
 import { OrganizationRules, type RulesActor } from '@nexgile/agent-runtime/organization-rules'
 import { openStore } from '@nexgile/agent-runtime/store'
+import { hasFeature } from './features.ts'
 import { loginName } from './login.ts'
 import type { Output } from './main.ts'
 import type { Environment } from './models-part.ts'
@@ -53,7 +54,7 @@ export async function rulesCommand(command: RulesCommand, settings: Settings, ou
     const say = (event: string, details: Record<string, string | number | null>): void => {
       if (event === 'organization_rules_not_ours') output.err(`A row in the database is not of this Runtime and counts for nothing: ${String(details.why)}.`)
     }
-    const rules = new OrganizationRules({ store, clock: systemClock, keys: settings.encryptionKeys, trusted: settings.releases.keys, servers: settings.checks, fileTakes: settings.studio?.contentRules ?? null, hasJudge: () => true, log: { info: () => {}, warn: say } })
+    const rules = new OrganizationRules({ store, clock: systemClock, keys: settings.encryptionKeys, trusted: settings.releases.keys, servers: settings.checks, fileTakes: settings.studio?.contentRules ?? null, hasJudge: () => true, holdsSentences: (area) => hasFeature(settings, area, 'answer_sources'), log: { info: () => {}, warn: say } })
     await rules.look()
     if (command.what === 'status') return status(rules, settings, output)
     await useKeyOfPrograms(store, settings.encryptionKeys)

@@ -82,7 +82,7 @@ test('the Git host goes to a colleague outside: one email, a sign-in, the page o
   const banner = theirs.locator('[data-handed-step="git"]')
   await expect(banner).toContainText('Olivia Owner')
   await expect(banner).toContainText(org.name)
-  await expect(theirs.getByRole('button', { name: en('cloud.github.install') })).toBeVisible()
+  await expect(theirs.getByRole('button', { name: en('cloud.github.connect') })).toBeVisible()
   await expect(theirs.getByRole('navigation', { name: en('web.settings.navLabel') })).toHaveCount(0)
   await expectNoSeriousViolations(theirs)
   const token = link!.split('token=')[1]!

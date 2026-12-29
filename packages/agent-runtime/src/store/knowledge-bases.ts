@@ -12,6 +12,7 @@ import type { JsonObject } from '../contracts/json.ts'
 import { all, one, pageSize, partOf, sqlOf, type AreaTx } from './internal.ts'
 import { documentColumns, type RawDocument, toDocument, words } from './knowledge-rows.ts'
 import { saveableJson } from './saveable.ts'
+import { ownIndexesAreBehind } from './outside-indexes.ts'
 import { cutName, deleteDocuments, takeShelf } from './search.ts'
 
 /** One condition of a base on the fields of its documents. Only those for which all conditions are true are found in it. */
@@ -626,6 +627,7 @@ export async function finishChange(tx: AreaTx, base: BaseRow, at: Date): Promise
     const now = readers === null ? partOf(tx)`null::text[]` : words(tx, JSON.parse(readers) as string[])
     await sql`update search_documents set readers = ${now} where ${onShelf} and name = any(${words(tx, those.map(({ name }) => name))}) and readers is distinct from ${now}`
   }
+  if (said.size > 0) await ownIndexesAreBehind(tx, base.shelf)
   const unsaid = read.filter(({ saysReaders }) => !saysReaders).map(({ document }) => document)
   if (unsaid.length > 0)
     await sql`
@@ -775,6 +777,7 @@ export async function getBaseDocument(tx: AreaTx, shelf: string, { name, edition
 
 /** Who may read this document from now on, in every version. False: there is none with this name. */
 export async function setReaders(tx: AreaTx, shelf: string, name: string, readers: readonly string[] | null): Promise<boolean> {
+  await ownIndexesAreBehind(tx, shelf)
   return (await sqlOf(tx)`
     update search_documents set readers = ${readers === null ? partOf(tx)`null` : words(tx, readers)} where area_id = ${tx.area} and shelf_id = ${shelf}::uuid and name = ${name} returning id`).length > 0
 }
@@ -788,6 +791,7 @@ export async function eraseDocument(tx: AreaTx, base: Pick<BaseRow, 'id' | 'shel
     update knowledge_versions v set documents = v.documents - 1, parts = v.parts - d.parts, words = v.words - d.words
     from search_documents d where d.area_id = ${tx.area} and d.shelf_id = ${base.shelf}::uuid and d.name = ${name} and v.area_id = d.area_id and v.base_id = ${base.id} and d.editions @> v.number`
   await deleteDocuments(tx, gone.map(({ id }) => id))
+  await ownIndexesAreBehind(tx, base.shelf)
   const brought = all(await sql<{ file: string | null; state: string }>`delete from knowledge_items where area_id = ${tx.area} and base_id = ${base.id} and name = ${name} and what = 'put' returning file_id as file, state`)
   await forgetFiles(tx, base, [...gone, ...brought].map(({ file }) => ({ name, file })))
   await sql`
@@ -817,6 +821,7 @@ export async function forgetOldVersions(tx: AreaTx, base: BaseRow, since: Date, 
     select id::text as id, name, about->>'file' as file from search_documents
     where area_id = ${tx.area} and shelf_id = ${base.shelf}::uuid and not isempty(editions) and not editions && int4multirange(int4range(${first}::int, null))`)
   await deleteDocuments(tx, gone.map(({ id }) => id))
+  await ownIndexesAreBehind(tx, base.shelf)
   await forgetFiles(tx, base, gone)
   return old.length
 }

@@ -21,7 +21,8 @@ import { pickWithArrow } from '../support/select.ts'
 import { en } from '../support/session-checks.ts'
 import { showTab } from './support/side-panel.ts'
 import { editorSpec, openDocument, seedDocument, type EditorSpec } from './support/spec-editor.ts'
-import { clientOf, expect, openShown, reloadShown, specsPaths, test, type SpecsTeam } from './support/specs-fixtures.ts'
+import { clientOf, expect, HAS_NEW_SCREENS, openShown, reloadShown, specsPaths, test, type SpecsTeam } from './support/specs-fixtures.ts'
+import { pressTool } from './support/own-bar.ts'
 
 const EDDIE = 'editor@acme.test'
 const MIA = 'member@acme.test'
@@ -41,6 +42,10 @@ const field = (page: Page, name: string) => dialog(page, 'scope-change').locator
 const said = (page: Page) => page.locator('[data-scope-said]')
 
 const openBoard = (page: Page, team: SpecsTeam, target: EditorSpec) => openShown(page, team, scopePath(team, target), page.locator('[data-scope-board]'))
+/** The new screens have the days, the date and the cut behind the button above the board. */
+const openPlan = async (page: Page) => {
+  if (HAS_NEW_SCREENS) await page.locator('[data-scope-plan-toggle][aria-expanded="false"]').click()
+}
 const params = (team: SpecsTeam, target: EditorSpec) => ({ orgId: team.orgId, projectId: target.project.id })
 const readBoard = (team: SpecsTeam, target: EditorSpec): Promise<ScopeBoard> => clientOf(team).call('specs.scope.get', { params: params(team, target), query: { specId: target.spec.id } })
 const importances = async (team: SpecsTeam, target: EditorSpec) => Object.fromEntries((await readBoard(team, target)).requirements.map((r) => [r.anchor, r.importance]))
@@ -132,6 +137,7 @@ test('with the pointer: cards are dragged, the days draw the line, and a cut is 
 
   await test.step('what others said shows by itself, and the days draw the line', async () => {
     await expect(card(eddie, '1').locator('[data-scope-needs]')).toHaveText(en('specs.scope.card.needs', { list: 'Requirement 4' }))
+    await openPlan(eddie)
     await eddie.locator('[data-scope-capacity]').fill('nine')
     await eddie.locator('[data-scope-plan-save]').click()
     await expect(eddie.locator('[data-scope-plan]')).toContainText(en('specs.scope.form.notDays'))
@@ -422,8 +428,7 @@ test('who may do what, the settings, and the switch', async ({ browser, specsTea
       await expect(card(page, '1')).toBeVisible()
       await expect(page.locator(writes)).toHaveCount(0)
       await expect(page.locator('[data-scope-settings]')).toHaveCount(0)
-      // above the board, on the new screens beside the choice of what it is about
-      await expect(page.locator('[data-scope]').getByText(en('specs.scope.hintRead'))).toBeVisible()
+      await expect(page.locator('[data-scope]')).toContainText(en('specs.scope.hintRead'))
     }
     const eddie = team.people[EDDIE]!.page
     await openBoard(eddie, team, target)
@@ -431,7 +436,7 @@ test('who may do what, the settings, and the switch', async ({ browser, specsTea
     await expect(eddie.locator('[data-scope-settings]')).toHaveCount(0)
     const adam = team.people[ADAM]!.page
     await openBoard(adam, team, target)
-    await adam.locator('[data-scope-settings]').click()
+    await pressTool(adam, '[data-scope-settings]')
     await dialog(adam, 'scope-settings').locator('[data-scope-setting="M"]').fill('0.5')
     await dialog(adam, 'scope-settings').locator('[data-scope-save="settings"]').click()
     await expect(dialog(adam, 'scope-settings')).toContainText(en('specs.scope.settings.lessThanS'))

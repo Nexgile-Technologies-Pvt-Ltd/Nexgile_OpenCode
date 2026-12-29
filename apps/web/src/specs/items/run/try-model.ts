@@ -40,6 +40,13 @@ export function shownTry(run: Pick<CloudRun, 'status' | 'round' | 'steps' | 'tri
   }
 }
 
+/** Changes when something else is known of how the changes of `runs` were tried out: the lines of the item then say it (`ItemLines`). */
+export const triedKey = (runs: readonly Pick<CloudRun, 'id' | 'round' | 'steps' | 'tries'>[]): string =>
+  runs.flatMap(({ id, round, steps, tries }) => {
+    const step = steps.find((s) => s.step === 'try' && s.round === round)
+    return tries.length > 0 ? [`${id}:${round}:${tries.map((tried) => tried.at).join()}:${step?.state}:${step?.reason}`] : []
+  }).join(' ')
+
 export const RESULT_WORDS: Readonly<Record<CloudRunTryResult, string>> = {
   holds: 'specs.cloudRun.try.result.holds',
   does_not_hold: 'specs.cloudRun.try.result.doesNotHold',

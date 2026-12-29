@@ -1,7 +1,7 @@
 /** The order of the steps: circles, steps that wait for nothing that exists, steps that nothing reaches, choices without an answer. */
 import { orderOfResults } from '../data-step/index.ts'
 import { closest } from '../expr/problem.ts'
-import { filePath, listsInside, stepsBefore, type Step, type StepPath, type Workflow } from '../schema/index.ts'
+import { filePath, listsInside, ownWorkflowOf, stepsBefore, type Step, type StepPath, type Workflow } from '../schema/index.ts'
 import { MAX_WORKFLOWS } from '../places/index.ts'
 import type { Truths } from './conditions.ts'
 import { HERE, listed, type Add } from './finding.ts'
@@ -20,7 +20,7 @@ export function eachList(workflow: Pick<Workflow, 'steps' | 'on_failure'>, visit
 }
 
 /** The groups of names that can be reached from each other and back: every circle is inside one of them (Tarjan). */
-function circles(next: ReadonlyMap<string, readonly string[]>): string[][] {
+export function circles(next: ReadonlyMap<string, readonly string[]>): string[][] {
   const index = new Map<string, number>()
   const low = new Map<string, number>()
   const open: string[] = []
@@ -53,7 +53,7 @@ function circles(next: ReadonlyMap<string, readonly string[]>): string[][] {
 }
 
 /** The shortest way from `start` back to itself, inside one group: `['a', 'b', 'a']`. */
-function wayRound(start: string, group: readonly string[], next: ReadonlyMap<string, readonly string[]>): string[] {
+export function wayRound(start: string, group: readonly string[], next: ReadonlyMap<string, readonly string[]>): string[] {
   const inside = new Set(group)
   const cameFrom = new Map<string, string>()
   const line = [start]
@@ -191,9 +191,9 @@ function alwaysEnds(step: Step, path: StepPath, file: string, truths: Truths): b
 /** Workflows that start each other in a circle, and those that stand too deep. */
 function checkCalls(known: Known, add: Add): void {
   const { workflows } = known.pkg
-  const next = new Map(Object.values(workflows).map((workflow) => [workflow.id, [...new Set(known.stepsOf(workflow).flatMap(({ step }) => (step.kind === 'workflow' ? [step.workflow] : [])))].filter((id) => Object.hasOwn(workflows, id))]))
+  const next = new Map(Object.values(workflows).map((workflow) => [workflow.id, [...new Set(known.stepsOf(workflow).flatMap(({ step }) => ownWorkflowOf(step) ?? []))].filter((id) => Object.hasOwn(workflows, id))]))
   const inCircles = new Set<string>()
-  const stepTo = (from: string, to: string) => known.stepsOf(workflows[from]!).find(({ step }) => step.kind === 'workflow' && step.workflow === to)!
+  const stepTo = (from: string, to: string) => known.stepsOf(workflows[from]!).find(({ step }) => ownWorkflowOf(step) === to)!
   for (const group of circles(next)) {
     for (const id of group) inCircles.add(id)
     const start = [...group].sort()[0]!

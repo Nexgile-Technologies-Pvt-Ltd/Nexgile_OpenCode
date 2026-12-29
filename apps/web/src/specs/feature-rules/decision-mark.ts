@@ -9,6 +9,8 @@ const MARK_REASON = 60
 /** The mark after the rule's line: "Will change: BUG-31". */
 export function decisionMark(d: FeatureRuleDecision): Words {
   if (d.verdict === null || d.verdict === 'unknown') return { key: 'specs.rules.decision.mark.open', values: { point: openPointKey(d.point) } }
+  // the reason was given for another rule or another code: it does not stand in the text as if it held still
+  if (d.verdict === 'keep' && d.changed) return { key: 'specs.rules.decision.mark.changed', values: { point: openPointKey(d.point) } }
   if (d.verdict === 'keep') {
     const reason = Array.from((d.reason ?? '').replace(/\s+/g, ' ').trim())
     return { key: 'specs.rules.decision.mark.keep', values: { reason: reason.length > MARK_REASON ? `${reason.slice(0, MARK_REASON - 1).join('').trimEnd()}…` : reason.join('') } }

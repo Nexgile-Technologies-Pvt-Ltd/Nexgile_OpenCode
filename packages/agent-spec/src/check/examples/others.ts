@@ -598,15 +598,26 @@ forbid (principal in Role::"trainee", action == Action::"get-refund", resource);
     changes: [swap(LEAD, 'read:find-letters, ', '')],
   },
   {
-    code: 'HELPER_HAS_HELPERS', name: 'a-helper-asks-another-one', base: 'credit', at: { file: LEAD, path: 'team.helpers[0].agent' },
+    code: 'HELPER_HAS_HELPERS', name: 'a-team-with-four-levels', base: 'credit', at: { file: LEAD, path: 'team.helpers[0].agent' },
     changes: [
-      swap('agents/payments.yaml', 'tools: [read:find-payments]\n', 'tools: [read:find-payments]\nteam:\n  helpers: [{ agent: orders }]\n  tools: [read:find-orders]\n'),
-      swap('policies/finance.cedar', 'permit (principal == Agent::"payments", action == Action::"find-payments", resource);', 'permit (principal == Agent::"payments", action in [Action::"find-payments", Action::"find-orders"], resource);'),
+      swap('agents/payments.yaml', 'tools: [read:find-payments]\n', 'tools: [read:find-payments]\nteam:\n  helpers: [{ agent: orders }]\n  tools: [read:find-orders, read:find-letters]\n'),
+      swap('agents/orders.yaml', 'tools: [read:find-orders]\n', 'tools: [read:find-orders]\nteam:\n  helpers: [{ agent: letters }]\n  tools: [read:find-letters]\n'),
+      swap('policies/finance.cedar', 'permit (principal == Agent::"payments", action == Action::"find-payments", resource);', 'permit (principal == Agent::"payments", action in [Action::"find-payments", Action::"find-orders", Action::"find-letters"], resource);'),
+      swap('policies/finance.cedar', 'permit (principal == Agent::"orders", action == Action::"find-orders", resource);', 'permit (principal == Agent::"orders", action in [Action::"find-orders", Action::"find-letters"], resource);'),
+    ],
+    // with three levels it is right
+    repair: [
+      swap('agents/orders.yaml', 'team:\n  helpers: [{ agent: letters }]\n  tools: [read:find-letters]\n', ''),
+      swap('agents/payments.yaml', 'tools: [read:find-orders, read:find-letters]', 'tools: [read:find-orders]'),
     ],
   },
   {
     code: 'HELPER_HAS_HELPERS', name: 'an-agent-asks-itself', base: 'credit', at: { file: LEAD, path: 'team.helpers[4].agent' },
     changes: [swap(LEAD, '    - { agent: clerk, hands_over: [customer] }\n', '    - { agent: clerk, hands_over: [customer] }\n    - { agent: lead }\n')],
+  },
+  {
+    code: 'OTHER_PACKAGE_IS_THIS', name: 'a-package-opens-a-workflow-to-itself', base: 'credit', at: { file: 'workflows/credit.yaml', path: 'open_to[1]' },
+    changes: [swap('workflows/credit.yaml', 'case: {', 'open_to: [offers, credit]\ncase: {')],
   },
   {
     code: 'HELPER_WITHOUT_INPUT', name: 'nobody-tells-the-helper-which-customer', base: 'credit', at: { file: 'agents/orders.yaml' },

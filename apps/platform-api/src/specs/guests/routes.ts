@@ -25,7 +25,8 @@ import { IMPACT_FLAG } from '../impact/job.ts'
 import { ODDITIES_FLAG } from '../open-points/oddities.ts'
 import { OPEN_POINTS_FLAG } from '../open-points/service.ts'
 import { areasOn } from '../areas/reach.ts'
-import { getGuestDocument, listGuestDocuments, readGuestOrgs } from './documents.ts'
+import { getGuestDocument, guestPhase, listGuestDocuments, readGuestOrgs } from './documents.ts'
+import { evidenceOfGuest } from '../connections/evidence/made.ts'
 import { invitationEmailGoesOut } from '../../notifications/email/invitation-limit.ts'
 import { countInvitation } from './invitation-quota.ts'
 import { guestAcceptUrl, sendInvitation } from './notices.ts'
@@ -74,14 +75,14 @@ export function guestHandlers(deps: AppDeps): Handlers<typeof GUEST_ROUTES> {
   const detailOf = (ctx: RequestContext, orgId: string, documentId: string) => {
     const actor = actorOf(ctx)
     const isOn = (flag: FlagKey) => deps.flags.isEnabled(flag, { orgId, userId: actor.userId })
-    return getGuestDocument(deps.db, orgId, actor, documentId, { openPoints: isOn(OPEN_POINTS_FLAG), impact: isOn(IMPACT_FLAG), oddities: isOn(ODDITIES_FLAG) })
+    return getGuestDocument(deps.db, orgId, actor, documentId, { openPoints: isOn(OPEN_POINTS_FLAG), impact: isOn(IMPACT_FLAG), oddities: isOn(ODDITIES_FLAG) }, [new URL(deps.config.publicUrl).origin])
   }
   /** The phase and the spec of a document a guest approves; 404 when an approval of it is not asked of them. */
   const phaseOf = async (ctx: RequestContext, orgId: string, documentId: string) => {
     requireGuest(ctx)
-    const document = await detailOf(ctx, orgId, documentId)
-    if (!document.signing || !document.specId) throw new ApiError('forbidden', 'You were not asked to approve this document.')
-    return { specId: document.specId, phase: document.signing.phase }
+    const asked = await guestPhase(deps.db, orgId, actorOf(ctx), documentId)
+    if (!asked) throw new ApiError('forbidden', 'You were not asked to approve this document.')
+    return asked
   }
 
   const project = {
@@ -260,6 +261,16 @@ export function guestHandlers(deps: AppDeps): Handlers<typeof GUEST_ROUTES> {
       async handle(ctx, { params }) {
         requireGuest(ctx)
         return detailOf(ctx, params.orgId, params.documentId)
+      },
+    },
+
+    'guest.evidence.check': {
+      authz: { action: 'org.read', orgFrom: 'params.orgId', transaction: 'authz-only', guests: true },
+      rateLimit: READS,
+      audit: null,
+      async handle(ctx, { params, query }) {
+        requireGuest(ctx)
+        return { made: await evidenceOfGuest(deps.db, params.orgId, actorOf(ctx).userId, query.sha256) }
       },
     },
 

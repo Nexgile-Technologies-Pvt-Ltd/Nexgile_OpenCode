@@ -5,10 +5,11 @@
 import { pause } from '@nexgile/agent-runtime/clock'
 import type { Clock } from '@nexgile/agent-runtime/contracts'
 import { deleteOldObservations } from '@nexgile/agent-runtime/observations'
-import { deleteOldAgentDays, deleteOldGroupRoles, deleteOldKept, deleteOldMemory, deleteOldMemoryDeletions, deleteOldRefusals, deleteOldScheduleStarts, deleteOldSignIns, deleteOldStudioDays, deleteOldTriggerEvents, deleteOldTroubles, listAreas, type Store } from '@nexgile/agent-runtime/store'
+import { deleteOldAgentDays, deleteOldKept, deleteOldMemory, deleteOldMemoryDeletions, deleteOldRefusals, deleteOldScheduleStarts, deleteOldSignIns, deleteOldStudioDays, deleteOldTriggerEvents, deleteOldTroubles, listAreas, type Store } from '@nexgile/agent-runtime/store'
 import { errorWords, type Log } from './log.ts'
 import type { Part } from './parts.ts'
 import type { Settings } from './settings.ts'
+import { endOldSettingsRoles } from './sign-in/roles.ts'
 
 const HOUR = 3_600_000
 const DAY = 24 * HOUR
@@ -39,7 +40,7 @@ export function cleaning({ settings, store, clock, log }: { settings: Settings; 
 
   const clean = async (): Promise<Record<string, number>> => {
     const before = (ms: number) => new Date(clock.now().getTime() - ms)
-    const done = await store.asAdministrator(async (tx) => ({ sessions: await deleteOldSignIns(tx, before(KEEP_SESSIONS_MS)), roles: await deleteOldGroupRoles(tx, before(KEEP_GROUP_ROLES_MS)), studioDays: await deleteOldStudioDays(tx, before(KEEP_STUDIO_DAYS_MS).toISOString().slice(0, 10)), agentDays: await deleteOldAgentDays(tx, before(KEEP_STUDIO_DAYS_MS).toISOString().slice(0, 10)) }), 'cleaning')
+    const done = await store.asAdministrator(async (tx) => ({ sessions: await deleteOldSignIns(tx, before(KEEP_SESSIONS_MS)), roles: await endOldSettingsRoles(tx, clock, before(KEEP_GROUP_ROLES_MS)), studioDays: await deleteOldStudioDays(tx, before(KEEP_STUDIO_DAYS_MS).toISOString().slice(0, 10)), agentDays: await deleteOldAgentDays(tx, before(KEEP_STUDIO_DAYS_MS).toISOString().slice(0, 10)) }), 'cleaning')
     let troubles = 0
     let eventNames = 0
     let memories = 0

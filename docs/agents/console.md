@@ -41,6 +41,8 @@ The first time somebody opens Knowledge bases, Cost, Quality or the pages for em
 
 The page **Runs** (`areas/<area>/runs`) lists the runs of the area, the newest first (for somebody who has only a role that a package names, the runs in their own name, and the page says so): the case, its state, whom or what it waits for, when it began and what its models cost. Beside a person this can be an event of another system, a time, or an action worker that does not take its call, with the time at which the wait ends. The key of an event is there for the roles `operator` and `auditor`, and for nobody when the area hides it. The search finds the beginning of a case, a whole receipt, or the whole number of a run. Beside it stand the state, and when a run ended: in the last 24 hours or 7 days, however long ago it began. All of it stands in the address, so a link comes to the same list.
 
+With the switch `run_questions`, **Ask about runs** stands beside the list, and folded above it where the window is narrower than 1,280 pixels: somebody asks in their own words, and each number in the answer opens the runs behind it ([Ask about runs in plain language](run-questions.md)).
+
 A run that another run has started for one item of a list is called by [what it is about](interpreter.md#a-run-for-each-of-many), such as the number of an invoice, and beside it stands of which case it is a part. The Inbox and **Problems** call it the same, and the search finds it by both. Its page has a link to the run that started it, and that one lists what it has started.
 
 A run of an agent of another kit is marked "open door" in the list, and "open door, one call without a case" when its program named no case. Such a case is called `call` and the number of its run. The page of the run says the same above its depths. It has no steps: it holds the reads and actions that the agent asked for.
@@ -371,6 +373,7 @@ On the page of a run, a read of documents names each document with its owner and
 The page **Knowledge bases** (`areas/<area>/knowledge-bases`) is there where the area has the part `knowledge`, for whoever sees at least one of them or may make one. [Knowledge bases of an area](knowledge-bases.md#on-the-page) says what each part of it does. How it is built (`src/knowledge`):
 
 - `adding.ts` holds the files on their way. It belongs to the Console and not to a page, so it goes on while the person is elsewhere. Up to 200 files are one change of the base. What has arrived is written down in the tab, for the case that the page is loaded anew.
+- `sources.ts` holds the rules of the form for a website and the words for its report. `scripts/__tests__/sources-page.test.ts` compares both with the Runtime, so a new reason of the Runtime needs its sentence here. `e2e/knowledge-sources.e2e.ts` tries the page with made-up sites.
 - What this person may do comes with the base (`may`). `e2e/knowledge-bases.e2e.ts` compares for nine roles what the pages offer with what the routes let them do.
 - What a person does there can take the page itself away, such as the base that they delete. Its dialog stays until it is known how it went, also when the answer got lost (`kept.ts`).
 - Each tab but the first loads its own code and texts when somebody opens it (`BasePage.tsx`), so that a new one does not make the others slower.
@@ -441,9 +444,15 @@ An administrator changes a setting with a reason and goes back to any older valu
 
 ## People and keys
 
-The page **People and keys** (`areas/<area>/access`) is for administrators and auditors. It lists who has which role and when they were here for the last time, and the [access keys](runtime.md#access-keys) of programs: what each one may do, who made it, until when it is valid, and when it was used for the last time.
+The page **People and keys** (`areas/<area>/access`) is for administrators and auditors. It lists who has which role, since when, who gave it and why, when they were here for the last time, and the [access keys](runtime.md#access-keys) of programs: what each one may do, who made it, until when it is valid, and when it was used for the last time.
 
 Both lists have 50 at a time. An area with more has a search above each: for people by a part of the name or the address, and by role; for keys by a part of the name or the beginning of the key, and those that still work alone.
+
+**Give a role, and take it back.** Administrators have **Give a role** at everybody in the list, and **Take back** at each role that was given by hand. Both ask for the reason. It stands beside the role and in the [record of the area](record.md), which nobody can change, so write what an auditor may read there and nothing private. Before the role is given, the page says for which approvals of the active packages people with it are asked. A role that comes from a group of the sign-in service or from an address in the settings has no such button: take the person out of the group, or change the [settings](runtime.md#who-may-do-what). When somebody has a role in both ways and it is taken back, the page says that they still have it, and why. The last administrator of an area keeps the role until somebody else has it.
+
+**Somebody without a role** is not in the list. An administrator writes the whole address with which they sign in, and gives the first role there. They must have signed in once, which shows them that they have no role here.
+
+**Who had which role, and when** (`areas/<area>/access/roles`) answers "who could approve payments on 3 November?". For each role it says from when until when somebody had it, who gave it and took it back, and with which words. Look for a person by a part of the name or the address, for a role, and for a day: then it lists whoever had the role at some time on that day, by the clock of the area. It is read from the record of the area. What the settings gave stands there since the update that brought this page: for the time before, their roles have the day on which they began, and those that ended before are not there.
 
 **Somebody has left.** Administrators have the button **Has left** at everybody but themselves. After a second look it takes every role in the area away at once, also those of a group. Close the account at the sign-in service first: whoever can still sign in there and is in a group has its role again ([when somebody leaves](runtime.md#when-somebody-leaves)).
 

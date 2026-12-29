@@ -581,7 +581,7 @@ export function ExecutionPanel({
     return (
       <div className="flex flex-col items-start gap-2" data-execution-load-failed="">
         <SecondaryButton className="h-7 px-2 text-label-sm" onClick={onClose} data-execution-close="">{t('specs.tests.execution.back')}</SecondaryButton>
-        <TestsProblemNotice problem={loadProblem} />
+        <TestsProblemNotice problem={loadProblem} stays />
         <SecondaryButton onClick={() => void load()}>{t('specs.project.retry')}</SecondaryButton>
       </div>
     )

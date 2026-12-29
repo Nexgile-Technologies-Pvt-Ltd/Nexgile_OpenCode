@@ -5,7 +5,7 @@
  */
 import { expect } from 'bun:test'
 import type { Step } from '@nexgile/agent-spec/schema'
-import type { JsonObject } from '../../contracts/index.ts'
+import type { JsonObject, ModelRequest } from '../../contracts/index.ts'
 import { expected, type Fate, fateOf, INPUT, type MadeUp, madeUpWorkflow, outsideOf, placeOf, RUN } from '../../interpreter/__tests__/random-workflows.ts'
 import { MadeUpBoxes } from '../../box/testing/index.ts'
 import { verifyRecord } from '../../record/index.ts'
@@ -56,6 +56,8 @@ export class MadeUpPlay {
     const { w, finance, names } = this
     if (!finance) w.outside.gateway = { act: (call, signal) => names.get(call.scope.runId)!.outside.gateway.act(call, signal) }
     w.outside.functions = (call, signal) => names.get(call.scope.runId)!.outside.functions(call, signal)
+    const modelsOf = ({ runId }: ModelRequest) => names.get(runId!)!.outside.models
+    w.outside.models = { highestCost: (request) => modelsOf(request).highestCost(request), call: (request, ...rest) => modelsOf(request).call(request, ...rest) }
     await w.services.code!.turn('finance', true, 'For the tests.', { kind: 'person', id: 'hugo' })
     w.outside.boxes = new MadeUpBoxes((input, call) => names.get(input.run as string)!.outside.boxes.answer(input, call))
     const runs: Playing[] = []

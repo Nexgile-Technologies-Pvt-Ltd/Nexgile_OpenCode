@@ -568,6 +568,9 @@ describe('the chat', () => {
     const empty = { chats: [], chatId: null, messages: [] }
     expect(textOf(view(empty))).toContain(en('specs.agent.drawer.empty'))
     expect(textOf(view(empty, { layout: 'split' }))).toContain(en('specs.agent.chat.noChats'))
+    // a list that could not be read is not an empty one
+    expect(textOf(view({ ...empty, chatsFailed: true }, { layout: 'split' }))).toContain(en('specs.agent.chat.chatsFailed'))
+    expect(textOf(view({ ...empty, chatsFailed: true }, { layout: 'split' }))).not.toContain(en('specs.agent.chat.noChats'))
     expect(view({ problem: { key: 'specs.agent.chat.errors.featureDisabled' } })).toContain('data-chat-problem="specs.agent.chat.errors.featureDisabled"')
     expect(textOf(view({ opening: true }))).toContain(en('specs.agent.chat.loading'))
     // an area's chat is not in the list: its title is unknown while it opens, which is not to be without one

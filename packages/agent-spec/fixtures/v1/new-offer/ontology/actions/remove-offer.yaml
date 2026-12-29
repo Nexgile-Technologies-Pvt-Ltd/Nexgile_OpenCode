@@ -1,0 +1,21 @@
+id: remove-offer
+title: Take a draft away
+object: offer
+connection: offerly
+call: { method: DELETE, path: "/offers/{enquiryId}" }
+input:
+  type: object
+  properties:
+    enquiryId: { type: string, minLength: 1, maxLength: 40 }
+  required: [enquiryId]
+effect: reversible
+undo: save-offer
+key: ["${run.caseId}", "${input.enquiryId}"]
+key_sent_as: { header: Idempotency-Key }
+check: { read: get-offer, expect: "${output.state} == 'none'" }
+limit: { count_of: actions, max: 200, per: day, for: area }
+approval: { when: never, reason: "A draft reaches nobody." }
+state: approved
+source: { kind: service, ref: offerly, place: "DELETE /offers/{enquiryId}" }
+owner: role:sales-lead
+valid: { from: 2026-01-01, until: null }

@@ -27,7 +27,7 @@ import { pressStep } from './support/document-actions.ts'
 import { seedDocument, storedMarkdown } from './support/spec-editor.ts'
 import { closeGuests, letIn, sharedPath } from './support/specs-guests.ts'
 import { expectOpenTab, projectTabs } from './support/project-tabs.ts'
-import { addProjectMember, clientOf, createProject, createSpec, documentCalled, expect, guardOf, openInbox, openShown, openSpec, specsPaths, test, userIdOf, type SpecsTeam } from './support/specs-fixtures.ts'
+import { addProjectMember, clientOf, createProject, createSpec, documentCalled, expect, guardOf, HAS_NEW_SCREENS, openInbox, openShown, openSpec, specsPaths, test, userIdOf, type SpecsTeam } from './support/specs-fixtures.ts'
 import { openPanel } from './support/side-panel.ts'
 import { hasTool, pressTool } from './support/own-bar.ts'
 
@@ -208,7 +208,7 @@ test('the whole way: a reopen is stopped, the request says what it touches, it i
   await expect(requestPage(admin, 'CR-1', 'in_review')).toBeVisible()
   await expect(admin.locator('[data-change-draft]')).toHaveCount(0)
   await expect(admin.locator('[data-change-facts]')).toContainText('€3,600.00')
-  await expect(admin.locator('[data-change-heading]')).toBeFocused()
+  await expect(admin.locator('[data-change-heading], h1[data-names-page]')).toBeFocused()
   // while it waits the dialog leads to it, so that nobody writes a second one
   await openSpec(admin, team, KEY, made.refunds.slug, 'requirements')
   await pressStep(admin, 'requirements', 'reopen')
@@ -313,7 +313,9 @@ test('a suggestion on an approved document leads to the form with it; the refuse
   await expect(clientOf(team).call('specs.phases.reopen', { params: { orgId, specId: made.refunds.id, phase: 'requirements' }, body: { changeRequest: 1 } })).rejects.toMatchObject({ status: 409 })
 
   // a copy asks again; the reload keeps it
-  await owner.locator('[data-change-action="copy"]').dblclick()
+  // two quick presses make one copy; the menu of the new screens closes with the first
+  if (HAS_NEW_SCREENS) await pressTool(owner, '[data-change-action="copy"]')
+  else await owner.locator('[data-change-action="copy"]').dblclick()
   await expect(requestPage(owner, 'CR-2', 'draft')).toBeVisible()
   await expect(field(owner, 'why')).toHaveValue('Their law changed.')
   await expect(owner.locator('[data-change-request="CR-2"]')).toContainText('CR-1')
@@ -478,7 +480,11 @@ test('an urgent fix opens a phase without a request and is listed beside them; a
   await viewer.locator('[data-change-filter="draft"]').click()
   await expect(viewer.locator('[data-changes-list="1"]')).toContainText('A draft that waits')
   await expect(viewer).toHaveURL(/\?state=draft$/)
-  await viewer.locator('[data-change-filter="done"]').click()
+  if (HAS_NEW_SCREENS) {
+    // a state that no request has is no choice there; an old link to it says so
+    await expect(viewer.locator('[data-change-filter]')).toHaveCount(3)
+    await openShown(viewer, team, changes(team, '?state=done'), viewer.locator('[data-change-filter="done"][aria-pressed="true"]'))
+  } else await viewer.locator('[data-change-filter="done"]').click()
   await expect(viewer.locator('[data-changes-empty="filter"]')).toBeVisible()
   const download = viewer.waitForEvent('download')
   await pressTool(viewer, '[data-change-export]')

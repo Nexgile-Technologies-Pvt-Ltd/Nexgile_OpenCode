@@ -25,7 +25,7 @@ text, and works on an approved document too.
 - The marker is a button: Tab reaches it, and Enter (or a click) opens its thread in the Comments tab. Screen readers
   read it as "Comment by <name>. Open the thread." When several comments start on one line, their markers lie on each
   other: a click opens the first of them, and each further click the next.
-- With the [new screens](editing.md#the-four-tabs-beside-the-text) one press on the marker shows the comment with its answers and the box to
+- One press on the marker shows the comment with its answers and the box to
   answer in. In a wide window it stands beside its line and goes with it, and the open tab (Agent, Comments, Connections or History) stays.
   Without that room it opens in the tab **Comments**. Escape closes it and gives the keyboard back to the marker. A press on a comment in the
   tab shows its place in the text.
@@ -35,7 +35,7 @@ text, and works on an approved document too.
 
 ## The Comments tab
 
-With the new screens it is one of the four tabs of every document, and holds the suggestions too. The tab has the number of what is open.
+It is one of the four tabs of every document, and holds the suggestions too. The tab has the number of what is open.
 
 - Threads are listed in the order their text appears in the document; whole-document threads, and threads whose text
   was removed, come after, oldest first.
@@ -64,7 +64,7 @@ With the new screens it is one of the four tabs of every document, and holds the
   Each one resolves the thread; the thumbs also rate the comment, and the thread then shows "Rated useful by …" or
   "Rated not useful by …". A thread holds one rating: resolving it again with the other thumb replaces it, and
   reopening or skipping keeps it. Nobody is notified of a rating. Admins and Owners see the counts per skill on the
-  Skills tab ([skills.md](skills.md#ratings-of-the-agents-comments)).
+  Skills page ([skills.md](skills.md#ratings-of-the-agents-comments)).
 - A review by the agent (the built-in skill Review requirements, [skills.md](skills.md#review-requirements)) leaves one
   thread per finding, with its [kind](#the-kind-of-a-comment), the place it contradicts or repeats, and the change that would settle it
   when one is obvious. Run again, it does not repeat a finding while its thread is open: the agent or a coding agent over
@@ -81,8 +81,8 @@ With the new screens it is one of the four tabs of every document, and holds the
   target is a web or email address or a page of this app; anything else shows as text, and the address of a file
   (`../../src/a.ts`) beside its words. Images are not shown (their description is). HTML
   shows as the text it is.
-- With the [new screens](screen-pieces.md#the-switch), a ```` ```mermaid ```` block in a comment is drawn, and a press opens it large,
-  as in a [work item](work-items.md#the-work-items-tab). This comment asks with a drawing:
+- A ```` ```mermaid ```` block in a comment is drawn, and a press opens it large,
+  as in a [work item](work-items.md#the-page-work). This comment asks with a drawing:
 
   ````markdown
   Is it meant like this?
@@ -140,8 +140,7 @@ A comment can say what is wrong with its text. A comment without a kind is a nor
 
 ### On the page
 
-With the new screens of the plan [#1848](https://github.com/Nexgile-Technologies-Pvt-Ltd/Nexgile_OpenCode/issues/1848) (`specs.new_screens`) an
-open comment with a kind is a **finding**, and can be seen as one. Without them it looks like any other comment.
+An open comment with a kind is a **finding**, and can be seen as one.
 
 - **In the text** the whole criterion, paragraph, heading or cell has the quiet colour of its worst kind, and a chip with a symbol and the word
   for each finding at the end of its first line. The exact words are underlined with dots. In a block of code only the lines are
@@ -190,7 +189,7 @@ finding as its source. The two belong together:
 - **Taking an accepted change back** puts the old text back where nobody changed the new one since; work beside it stays. It needs the right to
   decide. For an approved document the approval has to be taken back first.
 
-With the new screens, on the card of the finding and in its open thread:
+On the card of the finding and in its open thread:
 
 - The first button has the words of the change ("Use the higher number"). The arrow beside it says what the change does, offers the change of
   the other document instead, and has **Accept at once**.
@@ -275,7 +274,7 @@ what they can open. A place that a reader may not open later is not named to the
 project Editors, Admins and Owners, can delete it.
 
 The questions are agent jobs of the kind `comment_checks` ([agent-jobs.md](agent-jobs.md)) and count towards the same limits. **Ask agent** is
-shown with the new screens and while `specs.agent_drafting` is on. The [API](../cloud/rest-api.md): `specs.commentChecks.ask`, `check` of a comment and
+shown while `specs.agent_drafting` is on. The [API](../cloud/rest-api.md): `specs.commentChecks.ask`, `check` of a comment and
 `asked` of a thread.
 
 ### Not a problem

@@ -13,6 +13,7 @@ import { areaPath } from '../../state/address.ts'
 import { useAnswer, useConsole, useTexts } from '../../state/console.tsx'
 import { Button } from '../../ui/Button.tsx'
 import { ErrorNotice } from '../../ui/ErrorNotice.tsx'
+import { FIELD } from '../../ui/field.ts'
 import { fieldProblem } from '../../ui/FormField.tsx'
 import { Link } from '../../ui/Link.tsx'
 import { Notice } from '../../ui/Notice.tsx'
@@ -20,12 +21,13 @@ import { visible } from '../../ui/outside.ts'
 import { Page } from '../../ui/Page.tsx'
 import { momentIn } from '../../ui/time.ts'
 import { useFocusAfterDrawing } from '../../ui/use-focus.ts'
-import { inputOf, placeFor, placesOf, takesFiles, type Draft } from '../input.ts'
+import { draftOf, inputOf, placeFor, placesOf, takesFiles, type Draft } from '../input.ts'
 import { namesOfRequests, refusalText } from '../refusal.ts'
 import { ForProgram } from './ForProgram.tsx'
 import { InputFields } from './InputFields.tsx'
 
 type Form = Answer<'starts.form'>
+type Example = Form['examples'][number]
 const schemaOf = ({ input }: Pick<Form, 'input'>): ObjectData => input as unknown as ObjectData
 /** Who makes the key of a program, or builds it. */
 const FOR_PROGRAMS: readonly string[] = ['operator', 'builder', 'administrator']
@@ -76,7 +78,7 @@ export function StartByHand({ area, id, words }: { area: AreaOfMe; id: string; w
   )
 }
 
-function InputForm({ area, form: { package: name, workflow, id, input, needsPerson, isInYourName, files }, refresh, words, isInTheirName }: { area: string; form: Form; refresh(): Promise<void>; words: StartWords; isInTheirName: boolean }) {
+function InputForm({ area, form: { package: name, workflow, id, input, needsPerson, isInYourName, files, examples }, refresh, words, isInTheirName }: { area: string; form: Form; refresh(): Promise<void>; words: StartWords; isInTheirName: boolean }) {
   const texts = useTexts()
   const { t } = texts
   const { client, address, voice } = useConsole()
@@ -85,7 +87,9 @@ function InputForm({ area, form: { package: name, workflow, id, input, needsPers
   const waitsId = useId()
   const focusOn = useFocusAfterDrawing()
   const schema = schemaOf({ input })
-  const [draft, setDraft] = useState<Draft>({})
+  /** One that the address names, such as the first example of a release that somebody tries. */
+  const [example, setExample] = useState(() => examples.find((one) => one.id === address.query().get('example')) ?? null)
+  const [draft, setDraft] = useState<Draft>(() => (example && draftOf(schema, example.input)) ?? {})
   const [problems, setProblems] = useState<ReadonlyMap<string, string>>(new Map())
   /** The run that the case had already. */
   const [there, setThere] = useState<string | null>(null)
@@ -149,10 +153,17 @@ function InputForm({ area, form: { package: name, workflow, id, input, needsPers
       },
     )
   }
+  const fill = (chosen: Example): void => {
+    setExample(chosen)
+    setDraft(draftOf(schema, chosen.input) ?? {})
+    setProblems(new Map())
+    voice.say(t('starts.form.example.filled', { title: visible(chosen.title) }))
+  }
   /** The rows of a list have other numbers now. */
   const forget = (place: string): void => setProblems((all) => new Map([...all].filter(([one]) => !one.startsWith(`${place}.`))))
   return (
     <form ref={element} onSubmit={submit} noValidate className="space-y-5 rounded-lg border bg-paper px-4 py-4">
+      {examples.length > 0 && Object.keys(schema.properties).length > 0 && <Examples examples={examples} filled={example} isOff={isOff} onFill={fill} />}
       {Object.keys(schema.properties).length === 0 && <p>{t('starts.form.nothing')}</p>}
       <InputFields schema={schema} draft={draft} onWrite={setDraft} problems={problems} isOff={isOff} forget={forget} desk={desk} />
       <p className="text-label">{t(words.real)}</p>
@@ -207,4 +218,24 @@ function InYourName({ title, connections, limits, questions }: Required<NonNulla
 function firstWrong(form: HTMLFormElement | null): HTMLElement | null | undefined {
   const wrong = form?.querySelector<HTMLElement>('[aria-invalid="true"], [data-field]:has([data-state="refused"])')
   return wrong?.matches('input, select, textarea') ? wrong : wrong?.querySelector<HTMLElement>('input, select, textarea, button')
+}
+
+/** Only in a Runtime for trials: inputs from the tests of the package, whose rows its made-up systems have. */
+function Examples({ examples, filled, isOff, onFill }: { examples: readonly Example[]; filled: Example | null; isOff: boolean; onFill(chosen: Example): void }) {
+  const { t } = useTexts()
+  const id = useId()
+  const [chosen, setChosen] = useState(filled ?? examples[0]!)
+  return (
+    <div className="space-y-2 rounded-lg bg-sunken px-3 py-3" data-examples={examples.length}>
+      <label htmlFor={id} className="block font-medium">{t('starts.form.example.title')}</label>
+      <p id={`${id}-about`} className="text-label text-secondary">{t('starts.form.example.about')}</p>
+      <div className="flex flex-wrap items-center gap-2">
+        <select id={id} aria-describedby={`${id}-about`} className={`${FIELD} sm:w-auto sm:max-w-full sm:min-w-64 sm:flex-1`} value={chosen.id} disabled={isOff} onChange={({ target }) => setChosen(examples.find((one) => one.id === target.value)!)}>
+          {examples.map((one) => <option key={one.id} value={one.id}>{visible(one.title)}</option>)}
+        </select>
+        <Button type="button" disabled={isOff} onClick={() => onFill(chosen)}>{t('starts.form.example.fill')}</Button>
+      </div>
+      {filled && <p className="text-label wrap-anywhere" data-example={filled.id}>{t('starts.form.example.filled', { title: visible(filled.title) })}</p>}
+    </div>
+  )
 }

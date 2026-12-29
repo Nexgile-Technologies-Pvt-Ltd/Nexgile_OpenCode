@@ -394,6 +394,22 @@ describe('several documents', () => {
   })
 })
 
+test('QAL-2: a system that others built: its rules stand in features, and the file of the requirements has them with where each comes from', async () => {
+  const project = await newProject()
+  const doc = await w.t.db.withOrg(A, (tx) => createProjectDoc(tx, sctx, actor(), project.id, { kind: 'feature', name: 'reminders', title: 'Reminders' }), { userId: P.owner.userId })
+  await edit(doc.id, '# Reminders\n\n## Overview\n\nLetters.\n\n## Requirements\n\n- REQ-DUE-001: A first reminder is sent after 14 days.\n')
+  expect((await w.call(P.owner, 'POST', `${org()}/documents/${doc.id}/sources`, { anchor: 'REQ-DUE-001', target: { kind: 'statement', statement: 'The head of collections said it' } })).status).toBe(201)
+
+  for (const module of ['requirements', 'complete'] as const) {
+    const { file, word } = await made(P.viewer, await ofSet(P.viewer, project.id, { module }, ['sources']))
+    expect(file.documents).toBe(1)
+    expect(word.paragraphs).toEqual(expect.arrayContaining(['Features', 'Reminders']))
+    expect(word.text).toContain('A first reminder is sent after 14 days.')
+    expect(word.text).toContain('The head of collections said it')
+    expect(word.text).not.toContain('No requirement names a source.')
+  }
+})
+
 describe('DOC-7: a project with folders', () => {
   test('the complete specification has its folders as headings with their numbers; one folder is a file of its own', async () => {
     const project = await newProject()

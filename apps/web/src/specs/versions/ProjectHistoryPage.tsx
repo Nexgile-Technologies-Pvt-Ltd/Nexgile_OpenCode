@@ -8,7 +8,7 @@ import { useEffect, useId, useMemo, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { DOCUMENT_VERSION_KINDS, type DocumentVersionSummary, type SpecProjectDetail, type SpecProjectMember } from '@nexgile/platform-client'
 import { ArrowRight, CalendarDays, FileSpreadsheet, History } from 'lucide-react'
-import { SECONDARY_BUTTON_CLASS, SecondaryButton } from '../../pages/page-parts'
+import { Notice, SECONDARY_BUTTON_CLASS, SecondaryButton } from '../../pages/page-parts'
 import type { CurrentOrg } from '../../shell/OrgRoute'
 import { platform } from '../../shell/platform'
 import { currentPath, navigateShell, useShellSearch } from '../../shell/router'
@@ -21,6 +21,7 @@ import { useNewScreens } from '../hooks/useNewScreens'
 import { useProjectSpecs } from '../hooks/useSpecsProject'
 import { WithProject } from '../pages/ProjectHomePage'
 import { usePastVersionTable } from '../past-versions/TableDialog'
+import { specsProblem } from '../specs-errors'
 import { historyGroups, KIND_KEYS } from './history-model'
 import { Authors, KindBadge, SourceBadges, useVersionTimes, useVersionTitle, VersionChats } from './parts'
 import { setVersionView, versionProblem, HISTORY_PAGE, type VersionsClient } from './store'
@@ -39,11 +40,14 @@ function ProjectHistory({ org, project, client }: { org: CurrentOrg; project: Sp
   const table = usePastVersionTable({ client, orgId: org.orgId, project })
   const { time, day } = useVersionTimes()
   const titleOf = useVersionTitle()
-  const specs = useProjectSpecs(org.orgId, project.id, client).snapshot
+  const { snapshot: specs, store: specsStore } = useProjectSpecs(org.orgId, project.id, client)
   const [projectDocs, setProjectDocs] = useState<ReadonlyArray<{ id: string; kind: string; name: string; title: string }>>([])
   const [contracts, setContracts] = useState<Parameters<typeof timelineDocuments>[4]>([])
   const [members, setMembers] = useState<readonly SpecProjectMember[]>([])
   const [notes, setNotes] = useState<ReadonlyArray<{ id: string; name: string }>>([])
+  // A list that names the documents could not be read: the lines say "A document", and the page says why
+  const [namesFailed, setNamesFailed] = useState(false)
+  const [namesRound, setNamesRound] = useState(0)
   const search = useShellSearch()
   const filters = useMemo(() => filtersOfSearch(search), [search])
   const [page, setPage] = useState<Page>({ status: 'loading' })
@@ -51,10 +55,22 @@ function ProjectHistory({ org, project, client }: { org: CurrentOrg; project: Sp
 
   useEffect(() => {
     let live = true
-    void Promise.allSettled(PROJECT_DOC_QUERIES.map((query) => client.call('specs.projectDocs.list', { params: { orgId: org.orgId, projectId: project.id }, query }))).then(
-      (lists) => live && setProjectDocs(lists.flatMap((list) => (list.status === 'fulfilled' ? list.value.items : []))),
-    )
-    client.call('specs.contracts.ofProject', { params: { orgId: org.orgId, projectId: project.id } }).then((list) => live && setContracts(list.items), () => undefined)
+    const params = { orgId: org.orgId, projectId: project.id }
+    const missing = (error: unknown) => live && specsProblem(error).retryable && setNamesFailed(true)
+    setNamesFailed(false)
+    void Promise.allSettled(PROJECT_DOC_QUERIES.map((query) => client.call('specs.projectDocs.list', { params, query }))).then((lists) => {
+      if (!live) return
+      setProjectDocs(lists.flatMap((list) => (list.status === 'fulfilled' ? list.value.items : [])))
+      for (const list of lists) if (list.status === 'rejected') missing(list.reason)
+    })
+    client.call('specs.contracts.ofProject', { params }).then((list) => live && setContracts(list.items), missing)
+    return () => {
+      live = false
+    }
+  }, [client, namesRound, org.orgId, project.id])
+
+  useEffect(() => {
+    let live = true
     client.call('specs.members.list', { params: { orgId: org.orgId, projectId: project.id }, query: { limit: 100 } }).then((list) => live && setMembers(list.items), () => undefined)
     return () => {
       live = false
@@ -94,10 +110,19 @@ function ProjectHistory({ org, project, client }: { org: CurrentOrg; project: Sp
       asked.current.add(documentId)
       client.call('specs.knowledge.note', { params: { orgId: org.orgId, documentId } }).then(
         ({ file }) => setNotes((known) => [...known.filter((n) => n.id !== documentId), { id: documentId, name: file.name }]),
-        () => undefined,
+        (error: unknown) => {
+          if (!specsProblem(error).retryable) return
+          asked.current.delete(documentId)
+          setNamesFailed(true)
+        },
       )
     }
-  }, [client, documents, org.orgId, page])
+  }, [client, documents, namesRound, org.orgId, page])
+  const namesMissing = page.status === 'ready' && (namesFailed || (specs.error !== null && specsProblem(specs.error).retryable === true)) && page.items.some((version) => !documents.has(version.documentId))
+  const namesAgain = () => {
+    setNamesRound((n) => n + 1)
+    if (specs.error !== null) void specsStore.refresh()
+  }
   const documentChoices = [...documents.values()].filter((d) => !filters.specId || d.specId === filters.specId).sort((a, b) => a.label.localeCompare(b.label))
   const skillChoices = documentChoices.filter((d) => d.skill)
   const groups = page.status === 'ready' ? historyGroups(page.items) : []
@@ -169,6 +194,12 @@ function ProjectHistory({ org, project, client }: { org: CurrentOrg; project: Sp
         {page.status === 'loading' && <SkeletonRows rows={6} label={t('specs.versions.panel.loading')} />}
         {page.status === 'error' && <SpecsProblemNotice problem={versionProblem(page.error)} onRetry={() => setRound((r) => r + 1)} />}
         {page.status === 'ready' && groups.length === 0 && <ProjectEmpty icon={History} data-history-empty=""><p className="text-label-sm text-muted-foreground">{t('specs.versions.timeline.empty')}</p></ProjectEmpty>}
+        {namesMissing && (
+          <div className="flex flex-wrap items-center gap-2" data-history-names-missing="">
+            <Notice>{t('specs.versions.timeline.namesMissing')}</Notice>
+            <SecondaryButton onClick={namesAgain}>{t('specs.project.retry')}</SecondaryButton>
+          </div>
+        )}
         {groups.map((group) => (
           <section key={group.day} className={SPECS_PANEL} aria-labelledby={`${id}-${group.day}`} data-history-day={group.day}>
             <h3 id={`${id}-${group.day}`} className="flex items-center gap-2 rounded-t-xl border-b border-border bg-sunken px-4 py-3 text-label-sm font-semibold sm:px-5">

@@ -37,6 +37,7 @@ import { checkPrompts } from './prompts.ts'
 import { checkSecrets } from './secrets.ts'
 import { checkSigns } from './signs.ts'
 import { checkTables } from './tables.ts'
+import { checkOthers } from './others.ts'
 import { checkTeams } from './teams.ts'
 import { checkTimes } from './times.ts'
 import { checkTitles } from './titles.ts'
@@ -136,6 +137,7 @@ export function checkPackage(source: PackageFiles | ReadResult, { cedar = null, 
   checkTables(known, add)
   between()
   checkTeams(known, add)
+  checkOthers(known, add)
   checkMemory(known, add)
   checkKept(known, add)
   checkPrompts(known, add)

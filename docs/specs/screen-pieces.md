@@ -8,9 +8,10 @@ development build (`bun run local:dev --detach --local-db`, then http://localhos
 
 ## The switch
 
-Everything new stands behind `useNewScreens()` (`apps/web/src/specs/hooks/useNewScreens.ts`) until all of it is there. It is true only
-after a clear "on" for the organisation of the page, and it is known before the page draws, so nothing blinks. Do not read the
-flag `specs.new_screens` in any other way. In a browser test `setNewScreens(team, true)` switches them on for the test's own organisation
+The new screens are on for everyone since all of them are there. Until the screens of before are taken away, a page that has both asks
+`useNewScreens()` (`apps/web/src/specs/hooks/useNewScreens.ts`). It is true only after a clear "on" for the organisation of the page, and
+it is known before the page draws, so nothing blinks. Do not read the flag `specs.new_screens` in any other way. In a browser test
+`setNewScreens(team, false)` brings the screens of before to the test's own organisation
 ([the runbook](../runbooks/kill-switches.md#specsnew_screens) has the command for a stack of your own).
 
 ## The page bar

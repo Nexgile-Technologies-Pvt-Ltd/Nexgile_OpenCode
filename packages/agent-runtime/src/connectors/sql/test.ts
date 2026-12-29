@@ -11,7 +11,7 @@ import type { Around, Session } from './driver.ts'
 import { askingWith } from './asking.ts'
 import { NoProof, SqlFailure } from './failure.ts'
 import type { DatabaseSecret } from './secret.ts'
-import type { SqlSettings } from './settings.ts'
+import { isOfDocuments, type SqlSettings } from './settings.ts'
 import { howToRead, refusalOf, systemOf, type DatabaseSystem } from './systems.ts'
 
 const TEST_MS = 15_000
@@ -31,7 +31,7 @@ export async function testConnection(settings: SqlSettings, secret: DatabaseSecr
 
   const testMs = TEST_MS + (system.inCloud ? WAKE_WITHIN_MS : 0)
   const signal = AbortSignal.timeout(testMs)
-  const reached = await (system.inCloud?.addressOf ? reachOverHttp(system.inCloud.addressOf(settings), around.fetch) : reach(settings.host!, system.portOf(settings)))
+  const reached = await (system.inCloud?.addressOf ? reachOverHttp(system.inCloud.addressOf(settings), around.fetch) : reach(system.machineOf?.(settings) ?? { host: settings.host!, port: system.portOf(settings) }))
   if (typeof reached === 'string') {
     set('reached', 'no', `The server does not answer (${reached}).`, 'not_reachable')
     return result()
@@ -70,7 +70,8 @@ export async function testConnection(settings: SqlSettings, secret: DatabaseSecr
     if (!mayWrite) return result()
     // the name says whose table it is, should the connection break before it is taken away again
     const table = `nexgile_write_test_${randomBytes(4).toString('hex')}`
-    const canWrite = await session.tryToWrite(table, signal)
+    // a database of documents names every right itself, and an account that can make a table there cannot always take it away again
+    const canWrite = isOfDocuments(settings) && report.canChange !== null ? false : await session.tryToWrite(table, signal)
     const change = canWrite ? `it could make the table ${table}, which was taken away again` : report.canChange
     if (change === null) set('no_write', 'yes', 'It can only read. The server refused to make a table.')
     else set('no_write', 'no', refusalOf(settings, { ...report, canChange: change }) ?? `The account can change something (${change}). ${howToRead(settings)}`, 'too_many_rights')
@@ -87,7 +88,7 @@ export async function testConnection(settings: SqlSettings, secret: DatabaseSecr
 async function tablesIn(session: Session, system: DatabaseSystem, settings: SqlSettings, signal: AbortSignal): Promise<number> {
   const tables = await system.reader(askingWith(session, system.title, signal), 'test').list()
   const count = tables.filter(({ readable }) => readable).length
-  if (count === 0) throw new SqlFailure('refused', 'no_access', system.inCloud ? `The account finds no table that it can read. ${howToRead(settings)}` : 'The account can read no table yet. Give it the right to read those that agents may see ("grant select").')
+  if (count === 0) throw new SqlFailure('refused', 'no_access', system.inCloud || isOfDocuments(settings) ? `The account finds no table that it can read. ${howToRead(settings)}` : 'The account can read no table yet. Give it the right to read those that agents may see ("grant select").')
   return count
 }
 
@@ -128,16 +129,19 @@ async function reachOverHttp(address: string, fetch: Around['fetch']): Promise<n
 }
 
 /** Milliseconds until the server takes a connection, or why it does not. */
-function reach(host: string, port: number): Promise<number | string> {
+async function reach(machine: { host: string; port: number } | Promise<{ host: string; port: number }>): Promise<number | string> {
+  const place = await Promise.resolve(machine).catch(codeOf)
+  if (typeof place === 'string') return place
   return new Promise((resolve) => {
     const begin = performance.now()
-    const socket = connect({ host, port })
+    const socket = connect(place)
     const end = (answer: number | string) => {
       socket.destroy()
       resolve(answer)
     }
     socket.setTimeout(REACH_MS, () => end(`no answer in ${REACH_MS / 1000} seconds`))
     socket.once('connect', () => end(Math.max(1, Math.round(performance.now() - begin))))
-    socket.once('error', (error: NodeJS.ErrnoException) => end(error.code === 'ENOTFOUND' ? 'the name of the machine is not known' : (error.code ?? 'no connection')))
+    socket.once('error', (error: NodeJS.ErrnoException) => end(codeOf(error)))
   })
 }
+const codeOf = ({ code }: NodeJS.ErrnoException): string => (code === 'ENOTFOUND' || code === 'ENODATA' ? 'the name of the machine is not known' : (code ?? 'no connection'))

@@ -16,7 +16,7 @@ import type { Page } from '@playwright/test'
 import type { NotificationItem, SpecApprovals } from '@nexgile/platform-client'
 import { expectNoSeriousViolations } from '../support/axe.ts'
 import { en } from '../support/session-checks.ts'
-import { approvedNotice, chooseMode, focusStep, inDocumentMenu, isNewPage, modesOffered, pressStep, stepsOffered } from './support/document-actions.ts'
+import { approvedNotice, chooseMode, focusStep, inDocumentMenu, isNewPage, modesOffered, ownApproval, pressStep, stepsOffered } from './support/document-actions.ts'
 import { clientOf, documentCalled, expect, openInbox, openSpec, specsPaths, test, type SpecsTeam } from './support/specs-fixtures.ts'
 import { collabStatus, editorContent, editorSpec, openDocument, seedDocument, untilStored, type EditorSpec } from './support/spec-editor.ts'
 import { commentsBeside, openPanel } from './support/side-panel.ts'
@@ -221,7 +221,8 @@ test('AC3: with 2 approvals needed the first is "1 of 2" and does not lock; the 
   const view = await approvalsOf(team, target)
   const names = view.phases[0]!.approvals.map(a => a.displayName).join(', ')
   await expect(stepWords(owner, 'requirements')).toContainText(names)
-  await expect(approvedNotice(admin)).toContainText(names, { timeout: 5_000 })
+  if (await isNewPage(admin)) await expect(ownApproval(admin)).toBeVisible({ timeout: 5_000 })
+  else await expect(approvedNotice(admin)).toContainText(names, { timeout: 5_000 })
 })
 
 test('the last approval: the page stays at the tasks, says how many work items were made from them, and leads there', async ({ browser, specsTeam }) => {
@@ -281,7 +282,7 @@ test('AC6: on an approved document, rejecting a suggestion keeps the approval; a
   })
 
   await openDocument(owner, team, target, 'requirements')
-  await expect(approvedNotice(owner)).toBeVisible()
+  await expect(ownApproval(owner)).toBeVisible()
   await openPanel(owner, 'suggestions')
   // refusing one asks nothing and leaves the approval (#1301)
   const refused = await clientOf(team, team.people[EDITOR]!).call('specs.suggestions.create', {
@@ -292,7 +293,7 @@ test('AC6: on an approved document, rejecting a suggestion keeps the approval; a
   await expect(owner.locator(`[data-suggestion-id="${refused.id}"] [data-suggestion-reject]`)).toHaveCount(0)
   expect((await clientOf(team).call('specs.suggestions.get', { params: { orgId: team.orgId, suggestionId: refused.id } })).status).toBe('rejected')
   expect((await approvalsOf(team, target)).phases[0]!.state).toBe('approved')
-  await expect(approvedNotice(owner)).toBeVisible()
+  await expect(ownApproval(owner)).toBeVisible()
 
   await owner.locator('[data-suggestion-accept]').first().click()
   const ask = owner.locator('[data-suggestions-reopen="accept"]')
@@ -302,7 +303,7 @@ test('AC6: on an approved document, rejecting a suggestion keeps the approval; a
   expect((await approvalsOf(team, target)).phases[0]!.state).toBe('approved')
   await ask.locator('[data-suggestions-reopen-yes]').click()
   await expect(step(owner, 'requirements')).toHaveAttribute('data-state', 'current', { timeout: 10_000 })
-  await expect(approvedNotice(owner)).toHaveCount(0, { timeout: 5_000 })
+  await expect(ownApproval(owner)).toHaveCount(0, { timeout: 5_000 })
   const decided = await clientOf(team).call('specs.suggestions.get', { params: { orgId: team.orgId, suggestionId: suggestion.id } })
   expect(decided.status).toBe('accepted')
   await untilStored(team, documentId, md => md.includes('older than 30 minutes'), 'the accepted suggestion')

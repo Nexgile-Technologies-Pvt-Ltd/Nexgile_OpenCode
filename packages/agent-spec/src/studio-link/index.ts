@@ -9,6 +9,8 @@
  * POST /api/v1/studio-link/agents                    the numbers of each agent, and whether it answers; an older Studio says 404
  * POST /api/v1/studio-link/cases                     a test out of a real case, with made-up data in it, to which two people of the Runtime
  *                                                    have agreed (QUA-3); an older Studio says 404
+ * POST /api/v1/studio-link/tests                     somebody of the Runtime wants the tests of a package again, because the models of an area
+ *                                                    are other ones now (CNX-2); an older Studio says 404
  * GET  /api/v1/studio-link/releases/:digest          the file of a release that stands in the list
  * GET  /api/v1/studio-link/content-rules/:digest     the signed file of the newest version of the organisation's content rules (SAF-1)
  * GET  /api/v1/studio-link/orders/:orderId/package   the draft that an order is about, as `packPackage` makes it, without a signature
@@ -31,7 +33,7 @@
  * areas, packages and agents, times and counts. No input, no output and no name has a place in them, and its administrator can keep each of the
  * numbers back (`STUDIO_LINK_NUMBERS`). Two messages hold more: the result of an
  * order, because somebody in Studio asked for it with a made-up case, and `StudioLinkCase`, a test that two people of the Runtime have looked
- * through. Studio cannot ask for one: there is no order for it.
+ * through. Studio cannot ask for one: there is no order for it. `StudioLinkTestsWanted` names a package, and nothing of a case.
  *
  * **Old and new.** A field that the other side does not know is left out of what it reads and is no error, so a field may be added at any
  * time as long as it is optional. What changes the meaning of an order gets a new number, `STUDIO_LINK_VERSION`: each side says the number
@@ -312,6 +314,32 @@ export type StudioLinkCaseProblem = (typeof STUDIO_LINK_CASE_PROBLEMS)[number]
 /** `problem` null: Studio has it. A word that this program does not know is a problem too. */
 export const StudioLinkCaseTaken = z.object({ problem: Word.nullable() })
 export type StudioLinkCaseTaken = z.infer<typeof StudioLinkCaseTaken>
+
+/**
+ * Somebody of the Runtime wants the tests of a package again, because the models of an area are other ones now (CNX-2). Studio orders them as if
+ * somebody had pressed the button there: all tests of the newest version of the project, in the area for tests that stands here, which is one of this
+ * very Runtime. `id` becomes the id of the order. So the Runtime knows it again when it comes, and takes the models of the area for which it asked:
+ * Studio does not hear of which area that is, and cannot ask for its models by itself. The same one can come twice.
+ */
+export const StudioLinkTestsWanted = z.object({
+  id: Uuid,
+  package: Id,
+  /** The release that is active in the area with the changed models. */
+  version: PackageVersion,
+  digest: Digest,
+  /** The area for tests. */
+  area: AreaId,
+})
+export type StudioLinkTestsWanted = z.infer<typeof StudioLinkTestsWanted>
+/**
+ * Why Studio does not order them. `package_unknown`: no project of the organisation has this package. `tests_running`: those of the project run already.
+ * `no_place`: the tests cannot run there, and `message` says why.
+ */
+export const STUDIO_LINK_TESTS_PROBLEMS = ['package_unknown', 'tests_running', 'no_place'] as const
+export type StudioLinkTestsProblem = (typeof STUDIO_LINK_TESTS_PROBLEMS)[number]
+/** `problem` null: Studio has ordered them. A word that this program does not know is a problem too. */
+export const StudioLinkTestsTaken = z.object({ problem: Word.nullable(), message: z.string().max(L.messageChars).optional() })
+export type StudioLinkTestsTaken = z.infer<typeof StudioLinkTestsTaken>
 
 // ── what Studio answers ──────────────────────────────────────────────────────
 

@@ -6,6 +6,15 @@ import { isGroup } from '../unsent'
 
 export const isOpen = ({ state }: Pick<StudioWrongLook, 'state'>): boolean => state === 'waiting' || state === 'running'
 
+/** What was under way when the page was read before and is over now: a look, or the change for a group. `failed`: the page says why in its own place. */
+export function overSince(before: Pick<StudioImprove, 'now' | 'changes'>, page: Pick<StudioImprove, 'now' | 'look' | 'changes'>): { over: 'look' | 'failed' } | { over: 'change'; group: string } | null {
+  const was = new Set([before.now, ...before.changes].flatMap((one) => (one !== null && isOpen(one) ? [one.id] : [])))
+  if (page.look !== null && was.has(page.look.id)) return { over: 'look' }
+  const change = page.changes.find(({ id, state }) => state === 'done' && was.has(id))
+  if (change) return { over: 'change', group: change.group.name }
+  return [page.now, ...page.changes].some((one) => one?.state === 'failed' && was.has(one.id)) ? { over: 'failed' } : null
+}
+
 // ── where, and for how much ──────────────────────────────────────────────────
 
 export const placeKey = ({ runtimeId, area }: Pick<StudioImprovePlace, 'runtimeId' | 'area'>): string => `${runtimeId} ${area}`

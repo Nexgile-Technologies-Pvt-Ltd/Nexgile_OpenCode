@@ -1,9 +1,9 @@
 /**
  * SRC-10 (#913): the tree of a listing in the relay's memory (`NodeStore` of
- * apps/platform-api/src/knowledge/connectors/source-tree.ts, which keeps it in the database there). After a restart the tree is
+ * packages/document-systems/src/source-tree.ts; platform-api keeps it in the database). After a restart the tree is
  * gone, and a listing that was under way begins again (confluence.ts).
  */
-import { treeOf, type ChosenNode, type NodeStore, type SourceNode } from '../../platform-api/src/knowledge/connectors/source-tree.ts'
+import { treeOf, type ChosenNode, type NodeStore, type SourceNode } from '@nexgile/document-systems/source-tree'
 
 type Kept = SourceNode & { listing: string; folders?: string[] }
 

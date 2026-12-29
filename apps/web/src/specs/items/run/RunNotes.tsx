@@ -6,8 +6,11 @@ import { useTranslation } from 'react-i18next'
 import { CLOUD_RUN_AI_WAITS, cloudRunAiWait, type CloudRun } from '@nexgile/platform-client'
 import { formatList } from '../../../format'
 import { PRIMARY_BUTTON_CLASS } from '../../../pages/page-parts'
+import { useOptionalCurrentOrg } from '../../../shell/OrgRoute'
 import { AnswerMarkdown } from '../../agent/chat/AnswerMarkdown'
+import { mayConnect } from '../../agent/missing-ai'
 import { ShellLink } from '../../components/parts'
+import { useNewScreens } from '../../hooks/useNewScreens'
 import { awaitsPullRequest, HELD_KEYS, openThreadHref, resumeHref, runEndKey, threadGoesOn, trustHref, waitsForOthers, waitsForRoom, waitsForWork } from '../cloud-run-model'
 
 export const RUN_LINK = 'inline-flex h-8 items-center rounded-md border border-border bg-background px-3 text-label-sm hover:bg-foreground/5'
@@ -29,6 +32,8 @@ export function RunNotes({ orgSlug, projectKey, run, now }: RunNotesProps) {
   const resume = resumeHref(orgSlug, run)
   const held = waitsForRoom(run)
   const wait = cloudRunAiWait(run)
+  const org = useOptionalCurrentOrg()
+  const mayRepair = useNewScreens() && org !== null && mayConnect(org)
   return (
     <>
       {run.statusSync === 'off' && <p className="text-label-sm" data-run-status-by-people="">{t('specs.cloudRun.panel.statusByPeople')}</p>}
@@ -43,6 +48,7 @@ export function RunNotes({ orgSlug, projectKey, run, now }: RunNotesProps) {
         <div className="flex flex-col gap-1 text-label-sm" data-run-tries-again={wait}>
           <p className="font-medium">{t(CLOUD_RUN_AI_WAITS[wait])}</p>
           {run.errorMessage && <p className="whitespace-pre-line break-words text-foreground/70">{run.errorMessage}</p>}
+          {wait === 'ai_failed' && mayRepair && <ShellLink href={`/o/${encodeURIComponent(orgSlug)}/settings/ai`} className={`self-start ${RUN_LINK}`} data-run-ai-settings="">{t('specs.agent.setup.openSettings')}</ShellLink>}
         </div>
       )}
       {run.status === 'finished' && run.mode === 'chat' && <p className="text-label-sm" data-run-answered="">{t('specs.cloudRun.panel.answered')}</p>}

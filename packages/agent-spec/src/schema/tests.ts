@@ -65,6 +65,27 @@ export const RecordedSchema = z
   })
 export type Recorded = z.infer<typeof RecordedSchema>
 
+/** What a flow or an agent of another package answers in a test, in place of the real one (FLW-5). */
+export const OtherAnswerSchema = z
+  .strictObject({
+    package: IdSchema.describe('The other package, as a step or a helper names it.'),
+    workflow: IdSchema.describe('Its workflow that a step calls.').optional(),
+    agent: IdSchema.describe('Its agent that a helper names.').optional(),
+    with: z.record(FieldNameSchema, BroughtJsonSchema).describe('Only when it is asked with this. A field that is not named here may have any value.').optional(),
+    gave: z.record(FieldNameSchema, BroughtJsonSchema).describe('What comes back, as "expects" says it.').optional(),
+    refused: z
+      .strictObject({ code: text({ max: PACKAGE_LIMITS.title, lines: 'one' }).describe('The word for it, such as "budget_used_up".'), message: text({ max: PACKAGE_LIMITS.reason }).describe('What the record says, and an agent reads.') })
+      .describe('It fails.')
+      .optional(),
+    takes: DurationSchema.describe('How long it takes, such as "2h" when a person has to approve something there.').optional(),
+  })
+  .superRefine((value, ctx) => {
+    if ((value.workflow === undefined) === (value.agent === undefined)) ctx.addIssue({ code: 'custom', message: 'Say what answers: either "workflow" or "agent".' })
+    if (value.gave !== undefined && value.refused !== undefined) ctx.addIssue({ code: 'custom', message: 'It either gives something or fails: write "gave" or "refused".' })
+    else if (value.agent !== undefined && value.gave === undefined && value.refused === undefined) ctx.addIssue({ code: 'custom', message: 'Say what the agent answers in "gave", or "refused" when it fails.' })
+  })
+export type OtherAnswer = z.infer<typeof OtherAnswerSchema>
+
 /** An entry of a list that a workflow keeps. */
 const KeptEntrySchema = z.union([z.int(), text({ max: PACKAGE_LIMITS.value })], { error: 'An entry of a list is a text or a whole number.' })
 const ofKept = {
@@ -213,6 +234,9 @@ export const TestSchema = z
       .min(1)
       .max(PACKAGE_LIMITS.recorded)
       .describe('What the business systems answered in a real case, in the order in which it happened. The test then reaches no system at all, and "start" holds documents alone.')
+      .optional(),
+    others: list(OtherAnswerSchema)
+      .describe('What flows and agents of other packages answer. One without an answer here is asked for real, when the test is given its package, and fails when it is not.')
       .optional(),
     expect: ExpectSchema.describe('What is true at the end.'),
   })

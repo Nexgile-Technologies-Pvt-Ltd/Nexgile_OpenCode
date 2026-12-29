@@ -14,7 +14,7 @@ So the code is cut into **pieces**, and each piece gets one kind:
 | **Both** | It has a rule and, beside it, a task of its own for the machine | It refuses a customer below 18, closes the file and goes on |
 
 You start the sorting, answer what the agents leave to you and look at all pieces in the step "Sort" of
-[What the old system does](old-systems.md), with the new screens of Specs.
+[What the old system does](old-systems.md).
 
 ## The pieces
 
@@ -83,7 +83,9 @@ that could not be read.
 
 ## What it costs
 
-Before the start there is a range for what waits. After three jobs it is worked out from what they cost. In our own
+Before the start there is a range for what waits, and the budget that is offered is its upper end. The range comes from what the agent's last
+jobs with the same model cost, whatever they were about, or else from the price that was entered for the model. Only when neither says it, it
+goes from a small model to a large one, and is twenty times as high at its upper end. After three jobs of the sorting it is worked out from what they cost. In our own
 measurement with a small model for the first two agents and a large one for the third, 100,000 lines of code would cost 9 to
 14 US dollars ([the numbers](../../apps/platform-api/bench/old-systems/README.md)). It depends on the model and the code.
 

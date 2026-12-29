@@ -38,10 +38,15 @@ describe('a filter of the model', () => {
     ['until a day that comes', { to: '2027-01-31' }, END],
   ])('with %s', (_, given, wanted) => expect(read(given)).toEqual(wanted as never))
 
-  test('takes over what only the page can say, when it asks for it', () => {
+  test('takes over what the page shows, when it asks for it, and changes it', () => {
     const page = { who: 'person:ada', tag: 'late', search: 'INV-1', state: 'done' }
     expect(read({ as_page: true, state: 'bad' }, page)).toEqual({ who: 'person:ada', tag: 'late', search: 'INV-1', state: 'failed,overdue', ...END })
     expect(read({ state: 'bad' }, page)).toEqual({ state: 'failed,overdue', ...END })
+    expect(read({ as_page: true }, { last: '7d', longerThanMs: '5000', package: 'refunds', tool: 'read-invoice' })).toEqual({ longerThanMs: '5000', package: 'refunds', tool: 'read-invoice', from: '2026-12-22', ...END })
+    expect(read({ as_page: true, last: '24h' }, { last: '7d', state: 'done' })).toMatchObject({ state: 'done', ...read({ last: '24h' }) as object })
+    expect(read({ as_page: true }, { from: '2026-12-20', to: '2026-12-21' })).toEqual({ from: '2026-12-20', to: '2026-12-21' })
+    // no run is of two packages
+    expect(read({ as_page: true, package: 'help' }, { package: 'refunds', tool: 'read-invoice', release: 'r-172' })).toEqual({ package: 'help', ...END })
   })
 
   test.each<[unknown, string]>([

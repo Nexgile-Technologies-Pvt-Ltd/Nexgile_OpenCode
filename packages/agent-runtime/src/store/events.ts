@@ -5,6 +5,7 @@
  */
 import type { Json } from '../contracts/json.ts'
 import type { Actor, ToolRef } from '../contracts/scope.ts'
+import { appendTo } from './area-events.ts'
 import { all, one, pageSize, partOf, sqlOf, type AreaTx } from './internal.ts'
 import { runsThatRead } from './observations.ts'
 import { runFamily } from './run-family.ts'
@@ -439,16 +440,7 @@ export interface AreaEventRow extends NewAreaEvent, EventPlace {}
 
 /** Adds an event to the record of the area. Null: there is no such area. */
 export async function appendAreaEvent(tx: AreaTx, make: (place: EventPlace) => NewAreaEvent): Promise<AreaEventRow | null> {
-  const sql = sqlOf(tx)
-  const area = one(await sql<{ event_count: number; event_digest: string | null }>`select event_count, event_digest from areas where id = ${tx.area} for no key update`)
-  if (!area) return null
-  const place: EventPlace = { number: area.event_count + 1, previousDigest: area.event_digest }
-  const event = make(place)
-  await sql`
-    insert into area_events (area_id, number, at, type, v, actor_kind, actor_id, details, previous_digest, digest)
-    values (${tx.area}, ${place.number}, ${event.at}, ${event.type}, ${event.v}, ${event.actor.kind}, ${'id' in event.actor ? event.actor.id : null}, ${JSON.stringify(event.details)}::text::jsonb, ${place.previousDigest}, ${event.digest})`
-  await sql`update areas set event_count = ${place.number}, event_digest = ${event.digest} where id = ${tx.area}`
-  return { ...event, ...place }
+  return await appendTo(tx, tx.area, make)
 }
 
 interface RawAreaEvent {

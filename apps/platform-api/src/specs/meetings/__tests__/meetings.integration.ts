@@ -321,9 +321,9 @@ describe('a meeting that was read', () => {
     for (const meeting of MEETINGS) {
       const { seen: cards } = await read(shop, meeting)
       const got = decisions(cards)
-      // where nobody is named, the text has a time for each paragraph only
-      const minute = (d: (typeof meeting.decisions)[number]) => (d.who === null ? secondOf(passagesOf(meeting).find((p) => p.text.includes(d.quote))) : d.second)
-      for (const d of meeting.decisions) right += got.some((p) => p.kind === d.what && p.second === minute(d) && whereIs(p)?.endsWith(d.page)) ? 1 : 0
+      // where nobody is named, the text has a time for each paragraph only, and the place of the words in it says about when they were said
+      const isThen = (d: (typeof meeting.decisions)[number], second: number | null) => second !== null && second <= d.second && d.second - second <= (d.who === null ? 10 : 0)
+      for (const d of meeting.decisions) right += got.some((p) => p.kind === d.what && isThen(d, p.second) && whereIs(p)?.endsWith(d.page)) ? 1 : 0
       expect([got.length, cards.points.filter((p) => p.kind === 'discussed').length]).toEqual([meeting.decisions.length, meeting.discussed.length])
     }
     expect(right).toBe(14)

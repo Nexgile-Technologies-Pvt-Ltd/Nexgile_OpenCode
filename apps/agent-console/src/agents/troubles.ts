@@ -68,6 +68,8 @@ export const TROUBLES = [
   'schedule.workflow_gone',
   'search.left_out',
   'search.model_away',
+  'index.own_away',
+  'index.own_left',
   'search.no_model',
   'search.no_pgvector',
   'secret.line_break',

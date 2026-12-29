@@ -38,7 +38,7 @@ import { ApiError } from '../../http/errors.ts'
 import { uuidArray } from '../../modules/storage/lifecycle.ts'
 import { sourcesFor, type SourceReader, type SourceRow } from '../requirement-sources.ts'
 import { rulesOfNow } from '../rule-certainty.ts'
-import { bugsOf, evidenceKeys, evidenceOf, isUnchanged, shownEvidence, stageOf, type RuleOfPoint } from './behaviour-rows.ts'
+import { bugsOf, evidenceKeys, evidenceOf, isOtherSinceKept, isUnchanged, shownEvidence, stageOf, type RuleOfPoint } from './behaviour-rows.ts'
 import { oddityStage, placeJson, placesOfPoints, testsOfPoints } from './oddity-rows.ts'
 
 const L = OPEN_POINT_LIMITS
@@ -461,7 +461,7 @@ export async function rulesFor(tx: OrgTx, rows: ReadonlyArray<RuleOfPoint & Pick
         now: there ? rule.text : null,
         document: document ? documentJson(document) : null,
         evidence: there ? shownEvidence(code) : [],
-        changed: there ? !isUnchanged(r, rule, keys) : false,
+        changed: there ? (r.verdict === 'keep' ? isOtherSinceKept(r, rule, keys) : !isUnchanged(r, rule, keys)) : false,
       },
       verdict: r.verdict,
       fix: r.verdict === 'fix' ? { stage: stageOf(r, there ? rule : null, keys, bug), bug } : null,

@@ -479,6 +479,14 @@ export async function vectorsOfParts(tx: AreaTx, keys: readonly PartKey[], model
   return all(rows).map(({ embedding, ...key }) => ({ ...key, embedding: numbersOf(embedding) }))
 }
 
+/** Documents of an edition that this reader may read and whose fields fit. `among`: only of these. At most `most`, in no order. */
+export async function documentsThatFit(tx: AreaTx, { shelf, edition, reader = null, where = [], among = null }: { shelf: string; edition: number; reader?: Reader; where?: FieldsWhere; among?: readonly string[] | null }, most: number): Promise<Array<{ id: string; parts: number }>> {
+  const those = among === null ? partOf(tx)`true` : partOf(tx)`d.id = any(array(select jsonb_array_elements_text(${JSON.stringify(among)}::text::jsonb)::uuid))`
+  return all(await sqlOf(tx)<{ id: string; parts: number }>`
+    select d.id::text as id, d.parts from search_documents d
+    where d.area_id = ${tx.area} and d.shelf_id = ${shelf}::uuid and d.parts > 0 and d.editions @> ${edition}::int and ${those} and ${readBy(tx, reader)} and ${fitting(tx, where)} limit ${most}`)
+}
+
 /** The documents of an edition that have the vectors of this model that they will ever have. `mayRead`: this reader finds it, and its fields fit. */
 export async function documentsWithVectors(tx: AreaTx, { shelf, edition, model, reader = null, where = [] }: { shelf: string; edition: number; model: string; reader?: Reader; where?: FieldsWhere }): Promise<Array<{ id: string; parts: number; mayRead: boolean }>> {
   return all(await sqlOf(tx)<{ id: string; parts: number; mayRead: boolean }>`

@@ -15,7 +15,7 @@ import { ruleWords } from '@nexgile/spec-model/rule-values'
 import { Shell, TextArea, tooLong, useSend, type DialogProps, type Outcome } from './dialogs'
 import { dueFault, today } from './model'
 import { FIELD, OwnerOptions, type Members } from './parts'
-import { RuleWords } from './RuleOfPoint'
+import { isAheadOfCode, ruleHeading, RuleWords } from './RuleOfPoint'
 import { serverNow } from '../../server-clock'
 
 const L = OPEN_POINT_LIMITS
@@ -27,7 +27,7 @@ function TodayRule({ point }: { point: OpenPoint }) {
   if (!rule && point.kind !== 'oddity') return null
   return (
     <div className="flex min-w-0 flex-col gap-0.5 rounded-md border border-border bg-sunken p-3" data-decide-rule="">
-      <span className="text-label-sm font-medium">{t('specs.openPoints.rule.today')}</span>
+      <span className="text-label-sm font-medium">{t(ruleHeading(rule))}</span>
       <RuleWords rule={rule ? { ref: rule.ref, text: rule.now ?? rule.text } : { ref: null, text: point.title }} />
     </div>
   )
@@ -109,13 +109,15 @@ export function FixRuleDialog({ point, bugsOn, odditiesOn = false, onClose, onSe
   const { busy, problem, send } = useSend({ onSend, onDone })
   // what is right starts with the words of a rule; an oddity's say what the product does, never what it should do
   const now = oddity ? '' : ruleWords(wordsOfNow(point))
+  /** The rule was given its words after its lines of code were read: they can be right already, and the code is to follow. */
+  const ahead = isAheadOfCode(point.rule)
   /** Null while nobody typed: the field follows the rule's words, also when they change meanwhile. */
   const [typed, setTyped] = useState<string | null>(null)
   const [reason, setReason] = useState('')
   const [tried, setTried] = useState(false)
   const right = typed ?? now
   const faults = {
-    right: right.trim() === '' ? t('specs.openPoints.fixRule.rightMissing') : ruleKey(right) === ruleKey(oddity ? point.title : now) ? t(oddity ? 'specs.oddities.fix.same' : 'specs.openPoints.fixRule.same') : tooLong(right, L.decisionChars) ? t('specs.sources.add.tooLong', { max: L.decisionChars }) : null,
+    right: right.trim() === '' ? t('specs.openPoints.fixRule.rightMissing') : !ahead && ruleKey(right) === ruleKey(oddity ? point.title : now) ? t(oddity ? 'specs.oddities.fix.same' : 'specs.openPoints.fixRule.same') : tooLong(right, L.decisionChars) ? t('specs.sources.add.tooLong', { max: L.decisionChars }) : null,
     reason: reason.trim() === '' ? t('specs.openPoints.reasonMissing') : tooLong(reason, L.reasonChars) ? t('specs.sources.add.tooLong', { max: L.reasonChars }) : null,
   }
   const open = point.fix?.bug && (point.fix.bug.status === 'unresolved' || point.fix.bug.status === 'planned') ? point.fix.bug : null
@@ -123,7 +125,7 @@ export function FixRuleDialog({ point, bugsOn, odditiesOn = false, onClose, onSe
     <Shell
       name="fix-rule"
       title={t(oddity ? 'specs.oddities.fix.title' : 'specs.openPoints.fixRule.title', { key: point.key })}
-      intro={open ? t(oddity ? 'specs.oddities.fix.introBug' : 'specs.openPoints.fixRule.introBug', { bug: open.key }) : t(oddity ? (bugsOn ? 'specs.oddities.fix.intro' : 'specs.oddities.fix.introNoBugs') : bugsOn ? 'specs.openPoints.fixRule.intro' : 'specs.openPoints.fixRule.introNoBugs')}
+      intro={open ? t(oddity ? 'specs.oddities.fix.introBug' : ahead ? 'specs.openPoints.fixRule.introAheadBug' : 'specs.openPoints.fixRule.introBug', { bug: open.key }) : t(oddity ? (bugsOn ? 'specs.oddities.fix.intro' : 'specs.oddities.fix.introNoBugs') : bugsOn ? (ahead ? 'specs.openPoints.fixRule.introAhead' : 'specs.openPoints.fixRule.intro') : ahead ? 'specs.openPoints.fixRule.introAheadNoBugs' : 'specs.openPoints.fixRule.introNoBugs')}
       submit={t('specs.openPoints.fixRule.submit')}
       busy={busy}
       problem={problem}
@@ -134,7 +136,7 @@ export function FixRuleDialog({ point, bugsOn, odditiesOn = false, onClose, onSe
       }}
     >
       <TodayRule point={point} />
-      <TextArea name="right" label={t('specs.openPoints.fixRule.right')} hint={t(oddity ? 'specs.oddities.fix.rightHint' : 'specs.openPoints.fixRule.rightHint')} value={right} fault={tried ? faults.right : null} busy={busy} autoFocus onChange={setTyped} />
+      <TextArea name="right" label={t('specs.openPoints.fixRule.right')} hint={t(oddity ? 'specs.oddities.fix.rightHint' : ahead ? 'specs.openPoints.fixRule.rightHintAhead' : 'specs.openPoints.fixRule.rightHint')} value={right} fault={tried ? faults.right : null} busy={busy} autoFocus onChange={setTyped} />
       <TextArea name="reason" label={t('specs.openPoints.reason')} hint={t('specs.openPoints.reasonHint')} value={reason} fault={tried ? faults.reason : null} busy={busy} onChange={setReason} />
       {odditiesOn && <ReliedFields relied={relied} label={t('specs.oddities.until.fixLabel')} tried={tried} busy={busy} />}
     </Shell>

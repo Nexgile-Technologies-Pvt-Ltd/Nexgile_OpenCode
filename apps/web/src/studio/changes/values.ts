@@ -139,9 +139,16 @@ export const toolsOfTeam: Phrase = (value, say) => {
   const { tools: own, team: helpers } = fieldsOf(value)
   return tools([...new Set([...itemsOf(own), ...itemsOf(fieldsOf(helpers).tools)])], say)
 }
-/** One helper: its name, and which objects it may change. */
+/** What a package gives to a flow or an agent of another package, and what has to come back. */
+export const expected: Phrase = (value, say) => {
+  const { input, output, changes } = fieldsOf(value)
+  const said = say.t(has(output) ? 'studio.changes.value.expected' : 'studio.changes.value.expectedDone', { given: fieldNames(input, say), back: fieldNames(output, say) })
+  return changes === true ? say.t('studio.changes.value.expectedChanges', { expected: said }) : said
+}
+/** One helper: its name, and which objects it may change. Of one of another package, what is expected of it. */
 export const helper: Phrase = (value, say) => {
-  const { agent, hands_over: objects } = fieldsOf(value)
+  const { agent, hands_over: objects, package: other, release, expects } = fieldsOf(value)
+  if (has(other)) return say.t('studio.changes.value.helperOfOther', { name: raw(agent), package: raw(other), release: raw(release), expected: expected(expects, say) })
   return itemsOf(objects).length > 0 ? say.t('studio.changes.value.helperWrites', { name: raw(agent), objects: formatList(itemsOf(objects).map(raw)) }) : raw(agent)
 }
 /** A prompt of a server in the instructions of an agent, and what it gets. */
@@ -202,6 +209,12 @@ export const remembered: Phrase = (value, say) =>
   }).join('; ') || MISSING
 /** What the systems answered in a real case: thousands can stand in one test, so only their number is said. */
 export const recorded: Phrase = (value, say) => count('answers')(itemsOf(value).length, say)
+/** What flows and agents of other packages answer in a test. */
+export const othersInTest: Phrase = (value, say) => formatList(itemsOf(value).map((one) => {
+  const { package: other, workflow, agent, gave, refused } = fieldsOf(one)
+  const name = `${raw(other)}/${raw(workflow ?? agent)}`
+  return has(refused) ? say.t('studio.changes.value.otherRefused', { name, code: raw(fieldsOf(refused).code) }) : say.t('studio.changes.value.otherGave', { name, gave: any(gave, say) })
+})) || MISSING
 export const team: Phrase = (value, say) => formatList(itemsOf(fieldsOf(value).helpers).map((one) => helper(one, say))) || MISSING
 
 // --- The shape of data ------------------------------------------------------------------------------------------------------------------

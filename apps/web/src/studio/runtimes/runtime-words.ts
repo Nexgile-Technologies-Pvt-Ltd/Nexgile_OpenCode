@@ -90,6 +90,8 @@ const TROUBLES: Readonly<Record<string, string>> = {
   'schedule.workflow_gone': 'studio.runtimes.trouble.schedule.workflow_gone',
   'search.left_out': 'studio.runtimes.trouble.search.left_out',
   'search.model_away': 'studio.runtimes.trouble.search.model_away',
+  'index.own_away': 'studio.runtimes.trouble.index.own_away',
+  'index.own_left': 'studio.runtimes.trouble.index.own_left',
   'search.no_model': 'studio.runtimes.trouble.search.no_model',
   'search.no_pgvector': 'studio.runtimes.trouble.search.no_pgvector',
   'secret.line_break': 'studio.runtimes.trouble.secret.line_break',

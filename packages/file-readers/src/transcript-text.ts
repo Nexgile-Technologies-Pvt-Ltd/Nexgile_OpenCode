@@ -10,7 +10,8 @@
  *
  * What one person says in a row is one turn. Short turns share a block, so that an answer is found with its question; a long
  * one is cut, so that a place found in it is never far from the time that stands above it. In a block of one person the
- * heading names them, and the text stands without a name.
+ * heading names them, and the text stands without a name. After a long pause the words get a time of their own: a turn ends
+ * with it, and so does a block that has no time but the one in its heading.
  */
 
 export interface SpokenLine {
@@ -25,6 +26,15 @@ export interface SpokenLine {
 /** A block ends once it has this much text or this much time in it. */
 export const BLOCK_CHARS = 900
 export const BLOCK_SECONDS = 120
+/** Nobody speaks for so long: what comes then has a time of its own. */
+export const PAUSE_SECONDS = 10
+/**
+ * So much is said in a second by somebody who speaks fast; most say 13 to 16. Where a block has no time but its own, the place of a
+ * sentence in it tells about when it was said, and with this rather too early than too late: who plays it from there hears it whole.
+ */
+const CHARS_A_SECOND = 17
+/** A sign of Chinese, Japanese or Korean is a syllable: it takes as long as about three letters. */
+const SYLLABLES = /[\p{scx=Han}\p{scx=Hiragana}\p{scx=Katakana}\p{scx=Hangul}]/gu
 /** What stands for a speaker nobody named, beside others who are named. */
 export const UNKNOWN_SPEAKER = 'Unknown speaker'
 export const SPEAKER_NAME_MAX_CHARS = 80
@@ -57,20 +67,29 @@ const oneLine = (text: string) => text.replace(/\s+/g, ' ').trim()
 
 interface Turn {
   start: number
+  /** When its last words end. */
+  end: number
   speaker: string | null
   text: string
 }
 
-/** What one person says in a row, cut where it gets longer than a block. */
+/** How many seconds it takes at least to say this. */
+const secondsToSay = (text: string) => Math.floor((text.length + 2 * (text.match(SYLLABLES)?.length ?? 0)) / CHARS_A_SECOND)
+
+/** What one person says in a row, cut after a pause and where it gets longer than a block. */
 function turnsOf(lines: readonly SpokenLine[]): Turn[] {
   const turns: Turn[] = []
   for (const line of lines) {
     const text = oneLine(line.text)
     if (!text) continue
     const speaker = line.speaker === null ? null : speakerName(line.speaker) || null
+    // some files have the time at which a line begins alone
+    const end = Math.max(line.end, line.start + secondsToSay(text))
     const last = turns.at(-1)
-    if (last && last.speaker === speaker && last.text.length < BLOCK_CHARS && line.start - last.start < BLOCK_SECONDS) last.text += ` ${text}`
-    else turns.push({ start: line.start, speaker, text })
+    if (last && last.speaker === speaker && last.text.length < BLOCK_CHARS && line.start - last.start < BLOCK_SECONDS && line.start - last.end < PAUSE_SECONDS) {
+      last.text += ` ${text}`
+      last.end = Math.max(last.end, end)
+    } else turns.push({ start: line.start, end, speaker, text })
   }
   return turns
 }
@@ -80,7 +99,9 @@ function blocksOf(turns: readonly Turn[]): Turn[][] {
   let chars = 0
   for (const turn of turns) {
     const block = blocks.at(-1)
-    if (block && chars + turn.text.length <= BLOCK_CHARS && turn.start - block[0]!.start < BLOCK_SECONDS) {
+    // among several voices each turn has its time
+    const isAfterPause = block !== undefined && turn.start - block.at(-1)!.end >= PAUSE_SECONDS && block.every((t) => t.speaker === turn.speaker)
+    if (block && !isAfterPause && chars + turn.text.length <= BLOCK_CHARS && turn.start - block[0]!.start < BLOCK_SECONDS) {
       block.push(turn)
       chars += turn.text.length
     } else {
@@ -175,7 +196,7 @@ export function withSpeakerNames(markdown: string, names: ReadonlyMap<string, st
   }
   for (let i = 0; i < lines.length; i++) {
     const turn = TURN.exec(lines[i]!)
-    if (turn) turns.push({ start: 0, speaker: turn[1] === UNKNOWN_SPEAKER ? null : turn[1]!, text: '' })
+    if (turn) turns.push({ start: 0, end: 0, speaker: turn[1] === UNKNOWN_SPEAKER ? null : turn[1]!, text: '' })
     else if (HEADING.test(lines[i]!)) {
       close()
       heading = i
@@ -224,17 +245,30 @@ export interface Said {
 }
 
 /**
- * Who says `quote` in a block of a transcript, and how many seconds after the beginning their turn begins. `heading` is the
- * block's, without its marks; `text` is what stands under it, null when that is not there any more. Null for a heading of any
- * other text. Who says words that are not found in the block is not known, and they are as late as the block.
+ * About when words are said in a block whose paragraphs have no time of their own: `second` is the block's. Up to two minutes may go by in
+ * it, which are a long time to listen to for one sentence. `next` is when the block after it begins.
  */
-export function saidIn(heading: string, text: string | null, quote: string): Said | null {
+function aboutWhen(second: number, text: string, words: string, next: number): number {
+  const said = comparable(text)
+  const whole = said.indexOf(words)
+  const at = whole === -1 ? said.indexOf(words.slice(0, BEGINNING_CHARS)) : whole
+  if (at <= 0 || words === '') return second
+  return Math.max(second, Math.min(second + secondsToSay(said.slice(0, at)), second + BLOCK_SECONDS, next - 1))
+}
+
+/**
+ * Who says `quote` in a block of a transcript, and how many seconds after the beginning: when their turn begins, and in a block of one
+ * voice, or in which nobody is named, about when the words are said. `heading` is the block's, without its marks; `text` is what stands
+ * under it, null when that is not there any more; `next` is the second at which the block after it begins, where that is known. Null for a
+ * heading of any other text. Who says words that are not found in the block is not known, and they are as late as the block.
+ */
+export function saidIn(heading: string, text: string | null, quote: string, next: number = Infinity): Said | null {
   const block = HEADING.exec(`## ${heading}`)
   if (!block) return null
   const second = secondsOf(block[1]!)
   const turns = turnsIn(text ?? '')
   // one voice alone stands in the heading; without the text, two names look like one with a comma
-  if (turns.length === 0) return { speaker: text === null && block[2]?.includes(',') ? null : known(block[2]), second, words: quote }
+  if (turns.length === 0) return { speaker: text === null && block[2]?.includes(',') ? null : known(block[2]), second: aboutWhen(second, text ?? '', comparable(quote), next), words: quote }
   const by = (turn: (typeof turns)[number], words = quote): Said => ({ speaker: known(turn.speaker), second: secondsOf(turn.time), words })
   const inTurn = (words: string) => (t: (typeof turns)[number]) => t.words.includes(words.slice(0, BEGINNING_CHARS)) || words.startsWith(t.words)
   const line = TURN_IN_WORDS.exec(quote)
@@ -256,6 +290,8 @@ export interface ShownLine {
   speaker: string | null
   /** Its words go on from the line before: the time and the name stand there. */
   isGoingOn: boolean
+  /** The time is that of the whole block: what `saidIn` says of words in this line may be later. */
+  isOfBlock: boolean
   from: number
   to: number
 }
@@ -275,8 +311,8 @@ export function shownLines(heading: string, text: string): ShownLine[] | null {
     const turn = TURN.exec(line)
     if (turn) {
       voice = { second: secondsOf(turn[2]!), speaker: known(turn[1]) }
-      lines.push({ ...voice, isGoingOn: false, from: end - turn[3]!.length, to: end })
-    } else if (line.trim() !== '') lines.push({ ...voice, isGoingOn: lines.length > 0, from: at, to: end })
+      lines.push({ ...voice, isGoingOn: false, isOfBlock: false, from: end - turn[3]!.length, to: end })
+    } else if (line.trim() !== '') lines.push({ ...voice, isGoingOn: lines.length > 0, isOfBlock: !hasTurns, from: at, to: end })
     at = end + 1
   }
   return lines

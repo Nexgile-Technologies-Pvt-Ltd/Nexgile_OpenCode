@@ -11,6 +11,7 @@
  *   Suggested text is underlined, text that would go is struck through.
  * - A table that is too wide gets smaller type, and past that a page of its own (`page-layout.ts`), as in Word.
  */
+import { CODE_REFERENCE_PATTERN } from '@nexgile/spec-model/code-reference'
 import { inlineText, type TreeBlock, type TreeChange, type TreeInline } from '@nexgile/spec-editor'
 import type { DocFileComment, DocFileHead, DocFileWords } from './content.ts'
 import { designRows } from './design-rows.ts'
@@ -244,9 +245,28 @@ export class PdfBody {
     return out.length > 0 ? out : ['""']
   }
 
+  private code(text: string): string {
+    return `code(${str(this.breakable(text, () => INLINE_CODE_CHARACTER * this.room.size))})`
+  }
+
+  /** Text whose references to code (`#[[file:src/a.ts]]`) are the names of the files: how the editor writes a link is nothing to read on paper. */
+  private wordsAndFiles(text: string): string {
+    if (!text.includes('#[[')) return this.words(text)
+    const parts: string[] = []
+    let at = 0
+    for (const found of text.matchAll(CODE_REFERENCE_PATTERN)) {
+      if (found.index > at) parts.push(this.words(text.slice(at, found.index)))
+      // acme/api//src/a.ts names the repository; read out, one slash is enough
+      parts.push(this.code(found[2]!.trim().replace(/(?<=[^/])\/\/(?=[^/])/, '/')))
+      at = found.index + found[0].length
+    }
+    if (at < text.length) parts.push(this.words(text.slice(at)))
+    return block(parts)
+  }
+
   private inline(item: TreeInline, change: TreeChange | undefined, bold: boolean): string {
     if (item.type === 'break') return 'linebreak()'
-    let content = item.type === 'picture' ? this.picture(item) : item.code ? `code(${str(this.breakable(item.text, () => INLINE_CODE_CHARACTER * this.room.size))})` : this.words(item.text)
+    let content = item.type === 'picture' ? this.picture(item) : item.code ? this.code(item.text) : this.wordsAndFiles(item.text)
     if (item.type === 'text') {
       if (item.bold || bold) content = `strong(${content})`
       if (item.italic) content = `emph(${content})`

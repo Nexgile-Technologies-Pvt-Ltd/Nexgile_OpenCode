@@ -1,6 +1,7 @@
 /** What an area says about texts, as people write it: in the settings file, on a page, and in the rules of an organisation. */
 import { z } from 'zod'
 import { whyNoPattern } from './pattern.ts'
+import { SourcesRuleSchema } from './sources.ts'
 import {
   CONTENT_HARMS, CONTENT_PLACES, CONTENT_RULES, CONTENT_SHAPES, HARM_ANSWERS, HARM_LEVELS, HARM_RULES, harmLevels, isInOrder, LONGEST_READABLE, MARK_RULES, ORDER_MARKS, OUTSIDE_FAILS, READABLE_MOST,
   SHAPES_FOR_PEOPLE, TOPIC_RULES,
@@ -64,6 +65,8 @@ const contentFields = {
   shownToPeople: z.array(z.enum(SHAPES_FOR_PEOPLE)).refine((kinds) => new Set(kinds).size === kinds.length, 'names a kind twice').optional(),
   outsideCheckFails: z.enum(OUTSIDE_FAILS).optional(),
   harm: HarmSchema.nullable().optional(),
+  /** Every sentence of an answer rests on a source (SAF-5). An empty one asks for 80 % and a person. */
+  sources: SourcesRuleSchema.optional(),
 }
 /** What happens with personal data, keys and hidden orders in texts, and with texts that can hurt people. */
 export const ContentSchema = z.strictObject(contentFields)

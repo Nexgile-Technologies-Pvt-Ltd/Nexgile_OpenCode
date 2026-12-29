@@ -19,8 +19,8 @@ at a time.
 | A file | The files the design names under **Modules and Files**. In a design without that section, the files it links to (**Link to code**, or **Link to code with agent**). |
 | A name | What a person adds: a table (`employees`), a column (`employees.salary`), a routine. When several things have the name, the report lists them and waits for a choice. |
 
-A report starts from at most 200 places and 50 names. A spec that has none of these gets an empty report, and the tab says
-how to get a starting point: add a name on the tab (**Add and look**), name the files in the design, or link the rules the
+A report starts from at most 200 places and 50 names. A spec that has none of these gets an empty report, and the page says
+how to get a starting point: add a name on the page (**Add and look**), name the files in the design, or link the rules the
 spec changes. Adding, removing or choosing a name has the spec looked at again at once.
 
 ## What is in it
@@ -56,7 +56,7 @@ write tests for them before the spec changes anything: see [hold-behavior.md](ho
 Each says whether it is kept on purpose, to be fixed or not decided yet, and who relies on it. A place counts by its file.
 
 **API contracts** of the spec stand below the report (IMP-4): how many of their changes break a client that works today, how many calls
-in code and callers outside each touches, and the plan for them. They are read when you open the tab, and are not a part of the report:
+in code and callers outside each touches, and the plan for them. They are read when you open the page, and are not a part of the report:
 see [api-callers.md](api-callers.md#a-change-that-breaks-somebody).
 
 ## What could not be looked at
@@ -95,8 +95,8 @@ any more.
 
 ## In the approval
 
-The **Approve** dialog says the same sentence as the tab, how many entries nobody looked at, and whether the report is old,
-with a link to the tab. For the design it also says when nobody had the spec looked at yet.
+The **Approve** dialog says the same sentence as the page, how many entries nobody looked at, and whether the report is old,
+with a link to the page. For the design it also says when nobody had the spec looked at yet.
 
 By default that keeps nobody from approving. With **Impact must be looked at before the Design approval** in the spec's
 approval settings, or in an approval template ([approvals.md](approvals.md)), the design cannot be approved while there is
@@ -129,7 +129,7 @@ more you cannot open"), without a name. Test cases are named only to those who m
 read only what you can open on the Git host, code of other repositories is counted only.
 
 The Specs agent reads a report ([`get_spec_impact`](mcp.md#get_spec_impact)) and can explain an entry. It is told how many
-entries are open and how many people marked each one, not who they are or why an entry is not affected: that is on the tab.
+entries are open and how many people marked each one, not who they are or why an entry is not affected: that is on the page.
 It never adds an entry, leaves one out, marks one, or has a report made.
 
 ## For administrators
@@ -138,7 +138,7 @@ It never adds an entry, leaves one out, marks one, or has a report made.
 - A person can ask 10 times a minute. Two people who ask at once wait for one report.
 - The audit log has `specs.impact.asked`, `specs.impact.reported`, `specs.impact.outdated`, `specs.impact.marked` and `specs.impact.held`: ids and
   counts, never a name, a file, a rule or a reason.
-- While the switch is off, the tab and the line in the Approve dialog are gone, and the approval setting stops nobody.
+- While the switch is off, the page and the line in the Approve dialog are gone, and the approval setting stops nobody.
 
 For developers: the module is `apps/platform-api/src/specs/impact/` (described in `apps/platform-api/README.md`); the
 runner's part is "What a change reaches" in [../cloud/code-graph.md](../cloud/code-graph.md).

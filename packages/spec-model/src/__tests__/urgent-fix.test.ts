@@ -17,6 +17,7 @@ import {
   type UrgentFixFeature,
   type UrgentFixFile,
   type UrgentFixPromptInput,
+  removedRuleNote,
 } from '../urgent-fix.ts';
 
 describe('working days', () => {
@@ -279,6 +280,16 @@ describe('the edits', () => {
     const own = parseFeatureRules(doc);
     const out = applyUrgentFixChanges(doc, [{ action: 'change', feature: 0, rule: own[0]!, text: 'New.', why: '' }]);
     expect(out).toBe(doc.replace('REQ-PAY-001: Take card payments up to 100 euros.', 'REQ-PAY-001: New.'));
+  });
+
+  test('what it writes itself is in the language of the document (LNG-3)', () => {
+    const german = '# Kasse\n\n## Überblick\n\nHier zahlt man.\n\n## Anforderungen\n\n- Karten.\n';
+    const [rule] = parseFeatureRules(german);
+    expect(applyUrgentFixChanges(german, [{ action: 'remove', feature: 0, rule: rule!, why: 'nicht mehr verkauft' }, { action: 'add', feature: 0, section: 'behaviour', text: 'Neu.', why: '' }])).toBe(
+      '# Kasse\n\n## Überblick\n\nHier zahlt man.\n\n## Anforderungen\n\n- *Entfernt: nicht mehr verkauft.*\n\n## Verhalten und Regeln\n\n- Neu.\n',
+    );
+    expect(removedRuleNote('plus vendu', 'fr')).toBe('*Supprimé : plus vendu.*');
+    expect(removedRuleNote('', 'de')).toBe('*Entfernt.*');
   });
 
   test('no change is the same document', () => {

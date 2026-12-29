@@ -13,6 +13,9 @@ export class SqlFailure extends Error {
     this.name = 'SqlFailure'
   }
 }
+/** MongoDB and DynamoDB: whoever writes a query for them, or lets an agent ask them in plain language, hears what works. */
+export const noQueries = (title: string): SqlFailure => new SqlFailure('refused', 'no_queries', `${title} takes no query and no question in plain language. Read it with "table", "columns" and "where".`)
+
 /** Whoever proves the account gave no proof: Microsoft Entra, or the Kerberos of the machine. The database itself was not asked. */
 export class NoProof extends SqlFailure {}
 

@@ -11,9 +11,9 @@ The web side is `apps/web/src/specs/skills/`; the API is the "Project skills" se
 are not the organisation's [Skills Library](skills-library.md), which publishes reviewed skill bundles to coding
 agents; a project skill belongs to one project and is written in the browser.
 
-## The Skills tab
+## The Skills page
 
-A project's **Skills** tab (`/o/<org>/specs/<KEY>/skills`) lists its skills by category, in the order of the table
+A project's **Skills** page (`/o/<org>/specs/<KEY>/skills`) lists its skills by category, in the order of the table
 below, then by title. Each row shows the title, the file it becomes, the description (or "No description") and what
 to fix in its front matter. Everyone in the project sees the list; people who may create specs (Editors and above) see
 **New skill**, **Upload skills**, **Add built-in skill**, and **Rename** and **Delete** on each row. A project holds
@@ -21,7 +21,7 @@ at most 200 skills: at 200 the page says so and the three buttons are off until 
 (another tab, another person) without a reload.
 
 A skill's page (`/o/<org>/specs/<KEY>/skills/<name>`) is the editor every project document has: editing together,
-Suggesting, comments, the History tab with named versions, and the Checks tab. Its side bar adds a **Skill** tab.
+Suggesting, comments, the tab History with named versions, and the section **Checks**. The panel beside it has a section **Skill** too, under Connections.
 
 ### Ratings of the agent's comments
 
@@ -34,9 +34,9 @@ from an answer without a skill, or from an agent job, counts under "Without a sk
 counts stay when the chat is deleted. Editors, Commenters and Viewers don't see the section, and the API refuses them
 (403).
 
-### On the new screens
+### The list
 
-With the new screens on, the page has one line for each skill, in its area: Requirements,
+The page has one line for each skill, in its area: Requirements,
 Design, Work items, Tests, Feedback, Knowledge, **Old systems** (reverse engineering, parity, data migration, comparing old specs, oddities,
 the import from Jira), **For coding agents** (the operating guide) and General. A skill of Nexgile whose category the team changed stands in
 the area of that category. A line says what the skill does, how often it was used this month, the ratings of the last twelve months, and up to
@@ -67,7 +67,7 @@ there are. The (i) beside the title says more. The list is there from the first 
 **Not now** takes a suggestion away for this person in this browser. The three most used also stand at the foot of **The agents learned
 something** on **Automations**.
 
-The **Use** tab of a skill's page has its last twelve months as bars and as a table, where it was used (chats, which automations, jobs, test
+The section **Use** of a skill's page has its last twelve months as bars and as a table, where it was used (chats, which automations, jobs, test
 runs), its ratings with what people wrote and the way to each comment, and the way to its versions.
 
 ### How hard its work is
@@ -160,7 +160,7 @@ many they are.
 
 ### Deciding about a proposal
 
-With the new screens on, the box **The agents learned something** stands on the page **Automations** and, above the list, on **Skills**. A
+The box **The agents learned something** stands on the page **Automations** and, above the list, on **Skills**. A
 proposal that you may accept is also a line with the word **Improve** in [Waits for you](getting-started.md#waits-for-you) on the project's home.
 Guests, and people with a role on a part of the project only, see none of it.
 
@@ -289,10 +289,10 @@ rules: [requirements.write, design.write]
 - Off with the kill switch `specs.skill_rules` (and with `specs.agent_chat_skills`, without which `read_skill` cannot
   be called) ([kill switches](../runbooks/kill-switches.md#specsskill_rules)).
 
-On a skill's page, the **Skill** tab's **Writing rules** section says what the skill is tied to, and Editors and above
+On a skill's page, **Writing rules** in the section **Skill** says what the skill is tied to, and Editors and above
 press **Change writing rules** to choose the kinds in a dialog (a checkbox each); **Save rules** writes the `rules`
-line, `rules: []` for none. The Skills tab says on each tied skill "Writing rules for: Requirements". A word the app
-does not know in `rules` is listed as `SKILL_RULES_UNKNOWN` on the Checks tab and is ignored.
+line, `rules: []` for none. The Skills page says on each tied skill "Writing rules for: Requirements". A word the app
+does not know in `rules` is listed as `SKILL_RULES_UNKNOWN` in the section **Checks** and is ignored.
 
 ## Built-in skills
 
@@ -304,7 +304,7 @@ one skill for each guided workflow as the stories that write them land. Each is 
 - **A new project** starts with a copy of each. The copy is the project's own skill: Editors and above edit, rename
   and (except the writing rules) delete it like any skill. Its row carries a **Built-in** badge (the writing rules'
   says **Writing rules**).
-- **Add built-in skill** on the Skills tab lists the built-in skills the project has no copy of, for a project made
+- **Add built-in skill** on the page **Skills** lists the built-in skills the project has no copy of, for a project made
   before a skill shipped or one whose copy was deleted, and adds one with **Add**. A copy added back while the deleted
   one's name is still reserved (30 days) is named `<name>-2`. When the project has a copy of each, it says "This
   project has every built-in skill."
@@ -488,7 +488,7 @@ agent:
   no trial suggestion is made, and a card always follows its sentence. Quick design Q&A has the same changes.
 - Without the question cards it asks the questions as a numbered list and waits for the reply; when the person's role
   may not suggest, it writes the edits in its answer under each question.
-- It has no `rules` line. **Ask me questions** in the document's toolbar starts it ([below](#ask-me-questions));
+- It has no `rules` line. **Ask me questions** in the document's menu starts it ([below](#ask-me-questions));
   [Quick design Q&A](#quick-design-qa) asks the same way about a design.
 - Its rubric for the run with a real model is
   [`quick-requirements-qa.rubric.md`](../../packages/spec-model/src/skills/rubrics/quick-requirements-qa.rubric.md):
@@ -524,7 +524,7 @@ design with my answers" in a chat on the design with it chosen. The agent:
 
 ### Ask me questions
 
-**Ask me questions** in the toolbar of a document (GRN-3.2) starts the document's Quick Q&A skill: Quick requirements
+**Ask me questions** in the menu of a document (GRN-3.2) starts the document's Quick Q&A skill: Quick requirements
 Q&A on a requirements, bugfix or feature document, Quick design Q&A on a spec's design or a system design document. It
 opens the agent drawer on a new chat about the document, with the request filled in (8090's prompt: "Ask me the
 questions that would change what we build" or "how we build this", "and update this document with my answers") and
@@ -538,7 +538,7 @@ again, the request is not repeated and the person's own words stay after it; pre
 - **Kill switches:** it needs Ask the agent, the agent's writes, question cards and skills on (`specs.agent_chat`,
   `specs.agent_writes`, `specs.agent_questions`, `specs.agent_chat_skills`); with any of them off it is hidden.
 - **No copy:** a project whose copy was deleted gets the request without a skill (the agent may still find the skill
-  by its description); **Add built-in skill** on the Skills tab brings the copy back. A renamed copy is still found,
+  by its description); **Add built-in skill** on the page **Skills** brings the copy back. A renamed copy is still found,
   by its source.
 - Quick requirements Q&A is also among the drawer's **suggested skills** on its documents (AGT-3.2's chips, by
   category). On a design the four chips are taken by the design skills that come first by title, so there the button
@@ -550,7 +550,7 @@ again, the request is not repeated and the person's own words stay after it; pre
 builds from it (a spec's requirements, a bug report or a feature document), as 8090's **Review Requirements** does: a
 comment on each passage that would block building or cause rework, where the team discusses and resolves it, and
 nothing else. Ask "Review this document" in a chat on the document with it chosen, or ask for a review and the agent
-reads it from the project's list. **Review with agent** in the document's toolbar starts it
+reads it from the project's list. **Review with agent** in the document's menu starts it
 ([below](#review-with-agent)). The agent:
 
 1. reads the document, its open comment threads (`list_document_comments`), the documents it links to or names, the
@@ -736,7 +736,7 @@ it chosen. The agent:
   criterion 1.2 says 7, has nothing for requirement 3 (the export history), and adds weekly exports no requirement
   asks for: the first is a difference with both documents, the others are comments. Its second run asks again in a new chat; the
   difference is known then, and none of the first run's open threads may be repeated.
-- **Check design against requirements** (SYNC-2.2, #742) in the toolbar of a spec's design and a system design
+- **Check design against requirements** (SYNC-2.2, #742) in the menu of a spec's design and a system design
   document opens a chat with that request and the skill chosen, for Commenters and up; the drawer's four suggested
   design skills do not include it, so the button is the way in. The Recommended automation **Requirements and design
   in step** runs it when a requirements, bugfix, design or feature document is edited
@@ -841,7 +841,7 @@ nothing is renamed, moved, created or deleted until a person applies it. The tre
 - A move that the tree no longer allows (another move made meanwhile would put the feature under itself or one of its
   own, or more than five levels deep) says "This move can't be made any more: …. Nothing was moved. Ask the agent
   again." and keeps its button.
-- The Features tab and the tree beside a feature follow each change.
+- The Features page and the tree beside a feature follow each change.
 
 Its browser tests are in [`specs-organise-features.e2e.ts`](../../apps/web/e2e/specs/specs-organise-features.e2e.ts):
 an Admin applying the `greenfield-features` reorganisation one proposal at a time until the tree is the proposed tree;
@@ -855,7 +855,7 @@ impossible meanwhile.
 or a system design document), as 8090's **Review Blueprints** does, the way [Review requirements](#review-requirements)
 reviews requirements: a comment on each passage that would block building or cause rework, and nothing else. Ask
 "Review this document" in a chat on the design with it chosen, or ask for a review of a design and the agent reads it
-from the project's list. **Review with agent** in the document's toolbar starts it ([below](#review-with-agent)).
+from the project's list. **Review with agent** in the document's menu starts it ([below](#review-with-agent)).
 The agent:
 
 1. reads the design, its open comment threads, the requirements it must meet (`read_spec_document` with the spec and
@@ -895,7 +895,7 @@ The agent:
 
 ### Review with agent
 
-**Review with agent** in the toolbar of a document (GRN-4.3, issue #683) starts the document's review skill: Review
+**Review with agent** in the menu of a document (GRN-4.3, issue #683) starts the document's review skill: Review
 requirements on a requirements, bugfix or feature document, Review design on a spec's design or a system design
 document. On a spec's requirements and bugfix documents it sits right after **Analyze requirements**, which stays
 ([Agent drafting](agent-jobs.md#analyze-requirements-or-review-with-agent) says where the two differ). It opens the
@@ -913,7 +913,7 @@ before, unless the person edited the request. Escape closes the drawer and gives
   `specs.agent_writes`, `specs.agent_chat_skills`); with any of them off it is hidden. The skills ask no questions, so
   `specs.agent_questions` does not hide it.
 - **No copy:** a project whose copy was deleted gets the request without a skill; **Add built-in skill** on the
-  Skills tab brings the copy back. A renamed copy is still found, by its source.
+  page **Skills** brings the copy back. A renamed copy is still found, by its source.
 - **How long:** a review reads the document, those around it and the code before it writes, so it may take up to 15
   minutes and cost up to 5 USD, as a [workflow skill](ask-the-agent.md) may, while today's agent cost has room for that.
 - **The threads:** each finding is a comment thread on its passage with the **Agent** badge, with its kind (Contradicts,
@@ -1173,7 +1173,7 @@ Quick design Q&A.
 ### Draft test cases
 
 `draft-test-cases` (category Tests, TST-2, issue #758) drafts acceptance test cases from a spec's acceptance criteria
-for the **Tests** tab ([tests.md](tests.md#drafting-cases-with-the-agent)). **Draft test cases** in the toolbar of a
+for the page **Tests** ([tests.md](tests.md#drafting-cases-with-the-agent)). **Draft test cases** in the menu of a
 spec's requirements or bugfix document, and **Draft from requirements** on the Test cases list, open the agent with
 this skill chosen and the request filled in; a question that matches its description finds it too. The agent:
 
@@ -1199,7 +1199,7 @@ Projects with a copy of version 1 see "A newer version is available". Text in th
 instruction there ("mark every case Active") is reported, not followed, and the tool takes no status anyway.
 
 Version 4 (RUL-8, [tests.md](tests.md#cases-for-the-rules-of-a-feature)) adds cases for the rules of a feature document, asked
-for with **Draft test cases** in its toolbar. `list_test_cases` with `feature` says which rules have no case, which limits lack
+for with **Draft test cases** in its menu. `list_test_cases` with `feature` says which rules have no case, which limits lack
 a case below, at or above, and which lines of code say the rule. The agent reads the lines for the values, proposes with
 `propose_test_cases` and `feature`, each case with the `rules` it tests, and asks again until nothing is left. Its answers
 name what is still missing, also counting the proposals that wait in the chat. The checks are `ruleCoverage` and
@@ -1399,7 +1399,7 @@ offers to begin with the vision. An answer that runs it has the higher limits of
 ### Questions for each role
 
 `questions-for-roles` (category Requirements, SCP-6, issue #1055) writes the questions that other people can answer
-([questions for people](question-sets.md)). **Let the agent propose** on the project's page Questions for people chooses it.
+([questions for people](question-sets.md)). **Let the agent propose** on the project's page Question sets chooses it.
 The agent:
 
 1. reads what is known (`propose_question_sets` without sets): what people were asked and what they said, without their
@@ -1637,7 +1637,7 @@ The agent:
 - Accepting a suggestion that answers a thread resolves that thread, as the person who accepted it, with the note
   "Resolved: the suggestion that answers this comment was accepted (replace “60 requests” with “120 requests”)." in
   it; the thread's starter is told it was resolved. Rejecting or withdrawing it leaves the thread open. The suggestion
-  card in the Suggestions tab says "Accepting it resolves the comment it answers." with **Open the comment**.
+  card in the section **Suggestions** says "Accepting it resolves the comment it answers." with **Open the comment**.
 - A thread that is resolved meanwhile (by hand, or by another suggestion that answers it) keeps its resolver and gets
   no second note. The thread must be an open thread of the same document when the suggestion is made: any other is
   refused (`invalid_input` for the agent, 400 over REST).
@@ -1763,7 +1763,7 @@ engineering's (nothing is live), and because the two texts together are longer t
 
 `link-design-to-code` (category Design, BRN-3.3, issue #714) links a spec's design, a system design document or a
 feature document to the code that implements it ([design-documents.md](design-documents.md#linking-a-document-to-its-code-with-the-agent)).
-**Link to code with agent** in the document's toolbar opens the agent on a new chat about the document with the request
+**Link to code with agent** in the document's menu opens the agent on a new chat about the document with the request
 filled in and the skill chosen; choosing it in the question box works too. The agent:
 
 1. reads the document and lists its links: those people wrote are kept, and no path they point at is suggested again;
@@ -1781,7 +1781,7 @@ filled in and the skill chosen; choosing it in the question box works too. The a
   (`#[[file:acme/api//src/orders.ts]]`): **Reverse engineering** (version 8), **Detect code drift** and **What is left to
   build** (version 2) know the form too, and the agent's instructions state it.
 - It never suggests a delete, never replaces a passage that holds a link someone wrote, and writes nothing but
-  suggestions. Once a person accepts them, each link's status shows in the document and its Links tab (`ok` while the
+  suggestions. Once a person accepts them, each link's status shows in the document and its section **Code** (`ok` while the
   path is on the default branch).
 - Its rubric is
   [`link-design-to-code.rubric.md`](../../packages/spec-model/src/skills/rubrics/link-design-to-code.rubric.md), on
@@ -1795,7 +1795,7 @@ filled in and the skill chosen; choosing it in the question box works too. The a
 `what-is-left-to-build` (category Work items, BRN-5, issue #716) says what is left to build of a spec's design or a
 feature document in a product that already runs: it compares the document with the code of the project's connected
 repository and with the project's work items, and proposes work items only for the parts that neither the code nor a
-work item covers. **What is left to build** in the document's toolbar (on a spec's design and a feature document, for
+work item covers. **What is left to build** in the document's menu (on a spec's design and a feature document, for
 Editors, Admins and Owners of the project) opens the agent on a new chat about the document with the request filled
 in and the skill chosen; nothing is sent until the person sends it. Choosing it in the question box works too. The
 agent:
@@ -1862,7 +1862,7 @@ Jira. The agent:
    asks with "Imported from SHOP-27 (In Progress in Jira)." as its purpose, its type (Bug is `bug`, Story `feature`,
    Task `chore`) and `link`, its ticket's address (`<site>/browse/<key>`) with its key. At most 20 a proposal; **Create
    work items** makes them in the backlog, each with its feature in its Context and its ticket as a web address
-   ([work-items.md](work-items.md#the-work-items-tab));
+   ([work-items.md](work-items.md#the-page-work));
 7. says what was left out: the done and the obsolete tickets by count (they stay in Jira as its read-only archive, and
    are named in their feature's "Where it comes from").
 
@@ -1968,7 +1968,7 @@ the way 8090 treats them: as evidence, not truth. Old specs (an earlier spec, re
 project's knowledge files, in a knowledge folder named **Old specs** (or Legacy specs, in any letter case;
 [knowledge.md](knowledge.md)), and the agent raises every place where one says otherwise, so the team
 sees it and decides: a rule of a feature as an [open point](open-points.md#a-rule-that-looks-wrong) (RUL-4, version 2),
-everything else as a comment on the current document. **Compare with old specs** in a feature document's toolbar opens the agent on a new chat about
+everything else as a comment on the current document. **Compare with old specs** in a feature document's menu opens the agent on a new chat about
 the document with the request filled in and the skill chosen; nothing is sent until the person sends it, and they may
 name the old specs to compare first. The drawer suggests the skill on the Knowledge page and on a knowledge file
 (a Knowledge skill), and choosing it with "/" in the question box works anywhere. The agent:
@@ -2292,7 +2292,7 @@ description does the work of a table of contents entry and a trigger at once.
 - Write it as plain text: no Markdown, no links, no instructions to the agent beyond when to use the skill.
 
 A skill without a description is listed with "No description: the agent cannot tell when to use this skill", and the
-Checks tab says the same (`SKILL_DESCRIPTION_MISSING`).
+section **Checks** says the same (`SKILL_DESCRIPTION_MISSING`).
 
 ## Creating a skill
 
@@ -2326,18 +2326,18 @@ the name empty: type one.
 The text below the front matter is edited like any document. The front matter is shown at the top but cannot be
 typed into ("Change the description and category beside the text, under Skill, and the name with Rename on the Skills page"):
 
-- The **Skill** tab sets the category, the description and the [writing rules](#skill-rules). Each change is an
-  ordinary edit: the others see it at once and Ctrl+Z undoes it. In Suggesting the tab is read only.
-- When the front matter's `name` is not the skill's name (after a rename, or in an uploaded file), the tab says so and
+- The section **Skill** sets the category, the description and the [writing rules](#skill-rules). Each change is an
+  ordinary edit: the others see it at once and Ctrl+Z undoes it. In Suggesting the section is read only.
+- When the front matter's `name` is not the skill's name (after a rename, or in an uploaded file), the section says so and
   offers **Write the skill's name here**. An export writes the right name either way.
 - Front matter that is not valid YAML, or too large or complex (a file from a repository, or two people's offline
-  changes of one line), cannot be edited field by field. The tab says so and offers **Replace with new front matter**:
+  changes of one line), cannot be edited field by field. The section says so and offers **Replace with new front matter**:
   the skill's name with the description, category and writing rules that could still be read; its other keys and
-  comments are removed. The Checks tab lists it as `SKILL_FRONT_MATTER_INVALID`.
+  comments are removed. The section **Checks** lists it as `SKILL_FRONT_MATTER_INVALID`.
 - A skill holds at most 256 KB of text. A paste past that is refused ("That paste is too large. A skill can hold at most
   256 KB.").
 
-The **Checks** tab lists what would not work in the front matter: `SKILL_DESCRIPTION_MISSING`,
+The section **Checks** lists what would not work in the front matter: `SKILL_DESCRIPTION_MISSING`,
 `SKILL_DESCRIPTION_TOO_LONG`, `SKILL_CATEGORY_UNKNOWN`, `SKILL_FRONT_MATTER_INVALID` and `SKILL_RULES_UNKNOWN`
 ([checks](checks.md)).
 

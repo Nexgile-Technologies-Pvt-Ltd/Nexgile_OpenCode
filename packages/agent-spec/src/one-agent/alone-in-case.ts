@@ -154,7 +154,9 @@ class Work {
       case 'script': throw new Impossible('own_code', `The step "${step.id}" runs the script "${step.script}", and an agent has no tool for that.`)
       case 'write-file': throw new Impossible('own_code', `The step "${step.id}" writes a file from what the steps before it have given, and an agent has no tool for that.`)
       case 'code': throw new Impossible('own_code', `The step "${step.id}" calls the function "${step.function}" of the company, and an agent has no tool for that.`)
-      case 'workflow': throw new Impossible('own_code', `The step "${step.id}" starts the workflow "${step.workflow}", and an agent has no tool for that.`)
+      case 'workflow':
+        if (step.package !== undefined) throw new Impossible('other_package', `The step "${step.id}" starts "${step.workflow}" of the package "${step.package}", and what that does stands in that package.`)
+        throw new Impossible('own_code', `The step "${step.id}" starts the workflow "${step.workflow}", and an agent has no tool for that.`)
     }
   }
 

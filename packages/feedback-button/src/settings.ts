@@ -1,6 +1,6 @@
 /**
  * What a customer can say about the button, as attributes of `<nexgile-feedback>` or as the argument of `NexgileFeedback()`
- * (docs/specs/feedback.md#the-button). All are texts, `words` apart.
+ * (docs/specs/feedback.md#the-feedback-button). All are texts, `words` apart.
  */
 import type { Language } from './language.ts'
 import type { Words } from './words.ts'

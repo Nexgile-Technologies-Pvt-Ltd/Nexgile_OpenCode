@@ -4,7 +4,7 @@ import { BadFrame, fileFrames, frameOf, FrameReader } from './frames.ts'
 import type { OpenBox } from './maker.ts'
 import { whyNoName } from './names.ts'
 import { SiteLines, type SitesOptions } from './sites.ts'
-import { BOX_LIMITS, type BoxCall, type BoxFile, type BoxLimit } from '../contracts/index.ts'
+import { BOX_LIMITS, type BoxCall, type BoxFile, type BoxLimit, BROWSER } from '../contracts/index.ts'
 
 const Line = z.int().min(1)
 const Said = z.discriminatedUnion('is', [
@@ -52,9 +52,11 @@ export class BoxSession {
   }
 
   /** Runs the program. The caller takes the box away afterwards, and when it takes too long. */
-  async run(call: BoxCall, sites: SitesOptions, now: () => number): Promise<SessionEnd> {
+  async run(call: BoxCall, sites: SitesOptions & { authorities?: string }, now: () => number): Promise<SessionEnd> {
     const { limits } = call
-    const lines = new SiteLines(call.sites, sites, (head, body) => this.box.write(frameOf(head, body)))
+    const { authorities = '', ...ways } = sites
+    // what is not encrypted, anybody on the way can change, and a browser does what stands on a page
+    const lines = new SiteLines(call.sites, { ...(call.language === BROWSER && { ports: [443] }), ...ways }, (head, body) => this.box.write(frameOf(head, body)), call.never)
     const texts = { out: [] as Uint8Array[], err: [] as Uint8Array[] }
     const files = new Map<string, Uint8Array[]>()
     let room = limits.output
@@ -65,7 +67,7 @@ export class BoxSession {
       output: textOf(texts.out), errors: textOf(texts.err),
       files: end === null || end.broke !== null ? [] : [...files].map(([name, pieces]) => ({ name, bytes: new Uint8Array(Buffer.concat(pieces)) })),
     })
-    void this.send(call)
+    void this.send(call, authorities)
     try {
       for await (const { said, body } of this.said) {
         if (said.is === 'begun') begunAt ??= now()
@@ -93,7 +95,8 @@ export class BoxSession {
     return ended(null)
   }
 
-  private async send({ files, program, language, limits, sites }: BoxCall): Promise<void> {
+  private async send({ files, program, language, limits, sites }: BoxCall, authorities: string): Promise<void> {
+    if (sites.length > 0 && authorities !== '') await this.box.write(frameOf({ do: 'authorities' }, Buffer.from(authorities)))
     for (const { name, bytes } of files) for (const frame of fileFrames({ do: 'file', name }, bytes)) await this.box.write(frame)
     await this.box.write(frameOf({ do: 'run', language, limits, sites: sites.length > 0 }, Buffer.from(program)))
   }

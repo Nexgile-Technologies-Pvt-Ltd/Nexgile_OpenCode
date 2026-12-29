@@ -74,6 +74,11 @@ describe.each([...SEARCH_NAMES])('the search with %s', (name) => {
     expect(right.steps[3]).toMatchObject({ message: 'It searches 3 sites.', count: 3 })
     const wrong = await rigOf(settingsOf(name), { secret: 'another-key' }).connector.test(ask)
     expect(wrong).toMatchObject({ ok: false, code: 'sign_in_needed' })
+    // the key of before goes on beside a new one, whoever asks: nobody has a key of their own
+    const settings = settingsOf(name)
+    const old = { value: KEYS[name], until: new Date('2027-03-01T00:00:00Z'), used: () => {} }
+    const both = rigOf(settings, { connectionOf: async (_, __, forPerson) => (forPerson === null ? { settings, secret: 'another-key', old } : { settings, secret: null }) })
+    expect(await both.connector.test({ ...ask, forPerson: 'mia' })).toMatchObject({ ok: false, code: 'sign_in_needed', old: { works: true, until: old.until } })
   })
 })
 

@@ -29,7 +29,7 @@ other.
 
 ## A rule for some only
 
-Put the cursor in a rule and choose **Variants and values** in the toolbar (in a spec, under **Insert**). **This rule is** says for whom:
+Put the cursor in a rule and choose **Variants and values** in the document's menu, under **Add to the text**. **This rule is** says for whom:
 
 | Choice | What it means |
 |---|---|
@@ -169,7 +169,7 @@ answers 404.
 | The lines in the editor's document: which block a rule is, and changing its lines as an edit or a suggestion | `packages/spec-editor/src/variant-{lines,copies}.ts` |
 | The list (`spec_project_variants`), what each variant has, the kill switch | `apps/platform-api/src/specs/variants/` |
 | `read_spec_document` with `variant`; [`suggest_from_copy`](mcp.md#suggest_from_copy) | `apps/platform-api/src/mcp/tools/{read-spec-document,suggest-from-copy}.ts` |
-| The settings tab, the dialog, Show for, the choice in downloads and tests | `apps/web/src/specs/variants/` |
+| The settings, the dialog, Show for, the choice in downloads and tests | `apps/web/src/specs/variants/` |
 
 | Route | Right | What |
 |---|---|---|

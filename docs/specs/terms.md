@@ -47,7 +47,7 @@ change of the organisation's list shows when the page is opened again.
 
 ## The hint in documents
 
-While you write, a word that the list says not to use is underlined with dots, and the **Checks** tab says "Client: this
+While you write, a word that the list says not to use is underlined with dots, and the section **Checks** says "Client: this
 project says customer." (`SPEC_TERM`, an info and never an error; [checks.md](checks.md)). It looks at whole words in
 the endings of the term's language, and leaves alone:
 

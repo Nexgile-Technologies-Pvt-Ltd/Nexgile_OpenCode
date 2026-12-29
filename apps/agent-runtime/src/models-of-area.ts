@@ -1,4 +1,5 @@
 /** The models of an area by their roles, with all that says whether and for whom each one can work (MDL-2). `routes/models.ts` gives it out. */
+import type { PartSince } from '@nexgile/agent-runtime/area-settings'
 import { dayOf } from '@nexgile/agent-runtime/ledger'
 import type { ConnectionSettings, LevelModel, ModelChoice, ModelSettings } from '@nexgile/agent-runtime/models'
 import { DRAFT_ROLE, EMBEDDING_ROLE, isRoleOfSearch, knownLeftOut, lacksLabels, modelsInOrder, mostTemperature, pricesFor, reportValuesOf, SLOW_AFTER_SECONDS, SORTING_ROLE, type StepInReason, testedAs, toolsIn } from '@nexgile/agent-runtime/models'
@@ -8,11 +9,12 @@ import type { OpenStop } from '@nexgile/agent-runtime/stops'
 import { getArea, type LevelsOfMonth, levelsSince, listSettingProposals, modelFacts, type ModelStateRow, type ModelTestRow, type ModelTestState } from '@nexgile/agent-runtime/store'
 import { firstDayOf, monthOf } from '@nexgile/agent-runtime/usage'
 import { type AgentPackage, modelLabelsOf } from '@nexgile/agent-spec/schema'
-import type { LevelsRefusal, ReportNumbers } from '@nexgile/agent-spec/test-report'
+import { type LevelsRefusal, type ReportNumbers, rolesAtWork } from '@nexgile/agent-spec/test-report'
 import { asPromised } from './models-part.ts'
 import { hasName } from './area-settings/names.ts'
 import { hasFeature } from './features.ts'
 import type { Runtime } from './runtime.ts'
+import { type LastTests, lastTestsOf, type TestsAgain, whyAgain } from './tests-again.ts'
 
 /** Of the models of one connection that were tested, the page shows so many. */
 const MOST_TESTED = 20
@@ -34,8 +36,12 @@ export interface ModelOfRole {
   model: string
   knownAs: string | null
   when: StepInReason[] | null
-  price: { input: string; output: string; from: 'settings' | 'list' } | null
-  contextTokens: number | null
+  /** `changed`: since when a price that somebody saved on a page counts. Null: it stands in the settings file, or in the list. */
+  price: { input: string; output: string; from: 'settings' | 'list'; changed: Pick<PartSince, 'at' | 'by'> | null } | null
+  /** What the list that comes with the program says. */
+  listed: { input: string; output: string } | null
+  /** The most tokens that it reads and writes at once. Null: neither the settings nor the list say it. `listed`: what the list that comes with the program says. */
+  limits: { reads: number | null; writes: number | null; listed: { reads: number; writes: number } | null }
   sees: { pictures: boolean; from: 'settings' | 'list' } | null
   doesNotTake: Array<'temperature' | 'top_p'>
   test: ModelTestRow | null
@@ -54,6 +60,7 @@ export interface ModelOfLevel {
   model: string
   knownAs: string | null
   price: ModelOfRole['price']
+  listed: ModelOfRole['listed']
   test: ModelTestRow | null
   isTesting: boolean
   stopped: ModelOfRole['stopped']
@@ -87,13 +94,24 @@ export interface LevelsOfArea {
   releases: LevelsOfRelease[]
 }
 
+/** An active release whose agents or steps ask this role. */
+export interface UserOfRole {
+  package: string
+  title: string
+  version: string
+  /** The agents with this role. Empty: steps of its workflows ask the model by themselves. */
+  agents: Array<{ id: string; title: string }>
+  /** Null: this is an area for tests, where a release needs no test report. */
+  tests: { at: Date | null; again: TestsAgain | null; last: LastTests | null } | null
+}
+
 /** The role that most agents have comes first, and those without agents at the end. */
 const LAST_ROLES = ['reserve', 'judge', EMBEDDING_ROLE, SORTING_ROLE, DRAFT_ROLE]
 const placeInList = (role: string): number => (role === 'main' ? -1 : LAST_ROLES.indexOf(role) + 1)
 
 type Known = ReadonlyMap<string, ModelTestState>
 type Release = { digest: string; pkg: AgentPackage }
-type AreaBase = Pick<Runtime, 'clock' | 'settings' | 'areaSettings' | 'settingsDesk' | 'releases' | 'modelConnections' | 'modelTests' | 'store' | 'switches' | 'organizationRules'>
+type AreaBase = Pick<Runtime, 'clock' | 'settings' | 'areaSettings' | 'settingsDesk' | 'releases' | 'modelConnections' | 'modelTests' | 'store' | 'switches' | 'organizationRules' | 'wantedTests' | 'priceDates'>
 
 /** Where the data goes, without the rest of the address: a path can say more than others need to know. */
 function placeOf(connection: Exclude<ConnectionSettings, { kind: 'on-this-machine' }>): string {
@@ -104,15 +122,17 @@ function placeOf(connection: Exclude<ConnectionSettings, { kind: 'on-this-machin
 }
 
 export async function rolesOfArea(runtime: AreaBase, area: string) {
-  const { clock, settings, areaSettings, releases, modelConnections, modelTests, store, switches, settingsDesk, organizationRules } = runtime
+  const { clock, settings, areaSettings, releases, modelConnections, modelTests, store, switches, settingsDesk, organizationRules, wantedTests, priceDates } = runtime
   const connections = areaSettings.of(area, 'modelConnections')
   const choices = areaSettings.of(area, 'models')
   const canChange = hasFeature(settings, area, 'settings')
   const ofFile = settings.areas.find(({ id }) => id === area)
-  const [active, known, stops, { timeZone, states, proposals, months }] = await Promise.all([
+  const [active, asked, known, stops, priceSince, { timeZone, states, proposals, months }] = await Promise.all([
     releases.activeReleases(area),
+    wantedTests.of(area),
     modelTests.known(area),
     switches.list(area),
+    priceDates.of(area),
     store.inArea(area, async (tx) => {
       const { timeZone } = (await getArea(tx))!
       const months = Object.values(choices).some(({ levels }) => levels) ? await levelsSince(tx, { from: firstDayOf(monthOf(dayOf(clock.now(), timeZone))), timeZone }) : new Map<string, LevelsOfMonth>()
@@ -120,6 +140,7 @@ export async function rolesOfArea(runtime: AreaBase, area: string) {
     }, 'models.of_area'),
   ])
   const standing = await modelConnections.states(area, known)
+  const reports = new Map(await Promise.all(active.map(async ({ digest }) => [digest, await releases.testsForModels(area, digest)] as const)))
   // each package has the role main, so the page has it too before there is a model or a package
   const names = [...new Set(['main', ...Object.keys(choices), ...active.flatMap(({ pkg }) => modelsOf(pkg).needed)])].toSorted((a, b) => placeInList(a) - placeInList(b) || (a < b ? -1 : 1))
   return {
@@ -158,12 +179,22 @@ export async function rolesOfArea(runtime: AreaBase, area: string) {
         const writes = !isRoleOfSearch(role)
         const inOrder = choice ? modelsInOrder(choice) : []
         const { thinking = 'off', temperature, topP, agentsMaySet, slowAfter = SLOW_AFTER_SECONDS } = choice ?? {}
-        const parts: Omit<RoleParts, 'inOrder' | 'next'> = { role, users, connections, known, states, stops, modelTests, releases, area, allowed: organizationRules.held?.models ?? null, promised: (name, connection) => asPromised(settings, area, name, connection) }
+        const parts: Omit<RoleParts, 'inOrder' | 'next'> = { role, priceSince, users, connections, known, states, stops, modelTests, releases, area, allowed: organizationRules.held?.models ?? null, promised: (name, connection) => asPromised(settings, area, name, connection) }
         return {
           role, writes, thinking, slowAfter,
           agents: users.reduce((sum, { agents }) => sum + agents.length, 0),
           agentIds: [...new Set(users.flatMap(({ agents }) => agents.map(({ id }) => id)))].toSorted().slice(0, MOST_AGENTS),
           packages: users.map(({ pkg }) => pkg.manifest.name),
+          usedBy: active.flatMap(({ digest, pkg }): UserOfRole[] => {
+            if (!rolesAtWork(pkg).includes(role)) return []
+            const { name, title, version } = pkg.manifest
+            const [tests, last] = [reports.get(digest) ?? null, asked.get(name)]
+            return [{
+              package: name, title, version,
+              agents: Object.values(pkg.agents).filter(({ model }) => model === role).map(({ id, title }) => ({ id, title })),
+              tests: tests && { at: tests.at, again: whyAgain(tests, role), last: last ? lastTestsOf(last, { digest }, role, (tested) => releases.otherModels(area, pkg, tested)) : null },
+            }]
+          }),
           labels: modelLabelsOf(users.flatMap(({ agents }) => agents)),
           temperature: temperature ?? null,
           topP: topP ?? null,
@@ -189,11 +220,13 @@ interface RoleParts extends Pick<Runtime, 'modelTests' | 'releases'> {
   states: readonly ModelStateRow[]
   stops: readonly OpenStop[]
   allowed: HeldRules['models']
+  /** Since when a price that somebody saved counts. */
+  priceSince: Awaited<ReturnType<Runtime['priceDates']['of']>>
   /** The connection as it counts for `allowed`. */
   promised(name: string, connection: ConnectionSettings): ConnectionSettings
 }
 
-async function modelsOfRole({ area, role, inOrder, next, users, connections, known, states, stops, modelTests, releases, allowed, promised }: RoleParts): Promise<ModelOfRole[]> {
+async function modelsOfRole({ area, role, inOrder, next, users, connections, known, states, stops, modelTests, releases, allowed, promised, priceSince }: RoleParts): Promise<ModelOfRole[]> {
   const others = inOrder.slice(1)
   const questions = others.map((one) => ({ role, model: one.model, values: reportValuesOf(one), isInList: true }))
   const tested = questions.length === 0 ? [] : await Promise.all(users.map(async ({ digest, pkg }) => ({ package: pkg.manifest.name, with: await releases.testedWith(area, digest, questions) })))
@@ -211,8 +244,13 @@ async function modelsOfRole({ area, role, inOrder, next, users, connections, kno
       connection: name, model,
       knownAs: one.knownAs ?? null,
       when: index === 0 ? null : [...next[index - 1]!.when],
-      price: prices && { input: prices.input, output: prices.output, from: prices.from },
-      contextTokens: one.contextTokens ?? listed?.contextTokens ?? null,
+      price: prices && { input: prices.input, output: prices.output, from: prices.from, changed: prices.from === 'settings' ? priceSince(role, one) : null },
+      listed: listed?.prices ? { input: listed.prices.input, output: listed.prices.output } : null,
+      limits: {
+        reads: one.contextTokens ?? listed?.contextTokens ?? null,
+        writes: one.maxOutputTokens ?? listed?.maxOutputTokens ?? null,
+        listed: listed && { reads: listed.contextTokens, writes: listed.maxOutputTokens },
+      },
       sees: one.sees !== undefined ? { pictures: one.sees, from: 'settings' } : listed && { pictures: listed.sees, from: 'list' },
       doesNotTake: connection.kind === 'on-this-machine' ? [] : [...new Set([...knownLeftOut(connection, one, listed), ...((test?.leftOut ?? []) as Array<'temperature' | 'top_p'>)])],
       test,
@@ -239,8 +277,8 @@ async function levelsOfRole(parts: Omit<RoleParts, 'inOrder' | 'next'>, choice: 
     const given = levels[level]
     if (!given) return null
     const [one] = await modelsOfRole({ ...parts, inOrder: [{ ...given, thinking, temperature, topP, agentsMaySet }], next: [] })
-    const { connection, model, knownAs, price, test, isTesting, stopped, staysOut, notAllowed: isNotAllowed, notFor } = one!
-    return { connection, model, knownAs, price, test, isTesting, stopped, staysOut: isNotAllowed ? 'not_allowed' : staysOut === null ? null : 'no_price', notFor }
+    const { connection, model, knownAs, price, listed, test, isTesting, stopped, staysOut, notAllowed: isNotAllowed, notFor } = one!
+    return { connection, model, knownAs, price, listed, test, isTesting, stopped, staysOut: isNotAllowed ? 'not_allowed' : staysOut === null ? null : 'no_price', notFor }
   }
   const [easy, hard, decides, ofReleases] = await Promise.all([
     modelOf('easy'), modelOf('hard'), modelOf('decides'),

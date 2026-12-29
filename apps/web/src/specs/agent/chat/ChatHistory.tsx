@@ -346,6 +346,9 @@ function groupHeading(group: ChatGroup, t: (key: string) => string, locale: stri
 
 export interface ChatHistoryListProps {
   chats: AgentChat[] | undefined
+  /** The chats could not be read; `onReadAgain` reads them again. */
+  failed?: boolean
+  onReadAgain?(): void
   open: string | null
   locale: string
   showArchived: boolean
@@ -429,6 +432,11 @@ export function ChatHistoryList(props: ChatHistoryListProps) {
         {!sidebar && archiveToggle}
         {shown === undefined ? (
           <LoadingStatus>{t('specs.agent.chat.loading')}</LoadingStatus>
+        ) : shown.length === 0 && props.failed ? (
+          <div className="flex flex-wrap items-center gap-2 text-label-sm" data-chat-list-failed="">
+            <span>{t('specs.agent.chat.chatsFailed')}</span>
+            {props.onReadAgain && <SecondaryButton onClick={props.onReadAgain}>{t('specs.project.retry')}</SecondaryButton>}
+          </div>
         ) : shown.length === 0 ? (
           <p className="text-label-sm text-foreground/65" data-chat-none="">
             {!sidebar && <MessageSquare aria-hidden className="size-4 shrink-0 text-muted-foreground" />}

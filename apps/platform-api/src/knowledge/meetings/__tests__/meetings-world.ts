@@ -111,6 +111,8 @@ export async function nothingThere(): Promise<void> {
   w.clock.now += DAY
   await stayHere()
   await clearSources()
+  // the folders are of the people and stay when a source goes: without this, one test finds those of another
+  await w.t.admin`delete from knowledge_folders where org_id in (${A}, ${B})`
   for (const table of ['meeting_arrivals', 'meeting_choices', 'knowledge_never_copied', 'knowledge_connections', 'notifications']) await w.t.admin`delete from ${w.t.admin(table)} where org_id in (${A}, ${B})`
   await w.t.admin`update jobs set status = 'done' where status = 'queued' and org_id in (${A}, ${B})`
   fakes = createFakeMeetings({ now: () => w.clock.now })

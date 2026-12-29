@@ -270,6 +270,32 @@ describe.skipIf(fixture.isMissing)('the page bar', () => {
     })
   }, 60_000)
 
+  test('who does not know the name finds it by other words: after what has them in its name, so that Enter does nothing else', async () => {
+    await open(async page => {
+      await show(page, { many: 8 })
+      await openMenu(page)
+      const field = page.locator('[data-page-bar-search]')
+      const meant = page.locator('[data-bar-group="meant"]')
+      await field.fill('look')
+      expect(await names(page)).toEqual(['Watch'])
+      expect(await meant.innerText()).toContain('Perhaps you mean')
+      expect(await page.locator('.page-bar-none').innerText()).toBe('')
+      // the one with the word in its name comes first, and none stands there twice
+      await field.fill('insert')
+      const found = await names(page)
+      expect([found.length, found[0], found.at(-1)]).toEqual([9, 'Insert part 1', 'Copy link'])
+      await field.fill('watch')
+      expect(await names(page)).toEqual(['Watch'])
+      expect(await meant.count()).toBe(0)
+      // two letters are in too many words
+      await field.fill('lo')
+      expect(await names(page)).toEqual([])
+      await field.fill('Look')
+      await press(page, 'Enter')
+      expect(await ran(page)).toEqual(['watch'])
+    })
+  }, 60_000)
+
   test('the arrows go from the field to the entries and back', async () => {
     await open(async page => {
       await show(page, { many: 8 })

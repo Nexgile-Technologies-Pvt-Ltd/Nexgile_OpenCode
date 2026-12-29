@@ -13,7 +13,7 @@ import { BaseKeeper, BaseSearching, Drafts, KnowledgeBases, KnownQuestions, Meas
 import { KnowledgeSources, SourceKeeper } from '@nexgile/agent-runtime/knowledge-sources'
 import { DRAFT_ROLE } from '@nexgile/agent-runtime/models'
 import type { StoredReleases } from '@nexgile/agent-runtime/releases'
-import type { DocumentSearch } from '@nexgile/agent-runtime/search'
+import { type DocumentSearch, OwnIndexWriter } from '@nexgile/agent-runtime/search'
 import type { Store } from '@nexgile/agent-runtime/store'
 import { hostsInside } from './alert-problems.ts'
 import type { AreaSettingsNow } from './area-settings/kinds.ts'
@@ -54,6 +54,8 @@ export interface KnowledgeInProgram {
   measurements: Measurements
   /** The websites that are read again by themselves (KBS-6). */
   sources: KnowledgeSources
+  /** Fills the indexes that bases keep in a store of the company (KBS-7). */
+  ownIndexes: OwnIndexWriter
   /** Null: the area has it switched off. */
   connectorOf(areaId: string): ToolConnector | null
   /** Null: no area has it switched on, and then nothing works in the background. */
@@ -95,10 +97,13 @@ export function createKnowledge({ settings, areaSettings, store, files, search, 
   const insideOf = (area: string) => ({ insideHosts: hostsOf.get(area) ?? [] })
   const onChange = () => keeper.ring()
   const reader = new SourceKeeper({ store, clock, files, log, fetch: network.fetch, areas: () => areas, isStopped, insideOf, signInOf, onChange })
+  const ownIndexes = new OwnIndexWriter({ store, clock, log, places: indexes.places, areas: () => areas, isStopped, isHeld: indexes.isHeld })
+  indexes.onOwnProblem = (areaId, base) => ownIndexes.notAnswering(areaId, base)
   const over = new AbortController()
   let working: Promise<unknown> = Promise.resolve()
   return {
     bases,
+    ownIndexes,
     searching,
     questions: new KnownQuestions({ store, clock, outside: indexes, ring }),
     measurements: new Measurements({ store, clock, outside: indexes, ring }),
@@ -107,7 +112,7 @@ export function createKnowledge({ settings, areaSettings, store, files, search, 
     part: areas.length === 0 ? null : {
       name: 'knowledge',
       async start() {
-        working = Promise.all([keeper.run(over.signal), measurer.run(over.signal), reader.run(over.signal)])
+        working = Promise.all([keeper.run(over.signal), measurer.run(over.signal), reader.run(over.signal), ownIndexes.run(over.signal)])
       },
       async stop() {
         over.abort()

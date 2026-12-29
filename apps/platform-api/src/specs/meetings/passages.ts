@@ -21,6 +21,16 @@ export async function meetingPassages(tx: OrgTx, fileId: string): Promise<{ vers
 export function saidNow(passages: readonly MeetingPassage[], point: { heading: string | null; quote: string }): Said | null {
   if (point.heading === null) return null
   const at = secondOf({ headingPath: [point.heading], headings: [], text: '' })
-  const passage = passages.find((p) => p.headingPath.at(-1) === point.heading) ?? passages.find((p) => at !== null && secondOf(p) === at)
-  return passage ? saidIn(passage.headingPath.at(-1)!, passage.text, point.quote) : null
+  const found = passages.findIndex((p) => p.headingPath.at(-1) === point.heading)
+  return saidAt(passages, found === -1 ? passages.findIndex((p) => at !== null && secondOf(p) === at) : found, point.quote)
+}
+
+/** Who says `quote` in the passage at this place, and when; null for a text without times, and for a place that is not there. */
+export function saidAt(passages: readonly MeetingPassage[], at: number, quote: string): Said | null {
+  const heading = passages[at]?.headingPath.at(-1)
+  if (heading === undefined) return null
+  const second = secondOf(passages[at])
+  // a long block is several passages with one heading
+  const next = passages.slice(at + 1).map(secondOf).find((s) => s !== null && second !== null && s > second)
+  return saidIn(heading, passages[at]!.text, quote, next ?? undefined)
 }

@@ -278,6 +278,8 @@ function SpecView({ org, project, specSlug, documentKind, contractId, impact, pl
   const { state: approvals, reload: reloadApprovals } = useSpecApprovals(client, org.orgId, part ? null : ready?.id ?? null)
   const phaseStatus = approvals?.status === 'ready' && kind ? approvals.value.phases.find(p => p.phase === kind) : undefined
   const approvedBy = phaseStatus?.state === 'approved' ? approverNames(phaseStatus.approvals, words) : []
+  // null: not known yet; the document says that it is approved a moment before the approvals do
+  const isOwnApproval = approvals?.status === 'loading' || (phaseStatus && phaseStatus.state !== 'approved') ? null : (phaseStatus?.approvals.some(({ userId }) => userId === session?.user.id) ?? false)
   /** An API contract cannot be added only because the design, which it belongs to, is approved. */
   const addLocked = contractsOn && !part && projectAllows(project, 'document.edit')
     && contracts.status === 'ready' && !contracts.value.mayEdit
@@ -571,6 +573,7 @@ function SpecView({ org, project, specSlug, documentKind, contractId, impact, pl
                     agentLabel: t('specs.agent.drawer.specDocument', { spec: ready.title, document: contract.name }),
                     approvedAt: ready.workflow.approvals.design?.approvedAt ?? null,
                     approvedBy,
+                    isOwnApproval,
                     user: { id: session.user.id, name: session.user.displayName ?? session.user.email ?? '' },
                     onRightsChanged: rightsChanged,
                     onUnsent: hold.onUnsent,
@@ -604,6 +607,7 @@ function SpecView({ org, project, specSlug, documentKind, contractId, impact, pl
                   agentLabel={t('specs.agent.drawer.specDocument', { spec: ready.title, document: doc.value.title })}
                   approvedAt={kind ? ready.workflow.approvals[kind]?.approvedAt ?? null : null}
                   approvedBy={approvedBy}
+                  isOwnApproval={isOwnApproval}
                   part={part}
                   user={{ id: session.user.id, name: session.user.displayName ?? session.user.email ?? '' }}
                   onRightsChanged={rightsChanged}

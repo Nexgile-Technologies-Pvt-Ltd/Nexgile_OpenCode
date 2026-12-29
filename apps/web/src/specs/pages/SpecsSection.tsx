@@ -356,6 +356,7 @@ export function SpecsSection({ org, project, client, specs: { snapshot, store },
     <>
       {newScreens && urgent?.dialog}
       {newScreens && repo.rest}
+      {newScreens && inFolders && snapshot.status === 'ready' && snapshot.items.length === 0 && !part && <FeaturesSay org={org} project={project} client={client} />}
       <SpecList
         orgSlug={org.slug}
         projectKey={project.key}
@@ -457,6 +458,19 @@ function useFeatureCount(client: SpecsClient, orgId: string, projectId: string):
     }
   }, [client, orgId, projectId])
   return count
+}
+
+/** QAL-2: the same over folders that hold documents and no requirement page: "0 specs" alone would hide what was written from the code. */
+function FeaturesSay({ org, project, client }: OfProject) {
+  const { t } = useTranslation()
+  const features = useFeatureCount(client, org.orgId, project.id)
+  if (!features) return null
+  return (
+    <p className="flex min-w-0 flex-wrap items-baseline gap-x-2 text-label-sm" data-features-say={features}>
+      <span>{t('specs.help.empty.requirements.headingFeatures', { count: features })}.</span>
+      <ShellLink href={featuresPath(org.slug, project.key)} className="font-medium text-accent underline-offset-2 hover:underline" data-open-features="">{t('specs.project.rules.open')}</ShellLink>
+    </p>
+  )
 }
 
 /**

@@ -34,6 +34,7 @@ import { opensOnDemand } from './agent-jobs/project-repositories.ts'
 import { allowedSpecsActions, findLiveProject } from './authz.ts'
 import { startAgent } from './code-uses/machine.ts'
 import { actorOf, projectResource } from './http.ts'
+import { unreadColumns, type UnreadColumns } from './repo-sync/unread.ts'
 
 const CODE_REPOSITORY_READS: RateLimitRule = { key: 'user', limit: 60, windowSeconds: 60 }
 const STARTS: RateLimitRule = { key: 'user', limit: 6, windowSeconds: 60 }
@@ -151,8 +152,8 @@ export async function codeRepositories(deps: AppDeps, input: { orgId: string; pr
       const ws = workspaceId ? await workspaceState(tx, workspaceId) : null
       const rows = ws && workspaceId ? (await indexRows(tx, workspaceId)).filter((r) => !r.removed) : []
       const reading: ReadingRow[] = ws && workspaceId ? await readingRows(tx, workspaceId) : []
-      const connected = await tx.named('specs.code_repositories.connected')<Named & { removed: boolean }>`
-        select r.id as "repositoryId", r.full_name as "fullName", r.default_branch as branch, r.removed_at is not null as removed
+      const connected = await tx.named('specs.code_repositories.connected')<Named & UnreadColumns>`
+        select r.id as "repositoryId", r.full_name as "fullName", r.default_branch as branch, ${unreadColumns(tx)}
         from spec_project_repositories c join repositories r on r.id = c.git_repository_id and r.org_id = c.org_id
         where c.org_id = ${tx.orgId} and c.project_id = ${projectId} order by c.created_at, c.id`
       const project = await findLiveProject(tx, projectId)
@@ -182,9 +183,12 @@ export async function codeRepositories(deps: AppDeps, input: { orgId: string; pr
   return {
     cached,
     mayRead: seen.mayRead,
-    repositories: seen.connected.map(({ removed, ...repo }) => {
-      if (removed) return notReadView(repo, 'removed')
-      if (main.has(repo.repositoryId)) return mainView(repo, rows.find((r) => r.repositoryId === repo.repositoryId), seen.machine)
+    repositories: seen.connected.map(({ unreadWhy, unreadSince: _since, ...repo }) => {
+      if (unreadWhy === 'removed') return notReadView(repo, 'removed')
+      const row = rows.find((r) => r.repositoryId === repo.repositoryId)
+      // what was read before the access ended is still there to answer from; nothing else comes in, whoever asks
+      if (unreadWhy !== null && !row?.commit) return notReadView(repo, unreadWhy)
+      if (main.has(repo.repositoryId)) return mainView(repo, row, seen.machine)
       if (later.has(repo.repositoryId)) return onDemandView(repo, reading.find((r) => r.repositoryId === repo.repositoryId)?.reading ?? null)
       return notReadView(repo, hidden.get(repo.repositoryId) ?? 'turned_off')
     }),
@@ -196,13 +200,14 @@ async function readNow(deps: AppDeps, { orgId, projectId, userId, repositoryId }
   if (repositoryId) {
     const [repo] = await deps.db.withOrg(
       orgId,
-      (tx) => tx.named('specs.code_repositories.connected_one')<{ removed: boolean }>`
-        select r.removed_at is not null as removed from spec_project_repositories c join repositories r on r.id = c.git_repository_id and r.org_id = c.org_id
+      (tx) => tx.named('specs.code_repositories.connected_one')<UnreadColumns>`
+        select ${unreadColumns(tx)} from spec_project_repositories c join repositories r on r.id = c.git_repository_id and r.org_id = c.org_id
         where c.org_id = ${tx.orgId} and c.project_id = ${projectId} and r.id = ${repositoryId}`,
       { userId, name: 'specs.code_repositories.read_now' },
     )
     if (!repo) throw new ApiError('not_found', 'The repository is not connected to this project.')
-    if (repo.removed) throw new ApiError('conflict', 'The repository is no longer reachable.', { details: { reason: 'repository_removed' } })
+    if (repo.unreadWhy === 'removed') throw new ApiError('conflict', 'The repository is no longer reachable.', { details: { reason: 'repository_removed' } })
+    if (repo.unreadWhy !== null) throw new ApiError('conflict', 'The repository cannot be read now.', { details: { reason: 'repository_unread', why: repo.unreadWhy } })
   }
   const scope = await personScopeCheck({ db: deps.db, git: deps.git })({ orgId, projectId, userId })
   const started = await startAgent(deps, { orgId, projectId, userId, name: 'specs.code_repositories', scope })

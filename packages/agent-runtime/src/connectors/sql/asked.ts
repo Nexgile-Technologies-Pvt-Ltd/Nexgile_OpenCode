@@ -9,9 +9,9 @@ import type { QuestionAnswer } from '@nexgile/agent-spec/schema'
 import { NotWritten, QUESTION_SQL, writeQuestion, type QuestionTable, type WrittenQuestion } from '@nexgile/agent-ontology/questions'
 import type { AskedDatabase, Json, JsonObject } from '../../contracts/index.ts'
 import type { Question, RawAnswer } from './driver.ts'
-import { SqlFailure } from './failure.ts'
+import { noQueries, SqlFailure } from './failure.ts'
 import type { AskedOperation, AskedTable } from './operation.ts'
-import { MOST_MEGABYTES, type SqlSettings } from './settings.ts'
+import { isOfDocuments, MOST_MEGABYTES, type SqlSettings } from './settings.ts'
 import type { Allowed } from './stated.ts'
 import { bytesOf } from './warehouse/asked.ts'
 
@@ -73,6 +73,7 @@ export interface MadeQuestion {
 }
 
 export function madeFor({ asks, tables, asker }: AskedOperation, described: ReadonlyMap<string, TableDescription>, settings: SqlSettings): MadeQuestion {
+  if (isOfDocuments(settings)) throw noQueries('This database')
   const sql = QUESTION_SQL[settings.system]
   const limit = Math.min(asks.limit, settings.most_rows ?? Infinity)
   const byAlias = new Map(asks.tables.map(({ as, id }): [string, QuestionTable] => {

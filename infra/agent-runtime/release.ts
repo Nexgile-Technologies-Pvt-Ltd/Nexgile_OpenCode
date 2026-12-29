@@ -5,6 +5,7 @@
  *   bun infra/agent-runtime/release.ts --version 1.4.0 --out dist \
  *     --image <registry>/agent-runtime@sha256:… --part linux/amd64=sha256:… --part linux/arm64=sha256:… \
  *     --box-image <registry>/agent-box@sha256:… --box-part linux/amd64=sha256:… --box-part linux/arm64=sha256:… \
+ *     --browser-image <registry>/agent-browser@sha256:… --browser-part linux/amd64=sha256:… --browser-part linux/arm64=sha256:… \
  *     --office-image <registry>/agent-office@sha256:… --office-part linux/amd64=sha256:… --office-part linux/arm64=sha256:…
  */
 import { cpSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs'
@@ -27,6 +28,8 @@ export interface Release {
   runtime: Image
   /** The sealed box in which programs run. Only an installation with `boxes.enabled` loads it. */
   box: Image
+  /** The sealed box with a browser. Only an installation with `browser.enabled` loads it. */
+  browser: Image
   /** The Runtime with LibreOffice, for the service that opens files of old Office programs. Only an installation with `office.enabled` loads it. */
   office: Image
 }
@@ -45,7 +48,7 @@ const named = (values: string, block: RegExp, { image }: Image) => {
 }
 
 /** Every image of an installation, with its digest. */
-export function imageList({ version, runtime, box, office }: Release): string {
+export function imageList({ version, runtime, box, browser, office }: Release): string {
   const about = (name: string, { image, parts }: Image) => [
     `#   docker buildx imagetools create --tag <your registry>/${name}:${version} ${image}`,
     image,
@@ -62,6 +65,9 @@ export function imageList({ version, runtime, box, office }: Release): string {
     '# The sealed box in which programs run. Only an installation with "boxes.enabled: true" needs it:',
     ...about('agent-box', box),
     '',
+    '# The sealed box with a browser, in which agents open pages. Only an installation with "browser.enabled: true" needs it:',
+    ...about('agent-browser', browser),
+    '',
     '# The service that opens files of old Office programs, such as .doc and .xls. Only an installation with "office.enabled: true" needs it:',
     ...about('agent-office', office),
     '',
@@ -71,7 +77,7 @@ export function imageList({ version, runtime, box, office }: Release): string {
 /** Writes the folder `<out>/nexgile-agents`, which `helm package` takes. */
 export function writeChart(release: Release, out: string): string {
   if (!VERSION.test(release.version)) throw new Error(`"${release.version}" is no version such as 1.4.0.`)
-  for (const { image, parts } of [release.runtime, release.box, release.office]) {
+  for (const { image, parts } of [release.runtime, release.box, release.browser, release.office]) {
     const [repository, digest] = image.split('@')
     if (!repository || !DIGEST.test(digest ?? '')) throw new Error(`"${image}" has to be named by its digest: <registry>/<name>@sha256:<64 hex>.`)
     for (const [processor, one] of Object.entries(parts)) if (!DIGEST.test(one)) throw new Error(`${repository} for ${processor} has no digest.`)
@@ -84,7 +90,7 @@ export function writeChart(release: Release, out: string): string {
   writeFileSync(chart, `${readFileSync(chart, 'utf8').replace(/^version: .*$/m, `version: ${release.version}`)}appVersion: "${release.version}"\n`)
   const values = join(folder, 'values.yaml')
   const block = (name: string) => new RegExp(`^${name}:\\n(?:[ #].*\\n|\\n)+`, 'm')
-  const filledIn: Array<[string, Image]> = [['image', release.runtime], ['boxes', release.box], ['office', release.office]]
+  const filledIn: Array<[string, Image]> = [['image', release.runtime], ['boxes', release.box], ['browser', release.browser], ['office', release.office]]
   writeFileSync(values, filledIn.reduce((text, [name, image]) => named(text, block(name), image), readFileSync(values, 'utf8')))
   writeFileSync(join(folder, 'images.txt'), imageList(release))
   return folder
@@ -93,11 +99,11 @@ export function writeChart(release: Release, out: string): string {
 if (import.meta.main) {
   const one = { type: 'string' } as const
   const each = { type: 'string', multiple: true } as const
-  const { values } = parseArgs({ options: { version: one, image: one, part: each, 'box-image': one, 'box-part': each, 'office-image': one, 'office-part': each, out: one } })
-  const { version, image, part = [], 'box-image': boxImage, 'box-part': boxPart = [], 'office-image': officeImage, 'office-part': officePart = [], out } = values
-  if (!version || !image || !boxImage || !officeImage || !out || [part, boxPart, officePart].some((all) => all.length === 0)) {
-    throw new Error('Give --version, --image and --part (for each processor), the same with --box-image and --box-part, and with --office-image and --office-part, and --out.')
+  const { values } = parseArgs({ options: { version: one, image: one, part: each, 'box-image': one, 'box-part': each, 'browser-image': one, 'browser-part': each, 'office-image': one, 'office-part': each, out: one } })
+  const { version, image, part = [], 'box-image': boxImage, 'box-part': boxPart = [], 'browser-image': browserImage, 'browser-part': browserPart = [], 'office-image': officeImage, 'office-part': officePart = [], out } = values
+  if (!version || !image || !boxImage || !browserImage || !officeImage || !out || [part, boxPart, browserPart, officePart].some((all) => all.length === 0)) {
+    throw new Error('Give --version, --image and --part (for each processor), the same with --box-image and --box-part, with --browser-image and --browser-part, and with --office-image and --office-part, and --out.')
   }
   const parts = (words: string[]) => Object.fromEntries(words.map((word) => word.split('=') as [string, string]))
-  console.log(writeChart({ version, runtime: { image, parts: parts(part) }, box: { image: boxImage, parts: parts(boxPart) }, office: { image: officeImage, parts: parts(officePart) } }, out))
+  console.log(writeChart({ version, runtime: { image, parts: parts(part) }, box: { image: boxImage, parts: parts(boxPart) }, browser: { image: browserImage, parts: parts(browserPart) }, office: { image: officeImage, parts: parts(officePart) } }, out))
 }

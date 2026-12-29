@@ -34,8 +34,8 @@ export const ODD: AppDescription = AppDescriptionSchema.parse({
   words,
   docs: { url: docs, read: '2026-12-28' },
   tried_with: 'made_up_service',
-  addresses: { api: 'https://${settings.site}.odd.example.test/api/v2', files: 'https://files.odd.example.test', vault: 'https://vault.odd.example.test' },
-  stores: ['vault'],
+  addresses: { api: 'https://${settings.site}.odd.example.test/api/v2', files: 'https://files.odd.example.test', vault: 'https://vault.odd.example.test', shelves: 'https://*.shelves.example.test' },
+  stores: ['vault', 'shelves'],
   settings: { site: { title: both('Name of the site'), example: 'acme' }, mail: { title: both('Your address'), example: 'mia@acme.test', pattern: '^[^\\s@]+@[^\\s@]+$' } },
   pace: { at_once: 50 },
   sign_in: {

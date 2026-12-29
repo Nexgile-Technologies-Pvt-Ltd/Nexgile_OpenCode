@@ -206,7 +206,7 @@ function Answered({ record: { sourceRef } }: { record: Pick<Suggestion, 'sourceR
   if (!question) return null
   return (
     <p className="break-words text-label-sm text-foreground/80" data-suggestion-answer="">
-      <span className="font-medium">{question}</span> {answer ? t(because ? 'specs.suggestions.panel.answerBecause' : 'specs.suggestions.panel.answer', { answer, because }) : t('specs.suggestions.panel.answerOwn')}
+      <span className="font-medium">{question}</span> {answer ? t(because ? 'specs.suggestions.panel.answerBecause' : 'specs.suggestions.panel.answer', { answer, because: because?.replace(/\.+\s*$/, '') }) : t('specs.suggestions.panel.answerOwn')}
     </p>
   )
 }

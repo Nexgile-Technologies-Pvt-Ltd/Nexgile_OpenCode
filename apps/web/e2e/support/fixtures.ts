@@ -161,10 +161,13 @@ export interface ScriptedModelOptions {
   aliases?: number
 }
 
-/** The providers a nightly run can name in `NEXGILE_E2E_MODEL_PROVIDER` (`NEXGILE_E2E_MODEL_ID` picks another model). */
-export const REAL_MODEL_PROVIDERS: Readonly<Record<string, { baseUrl: string; model: string }>> = {
-  deepseek: { baseUrl: DEEPSEEK_BASE_URL, model: DEEPSEEK_MODEL },
-  openai: { baseUrl: 'https://api.openai.com/v1', model: 'gpt-4o-mini' },
+/**
+ * The providers a nightly run can name in `NEXGILE_E2E_MODEL_PROVIDER` (`NEXGILE_E2E_MODEL_ID` picks another model), and how
+ * many tokens their models read at once. A long skill needs more than the 131,072 that a model of an own server gets.
+ */
+export const REAL_MODEL_PROVIDERS: Readonly<Record<string, { baseUrl: string; model: string; contextWindow: number }>> = {
+  deepseek: { baseUrl: DEEPSEEK_BASE_URL, model: DEEPSEEK_MODEL, contextWindow: 1_000_000 },
+  openai: { baseUrl: 'https://api.openai.com/v1', model: 'gpt-4o-mini', contextWindow: 128_000 },
 }
 
 export interface RealModel {
@@ -174,6 +177,8 @@ export interface RealModel {
   /** The provider's own model id the requests go to, and the provider. */
   upstreamModel: string
   provider: string
+  /** What an administrator enters for the model of an own server: how many tokens it reads at once. */
+  contextWindow: number
   /** The local proxy that adds the key: what it forwarded and what came back. */
   proxy: RealModelProxy
 }
@@ -581,7 +586,7 @@ export const test = base.extend<Fixtures, { browser: Browser }>({
       throw new Error(`the fake model refused the real model's upstream (${registered.status}): ${(await registered.text()).slice(0, 300)}`)
     }
     try {
-      await use({ baseUrl: stack.fakeLlmForRunner, model, upstreamModel, provider, proxy })
+      await use({ baseUrl: stack.fakeLlmForRunner, model, upstreamModel, provider, contextWindow: known.contextWindow, proxy })
     } finally {
       await fetch(`${stack.fakeLlm}/_dev/upstreams/${model}`, { method: 'DELETE' }).catch(() => {})
       await proxy.close()

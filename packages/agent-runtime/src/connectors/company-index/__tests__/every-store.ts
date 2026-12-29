@@ -4,6 +4,8 @@
  */
 import { afterAll, beforeAll, describe, expect, test } from 'bun:test'
 import type { FixedCondition } from '@nexgile/agent-spec/documents'
+import { systemClock } from '../../../clock/index.ts'
+import { type OwnWork, tryOwnIndex } from '../../../search/index.ts'
 import { EVERYBODY, filterOf, type IndexFields, type IndexHit, type IndexPlace, NO_END, type OwnPart, ownName, readBy, stillFits, StoreProblem } from '../../../search/stores/index.ts'
 import { type Around, CompanyIndexLines, type CompanyIndexSettings, IndexAway, type StoreName } from '../index.ts'
 import type { Fill } from './owners.ts'
@@ -383,6 +385,16 @@ export function everyStore({ store, about = 0.005, what, without = {}, open }: A
         expect(named(await until(() => own((it) => it.near({ version: 3, readers: [], most: 9 })), (hits) => hits.length === 1))).toEqual(['document-2#0'])
         await own(({ drop }) => drop())
         await own(({ drop }) => drop())
+      }, 90_000)
+
+      test('the test before a base may keep its vectors there says that all of it works, and leaves nothing', async () => {
+        const run = ({ timeoutMs, mayWrite }: { timeoutMs: number; signal?: AbortSignal; mayWrite?: true }, work: OwnWork<unknown>) => lines.with(store, { ...around(mayWrite ? { mayWrite } : {}), timeoutMs }, (one, line, signal) => work(one.own!, line, signal)) as Promise<never>
+        const place = { title: 'The store', names: await lines.with(store, around(), (one) => Promise.resolve(one.own!.names)), run }
+        const tried = await tryOwnIndex(place, { area: 'support', size: SIZE, clock: systemClock, signal: AbortSignal.timeout(80_000) })
+        expect(tried.name).toMatch(/^nexgile[-_]?support[-_]?test[-_]?[a-z0-9]+$/i)
+        expect(tried.ms).toBeGreaterThanOrEqual(tried.foundAfterMs)
+        const left = await lines.with(store, around(), (one, line, signal) => one.look(line, tried.name, signal)).catch((error: unknown) => error)
+        if (!without.make) expect((left as StoreProblem).code).toBe('no_index')
       }, 90_000)
     }
   })

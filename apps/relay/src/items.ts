@@ -1,6 +1,6 @@
 /** SRC-10 (#913): an original as a list of the relay names it. A text that is longer than the protocol takes is cut, and never the whole list refused for it. */
 import type { RelayItem } from '@nexgile/platform-client/schemas/relay'
-import type { SourceItem } from '../../platform-api/src/knowledge/connectors/connector.ts'
+import type { SourceItem } from '@nexgile/document-systems/connector'
 
 const cut = (text: string, max: number): string => text.slice(0, max).toWellFormed()
 const cutOrNull = (text: string | null | undefined, max: number): string | null => (text ? cut(text, max) : null)

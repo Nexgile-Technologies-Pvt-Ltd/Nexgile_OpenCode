@@ -1686,7 +1686,7 @@ The base tables:
   `spec_documents`: `is_written`, `criterion_ids` and `facts_revision`, the revision they were worked out from. So the
   numbers of a project's home are counted without reading a text. `0423_document_facts_indexes.sql` indexes the
   documents whose facts are behind their text, and the feedback of a project by its date. Expand only.
-- `0424_comment_kinds.sql` (RVW-1, [comments.md](../specs/comments.md#kinds)) adds to `spec_comment_threads` what is wrong with the
+- `0424_comment_kinds.sql` (RVW-1, [comments.md](../specs/comments.md#the-kind-of-a-comment)) adds to `spec_comment_threads` what is wrong with the
   passage (`kind`), the change that would settle it (`offer`), the place it contradicts or repeats (`other`) and `kind_set_at`,
   when a person set the kind. `0425_comment_kinds_index.sql` indexes the open threads with a kind by document. Expand only.
 - `0426_theme_verdicts.sql` (FDB-1, [feedback.md](../specs/feedback.md#what-a-theme-is)) adds `feedback_theme_verdicts`: what a
@@ -2032,6 +2032,10 @@ The base tables:
 - `0524_studio_all_runtimes.sql` (OBS-5, [../agents/all-runtimes.md](../agents/all-runtimes.md)) adds `studio_runtime_areas` on the tenant convention:
   what waits for people in an area of a connected Runtime, and what is left of its budget. `studio_runtime_numbers` gets what judges said of a day
   and which numbers the Runtime keeps back, `studio_runtimes` which it keeps back now. Expand only.
+- `0526_studio_orders_by_runtime.sql` (CNX-2, [../agents/models.md](../agents/models.md#whose-tests-have-to-run-again)) adds `by_runtime` to
+  `studio_runtime_orders`: somebody at a Runtime asked for these tests, so nobody of the organisation started them. Expand only.
+- `0527_studio_trial_releases.sql` (HST-2, [a release in the trial](../agents/trial-runtime.md#from-a-release-to-the-first-answer)) adds `studio_trial_releases`: which
+  release somebody sent to the trial, how far it is there, and what it needs. It goes with the trial, the release and the project. Expand only.
 
 `bun packages/db/src/migrate.ts verify` (also `bun run --cwd packages/db migrate:check`) migrates a scratch database
 from zero and fails when:

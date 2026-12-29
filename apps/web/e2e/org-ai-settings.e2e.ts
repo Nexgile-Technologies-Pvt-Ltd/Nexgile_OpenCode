@@ -32,7 +32,6 @@
 import { randomBytes } from 'node:crypto'
 import type { BrowserContext, Browser, Locator, Page } from '@playwright/test'
 import { isPlatformApiError, type AiConnection, type CreateAiConnectionBody, type PlatformClient } from '@nexgile/platform-client'
-import { setFlag } from './support/admin.ts'
 import { expectNoSeriousViolations } from './support/axe.ts'
 import { expect, test, type TestOrg } from './support/fixtures.ts'
 import { rescueCutLoads } from './support/load.ts'
@@ -172,8 +171,9 @@ async function addThroughDialog(page: Page, connection: { name: string; baseUrl:
   await page.locator('[data-ai-control="add"]').click()
   const dialog = settingsDialog(page, 'add-ai-connection')
   await expect(dialog).toBeVisible()
-  await field(dialog, 'name').fill(connection.name)
+  // a provider that its key does not name asks for the rest at once
   await field(dialog, 'preset').selectOption('custom')
+  await field(dialog, 'name').fill(connection.name)
   await field(dialog, 'baseUrl').fill(connection.baseUrl)
   await field(dialog, 'models').fill(connection.models.join('\n'))
   await field(dialog, 'apiKey').fill(connection.key)
@@ -193,13 +193,15 @@ test.describe('the organisation\'s AI page (WEB-17)', () => {
     await openAiPage(page, org)
     const trigger = page.locator('[data-ai-control="add"]')
     const dialog = settingsDialog(page, 'add-ai-connection')
-    const title = dialog.getByRole('heading', { name: en('web.settings.ai.addTitle') })
+    const title = dialog.getByRole('heading', { name: en('web.settings.ai.connectTitle') })
     const save = dialog.locator('[data-ai-connection-save]')
     for (const width of [1280, 390]) {
       await page.setViewportSize({ width, height: 560 })
       await trigger.focus()
       await trigger.click()
-      await expect(field(dialog, 'name')).toBeFocused()
+      await expect(field(dialog, 'preset')).toBeFocused()
+      await dialog.locator('[data-ai-more]').click()
+      await expect(field(dialog, 'name')).toBeVisible()
       await title.click()
       await expect(dialog).toBeVisible()
       const body = dialog.getByRole('region')
@@ -213,30 +215,19 @@ test.describe('the organisation\'s AI page (WEB-17)', () => {
     }
   })
 
-  test('a link to the form opens it by itself, once; on the new screens of Specs it asks for the provider and its key only', async ({ page, org }) => {
+  test('a link to the form opens it by itself, once, and it asks for the provider and its key only', async ({ page, org }) => {
     await openAiPage(page, org)
     const dialog = settingsDialog(page, 'add-ai-connection')
-    const link = `${stack.web}${aiPage(org)}#connect`
     // from another page, and while this page is open
     await page.goto(`${stack.web}/o/${org.slug}/home`)
     await page.locator('a[href$="/settings/ai#connect"]').first().click()
-    await expect(field(dialog, 'name')).toBeFocused()
-    await expect(field(dialog, 'baseUrl')).toBeVisible()
+    await expect(field(dialog, 'preset')).toBeFocused()
     await page.keyboard.press('Escape')
     await expect(dialog).toHaveCount(0)
     await expect(page).toHaveURL(`${stack.web}${aiPage(org)}`)
     await expect(page.locator('[data-ai-control="add"]')).toBeFocused()
     await page.evaluate(() => { window.location.hash = '#connect' })
-    await expect(dialog).toBeVisible()
-    await page.keyboard.press('Escape')
-    await expect(dialog).toHaveCount(0)
-
-    await setFlag('specs.new_screens', '--enabled', 'true', '--allow-org', org.slug)
-    await expect(async () => {
-      await page.goto('about:blank')
-      await page.goto(link)
-      await expect(dialog).toHaveAccessibleName(en('web.settings.ai.connectTitle'), { timeout: 5_000 })
-    }).toPass({ timeout: 60_000 })
+    await expect(dialog).toHaveAccessibleName(en('web.settings.ai.connectTitle'))
     await expect(field(dialog, 'preset')).toBeFocused()
     await expect(dialog.locator('[data-ai-field]')).toHaveCount(2)
     await axeAtBothWidths(page)
@@ -263,10 +254,10 @@ test.describe('the organisation\'s AI page (WEB-17)', () => {
     const key = newKey()
     await page.locator('[data-ai-control="add"]').click()
     const add = settingsDialog(page, 'add-ai-connection')
-    await expect(add.getByRole('heading', { name: en('web.settings.ai.addTitle') })).toBeVisible()
+    await expect(add.getByRole('heading', { name: en('web.settings.ai.connectTitle') })).toBeVisible()
+    await field(add, 'preset').selectOption('custom')
     await field(add, 'name').fill('Acme OpenAI')
     await expect(field(add, 'name')).toHaveAccessibleDescription(en('web.settings.ai.nameHint', { slug: 'org-acme-openai' }))
-    await field(add, 'preset').selectOption('custom')
     await field(add, 'baseUrl').fill(stack.fakeLlmForRunner)
     await field(add, 'models').fill('fake-model\ngpt-4.1-mini')
     await field(add, 'apiKey').fill(key)
@@ -358,6 +349,7 @@ test.describe('the organisation\'s AI page (WEB-17)', () => {
     await openAiPage(page, org)
     await page.locator('[data-ai-control="add"]').click()
     const add = settingsDialog(page, 'add-ai-connection')
+    await add.locator('[data-ai-more]').click()
     await field(add, 'name').fill('Our own server')
     const details = (dialog: Locator) => dialog.locator('[data-ai-model-details]')
     const fold = (dialog: Locator, model: string) => dialog.locator(`[data-ai-model-fold="${model}"]`)
@@ -421,8 +413,8 @@ test.describe('the organisation\'s AI page (WEB-17)', () => {
 
     await page.locator('[data-ai-control="add"]').click()
     const add = settingsDialog(page, 'add-ai-connection')
-    await field(add, 'name').fill('Refused')
     await field(add, 'preset').selectOption('custom')
+    await field(add, 'name').fill('Refused')
     await field(add, 'baseUrl').fill('http://10.0.0.5/v1')
     await field(add, 'models').fill('fake-model')
     await field(add, 'apiKey').fill('sk-1234')

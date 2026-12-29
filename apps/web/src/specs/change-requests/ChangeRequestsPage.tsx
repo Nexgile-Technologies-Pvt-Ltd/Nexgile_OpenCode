@@ -146,6 +146,13 @@ export function RequiredNote({ required, hasFrozen, on }: { required: boolean; h
   return <p className="max-w-3xl text-label-sm font-medium" data-change-required-on="">{t(hasFrozen ? 'specs.changes.requiredOn' : 'specs.changes.requiredLater')}</p>
 }
 
+/** The states that leave some of the requests and not all, for the line above the list of the new screens; the one that is chosen stays. */
+export const statesToChoose = (counts: ChangeRequestList['counts'], chosen: StateFilter): readonly StateFilter[] => {
+  const all = countOf(counts, 'all')
+  const states = STATE_FILTERS.filter((s) => s === 'all' || s === chosen || (countOf(counts, s) > 0 && countOf(counts, s) < all))
+  return states.length > 1 ? states : []
+}
+
 type List = { status: 'loading' } | { status: 'error'; error: unknown } | { status: 'ready'; value: ChangeRequestList; loadingMore: boolean; moreError: unknown }
 
 const searchNow = () => (typeof window === 'undefined' ? '' : window.location.search)
@@ -213,6 +220,7 @@ function Changes({ org, project, client }: { org: CurrentOrg; project: SpecProje
   const value = list.status === 'ready' ? list.value : null
   const total = value ? countOf(value.counts, 'all') : 0
   const mayExport = value !== null && (total > 0 || value.urgentFixes.length > 0)
+  const states = !newScreens ? STATE_FILTERS : value ? statesToChoose(value.counts, filter) : []
   const own: OwnInBar = {
     fact: t('specs.changes.fact'),
     action: value !== null && value.mayCreate && { id: 'new', label: t('specs.changes.new'), icon: Plus, href: newChangePath(org.slug, project.key), data: { 'data-change-new-open': '' } },
@@ -246,8 +254,8 @@ function Changes({ org, project, client }: { org: CurrentOrg; project: SpecProje
         {newScreens && value && <RequiredNote required={value.settings.required} hasFrozen={value.hasFrozen} on={on} />}
         <SpecsProblemNotice problem={csv.problem} />
         <p role="status" className={said ? 'text-label-sm' : 'sr-only'} data-changes-said="">{said}</p>
-        <div role="group" aria-label={t('specs.changes.filter.label')} data-specs-segments={newScreens ? 'compact' : 'filter'} className="flex min-w-0 flex-wrap gap-1">
-          {STATE_FILTERS.map((s) => (
+        {states.length > 0 && <div role="group" aria-label={t('specs.changes.filter.label')} data-specs-segments={newScreens ? 'compact' : 'filter'} className="flex min-w-0 flex-wrap gap-1">
+          {states.map((s) => (
             <button
               key={s}
               type="button"
@@ -259,7 +267,7 @@ function Changes({ org, project, client }: { org: CurrentOrg; project: SpecProje
               {value ? t('specs.openPoints.filter.count', { state: t(FILTER_KEYS[s]), n: countOf(value.counts, s) }) : t(FILTER_KEYS[s])}
             </button>
           ))}
-        </div>
+        </div>}
         {list.status === 'loading' && <SkeletonRows rows={3} label={t('specs.changes.loading')} />}
         {list.status === 'error' && <SpecsProblemNotice problem={changeProblem(list.error)} onRetry={() => { setList({ status: 'loading' }); void read(false) }} />}
         {value && value.items.length === 0 && (

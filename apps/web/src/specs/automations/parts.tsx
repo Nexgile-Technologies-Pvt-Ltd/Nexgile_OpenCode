@@ -6,7 +6,7 @@
 import { useTranslation } from 'react-i18next'
 import type { Automation, AutomationRun, AutomationsPause } from '@nexgile/platform-client'
 import { ShellLink } from '../components/parts'
-import { pauseWords, runReasonWords, runStatusTone, RUN_STATUS_KEYS, stateWords, type StateTone } from './model'
+import { mayTakeOver, pauseWords, pendingWords, runReasonWords, runStatusTone, RUN_STATUS_KEYS, stateWords, timeIsPast, type StateTone } from './model'
 
 const TONES: Record<StateTone, string> = {
   good: 'border-success/40 text-success',
@@ -43,6 +43,27 @@ export function StateBadge({ automation }: { automation: Pick<Automation, 'state
   return (
     <span className={`inline-flex shrink-0 items-center rounded-full border px-2 py-0.5 text-label-sm ${TONES[words.tone]}`} data-automation-state={automation.state}>
       {t(words.key)}
+    </span>
+  )
+}
+
+/** In a list: whether it is on, and "Its time is past" in the place of "On" when nothing starts it any more. */
+export function StateInList({ automation }: { automation: Automation }) {
+  const { t } = useTranslation()
+  if (!timeIsPast(automation)) return <StateBadge automation={automation} />
+  return <span className={`inline-flex shrink-0 items-center rounded-full border px-2 py-0.5 text-label-sm ${TONES.attention}`} title={t('specs.automations.list.timePast')} data-automation-over="">{t('specs.automations.detail.timePast')}</span>
+}
+
+/** In a list: who is asked to press Take over. */
+export function PendingBadge({ automation, me }: { automation: Automation; me: string | null }) {
+  const { t } = useTranslation()
+  const deleted = t('specs.automations.person.deleted')
+  const isMe = mayTakeOver(automation, me)
+  const words = pendingWords(automation, isMe, deleted)
+  if (!words) return null
+  return (
+    <span className={`inline-flex shrink-0 items-center rounded-full border px-2 py-0.5 text-label-sm ${TONES.attention}`} title={t(words.key, words.values)} data-automation-pending={automation.pendingRunAs?.userId}>
+      {isMe ? t('specs.automations.list.waitsForYou') : t('specs.automations.list.waitsFor', { person: automation.pendingRunAs?.name ?? deleted })}
     </span>
   )
 }

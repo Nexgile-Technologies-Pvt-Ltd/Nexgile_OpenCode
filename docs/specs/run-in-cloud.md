@@ -25,7 +25,7 @@ back from a new workspace uses it).
 
 ## The dialog
 
-On the new screens you see what you need first: the repository, how much it may spend before it stops and asks (**Stop and ask me after**), the
+You see what you need first: the repository, how much it may spend before it stops and asks (**Stop and ask me after**), the
 model where there is a choice, and what the item waits for. The rest of the table stands folded under **Workspace, branch and read
 only**, and opens by itself when a refusal is about it.
 
@@ -101,7 +101,7 @@ A story, which is a requirement of a spec, can be handed over as a whole from th
 ## The six steps
 
 A run that builds goes through six steps, always in this order. The item and the page of the run show how each of them stands, in the
-item from `apps/web/src/specs/items/run/` (`CloudRunBox.tsx`, `CloudRunPage.tsx`, on the new screens); the
+item from `apps/web/src/specs/items/run/` (`CloudRunBox.tsx`, `CloudRunPage.tsx`); the
 service keeps them in `work_item_run_steps` (`apps/platform-api/src/handoff/steps.ts`), and the workspace reports them
 (`packages/server-core/src/threads/run-steps.ts`).
 

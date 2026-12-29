@@ -20,8 +20,8 @@ interface Props extends Pick<ConsolePageProps, 'area' | 'me'> {
 }
 
 export function ContentRules({ area, me, content, refresh }: Props) {
-  const { places, marks, own, topics, limits, readable } = content
-  const { t } = useTexts()
+  const { places, marks, own, topics, limits, readable, sources } = content
+  const { t, language } = useTexts()
   const all = keysOf<Place>(places)
   const from = fromOf(content)
   /** `Hidden everywhere`, or each rule with its places, those that the organisation asks for apart. */
@@ -101,6 +101,16 @@ export function ContentRules({ area, me, content, refresh }: Props) {
               </div>
             ))}
           </dl>
+        </>
+      )}
+      {sources && (
+        <>
+          <h3 className="mt-4 mb-2 font-medium">
+            {t('content.sources')} {from.has('sources') && <OfOrganization />}
+          </h3>
+          <p className="max-w-3xl text-secondary">
+            {Number(sources.least) === 1 ? t('content.sources.whole') : t('content.sources.least', { least: new Intl.NumberFormat(language === 'en' ? 'en-GB' : 'de-DE', { style: 'percent', maximumFractionDigits: 0 }).format(Number(sources.least)) })} {t(`content.sources.${sources.below}`)}
+          </p>
         </>
       )}
       <PackageRules packages={content.packages} places={places} />

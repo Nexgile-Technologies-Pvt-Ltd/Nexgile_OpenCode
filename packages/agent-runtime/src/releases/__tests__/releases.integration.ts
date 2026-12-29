@@ -148,6 +148,14 @@ describe('install', () => {
     expect(await fromList(chosen)).toMatchObject({ kind: 'installed', isNew: false })
   })
 
+  test('an area for tests goes without a connection that its settings leave out, and an area with real work lacks it', async () => {
+    const withOut = releasesWith([key.trust], { isForTests: () => true, leftOut: (id) => (id === area ? ['ledgerly', 'something-else'] : []) })
+    const { release } = await installed(await testRelease(key), withOut)
+    expect(await withOut.missing(area, release.digest)).toMatchObject({ connections: [] })
+    expect(await withOut.activate({ areaId: area, releaseId: release.id, ...by })).toMatchObject({ kind: 'active', missing: { connections: [] } })
+    expect(await releases.missing(area, release.digest)).toMatchObject({ connections: ['ledgerly'] })
+  })
+
   test('an area for tests takes one without a report', async () => {
     const archive = await testRelease(key, { report: null })
     expect((await installed(archive, releasesWith([key.trust], { isForTests: (id) => id === area }))).isNew).toBe(true)

@@ -8,6 +8,7 @@ import { BASE_AREA, type GivenBase, type GivenText, handIn, madeBase, rule } fro
 import type { Bench } from './bench.ts'
 import { settled } from './settled.ts'
 import { madeSite, readSite, SITE_AREA, type SiteOfBase } from './sites.ts'
+import { began, studioOfModels } from './studio-of-models.ts'
 import { answerOf, invoice, read, summed, talking } from './talk.ts'
 import { atWork } from './work.ts'
 
@@ -113,6 +114,19 @@ async function at(bench: Bench, context: BrowserContext, area: string, path: str
   const page = await context.newPage()
   await page.goto(`${bench.address}/areas/${area}/${path}`)
   return { page, id, name, get }
+}
+
+/** The panel "Ask about runs", for somebody with a conversation of their own. `isAsked`: with one question. */
+async function askingAboutRuns(bench: Bench, context: BrowserContext, { waitMs = 0, isAsked = false }: { waitMs?: number; isAsked?: boolean } = {}) {
+  const area = 'sibyl'
+  const { releaseId } = await bench.tell('bookings', { area, looks: true, pays: true })
+  await bench.tell('runsToFind', { area, count: 40, release: releaseId })
+  await bench.tell('askedRuns', { area, waitMs })
+  const { page, get } = await at(bench, context, area, 'runs', ['administrator'], { first: async (send) => (isAsked ? send('POST', 'run-questions', { id: crypto.randomUUID(), text: 'How many runs were there?' }) : undefined) })
+  const box = main(page).getByRole('region', { name: 'Ask about runs' })
+  await expect(box.getByRole('textbox')).toBeVisible()
+  await settled(page)
+  return { page, box, questions: async (): Promise<Array<{ text: string; state: string }>> => (await get('run-questions')).questions, money: async (): Promise<string> => (await get('run-questions')).money }
 }
 
 /** The rules of the organisation, for an administrator of every area. */
@@ -1196,6 +1210,28 @@ export const BUTTONS: Record<string, PressedButton> = {
       return { page, button: () => card.getByRole('button', { name: 'Test', exact: true }), shows: () => expect(card.getByRole('listitem')).toContainText(/\d s, works/), count: async () => ((await at_()) === before ? 0 : 1) }
     },
   },
+  'the tests of a package, once more': {
+    route: 'models.run_tests',
+    hears: /^The tests are started\./,
+    async open(bench, context) {
+      const me = { id: '', name: 'Pia' }
+      const studio = await studioOfModels(context, 'anvil', () => me)
+      const again = { why: 'other_model', was: 'large-1', message: null } as const
+      studio.usedBy = [{ package: 'refund', title: 'Refunds', version: '1.0.0', agents: [{ id: 'reader', title: 'Reads letters' }], moreAgents: false, tests: { at: '2026-12-01T10:00:00.000Z', again, last: null } }]
+      const { page, id } = await at(bench, context, 'anvil', 'models', ['operator'])
+      me.id = id
+      const used = main(page).getByRole('region', { name: 'Used by' })
+      await settled(page)
+      await used.getByRole('button', { name: 'Run the tests again' }).click()
+      let count = 0
+      const made = (): object => {
+        count += 1
+        const { id, state, at, place, by } = began(studio, 'sandbox', me)
+        return { id, state, at, place, by }
+      }
+      return { page, made, button: () => dialog(page).getByRole('button', { name: 'Run the tests' }), shows: () => expect(used).toContainText('They begin in a moment.'), count: async () => count }
+    },
+  },
   'the models of a role': {
     route: 'settings.set',
     hears: /^Saved\./,
@@ -1895,6 +1931,37 @@ export const BUTTONS: Record<string, PressedButton> = {
       return { page, button: () => page.getByRole('button', { name: 'Take every role away' }), shows: says(page, `${leaves} has no role in this area any more.`), count: async () => ((await get(`people?search=${leaves}`)).people.length === 0 ? 1 : 0) }
     },
   },
+  'a role that is given': {
+    route: 'people.change_role',
+    hears: / has the role “Auditor” now\./,
+    async open(bench, context) {
+      const name = unique('Nele')
+      await bench.tell('person', { name, roles: { [AREA]: ['approver'] } })
+      const { page, get } = await at(bench, context, AREA, 'access', ['administrator'])
+      await page.getByRole('button', { name: `Give a role to ${name}` }).click()
+      const dialog = page.getByRole('dialog', { name: `Give a role to ${name}` })
+      const words = 'Checks the books.'
+      const written = (): Locator => dialog.getByLabel('Why? It stands in the record')
+      await dialog.getByLabel('Role').selectOption('Auditor')
+      await written().fill(words)
+      return { page, written, words, button: () => dialog.getByRole('button', { name: 'Give the role' }), shows: says(page, `${name} has the role “Auditor” now.`), count: async () => (await get(`role-times?search=${name}&role=auditor`)).times.length }
+    },
+  },
+  'a role that is taken back': {
+    route: 'people.change_role',
+    hears: / does not have the role “Approver” any more\./,
+    async open(bench, context) {
+      const name = unique('Nele')
+      await bench.tell('person', { name, roles: { [AREA]: ['approver', 'operator'] } })
+      const { page, get } = await at(bench, context, AREA, 'access', ['administrator'])
+      await page.getByRole('button', { name: `Take back: Approver of ${name}` }).click()
+      const dialog = page.getByRole('dialog', { name: `Take the role “Approver” back from ${name}?` })
+      const words = 'Another team.'
+      const written = (): Locator => dialog.getByLabel('Why? It stands in the record')
+      await written().fill(words)
+      return { page, written, words, button: () => dialog.getByRole('button', { name: 'Take the role back' }), shows: says(page, `${name} does not have the role “Approver” any more.`), count: async () => (await get(`role-times?search=${name}&role=approver`)).times.filter((one: { until: string | null }) => one.until !== null).length }
+    },
+  },
   'a test message': {
     route: 'channels.test',
     hears: /^The message is on its way to you\./,
@@ -1902,8 +1969,17 @@ export const BUTTONS: Record<string, PressedButton> = {
     async open(bench, context) {
       const { page, id } = await at(bench, context, AREA, 'channels', ['operator'])
       const link = await bench.tell('channelPerson', { area: AREA, name: unique('pia'), person: id })
-      // two of them do no harm: it counts whether there is one
-      return { page, button: () => page.getByRole('button', { name: 'Send a test message in Made-up chat' }), shows: says(page, /^The message is on its way to you\./), count: async () => Math.min(1, (await bench.tell('channelSays', { area: AREA, kind: 'chat', link: link.id })).texts.length) }
+      const arrived = async () => (await bench.tell('channelSays', { area: AREA, kind: 'chat', link: link.id })).texts.length
+      return {
+        page, button: () => page.getByRole('button', { name: 'Send a test message in Made-up chat' }),
+        // it is sent after the page has its answer
+        shows: async () => {
+          await says(page, /^The message is on its way to you\./)()
+          await expect.poll(arrived).toBeGreaterThan(0)
+        },
+        // two of them do no harm: it counts whether there is one
+        count: async () => Math.min(1, await arrived()),
+      }
     },
   },
   'the link of somebody': {
@@ -2292,6 +2368,47 @@ export const BUTTONS: Record<string, PressedButton> = {
       const button = (): Locator => main(page).getByRole('button', { name: 'Delete view' })
       await button().click()
       return { page, button: () => dialog(page).getByRole('button', { name: 'Delete it' }), shows: isGone(button), count: async () => ((await view()) ? 0 : 1) }
+    },
+  },
+  'a question about runs': {
+    route: 'run_questions.ask',
+    hears: /^Your question is on its way\./,
+    async open(bench, context) {
+      const { page, box, questions } = await askingAboutRuns(bench, context)
+      const words = unique('How many runs were there with')
+      const written = (): Locator => box.getByRole('textbox', { name: 'Your question about runs' })
+      await written().fill(words)
+      const asked = async (): Promise<number> => (await questions()).filter(({ text }) => text === words).length
+      return { page, written, words, button: () => box.getByRole('button', { name: 'Ask', exact: true }), shows: () => expect(box.getByRole('region').getByText(words)).toBeVisible(), count: asked }
+    },
+  },
+  'a question about runs that is stopped': {
+    route: 'run_questions.stop',
+    hears: /^The question is stopped\./,
+    async open(bench, context) {
+      const { page, box, questions } = await askingAboutRuns(bench, context, { waitMs: 15_000, isAsked: true })
+      const button = (): Locator => box.getByRole('button', { name: 'Stop', exact: true })
+      return { page, button, shows: () => expect(box.getByText('You have stopped this question.')).toBeVisible(), count: async () => ((await questions())[0]!.state === 'stopped' ? 1 : 0) }
+    },
+  },
+  'a conversation about runs that begins again': {
+    route: 'run_questions.forget',
+    hears: /^Your questions and answers are deleted\./,
+    async open(bench, context) {
+      const { page, box, questions } = await askingAboutRuns(bench, context, { isAsked: true })
+      const button = (): Locator => box.getByRole('button', { name: 'Start again' })
+      return { page, button, shows: isGone(button), count: async () => ((await questions()).length === 0 ? 1 : 0) }
+    },
+  },
+  'the model and the money of questions about runs': {
+    route: 'settings.set',
+    hears: /^It is changed, and holds within five seconds\./,
+    async open(bench, context) {
+      const { page, box, money } = await askingAboutRuns(bench, context)
+      const form = await inDialog(page, box.getByRole('button', { name: 'Model and money' }), 'Reason, for the record', 'Save')
+      const next = `${(Number(await money()) % 80) + 1}.00`
+      await dialog(page).getByLabel('US dollars for a day').fill(next)
+      return { page, ...form, shows: () => expect(box).toContainText(new RegExp(`of USD\\s${next.replace('.', '\\.')} used today`)), count: async () => ((await money()) === next || Number(await money()) === Number(next) ? 1 : 0) }
     },
   },
   'a tag on a run': {

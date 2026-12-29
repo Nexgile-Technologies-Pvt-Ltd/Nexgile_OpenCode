@@ -1,10 +1,15 @@
 /** Tests that hold what the business systems answered in a real case (docs/agents/tests.md#from-a-real-case): whether these answers still fit the package. */
-import { checkData, type DataSchema, DOCUMENT_KINDS, filePath, fitData, mayFindNothing, type ObjectData, type PackageTest, type Recorded } from '../schema/index.ts'
+import { checkData, type DataSchema, DOCUMENT_KINDS, filePath, fitData, mayFindNothing, NOTHING_EXPECTED, type ObjectData, type OtherAnswer, type PackageTest, type Recorded } from '../schema/index.ts'
+import { otherCalls } from '../others/index.ts'
 import { type Add, HERE } from './finding.ts'
 import type { Known } from './known.ts'
+import { hint } from './names.ts'
 
 export function checkRecorded(known: Known, add: Add): void {
-  for (const test of Object.values(known.pkg.tests)) if (test.recorded) checkTest(known, test, test.recorded, add)
+  for (const test of Object.values(known.pkg.tests)) {
+    if (test.recorded) checkTest(known, test, test.recorded, add)
+    if (test.others) checkOthersIn(known, test, test.others, add)
+  }
 }
 
 function checkTest(known: Known, { id, start = {} }: PackageTest, recorded: readonly Recorded[], add: Add): void {
@@ -46,6 +51,37 @@ function checkTest(known: Known, { id, start = {} }: PackageTest, recorded: read
     const [{ path, message }] = fits.problems as [(typeof fits.problems)[number]]
     say(['gave', ...path], `The ${kind} "${name}" gives something else today, so this answer is refused: ${message}`, `Correct "gave" ${HERE}, so that it fits the "output" of ${filePath(kind === 'read' ? 'reads' : 'actions', name)}.`)
   }
+}
+
+/** What flows and agents of other packages answer in a test: this package has to call them, and to expect what they give. */
+function checkOthersIn(known: Known, { id }: PackageTest, others: readonly OtherAnswer[], add: Add): void {
+  const file = filePath('tests', id)
+  const calls = otherCalls(known.pkg)
+  others.forEach((one, index) => {
+    const kind = one.agent === undefined ? 'workflow' : 'agent'
+    const name = one[kind]!
+    const same = calls.filter((call) => call.package === one.package && call.kind === kind && call.id === name)
+    if (same.length === 0) {
+      const called = [...new Set(calls.filter((call) => call.kind === kind).map((call) => `${call.package}/${call.id}`))]
+      add({
+        code: 'UNKNOWN_NAME', file, path: ['others', index, kind],
+        message: `Nothing in this package ${kind === 'agent' ? 'asks the agent' : 'calls the workflow'} "${name}" of "${one.package}".${hint(`${one.package}/${name}`, called)}`,
+        fix: 'Correct the names, or take this answer out.',
+      })
+      return
+    }
+    const say = (path: (string | number)[], message: string, fix: string) => add({ code: 'RECORDED_DOES_NOT_FIT', file, path: ['others', index, ...path], message, fix })
+    for (const [field, value] of Object.entries(one.with ?? {})) {
+      const whys = same.map((call) => whyNever(call.expects.input, field, value))
+      if (whys.every((why) => why !== null)) say(['with', field], `"${name}" of "${one.package}" is never asked with this "${field}": ${whys[0]}`, `Correct "${field}" ${HERE}, or take it out: then this answer fits every value of it.`)
+    }
+    if (one.gave === undefined && one.refused !== undefined) return
+    const results = same.map((call) => fitData(call.expects.output ?? NOTHING_EXPECTED, one.gave ?? {}))
+    const wrong = results.find((fits) => !fits.ok)
+    if (!wrong || wrong.ok || results.some((fits) => fits.ok)) return
+    const [{ path, message }] = wrong.problems as [(typeof wrong.problems)[number]]
+    say(one.gave === undefined ? [] : ['gave', ...path], `This package expects something else of "${name}" of "${one.package}", so this answer is refused: ${message}`, `Correct "gave" ${HERE}, so that it fits "output" under "expects".`)
+  })
 }
 
 /** Why no call can have this value there. Null: one can. */

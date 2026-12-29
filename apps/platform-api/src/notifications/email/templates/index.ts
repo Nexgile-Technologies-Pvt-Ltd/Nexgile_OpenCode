@@ -250,11 +250,11 @@ export const EMAIL_TEMPLATES: { [T in NotificationType]: EmailTemplate<T> } = {
   },
   // SGN-2: the address may belong to somebody else, so nothing here says what the document is about
   'guest.invitation_received': (data, ctx) => {
-    // SGN-10: a role on a whole project is no single document
-    const project = data.wholeProject ? '_project' : ''
+    // SGN-10, SGN-7: a role on a whole project, and a part of one, are no single document
+    const what = data.wholeProject ? '_project' : data.withArea ? '_part' : ''
     const subject: Msg = data.inviterName
-      ? { key: `${P}.guest.invitation_received.subject${project}`, params: { inviterName: data.inviterName } }
-      : { key: `${P}.guest.invitation_received.subject${project}_anonymous`, params: { orgName: data.orgName } }
+      ? { key: `${P}.guest.invitation_received.subject${what}`, params: { inviterName: data.inviterName } }
+      : { key: `${P}.guest.invitation_received.subject${what}_anonymous`, params: { orgName: data.orgName } }
     // SCP-6: they are asked questions, and see no document
     if (data.questions) {
       const params = { count: data.questions, orgName: data.orgName, date: plainDate(data.endsOn) }
@@ -275,12 +275,12 @@ export const EMAIL_TEMPLATES: { [T in NotificationType]: EmailTemplate<T> } = {
       subject,
       heading: subject,
       paragraphs: [
-        { key: `${P}.guest.invitation_received.body${project}_${data.role}`, params: { orgName: data.orgName, date: plainDate(data.endsOn) } },
+        { key: `${P}.guest.invitation_received.body${what}_${data.role}`, params: { orgName: data.orgName, date: plainDate(data.endsOn) } },
         { key: `${P}.guest.invitation_received.sign_in` },
         { key: `${P}.guest.invitation_received.expires`, params: { date: longDate(data.expiresAt) } },
       ],
-      action: { label: { key: `${P}.guest.invitation_received.action${project}` }, href: data.acceptUrl },
-      reason: { key: `${P}.guest.invitation_received.reason${project}` },
+      action: { label: { key: `${P}.guest.invitation_received.action${what}` }, href: data.acceptUrl },
+      reason: { key: `${P}.guest.invitation_received.reason${what}` },
     }
   },
   'guest.questions': (data) => {
@@ -723,6 +723,7 @@ export const EMAIL_TEMPLATES: { [T in NotificationType]: EmailTemplate<T> } = {
   'specs.overlap.asked': (data, ctx) => overlapEmail('asked', data, { personName: data.personName ?? String(ctx.t(`${P}.specs.phase.someone`)) }, ctx),
   'automations.run_as_requested': (data, ctx) => runAsEmail(data, ctx),
   'specs.deputy.changed': deputyEmail,
+  'specs.member.added': memberAddedEmail,
   'specs.programme.joined': programmeJoinedEmail,
   'specs.programme.week_sent': programmeWeekEmail,
   'handover.left': (data, ctx) => handoverEmail('left', data, null, ctx),
@@ -1435,6 +1436,19 @@ function projectRequestEmail(
     heading: subject,
     paragraphs: [{ key: `${P}.specs.project_request.${kind}.body`, params }, ...(ctx.detail === 'full' ? [{ key: `${P}.specs.project_request.otherProject`, params: { name: data.otherProject } }] : [])],
     action: { label: { key: `${P}.specs.project_request.action` }, href: `${orgPath(ctx)}/specs/${enc(data.projectKey)}/requests/${enc(data.requestId)}` },
+    reason: reason(ctx),
+  }
+}
+
+/** QAL-1: what it is called in full emails only, else its key. */
+function memberAddedEmail(data: NotificationPayload<'specs.member.added'>, ctx: RenderContext): EmailBody {
+  const params = { name: ctx.detail === 'full' ? data.projectName : data.projectKey }
+  const subject: Msg = data.actorName ? { key: `${P}.specs.member.added.subject`, params: { ...params, actorName: data.actorName } } : { key: `${P}.specs.member.added.subject_anonymous`, params }
+  return {
+    subject,
+    heading: subject,
+    paragraphs: [{ key: `${P}.specs.member.added.body_${data.role}`, params }],
+    action: { label: { key: `${P}.specs.member.added.action`, params }, href: `${orgPath(ctx)}/specs/${enc(data.projectKey)}` },
     reason: reason(ctx),
   }
 }

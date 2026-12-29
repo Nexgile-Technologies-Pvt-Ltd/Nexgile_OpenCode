@@ -63,7 +63,7 @@ export function createWebConnector({ reader = createDocumentReader(), readsEvery
         if (!browser || 'why' in browser) throw new CallFailure('not_sent', 'no_browser', browser?.why ?? 'There is no browser here. A page can still be read by its address.')
         return browse(browser, {
           address: textOf('The address of the page', operation.browse, call.input), steps: operation.steps === undefined ? undefined : filledOf('What the browser does', operation.steps, call.input),
-          allowed, forms: settings.forms ?? [], inside: settings.inside ?? [], language: settings.language ?? null, of: { areaId: call.areaId, connection: call.connection, ...(call.from && { from: call.from }) }, schema, at, system: system.name,
+          allowed, forms: settings.forms ?? [], inside: settings.inside ?? [], language: settings.language ?? null, of: { areaId: call.areaId, connection: call.connection, ...(call.from && { from: call.from }) }, schema, at, system: system.name, withinMs: call.timeoutMs - (performance.now() - begun),
         }, signal)
       }, outer)
     },

@@ -3,8 +3,9 @@
  * (`@nexgile/agent-ontology/from-sql` and `/checks`) and a place in this list. Nothing else knows which systems there are.
  */
 import { HOST_OF_BIGQUERY } from '@nexgile/agent-connectors/secrets'
-import { bigqueryRows, databricksRows, mysqlRows, oracleRows, postgresRows, redshiftRows, snowflakeRows, sqlServerRows, type RowQuestions } from '@nexgile/agent-ontology/checks'
-import { bigqueryReader, databricksReader, mysqlReader, oracleReader, postgresReader, redshiftReader, snowflakeReader, sqlServerReader, type DatabaseReader, type SqlConnection } from '@nexgile/agent-ontology/from-sql'
+import { bigqueryRows, databricksRows, documentRows, mysqlRows, oracleRows, postgresRows, redshiftRows, snowflakeRows, sqlServerRows, type RowQuestions } from '@nexgile/agent-ontology/checks'
+import { bigqueryReader, databricksReader, documentsReader, mysqlReader, oracleReader, postgresReader, redshiftReader, snowflakeReader, sqlServerReader, type DatabaseReader, type SqlConnection } from '@nexgile/agent-ontology/from-sql'
+import { machineOfCluster, openMongo } from './documents/mongodb.ts'
 import type { AccountReport, Around, Session } from './driver.ts'
 import { openMysql } from './mysql.ts'
 import { openOracle } from './oracle.ts'
@@ -21,6 +22,8 @@ export interface DatabaseSystem<Name extends SystemName = SystemName> {
   title: string
   /** The port when the settings name none. */
   portOf(settings: SettingsOf<Name>): number
+  /** One machine that a test can knock at, when `host` can be the name of several of them. Rejects with the code of the DNS. */
+  machineOf?(settings: SettingsOf<Name>): Promise<{ host: string; port: number }>
   /** Opens one connection, or rejects with a `SqlFailure`. */
   open(settings: SettingsOf<Name>, secret: DatabaseSecret, signal: AbortSignal, around: Around): Promise<Session>
   /** Of a warehouse in the cloud, which takes longer and can sleep. */
@@ -146,6 +149,20 @@ export const SYSTEMS: { readonly [Name in SystemName]: DatabaseSystem<Name> } = 
     rows: redshiftRows,
     whyOnlyReading: 'A statement such as "truncate" ends a transaction of Redshift, also one that may only read, so the account must have no right to change.',
     accountForReading: accountForRedshift,
+  },
+  mongodb: {
+    title: 'MongoDB',
+    portOf: ({ port }) => port ?? 27_017,
+    machineOf: machineOfCluster,
+    open: openMongo,
+    reader: (connection, name) => documentsReader(connection, name, 'mongodb'),
+    rows: documentRows,
+    whyOnlyReading: 'MongoDB has no read that could hold it back, so the account must have no right to change.',
+    accountForReading: ({ database, sign_in: way = 'password', auth_database: at = 'admin' }) => {
+      const roles = `roles: [{ role: "read", db: ${JSON.stringify(database)} }]`
+      if (way === 'certificate') return `db.getSiblingDB("$external").runCommand({ createUser: "<the subject of the certificate, such as CN=${NEW_ACCOUNT},O=Acme>", ${roles} })`
+      return `db.getSiblingDB(${JSON.stringify(at)}).createUser({ user: "${NEW_ACCOUNT}", pwd: "${PASSWORD}", ${roles} })`
+    },
   },
 }
 

@@ -29,7 +29,7 @@ Specs, **Standards** (every member reads the page; an Owner or Admin of the orga
 
 **Kinds of project** are names of your own, such as "Web app" or "Data pipeline" (at most 20). A rule without a kind is
 for every project; a rule with some is only for projects that are one of them. An Admin or Owner of a project ticks what
-it is in **Project settings**, tab **Standards**. A project that is of none of a rule's kinds is not checked for it, and
+it is in **Project settings**, section **Standards**. A project that is of none of a rule's kinds is not checked for it, and
 does not see it.
 
 **A rule's words change with its file only.** Edit the note or upload a new version: a changed file is read again within
@@ -49,7 +49,7 @@ taking it off the standards, takes its rules along.
   ([approvals.md](approvals.md)).
 - **When a rule is new or its words change**: every design that was checked before is checked again for **that rule
   only**. The Standards page lists them with the rule under **Designs to look at again**.
-- **Check now** in the design's Standards tab, for everyone who may comment (30 times an hour).
+- **Check now** in the design's section **Standards**, for everyone who may comment (30 times an hour).
 
 One check asks about at most 60 rules; a longer list takes several. Two checks of an organisation run at a time.
 
@@ -64,7 +64,7 @@ It is on top of what a project set up itself: its automation
 
 ## What a design shows
 
-The side panel of a design has the tab **Standards** when the organisation checks its designs and a rule is for the
+The side panel of a design has the section **Standards** when the organisation checks its designs and a rule is for the
 project. It lists each rule with what the design does with it:
 
 | Group | Meaning |
@@ -90,7 +90,7 @@ The agent is a model, and it can be wrong. Read the passage before you change a 
 
 ## Exceptions
 
-1. **Ask**: anyone who may edit the project's documents, in the design's Standards tab (**Ask for an exception**) or in
+1. **Ask**: anyone who may edit the project's documents, in the design's section **Standards** (**Ask for an exception**) or in
    the project's Standards settings. Say for **this design only** or **every design of the project**, why, and the last
    day (two years away at most).
 2. **Decide**: the **owner of the rule**, and nobody else. An Owner of the project who does not own the rule cannot

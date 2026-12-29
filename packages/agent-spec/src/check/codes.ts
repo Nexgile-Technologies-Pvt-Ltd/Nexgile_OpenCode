@@ -6,7 +6,7 @@
  */
 
 export type Severity = 'error' | 'warning'
-export type CodeGroup = 'order' | 'names' | 'safety' | 'signs' | 'rights' | 'calls' | 'texts' | 'tables' | 'teams' | 'memory' | 'kept' | 'chats' | 'documents' | 'given' | 'judges' | 'talks' | 'mails' | 'questions' | 'scripts' | 'calculations' | 'sources' | 'written' | 'scores'
+export type CodeGroup = 'order' | 'names' | 'safety' | 'signs' | 'rights' | 'calls' | 'texts' | 'tables' | 'teams' | 'others' | 'memory' | 'kept' | 'chats' | 'documents' | 'given' | 'judges' | 'talks' | 'mails' | 'questions' | 'scripts' | 'calculations' | 'sources' | 'written' | 'scores'
 
 export interface CodeInfo {
   group: CodeGroup
@@ -27,6 +27,7 @@ export const CODE_GROUPS: Readonly<Record<CodeGroup, { title: string; about: str
   texts: { title: 'Texts with values', about: 'A reference is filled in only where [the guide of the expressions](expressions.md#texts-with-values) says it. Everywhere else it stays in the text.' },
   tables: { title: 'Decision tables', about: 'What the rows of a rule forget together. A rule with several inputs is seldom complete at the first try, and a run finds out only when such a case comes.' },
   teams: { title: 'Teams of agents', about: 'An agent that asks others can never give them more than it has itself, and only one of them changes an object at a time.' },
+  others: { title: 'Other packages', about: 'What this package says about flows and agents of other packages, and about who may use its own. Whether a release of the other one gives it is compared where both are ([Other packages](other-packages.md)).' },
   memory: { title: 'What agents remember', about: 'What an agent knows of one customer never stands in the case of another one.' },
   kept: { title: 'What a workflow keeps for its next run', about: 'Two runs at the same time never write over what the other one has kept without anybody hearing of it.' },
   chats: { title: 'Agents that people talk with', about: 'In a conversation no workflow stands around the agent. What it may do there has to be decided in the files of its tools.' },
@@ -246,7 +247,7 @@ export const CODES = codes({
   },
   RECORDED_DOES_NOT_FIT: {
     group: 'names', severity: 'warning',
-    says: 'What a test holds as the recorded answer of a business system does not fit the read or the action any more.',
+    says: 'What a test holds as the answer of a business system, or of another package, does not fit what this package asks and expects any more.',
     why: 'The answer is refused, or nobody ever asks for it, so the test says nothing about the case.',
   },
   TEST_ONLY_JUDGED: {
@@ -347,8 +348,8 @@ export const CODES = codes({
   },
   HELPER_HAS_HELPERS: {
     group: 'teams', severity: 'error',
-    says: 'A helper has helpers of its own, or an agent is its own helper.',
-    why: 'A team has one level. The Runtime does not start the second one.',
+    says: 'Agents ask each other in a circle, or a team has more than three levels: an agent, its helpers, and theirs.',
+    why: 'A circle would ask until the budget is used up, and nobody can follow a deeper team in the record. The Runtime does not start the agent that is one too many.',
   },
   HELPER_WITHOUT_INPUT: {
     group: 'teams', severity: 'error',
@@ -359,6 +360,12 @@ export const CODES = codes({
     group: 'teams', severity: 'warning',
     says: 'An agent hands an object over, or holds a tool for its helpers, and no helper uses it.',
     why: 'Who reads the file takes the team for more dangerous than it is, and the next helper gets the right without a decision.',
+  },
+
+  OTHER_PACKAGE_IS_THIS: {
+    group: 'others', severity: 'error',
+    says: 'A step, a helper or "open_to" names this package as if it were another one.',
+    why: 'The release that runs would call itself as it stands in the area, which can be another release with other rights.',
   },
 
   PROMPT_DOES_NOT_FIT: {

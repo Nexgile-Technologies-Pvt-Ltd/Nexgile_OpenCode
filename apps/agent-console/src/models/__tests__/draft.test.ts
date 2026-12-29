@@ -1,5 +1,5 @@
 import { describe, expect, test } from 'bun:test'
-import { asksForTests, draftOf, isChanged, moved, testKey, testOf, valueOf, withModel, withoutModel, withValue } from '../draft.ts'
+import { asksForTests, asValue, draftOf, isChanged, moved, type Role, testKey, testOf, tokensIn, valueOf, withModel, withoutModel, withValue } from '../draft.ts'
 
 const prices = { input: '3.00', output: '15.00' }
 const value = {
@@ -60,4 +60,20 @@ test('releases need new tests after another first model or another value, and no
   expect(asksForTests(withValue(draft, 'agentsMaySet', undefined), value)).toBe(true)
   for (const same of [draft, moved(draft, 1, 2), withoutModel(draft, 2), withValue(draft, 'slowAfter', 9)]) expect(asksForTests(same, value)).toBe(false)
   expect(asksForTests(withValue(draftOf({ connection: 'a', model: 'b' }), 'thinking', 'off'), { connection: 'a', model: 'b' })).toBe(false)
+})
+
+test('so many tokens, as people write them', () => {
+  expect(['200000', ' 200,000 ', '200.000', '200 000', '1', '100,000,000'].map((text) => tokensIn(text))).toEqual([200_000, 200_000, 200_000, 200_000, 1, 100_000_000])
+  expect(tokensIn('  ')).toBeNull()
+  expect([tokensIn('200', 1_000), tokensIn('999', 1_000), tokensIn('1000', 1_000), tokensIn('', 1_000)]).toEqual([NaN, NaN, 1_000, null])
+  for (const wrong of ['0', '-1', '1.5', '20,00', '200k', '1e5', 'many', '100,000,001', '٣٠٠', '<b>']) expect([wrong, tokensIn(wrong)]).toEqual([wrong, NaN])
+})
+
+test('what the page shows of a list that nobody can change here says each limit that is not the one of the list', () => {
+  const of = (reads: number | null, writes: number | null, listed: { reads: number; writes: number } | null) => {
+    const { contextTokens, maxOutputTokens } = asValue({ models: [{ connection: 'house', model: 'a', knownAs: null, when: null, price: null, limits: { reads, writes, listed } }], agentsMaySet: {}, temperature: null, topP: null, levels: null } as unknown as Role) as Record<string, unknown>
+    return [contextTokens, maxOutputTokens]
+  }
+  const listed = { reads: 200_000, writes: 64_000 }
+  expect([of(200_000, 64_000, listed), of(32_000, 64_000, listed), of(null, null, null), of(9, 8, null)]).toEqual([[undefined, undefined], [32_000, undefined], [undefined, undefined], [9, 8]])
 })

@@ -5,6 +5,7 @@ import { knownModels } from '../models/levels.ts'
 import { AddProvider } from '../models/pages/AddProvider.tsx'
 import { ProviderCard } from '../models/pages/ProviderCard.tsx'
 import { RoleCard } from '../models/pages/RoleCard.tsx'
+import { areOpen } from '../models/used-by.ts'
 import { whereOf } from '../models/words.ts'
 import { areaPath } from '../state/address.ts'
 import { EVERY_MS, useAnswer, useConsole, usePlace, useTexts } from '../state/console.tsx'
@@ -19,6 +20,8 @@ import { type ConsolePageProps, maySee } from './index.ts'
 
 /** While a model is tested, and somebody waits for how it ends. */
 const SOON_MS = 4_000
+/** While the tests of a package run. */
+const TESTS_MS = 10_000
 /** Before somebody asks for the others. */
 const FIRST_ROLES = 20
 const FIRST_PROVIDERS = 20
@@ -31,15 +34,16 @@ export function Models({ area, me }: ConsolePageProps) {
   const { address } = useConsole()
   usePlace()
   const search = address.query().get('search') ?? ''
-  const [isTesting, setTesting] = useState(false)
-  const known = useAnswer('models.list', { params: { area: area.id } }, { every: isTesting ? SOON_MS : EVERY_MS })
+  const [every, setEvery] = useState(EVERY_MS)
+  const known = useAnswer('models.list', { params: { area: area.id } }, { every })
   const [shown, setShown] = useState(FIRST_ROLES)
   const [shownProviders, setShownProviders] = useState(FIRST_PROVIDERS)
   /** Somebody has just added it, and wants to know whether this model of it answers. */
   const [added, setAdded] = useState<{ name: string; model: string } | null>(null)
   const { data } = known
-  const isRunning = data?.roles.some(({ models }) => models.some((one) => one.isTesting)) ?? false
-  if (isRunning !== isTesting) setTesting(isRunning)
+  const isTesting = data?.roles.some(({ models }) => models.some((one) => one.isTesting)) ?? false
+  const next = isTesting ? SOON_MS : data?.roles.some(({ usedBy }) => usedBy.some(areOpen)) ? TESTS_MS : EVERY_MS
+  if (next !== every) setEvery(next)
   const isLong = useIsLong(search !== '' || (data?.roles.length ?? 0) > FEW_ROLES || (data?.connections.length ?? 0) > FEW_PROVIDERS)
   const [found, providers] = useMemo(() => {
     const words = search.toLowerCase().split(/\s+/).filter((word) => word !== '')
@@ -83,7 +87,7 @@ export function Models({ area, me }: ConsolePageProps) {
           <div className="grid grid-cols-[minmax(0,1fr)] gap-6">
             {count === 0 && search !== '' && <p className="rounded-lg border bg-paper px-4 py-6 text-secondary">{t('models.nothing')}</p>}
             {found.slice(0, shown).map((role) => (
-              <RoleCard key={role.role} area={area} me={me} role={role} connections={data.connections} timeZone={data.timeZone} hasMainList={hasMainList} known={known} models={modelsOfConnection(data)} knownModels={toChoose} canAdd={data.canAdd} />
+              <RoleCard key={role.role} area={area} me={me} role={role} connections={data.connections} timeZone={data.timeZone} listDay={data.priceList.day} hasMainList={hasMainList} known={known} packageTests={data.tests} models={modelsOfConnection(data)} knownModels={toChoose} canAdd={data.canAdd} />
             ))}
             {found.length > shown && (
               <Button className="justify-self-start" onClick={() => setShown(shown + FIRST_ROLES)}>

@@ -65,7 +65,7 @@ models:
 | `google-vertex` | The project and the location. As `model` the name of a Gemini, or `maker/name` for a [model of another maker](#models-of-other-makers-at-google) | `access: machine` takes the service account of the machine |
 | `on-this-machine` | The folder with the files of the model for the [search by meaning](search.md#the-model-on-this-machine). And the one [that sorts](search.md#the-model-that-sorts), beside it. They write no texts, so they have only the roles `embedding` and `search-sorting` | It needs none, and no network |
 
-More fields of a model: `thinking` (`off`, `low`, `medium`, `high`), `maxOutputTokens`, and `knownAs`, the vendor's usual name when `model` is a name of the customer's own. For a [list of models](#models-in-their-order) also `next`, `slowAfter`, `temperature`, `topP` and `agentsMaySet`. More fields of a connection: `firstAnswerWithin` and `nextPieceWithin`, in seconds, 120 each, and [`labels`](#labels).
+More fields of a model: `thinking` (`off`, `low`, `medium`, `high`), `contextTokens` and `maxOutputTokens`, the most tokens that it reads and writes at once (without them the list that comes with the program says it, and a model does not step in for a conversation that is longer than it can read), and `knownAs`, the vendor's usual name when `model` is a name of the customer's own. For a [list of models](#models-in-their-order) also `next`, `slowAfter`, `temperature`, `topP` and `agentsMaySet`. More fields of a connection: `firstAnswerWithin` and `nextPieceWithin`, in seconds, 120 each, and [`labels`](#labels).
 
 The role `embedding` is for the [search by meaning](search.md#switch-it-on) and no package names it. Its model makes vectors, and `dimensions` says how long they are, when the model lets one choose. Two more roles are for [knowledge bases](knowledge-bases.md#how-it-is-searched), and no package names them either: `search-sorting` reads what was found once more, and `search-draft` writes a possible answer before the search. Without `search-draft`, the model with the role `main` writes it.
 
@@ -157,7 +157,7 @@ The sign-in is the one of the connection. The account needs the role "Vertex AI 
 bun run apps/agent-runtime/src/main.ts try-models --settings runtime.yaml
 ```
 
-It is the test of a model from the command line, and it says in one sentence what is missing: the identity, its role, or the name of the deployment. It asks each model on each connection three short questions, with the keys, the proxy and the certificates of the settings, and says for each whether it answers, whether it calls a tool when it is asked to, the exact version, the time, the tokens and the cost. Below that stand three lines: whether it answers in a shape, sends its words while it writes them, and reads a picture. They are the [lines of the page](#what-a-model-can-do), made by the same code. A reserve is asked like every other model. So is each model of a [list](#models-in-their-order), with its place, and the line says which values it does not take. One for the search by meaning makes the vectors of two short texts, and one that sorts says which of two texts answers a question. It needs no database, writes nothing, and ends with 1 when one of them does not answer. The questions cost what a thousand tokens cost.
+It is the test of a model from the command line, and it says in one sentence what is missing: the identity, its role, or the name of the deployment. It asks each model on each connection three short questions, with the keys, the proxy and the certificates of the settings, and says for each whether it answers, whether it calls a tool when it is asked to, the exact version, the time, the tokens and the cost. Below that stands its [price](#prices-and-costs) with the place where it comes from, and three more lines: whether it answers in a shape, sends its words while it writes them, and reads a picture. They are the [lines of the page](#what-a-model-can-do), made by the same code. A reserve is asked like every other model. So is each model of a [list](#models-in-their-order), with its place, and the line says which values it does not take. One for the search by meaning makes the vectors of two short texts, and one that sorts says which of two texts answers a question. It needs no database, writes nothing, and ends with 1 when one of them does not answer. The questions cost what a thousand tokens cost.
 
 ## How much a model should think
 
@@ -233,7 +233,7 @@ A person who [reads an answer while it is written](conversations.md#while-the-an
 `areas/<area>/models` shows for each role which models it has and in which order, when each one steps in, what it costs, and how its last test ended. Below each one stands what keeps it from its work: it is away and is asked again at this time, a person has stopped it, it has no price (then no agent works with the first one, because each agent has a limit for its money), or it does not work for every agent, with the names of these agents and what they lack. Administrators, operators, builders and auditors see it.
 
 - **Test all** asks the models of a role now, with the values that stand on the page, also with ones that are not saved yet. Administrators and operators can do it. An operator can only test what the settings name. The one that makes vectors and the one that sorts for a search have a test too. **Can do 4 of 5** below a test opens [what each question brought](#what-a-model-can-do).
-- **An administrator changes the list** when the area has the part [`settings`](area-settings.md) too: the order, with the handle at the end of a row, its arrow keys, or the place in its details; when a model steps in and its price; for a deployment in Azure `knownAs`, the vendor's own name of the model, which gives it the price of the list; whether it [takes pictures](#pictures); other models of the connections in the settings file; the values. Nothing holds before it is saved, with a reason. When another administrator was faster, the page says who and why, and saves nothing over it without a second look.
+- **An administrator changes the list** when the area has the part [`settings`](area-settings.md) too: the order, with the handle at the end of a row, its arrow keys, or the place in its details; when a model steps in, its price, and how many tokens it reads and writes at most; for a deployment in Azure `knownAs`, the vendor's own name of the model, which gives it the price of the list; whether it [takes pictures](#pictures); other models of the connections in the settings file; the values. Nothing holds before it is saved, with a reason. When another administrator was faster, the page says who and why, and saves nothing over it without a second look.
 - **The providers** stand beside the roles: the connections of this area, and what each one can do now. An administrator [adds and changes them there](#providers-on-the-page).
 - Each change stands under **Changes** with its reason, and there is the way back.
 
@@ -322,7 +322,7 @@ A person who presses **Test**, and the command `try-models`, ask two more small 
 | Reads pictures | It said which number stands in a small picture. The test shows it one when nobody has said whether it takes any, and says so when the settings then lack `sees: true`. A model that takes none by its settings is not asked |
 | Makes vectors, sorts texts | For the two roles of a [search](search.md): a question and its answer in another language are near each other, or stand before a text about something else |
 
-Only the first two say whether a model [may step in](#the-test-of-a-model). The program by itself asks no more than those, so the other lines stay as a person has seen them last. When a question brings nothing, such as when the vendor takes no more requests for a minute, its line stays as the test before found it, with its date, or says that it was not tested.
+Only the first two say whether a model [may step in](#the-test-of-a-model). The program by itself asks no more than those, so the other lines stay as a person has seen them last. When a question brings nothing, such as when the vendor takes no more requests for a minute, its line stays as the test before found it, with its date, or says that it was not tested. When the key runs out between two questions, or somebody takes the model away, the whole test has failed: the model answers nobody any more, whatever it said first. The questions were tried with made-up models that follow the vendors' documents, and not yet with a real account ([#1960](https://github.com/Nexgile-Technologies-Pvt-Ltd/Nexgile_OpenCode/issues/1960)).
 
 ### A model that calls no tools
 
@@ -333,6 +333,26 @@ An agent that reads, acts, asks a rule or another agent, remembers, opens a skil
 - The same holds for the models for [easy and hard requests](#easy-requests-go-to-a-cheaper-model). It is not asked for one that only steps in, because [none does without a good test](#the-test-of-a-model).
 - A model that nobody has tested is no reason to stop: press **Test** before you save. A list in the settings file is not asked about either.
 - While such a model has the role, its row on the page says for which agents it does not work.
+
+### Whose tests have to run again
+
+A release has a [test report](test-report.md), and the report counts for the models and the values with which its tests ran. Below each role stands **Used by**: the active releases whose agents or steps work with it, these agents, the day on which the tests ran, and whether they ran with the model that the role has now. When it is another model, or the same one with other values, their tests have to run again. **What is active goes on working.** The next release of this package does not get in without tests with the model of now.
+
+An operator or an administrator starts them there with **Run the tests again**:
+
+1. The Runtime asks [Studio](connect-studio.md), and names the package and the area for tests. Studio starts all tests of the newest version of the project that has this package, as if somebody had pressed **Run the tests** there.
+2. The tests come back to this same Runtime and run in the area for tests, with its systems for tests, and **with the models of the area that asked**, their values and their keys, as they are saved when the tests begin. Studio does not hear which area asked. An order that nobody here has asked for gets the models of the area for tests, as before, and nothing of another one.
+3. The report goes to Studio, for the release of this version. Below the role stands how many were right, and with which version. When it is a newer version than the active one, [release it in Studio](studio-releases.md) and make it active here.
+
+They run once, also when two people press at the same moment, or when a program ends in the middle: the next one begins them again. When nobody takes them within 20 minutes, or the program that ran them says nothing for 10, the page says so and the button is there again. Who asked, and how the tests ended, is in the [record](record.md): `tests.asked` and `tests.ended`.
+
+There is no button when
+
+- the Runtime is not connected with Studio, or its settings do not take [`tests`](connect-studio.md#what-the-administrator-of-the-runtime-decides) from it. Without Studio, run [`nexgile-agents test --release`](test-report.md) and [sign the same files again](releases.md#sign-the-same-files-again) with the new report;
+- you are no operator or administrator of an area for tests of this Runtime. The tests cost money there and here, and nobody starts them in an area where they may start nothing else;
+- this is an area for tests itself: its releases need no report.
+
+A program gets the same over HTTP: `usedBy` of each role and `tests` in `GET /api/v1/areas/{area}/models`, and `POST …/models/release-tests` with `package` and `place`, the id of the area for tests. The answer comes at once. When the tests do not start, it is a 409 whose `reason` says why, such as `tests_running`, `package_unknown` or `studio_away`.
 
 ### Labels
 
@@ -451,6 +471,7 @@ Until then all requests go to the model of the role, and nobody waits. So the wa
 Prices are US dollars for one million tokens, written as text, so that nothing is rounded.
 
 - **The customer's price wins.** Without one, the list that comes with the program gives a start. It can be old. A price of 0 in that list means that nobody wrote one down, and counts as unknown. A `"0"` in the settings counts as free.
+- **Each price says where it comes from.** On the page "Models" a price of the list has the day of the list, such as "list of 21 Dec 2026": older than that is no price of it, and newer ones it does not know. A price that somebody saved there has the day of that change, and its details the name of the person. It keeps both when something else of the role changes later, such as the order or the temperature. A price of the settings file says only that: who changed the file and when is known to those who keep it. Where the settings have a price and the list has one too, the details show both, so an old one is seen.
 - **Tokens from the vendor's cache are counted apart.** Without a `cacheRead` or `cacheWrite`, they cost as much as any other input.
 - **`above` gives other prices for a long input:** `above: [{ inputTokens: 200000, input: "6.00", output: "22.50" }]`. They hold for the whole call when all its input, also from the cache, is longer.
 - **Before a call, the highest possible cost is known.** One token is counted for each byte, which no usual vendor exceeds, and the most expensive rate that the call can reach. What the vendor counted in an earlier answer of the same conversation is not estimated again. When the reserve may answer, its price counts too.

@@ -59,6 +59,7 @@ import type { ScriptedModel } from '../support/fixtures.ts'
 import { signInAs } from '../support/people.ts'
 import { NEEDS_RUNNER_CONTAINERS, runnerContainers } from '../support/runners.ts'
 import { en } from '../support/session-checks.ts'
+import { sideways } from '../support/sideways.ts'
 import { expectDocumentAction, expectFocusAt, expectNoDocumentAction, focusDocumentAction, runDocumentAction } from './support/document-actions.ts'
 import { itemBox, itemField, itemRow } from './support/item-screen.ts'
 import { expectNoProjectTab, expectProjectTab, goToProjectTab } from './support/project-tabs.ts'
@@ -425,6 +426,50 @@ test('the list: filters in the address, grouping and folding, all-or-nothing bul
   await openCase(page, team, target.project.key, 2)
   expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(320)
   await expectNoSeriousViolations(page)
+})
+
+test('a case is deleted from its own page: it asks first and names the other way, Cancel keeps it, one that is Deprecated already needs no such advice; a refusal says why', async ({ page, browser, specsTeam, consoleGuard }) => {
+  // the 404 of the case that is gone, when its address is opened again
+  consoleGuard.allow(/\/test-cases(?:\/|\?)/)
+  const team = await specsTeam(browser, [])
+  const target = await editorSpec(team, {}, 'TDEL')
+  await newCase(team, target, { title: 'Sign in with a passkey', status: 'active' })
+  const old = await newCase(team, target, { title: 'Sign in with a card', status: 'deprecated' })
+  const DELETE = '[data-case-delete]'
+  const ask = page.locator('[data-settings-dialog="delete-test-case"]')
+
+  await openCase(page, team, target.project.key, 1)
+  await pressTool(page, DELETE)
+  await expect(ask).toContainText(en('specs.tests.page.deleteDescription', { key: 'TC-1' }))
+  await expect(ask.locator('[data-case-delete-hint]')).toHaveText(en('specs.tests.page.deleteHint'))
+  await expectNoSeriousViolations(page)
+  await page.setViewportSize({ width: 320, height: 640 })
+  expect(await sideways(page)).toEqual([])
+  await page.setViewportSize({ width: 1280, height: 800 })
+  await ask.getByRole('button', { name: en('cloud.common.cancel') }).click()
+  await expect(ask).toHaveCount(0)
+  await expectBackAt(page, DELETE)
+  expect((await listed(team, target)).map((c) => c.key).sort()).toEqual(['TC-1', 'TC-2'])
+
+  // the server says no: the dialog stays and says so, and the next press goes through
+  await page.route('**/test-cases/*', (route) => (route.request().method() === 'DELETE' ? route.abort() : route.fallback()), { times: 3 })
+  consoleGuard.allow(/ERR_FAILED|net::/)
+  await pressTool(page, DELETE)
+  await ask.getByRole('button', { name: en('specs.tests.page.delete') }).click()
+  await expect(ask.getByRole('alert')).toBeVisible({ timeout: 30_000 })
+  await page.unroute('**/test-cases/*')
+  await ask.getByRole('button', { name: en('specs.tests.page.delete') }).click()
+  await expect(page).toHaveURL(new RegExp(`${testsUrl(team, target.project.key)}$`))
+  await expect(rows(page)).toHaveCount(1)
+  expect((await listed(team, target)).map((c) => c.key)).toEqual(['TC-2'])
+
+  // Deprecated already: nothing to advise. Somebody else deletes it meanwhile
+  await openCase(page, team, target.project.key, 2)
+  await pressTool(page, DELETE)
+  await expect(ask).toContainText(en('specs.tests.page.deleteDescription', { key: 'TC-2' }))
+  await expect(ask.locator('[data-case-delete-hint]')).toHaveCount(0)
+  await clientOf(team).call('specs.testCases.delete', { params: { orgId: team.orgId, caseId: old.id } })
+  await expect(page.getByRole('heading', { name: en('web.shell.notFound.title') })).toBeVisible({ timeout: 15_000 })
 })
 
 test('two people at once: a 409 keeps the change and applies it again; a case deleted meanwhile is not found; the kill switch hides the tab', async ({ page, browser, specsTeam, consoleGuard }) => {
@@ -1155,6 +1200,7 @@ test('bugs (TST-5.2): Report & file bug on a Fail, Log bug and + Bug; the run\'s
   const seen = viewer.locator('[data-test-bug="BUG-2"]')
   await expect(seen.locator('[data-bug-found-case]')).toContainText('TC-2')
   await expect(seen.locator('select, [data-bug-promote], [data-bug-comment-input], [data-bug-delete], [data-item-attach]')).toHaveCount(0)
+  expect(await hasTool(viewer, '[data-bug-delete]')).toBe(false)
   await expectNoSeriousViolations(viewer)
   const bug2 = (await asEditor.call('specs.testBugs.list', { params: { orgId: team.orgId, projectId: target.project.id }, query: { q: 'BUG-2', limit: 1 } })).items[0]!
   await expect(clientOf(team, team.people[VIEWER]!).call('specs.testBugs.linkWorkItem', { params: { orgId: team.orgId, bugId: bug2.id }, body: { create: true } })).rejects.toMatchObject({ status: 403 })
@@ -1202,7 +1248,7 @@ test('bugs (TST-5.2): Report & file bug on a Fail, Log bug and + Bug; the run\'s
   // the project's owner deletes a bug after a confirmation; it is gone from the list
   const owner = team.owner.page
   await owner.goto(bugUrl(team, key, 2))
-  await owner.locator('[data-bug-delete]').click()
+  await pressTool(owner, '[data-bug-delete]')
   const confirm = owner.locator('[data-settings-dialog="delete-test-bug"]')
   await expectNoSeriousViolations(owner)
   await confirm.getByRole('button', { name: en('specs.tests.bugs.delete') }).click()

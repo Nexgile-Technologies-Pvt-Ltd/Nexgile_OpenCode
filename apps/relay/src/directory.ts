@@ -13,9 +13,9 @@
  * No text of a filter comes from Nexgile unescaped: a SID is checked, and a name is escaped.
  */
 import { Client, type Entry } from 'ldapts'
-import { GROUP_PEOPLE_MAX } from '../../platform-api/src/knowledge/connectors/reader-rules.ts'
-import { COMPANY, type GroupRead, type SourceGroup, type SourcePerson, type SourcePrincipal } from '../../platform-api/src/knowledge/connectors/readers.ts'
-import { ConnectorError } from '../../platform-api/src/knowledge/connectors/connector.ts'
+import { GROUP_PEOPLE_MAX } from '@nexgile/document-systems/reader-rules'
+import { COMPANY, type GroupRead, type SourceGroup, type SourcePerson, type SourcePrincipal } from '@nexgile/document-systems/readers'
+import { ConnectorError } from '@nexgile/document-systems/connector'
 import { secretOf, type DirectoryConfig } from './config.ts'
 import { HostNotListed, isListed, type HostEntry } from './hosts.ts'
 

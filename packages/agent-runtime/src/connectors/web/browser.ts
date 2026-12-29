@@ -29,6 +29,8 @@ export interface BrowseAsked {
   /** For whom: the box of one run is not that of another. */
   of: Pick<ToolCall, 'areaId' | 'connection' | 'from'>
   withPictures: boolean
+  /** Until nobody waits for the answer any more. */
+  withinMs: number
 }
 export interface Control { kind: string; name: string; value?: string }
 export interface Browsed {
@@ -38,8 +40,8 @@ export interface Browsed {
   controls: Control[]
   /** Why it did not do all steps. Null: it did. */
   stopped: string | null
-  /** One PNG for each step, the opened page first. */
-  pictures: Uint8Array[]
+  /** PNG, one after each step. Step 0 is the page with which it began. */
+  pictures: Array<{ step: number; bytes: Uint8Array }>
   /** The hosts that the pages asked for and did not get. */
   refused: string[]
   notes: string[]
@@ -86,7 +88,7 @@ export async function browse(browser: WebBrowser, { address, steps: given, schem
   const withPictures = schema === null || (schema.type === 'object' && Object.hasOwn(schema.properties, 'pictures'))
   const seen = await browser.browse({ ...asked, address: first, steps, withPictures }, signal)
   const title = (seen.title || seen.address).slice(0, 500).toWellFormed()
-  const files = seen.pictures.map((bytes, i): CameAlong => ({ name: `${String(i + 1).padStart(2, '0')} ${i === 0 ? 'opened' : steps[i - 1]!.do}.png`, mediaType: 'image/png', bytes }))
+  const files = seen.pictures.map(({ step, bytes }): CameAlong => ({ name: `${String(step).padStart(2, '0')} ${steps[step - 1]?.do ?? 'opened'}.png`, mediaType: 'image/png', bytes }))
   const others = [...new Set(seen.refused)]
   const output: Json = {
     title, address: seen.address, text: seen.text.slice(0, MOST_TEXT).toWellFormed(),

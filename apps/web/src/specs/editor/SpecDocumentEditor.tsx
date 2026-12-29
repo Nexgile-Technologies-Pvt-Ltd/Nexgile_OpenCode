@@ -143,6 +143,8 @@ export interface SpecDocumentEditorProps {
   approvedAt: string | null
   /** Who approved it (SPC-07), named in the locked banner; empty when not known. */
   approvedBy?: readonly string[]
+  /** The person on the page is one of them; null: not read yet. */
+  isOwnApproval?: boolean | null
   user: { id: string; name: string }
   /** The organisation's slug, for links out of the document (SPC-10's work item chips); without it they are not shown. */
   orgSlug?: string
@@ -159,6 +161,8 @@ export interface SpecDocumentEditorProps {
   shared?: boolean
   /** SGN-2.2: the person is a guest of the organisation (with `shared`; see the header). */
   guest?: boolean
+  /** The guest's page of the document that a link of this text leads to (`guest-links.ts`). */
+  guestPathOf?: (href: string) => string | null
   /** SGN-7: the person has a role on a part of the project only (`SpecDocumentContext`). */
   part?: boolean
   /** KB-3: whom comments may mention on a `shared` document that is a knowledge note (`SpecDocumentContext`). */
@@ -186,7 +190,7 @@ const SELECTION_TEXT_MAX = 20_000
 const NO_RIGHTS: readonly string[] = []
 
 export function SpecDocumentEditor(props: SpecDocumentEditorProps) {
-  const { orgId, projectId, allowed: projectAllowed, specId, document: documentInfo, approvedAt, approvedBy = [], user, orgSlug, projectKey, onRightsChanged, onUnsent, shared = false, guest = false, part = false, specTitle, agentLabel, mentionPeople, projectEvents = false, openedIn, bar, onFirstHeading, underTitle, above, instead } = props
+  const { orgId, projectId, allowed: projectAllowed, specId, document: documentInfo, approvedAt, approvedBy = [], isOwnApproval = false, user, orgSlug, projectKey, onRightsChanged, onUnsent, shared = false, guest = false, part = false, specTitle, agentLabel, mentionPeople, projectEvents = false, openedIn, bar, onFirstHeading, underTitle, above, instead } = props
   const { t, i18n } = useTranslation()
   const frame = useDocumentFrame()
   const { hasOutline } = useFrameTabs()
@@ -425,13 +429,14 @@ export function SpecDocumentEditor(props: SpecDocumentEditorProps) {
       staleSince={collab.staleSince}
       returnTo={returnTo}
       kind={documentInfo.kind}
-      onlyTrouble={frame !== null}
+      onlyTrouble={frame !== null || guest}
       onSendStale={() => collab.provider?.sendStale()}
       onDiscardStale={() => collab.provider?.discardStale()}
     />
   )
   // On the new screens the approval is a card for whoever may write here, and the bar says it to everybody
-  const quietReason = frame && (withheld !== null || shownReason === 'specs.editor.readOnly.locked') ? null : shownReason
+  const isSaid = (frame !== null && (withheld !== null || shownReason === 'specs.editor.readOnly.locked')) || (guest && shownReason === 'specs.editor.readOnly.role')
+  const quietReason = isSaid ? null : shownReason
   const readOnlyReason = quietReason && <span className="text-label-sm text-foreground/70" data-read-only-reason={withheld ?? collab.readOnlyReason ?? ''}>{t(quietReason)}</span>
   const approvedWords = record
     ? t(documentInfo.kind === 'feature' ? 'specs.retirement.editorBanner' : 'specs.editor.recordBanner')
@@ -492,6 +497,7 @@ export function SpecDocumentEditor(props: SpecDocumentEditorProps) {
       onContentError={() => setContentError(true)}
       onAnnounce={announce}
       isInFrame={frame !== null}
+      guestPathOf={props.guestPathOf}
     />
     </EditorBoundary>
   ) : (
@@ -539,7 +545,7 @@ export function SpecDocumentEditor(props: SpecDocumentEditorProps) {
       />
       <WithheldAlert
         why={record || featureOff ? null : withheld}
-        approval={{ words: approvedWords, key: `approved:${documentInfo.id}:${approvedAt ?? ''}` }}
+        approval={{ words: approvedWords, key: `approved:${documentInfo.id}:${approvedAt ?? ''}`, isOwn: isOwnApproval }}
         onSuggest={mode !== 'suggesting' && usable.includes('suggesting') ? () => chooseMode('suggesting') : null}
       />
       <InFrame part="outline">{!source && hasOutline && <EditorOutline editor={editor} onClose={() => frame.showOutline(false)} />}</InFrame>
@@ -569,7 +575,8 @@ export function SpecDocumentEditor(props: SpecDocumentEditorProps) {
       <section aria-label={documentInfo.title} className="flex min-w-0 flex-1 flex-col gap-3">
         <div className="flex flex-wrap items-center justify-between gap-3" data-editor-controls="">
           <div className="flex flex-wrap items-center gap-3" data-editor-control-actions="">
-            <ModePicker options={options} mode={mode} onChange={chooseMode} mac={mac} />
+            {/* a guest who only reads has nothing to choose, and the page says above the text what they may do */}
+            {!(guest && options.length === 1) && <ModePicker options={options} mode={mode} onChange={chooseMode} mac={mac} />}
             {mayBeTermed}
             <DocumentToolbar ctx={ctx} grouped={props.groupedControls} />
           </div>
@@ -689,20 +696,34 @@ function BarWithPeople({ bar, ctx, ...of }: PresenceProps & { bar: DocumentBar; 
   )
 }
 
+/** So long the card waits for who approved the document. */
+const WHO_APPROVED_MS = 5_000
+
 /**
  * PGE-2: somebody whose role lets them write cannot, and what they can do instead. Who may only read anyway is not told: the
- * bar says that the document is approved. It stays closed until there is another approval.
+ * bar says that the document is approved. It stays closed until there is another approval. Nor is who approved it told so (QAL-1): they
+ * did it themselves, and the card would stand over their chat with the agent. It is there for them only while it leads on to suggesting.
  */
-function WithheldAlert({ why, approval, onSuggest }: { why: 'locked' | 'rights' | 'featureOff' | null; approval: { words: string; key: string }; onSuggest: (() => void) | null }) {
+function WithheldAlert({ why, approval, onSuggest }: { why: 'locked' | 'rights' | 'featureOff' | null; approval: { words: string; key: string; isOwn: boolean | null }; onSuggest: (() => void) | null }) {
   const { t } = useTranslation()
   const [isApprovalClosed, closeApproval] = useClosedAlert(approval.key)
   const [isRightsClosed, setRightsClosed] = useState(false)
   useEffect(() => {
     if (why !== 'rights') setRightsClosed(false)
   }, [why])
+  // who approved it is read a moment after the lock is seen; if it does not come, the card is there without it
+  const isUnknown = why === 'locked' && approval.isOwn === null
+  const [isWaitedFor, setWaitedFor] = useState(false)
+  useEffect(() => {
+    setWaitedFor(false)
+    if (!isUnknown) return
+    const timer = setTimeout(() => setWaitedFor(true), WHO_APPROVED_MS)
+    return () => clearTimeout(timer)
+  }, [isUnknown])
+  const isForOthers = approval.isOwn === false || (isUnknown && isWaitedFor)
   const understood = t('specs.frame.alert.understood')
   useDocumentAlerts('withheld', [
-    why === 'locked' && !isApprovalClosed && {
+    why === 'locked' && !isApprovalClosed && (isForOthers || onSuggest !== null) && {
       id: 'locked',
       weight: 30,
       kind: 'info',
@@ -795,17 +816,18 @@ interface LiveEditorProps {
   onAnnounce: (text: string) => void
   /** The page has a `DocumentFrame`: what can be done with the text stands at the text. */
   isInFrame: boolean
+  guestPathOf: ((href: string) => string | null) | undefined
 }
 
-function LiveEditor({ provider, doc, kind, title, user, mode, usable, synced, contentError, suggest, access, ctx, onEditor, onSelection, onRefused, onContentError, onAnnounce, isInFrame }: LiveEditorProps) {
+function LiveEditor({ provider, doc, kind, title, user, mode, usable, synced, contentError, suggest, access, ctx, onEditor, onSelection, onRefused, onContentError, onAnnounce, isInFrame, guestPathOf }: LiveEditorProps) {
   const { t } = useTranslation()
   const guest = ctx.guest === true
   const area = useRef<HTMLDivElement>(null)
   const [place, setPlace] = useState<MenuPlace | null>(null)
   const [chosenByPage, setChosenByPage] = useState(0)
   const [hasContent, setHasContent] = useState(() => doc.getXmlFragment(SPEC_COLLAB_FIELD).length > 0)
-  const callbacks = useRef({ onRefused, onContentError, documentId: ctx.documentId, t })
-  callbacks.current = { onRefused, onContentError, documentId: ctx.documentId, t }
+  const callbacks = useRef({ onRefused, onContentError, guestPathOf, documentId: ctx.documentId, t })
+  callbacks.current = { onRefused, onContentError, guestPathOf, documentId: ctx.documentId, t }
 
   // Typing waits for the server's copy or a non-empty offline copy: nothing is typed into an empty page that the
   // document's real text then lands around
@@ -834,7 +856,7 @@ function LiveEditor({ provider, doc, kind, title, user, mode, usable, synced, co
         // KB-3: a knowledge note holds text only (images are knowledge files of their own): pasted images are left out;
         // so does an API contract (DSI-1).
         ...(kind === 'knowledge' || kindIsSource(kind) ? {} : { attachments: { orgId: ctx.orgId, projectId: ctx.projectId, documentId: ctx.documentId, deps: { client: platform }, onMessage: (key: string, files?: string) => callbacks.current.onRefused(key, files), frames: () => ensureWebFrames({ crash: webCrashReporter }) } }),
-        ...(guest ? { guest: { orgId: ctx.orgId } } : {}),
+        ...(guest ? { guest: { orgId: ctx.orgId, pathOf: (href: string) => callbacks.current.guestPathOf?.(href) ?? null } } : {}),
         onRefused: reason => callbacks.current.onRefused(reason === 'frontMatter' ? frontMatterRefusalKey(kind) : reason === 'picturesLeftOut' ? 'specs.editor.attachments.leftOut' : reason === 'picturesEditingOnly' ? 'specs.editor.embeds.editingOnly' : pasteRefusalKey(kind)),
         // a pressed link that leads nowhere says why, where a refused paste does; the links of a document of no project are not looked up
         onLink: key => callbacks.current.onRefused(key === 'specs.editor.link.unread' && ctx.shared ? 'specs.editor.link.shared' : key),

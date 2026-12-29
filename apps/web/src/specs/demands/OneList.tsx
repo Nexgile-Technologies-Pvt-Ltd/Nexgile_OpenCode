@@ -6,7 +6,7 @@
  * SCP-7: a regulation has two views more, whose states Nexgile works out: the **matrix** and the **gaps**
  * (`../controls/ControlViews.tsx`).
  */
-import { useCallback, useEffect, useId, useMemo, useRef, useState } from 'react'
+import { useCallback, useEffect, useId, useMemo, useRef, useState, type ReactNode } from 'react'
 import { useTranslation } from 'react-i18next'
 import { DEMAND_LIMITS, type ChangeDemandsBody, type ChangeDemandsResult, type Control, type ControlPage, type Demand, type DemandDecision, type DemandList, type DemandSection } from '@nexgile/platform-client'
 import { focusSoon, isFocusLost } from '@nexgile/ui/focus-soon'
@@ -16,6 +16,7 @@ import { usePagedList } from '../../settings/components/use-paged-list'
 import { useFlag } from '../../shell/flags'
 import type { CurrentOrg } from '../../shell/OrgRoute'
 import { navigateShell, useShellSearch } from '../../shell/router'
+import type { OwnInBar } from '../components/FrameBar'
 import { ShellLink, SkeletonRows, SpecsProblemNotice } from '../components/parts'
 import { ControlFilterBar, ControlMatrix, GapList, GapNumbers, StateNumbers } from '../controls/ControlViews'
 import { LeaveListDialog } from '../controls/OrgListDialogs'
@@ -32,6 +33,7 @@ import { DemandDialog, type Person } from './DemandDialog'
 import { BulkBar, DemandFilterBar, DemandListBox, DemandRow, StateCounts } from './DemandRows'
 import { ExportDialog } from './ExportDialog'
 import { AddDemandDialog, ChangeListDialog, DeleteListDialog, NewEditionDialog } from './ListDialogs'
+import { ListInShort, useListInBar, type ListDialog } from './ListBar'
 import { ListBadges, ListProgress } from './ListOverview'
 import { ListPeopleDialog, PeopleNames, type ListPerson } from './ListPeople'
 import { changeBatches, controlQuery, demandQuery, demandsProblem, emptyRowsKey, hasFilters, isControlView, nextOf, ownersFor, placeOf, placeSearch, skippedBy, withoutReason, undoBatches, unread, viewsOf, type BulkChange, type DemandFilters, type DemandsProblem, type ListView, type RowsView } from './model'
@@ -87,7 +89,7 @@ function usePeople(client: DemandsClient, orgId: string, at: ListAt): readonly P
   return people
 }
 
-type Dialog = 'export' | 'edition' | 'change' | 'people' | 'delete' | 'leave' | 'add' | 'rules'
+type Dialog = ListDialog | 'rules'
 interface Said {
   words: string
   undo: ChangeDemandsResult['changed'] | null
@@ -102,6 +104,9 @@ const VIEW_KEYS: Readonly<Record<ListView, string>> = {
   declined: 'specs.demands.view.declined',
   dropped: 'specs.demands.view.dropped',
 }
+
+/** SHL-6: the page around the list on the new screens, whose bar says what the list has to say there. */
+export type OneListFrame = (own: OwnInBar, page: ReactNode) => ReactNode
 
 export interface OneListProps {
   org: CurrentOrg
@@ -118,9 +123,11 @@ export interface OneListProps {
   /** The demands are controls, whose state is worked out (SCP-7). */
   isControls: boolean
   reload(): Promise<void>
+  /** Without it the list has its name and its buttons itself: the screens of before, and the page of the organisation. */
+  frame?: OneListFrame | undefined
 }
 
-export function OneList({ org, at, client, list, me, mayEdit, mayManage, mayLimit, isControls, reload }: OneListProps) {
+export function OneList({ org, at, client, list, me, mayEdit, mayManage, mayLimit, isControls, reload, frame }: OneListProps) {
   const { t } = useTranslation()
   const id = useId()
   const isOrgPage = at.projectKey === null
@@ -330,10 +337,14 @@ export function OneList({ org, at, client, list, me, mayEdit, mayManage, mayLimi
   const withDecisions = view === 'waiting' && mayEditList
   const mayTick = view === 'demands' ? mayEdit : mayEditList && view !== 'dropped'
 
-  return (
-    <section className="flex min-w-0 flex-col gap-4" aria-labelledby={`${id}-title`} data-demand-list-page={list.id}>
+  const mayLink = mayEdit && agentOn && list.counts.listed > 0
+  const own = useListInBar(list, { edit: mayEditList, limit: mayLimit, leave: mayLeave, delete: mayDelete, link: mayLink }, at.path, setDialog, () => ask('specs.demands.agent.links'))
+
+  const page = (
+    <section className={`flex min-w-0 flex-col ${frame ? 'gap-3' : 'gap-4'}`} {...(frame ? { 'aria-label': list.name } : { 'aria-labelledby': `${id}-title` })} data-demand-list-page={list.id}>
+      {frame && <ListInShort list={list} />}
       {/* the buttons go under the name where both do not fit, also beside the open agent drawer */}
-      <div className="flex min-w-0 flex-wrap items-start justify-between gap-3">
+      {!frame && <div className="flex min-w-0 flex-wrap items-start justify-between gap-3">
         <div className="flex min-w-0 flex-1 basis-64 flex-col gap-1.5">
           <ShellLink href={at.path} className="w-fit text-label-sm font-medium text-muted-foreground hover:text-accent" data-demand-lists-back="">{t('specs.demands.list.all')}</ShellLink>
           <div className="flex min-w-0 flex-wrap items-center gap-2">
@@ -346,7 +357,7 @@ export function OneList({ org, at, client, list, me, mayEdit, mayManage, mayLimi
         </div>
         <div className="flex min-w-0 max-w-full flex-wrap gap-2">
           <SecondaryButton onClick={() => setDialog('export')} data-demands-export="">{t('specs.demands.export.button')}</SecondaryButton>
-          {mayEdit && agentOn && list.counts.listed > 0 && <SecondaryButton onClick={() => ask('specs.demands.agent.links')} data-demands-agent-links="">{t('specs.demands.agent.linksButton')}</SecondaryButton>}
+          {mayLink && <SecondaryButton onClick={() => ask('specs.demands.agent.links')} data-demands-agent-links="">{t('specs.demands.agent.linksButton')}</SecondaryButton>}
           {mayEditList && (
             <>
               <SecondaryButton onClick={() => setDialog('add')} data-demand-add="">{t('specs.demands.add.button')}</SecondaryButton>
@@ -358,7 +369,7 @@ export function OneList({ org, at, client, list, me, mayEdit, mayManage, mayLimi
           {mayLeave && <SecondaryButton onClick={() => setDialog('leave')} data-control-list-leave="">{t('specs.controls.use.leave')}</SecondaryButton>}
           {mayDelete && <SecondaryButton onClick={() => setDialog('delete')} data-demand-list-delete="">{t('specs.demands.delete.button')}</SecondaryButton>}
         </div>
-      </div>
+      </div>}
       <ListProgress
         list={list}
         mayEdit={mayEditList}
@@ -551,6 +562,7 @@ export function OneList({ org, at, client, list, me, mayEdit, mayManage, mayLimi
       )}
     </section>
   )
+  return frame ? frame(own, page) : page
 }
 
 const DECIDED_KEYS: Readonly<Record<DemandDecision, string>> = {

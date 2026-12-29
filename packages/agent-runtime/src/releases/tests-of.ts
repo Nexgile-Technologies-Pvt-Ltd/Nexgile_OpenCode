@@ -3,7 +3,7 @@
  * when the tests passed with it, and the operators are told what time or the settings did to the report of the active one.
  */
 import type { AgentPackage } from '@nexgile/agent-spec/schema'
-import { checkLevels, checkReport, type LevelsAnswer, type LevelsHere, type ModelHere, passedWithReserve, type Reason, rolesAtWork, type TestReportFile } from '@nexgile/agent-spec/test-report'
+import { checkLevels, checkReport, type LevelsAnswer, type LevelsHere, mainPart, type ModelHere, type OtherModel, otherModels, passedWithReserve, type Reason, rolesAtWork, type TestReportFile } from '@nexgile/agent-spec/test-report'
 
 /** Why the tests of a release are no proof here: a reason of `checkReport`, or that there are none. */
 export interface TestsReason {
@@ -52,6 +52,21 @@ export async function levelsOf(question: Omit<TestsQuestion, 'models' | 'isStepB
   const { report, reasons } = await testsOf({ ...question, models: {}, isStepBack: true })
   if (report && reasons.length === 0) return checkLevels(report, role, here, question.package)
   return { ok: false, why: 'not_tested', message: reasons[0]!.message, compared: null }
+}
+
+/** What the page of the models says about the tests of a release: when they ran, and what speaks against them now. */
+export interface TestsForModels {
+  /** When they ran. Null: there is no report, or nobody can read it. */
+  at: Date | null
+  /** The roles that have another model now, or other values. */
+  others: OtherModel[]
+  /** Everything else that is in the way, such as that they are too old. */
+  reasons: TestsReason[]
+}
+
+export async function testsForModels(question: Omit<TestsQuestion, 'isStepBack'>): Promise<TestsForModels> {
+  const { report, reasons } = await testsOf({ ...question, isStepBack: false })
+  return { at: report && new Date(report.made_at), others: report ? otherModels(mainPart(report).models, question.package, question.models) : [], reasons: reasons.filter(({ code }) => code !== 'another_model') }
 }
 
 /** Whether tests of this release can say anything about a model of this role: no agent works with that of a judge. */

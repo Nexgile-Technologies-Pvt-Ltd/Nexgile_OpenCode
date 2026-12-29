@@ -170,7 +170,27 @@ const RedshiftSettings = z.strictObject({
   ...everywhere,
 })
 
-const ALL = [PostgresSettings, SqlServerSettings, OracleSettings, MysqlSettings, MariaDbSettings, SnowflakeSettings, DatabricksSettings, BigQuerySettings, RedshiftSettings] as const
+const MongoSettings = z.strictObject({
+  system: z.literal('mongodb'),
+  // it stands in an address for the driver, where a comma would begin another machine
+  host: line(255).regex(/^[\w.:-]+$/, 'Write only the name or the address of the machine, without "//" and without a port.').describe('The name of the machine. For a cluster of Atlas it is the name behind "mongodb+srv://", such as shop.ab12c.mongodb.net.'),
+  port,
+  /** The name is the one of a cluster, whose machines stand in the DNS (`mongodb+srv://`). */
+  srv: z.boolean().optional(),
+  /** Without it, only the machine of `host` is asked. With it, the one that takes the writes at the moment, whichever of the set that is. */
+  replica_set: line(128).regex(/^[\w.-]+$/, 'Write only the name of the replica set, such as rs0.').optional(),
+  database: line(63).regex(/^[^/\\. "$*<>:|?]+$/, 'Write only the name of the database, such as shop.'),
+  /** `certificate`: the subject of the certificate is the account. */
+  sign_in: byCertificate,
+  user: onMachine.user.optional(),
+  /** Where the account was made. */
+  auth_database: line(63).regex(/^[^/\\. "$*<>:|?]+$/, 'Write only the name of the database in which the account was made, such as admin.').meta({ usual: 'admin' }).optional(),
+  tls: onMachine.tls,
+  ...everywhere,
+  ...mostRows,
+})
+
+const ALL = [PostgresSettings, SqlServerSettings, OracleSettings, MysqlSettings, MariaDbSettings, SnowflakeSettings, DatabricksSettings, BigQuerySettings, RedshiftSettings, MongoSettings] as const
 const NAMES = ALL.map(({ shape }) => `"${shape.system.value}"`)
 
 /** `asks.abc123.eu-central-1.redshift.amazonaws.com`, or with the number of the account for a workgroup. Behind an address of one's own network nobody sees it. */
@@ -191,6 +211,7 @@ export const FIELDS_OF_WAYS: Readonly<Record<string, Readonly<Record<string, Rea
   sqlserver: { password: { user: true }, machine: { client_id: false }, oauth: OF_ENTRA, certificate: OF_ENTRA, kerberos: { service_name: false } },
   snowflake: { key_pair: { user: true }, oauth: { token_url: true, client_id: true, scope: false } },
   redshift: { password: { user: true }, machine: OF_AWS, access_key: OF_AWS },
+  mongodb: { password: { user: true, auth_database: false }, certificate: {} },
 }
 
 export const SqlSettingsSchema = z
@@ -214,12 +235,16 @@ export const SqlSettingsSchema = z
         else if (region === undefined) ctx.addIssue({ code: 'custom', message: 'Write "region", such as eu-central-1: this address does not say it.', path: ['region'] })
         for (const name of ['external_id', 'sts_url'] as const) if (role === undefined && settings[name] !== undefined) ctx.addIssue({ code: 'custom', message: 'This is only for a role. Write "role", or leave it out.', path: [name] })
       }
-      return
+      if (settings.system === 'mongodb' && settings.srv) for (const name of ['port', 'replica_set'] as const) if (settings[name] !== undefined) ctx.addIssue({ code: 'custom', message: 'The name of a cluster ("srv: true") says this itself. Leave it out.', path: [name] })
+      if (settings.system !== 'mongodb') return
     }
     if (['certificate', 'wallet'].includes(wayOf(settings)) && settings.tls === 'off') ctx.addIssue({ code: 'custom', message: 'A certificate is only shown on an encrypted connection. Take out "tls: off".', path: ['sign_in'] })
   })
 export type SqlSettings = z.infer<typeof SqlSettingsSchema>
 export type SystemName = SqlSettings['system']
+/** Those that keep documents, each with fields of its own. They are read by a table and conditions alone, and take no query (documents/). */
+export type DocumentSystem = 'mongodb'
+export const isOfDocuments = (settings: SqlSettings): settings is SettingsOf<DocumentSystem> => (settings.system as string) === 'mongodb'
 
 /** How the account signs in. */
 export const wayOf = (settings: { system: string; sign_in?: string | undefined }): string => settings.sign_in ?? usualWay(settings.system)

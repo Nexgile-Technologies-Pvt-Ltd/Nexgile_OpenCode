@@ -2,7 +2,7 @@
 import { beforeAll, describe, expect, test } from 'bun:test'
 import { generateKeys, keySigner, packPackage, prepareRelease, REPORT_PATH, signRelease, unpackPackage, verifyRelease, withSignature } from '../../release/index.ts'
 import type { AgentPackage } from '../../schema/index.ts'
-import { checkReport, endedOf, makeReport, passedWithReserve, readReport, type ReportQuestion, START_RULES, type TestReportFile, withException, writeReport } from '../index.ts'
+import { checkReport, endedOf, makeReport, otherModels, passedWithReserve, readReport, type ReportQuestion, START_RULES, type TestReportFile, withException, writeReport } from '../index.ts'
 import { DIGEST, FILES, good, lockedOf, NOW, PACKAGE, packageOf, reportOf } from './made-up.ts'
 
 const cases = good(5)
@@ -50,6 +50,19 @@ describe('a report proves only what it is about', () => {
     // a model that only judges tests does no work of the package, and a role without a model says so when it is asked
     expect(await ask(report, { models: { main: 'made-up-large-2', judge: 'another' } })).toEqual(['ok'])
     expect(await ask(report, { models: {} })).toEqual(['ok'])
+  })
+
+  test('which roles have another model or other values, for whoever changed one: the same answer as that of the report (CNX-2)', () => {
+    const name = 'made-up-large-2'
+    const tested = { main: { name, version: '2026-11-30', values: { thinking: 'off', temperature: 0 } }, judge: { name: 'made-up-judge', version: null } } satisfies Parameters<typeof otherModels>[0]
+    const others = (models: Parameters<typeof otherModels>[2]) => otherModels(tested, pkg, models)
+    expect(others({ main: { name, values: { thinking: 'off', temperature: 0 } } })).toEqual([])
+    expect(others({ main: 'made-up-large-3' })).toEqual([{ role: 'main', here: 'made-up-large-3', there: name, values: [] }])
+    expect(others({ main: { name, values: { thinking: 'off', temperature: 0.7 } } })).toEqual([{ role: 'main', here: name, there: name, values: [expect.stringContaining('0.7')] }])
+    // a judge of tests works for nobody, a role without a model says so when it is asked, and one that the tests did not have is another one
+    expect(others({ main: { name, values: { thinking: 'off', temperature: 0 } }, judge: 'another' })).toEqual([])
+    expect(others({})).toEqual([])
+    expect(otherModels({}, pkg, { main: name })).toEqual([{ role: 'main', here: name, there: null, values: [] }])
   })
 
   test('another test set: a word in a case, one more, one less', async () => {

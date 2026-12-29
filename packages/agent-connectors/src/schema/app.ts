@@ -21,6 +21,8 @@ const SearchWordsSchema = inBoth(z.array(line(60)).max(40)).describe('Words that
 
 const address = line(2_000).refine((value) => /^https:\/\/[^\s/?#]+/.test(value.replace(/\$\{(?:settings\.\w+|account)\}/g, 'x')), { error: 'Write a full address that begins with "https:".' })
 const link = address.describe('An address for a person.')
+/** Every host below one name, for the files of a system that has many stores. Not below a name such as "com". */
+const ANY_HOST = /^https:\/\/\*(?:\.[a-z0-9-]+){2,}$/
 const isPattern = (value: string): boolean => { try { return new RegExp(value) instanceof RegExp } catch { return false } }
 
 const SettingSchema = z.strictObject({
@@ -36,7 +38,7 @@ const KeySignInSchema = z.strictObject({
   as: z.union([
     z.literal('bearer'),
     z.literal('user').describe('The key stands in the place of the name of the user (HTTP Basic), and the password says nothing.'),
-    z.strictObject({ header: HeaderNameSchema }),
+    z.strictObject({ header: z.union([z.literal('Authorization'), HeaderNameSchema]) }).describe('The key stands in this header as it is. With "Authorization", there is no word in front of it.'),
     z.strictObject({ basic: line(200).describe('The name of the user, such as "${settings.mail}". The key is the password.') }),
   ]),
   title: WordsSchema.describe('What the key is called over there.'),
@@ -235,9 +237,13 @@ const SignatureSchema = z
     form: z.enum(['base64', 'hex']),
     before: line(50).describe('What stands in front of it, such as "sha256=".').optional(),
     of: line(500).describe('What is signed: "{body}", or "{header:x-time}.{body}". "{address}" is our address that gets the event.'),
-    time: HeaderNameSchema.describe('The header with the time that is signed: in seconds or thousandths of a second since 1970, or as "2027-03-30T10:39:38Z". An event that is older than five minutes is refused.').optional(),
+    time: z
+      .union([HeaderNameSchema, z.strictObject({ at: PlaceSchema.describe('The place in the body, when the whole body is signed.') })])
+      .describe('The header with the time that is signed, or its place in the body: in seconds or thousandths of a second since 1970, or as "2027-03-30T10:39:38Z". An event that is older than five minutes is refused.')
+      .optional(),
     secret: z.enum(['client_secret', 'own']).describe('"client_secret": the one of the program. "own": one that is only for events.'),
   })
+  .refine(({ of, time }) => typeof time !== 'object' || of.includes('{body}'), { path: ['time'], message: 'A time in the body counts only when the body is signed.' })
   .describe('HMAC with SHA-256 over the bytes of the event.')
 export type AppSignature = z.infer<typeof SignatureSchema>
 
@@ -347,7 +353,7 @@ export const AppDescriptionSchema = z
     stores: z
       .array(IdSchema)
       .min(1)
-      .describe('Those of the addresses where only files lie. The system gives a link to a file there, and the link holds the right to it: a function follows it, and nothing of our sign-in goes along.')
+      .describe('Those of the addresses where only files lie. The system gives a link to a file there, and the link holds the right to it: a function follows it, and nothing of our sign-in goes along. Such an address may begin with "*.", when the names of its hosts differ: "https://*.example.com".')
       .optional(),
     settings: z.record(FieldNameSchema, SettingSchema).optional(),
     headers: z
@@ -533,6 +539,7 @@ function appProblems(app: z.infer<typeof AppDescriptionSchema>, ctx: Report): vo
   }
   for (const [name, { includes = [] }] of Object.entries(app.rights)) for (const one of includes) if (!Object.hasOwn(app.rights, one) || one === name) say(['rights', name], `There is no other right "${one}".`)
   requests(['addresses'], app.addresses)
+  for (const [name, at] of Object.entries(app.addresses)) if (at.includes('*') && !(app.stores?.includes(name) && ANY_HOST.test(at))) say(['addresses', name], 'Only an address among "stores" can begin with "*.", followed by a name of its own such as "files.example.com".')
   for (const one of app.stores ?? []) if (one === 'api' || !Object.hasOwn(app.addresses, one)) say(['stores'], one === 'api' ? 'The address "api" takes our sign-in, so no store is there.' : `"addresses" has no "${one}".`)
   requests(['rights_page'], app.rights_page)
   requests(['sign_in'], app.sign_in)

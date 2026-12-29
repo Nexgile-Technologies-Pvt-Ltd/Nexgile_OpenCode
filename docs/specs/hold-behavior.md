@@ -9,7 +9,7 @@ and looks at the pull requests on both sides of the change.
 
 ## Rules without a test
 
-The **Impact** tab of a spec ([impact.md](impact.md)) has a section **Rules without a test**: the rules that the spec
+The page **Impact** of a spec ([impact.md](impact.md)) has a section **Rules without a test**: the rules that the spec
 changes, and their neighbours, which rest on code that the change touches. For each it shows the values on both sides of
 the rule's limits. "An order of 100.00 EUR or more gets 5 percent off" gives 99.99, 100.00 and 100.01.
 A list of values, such as "5, 6, 7 and 8 data bits", has no limit, so nothing is shown beside it. Neither
@@ -87,7 +87,7 @@ The check of a later pull request compares its files with those tests:
 - A test file that holds changed and unchanged rules together is named with both. Nexgile reads which files are changed, not
   which test in them. Keep the tests of a rule in a file of their own when you can.
 
-On the Impact tab, **Rules held as they are today** lists each held rule with its item, the item's status, its tests, and
+On the page Impact, **Rules held as they are today** lists each held rule with its item, the item's status, its tests, and
 whether these have to change with the spec or have to stay as they are. When the item is done and none of its tests names a
 rule, the list says so at that rule. A new pull request for the item brings the list up to date.
 
@@ -95,7 +95,7 @@ rule, the list says so at that rule. A new pull request for the item brings the 
 
 | What | Who |
 |---|---|
-| See the rules without a test, and what holds a rule | Everybody who may read the spec and its tests. A Guest does not see the Impact tab. |
+| See the rules without a test, and what holds a rule | Everybody who may read the spec and its tests. A Guest does not see the page Impact. |
 | **Hold today's behaviour** | Editors and above |
 | **By hand** | Editors and above who may write test cases |
 | **Start anyway**, or remove a dependency | Whoever may change the work item |

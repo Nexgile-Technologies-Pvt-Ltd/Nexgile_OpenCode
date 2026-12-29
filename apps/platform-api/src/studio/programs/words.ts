@@ -215,6 +215,7 @@ export const STUDIO_ROUTE_WORDS: Readonly<Record<string, RouteWords>> = {
   'studio.tables.stop': { says: 'Stop that work.' },
   'studio.runtimes.list': { says: 'The connected Runtimes.' },
   'studio.trial.get': { says: 'The trial Runtime that Nexgile runs for the organisation: how far it is, until when, and what it cost.' },
+  'studio.trial.release': { says: 'What a release needs, what of that the trial Runtime has, and how far the release is there.' },
   'studio.runtimes.get': { says: 'One Runtime: its areas, and what works in them.' },
   'studio.runtimes.numbers': { says: 'How many runs a Runtime had each day, and what they cost.' },
   'studio.signing.get': { says: 'The key with which releases are signed. Only its public half.' },

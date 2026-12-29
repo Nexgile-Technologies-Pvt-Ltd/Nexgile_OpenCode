@@ -37,6 +37,26 @@ The Runtime decides whether a program may run at all, and writes down that it di
 
 **What if the service itself is taken over?** Whoever controls it is an administrator of its machine, or can make pods in its name space. That is why it is a program of its own: it has no address of the database, no secret of a system, no case, and the Runtime believes it no more than a box. In a cluster its rights end at the name space of the boxes.
 
+## The box with a browser
+
+An agent can open pages of allowed sites in a browser ([web.md](../agents/web.md#a-page-in-a-browser)). Its box has the walls of this page and an image of its own. Read on 29 December 2026 against `infra/agent-runtime/browser`.
+
+**Who attacks:** the page. It may have been written to break a browser, to give orders to the model that reads it, or to get hold of what was filled in.
+
+| What a page tries | What holds it | Shown by |
+| --- | --- | --- |
+| Ask for something at another site: with its program, a frame, a picture, a worker, a form, a window, a head line, or by moving on | The browser looks at each request before it leaves. Behind it the service opens a line only to a host on the list of the call, at port 443, and looks at the name itself | 35 written pages, and the made-up web counts what arrived outside of the list: nothing |
+| Open a line that stays open, or speak past the proxy (WebSocket, WebRTC, WebTransport) | The box has no network. Such lines are led to an address where nobody listens | the same pages |
+| Reach this machine, the door of the box, or a file of the box | Only hosts on the list are asked for, never an address in numbers. `file:`, `chrome:` and the like open nothing | the same pages |
+| Break out of the browser | The box around it: gVisor, a user without rights, a file system that is only read. The walls that Chromium has inside of itself need rights that a box does not have, so each page is alone in its box in place of that. Without gVisor no page is opened | the trial at each start |
+| See what another page or another call has left | One box for one call | the test with the cookie notice |
+| Get a password, a card or an account | The browser writes none into such a field, and presses no button that signs in or pays. The [content checks](../agents/content-checks.md) have looked at each text that is filled in before it starts | tests of each, and of what must not leave |
+| Take what was filled in to another site of the list | Only a site in `forms` gets it. To others go no forms, and no address that has it | the page that tries it |
+| Take everything: memory, processors, time, windows, questions without an end | The limits around the box, a clock outside of it, and a limit for each step. The answer says in words that the page needs too much or does not answer | the pages without an end |
+| Give an order to the model | Its text counts as from outside, a hidden order is marked in the record, and the next change waits for a person | the test of the record |
+
+**What is left.** A mistake in gVisor and in Chromium at the same time can open the box. Chromium comes from Debian with its security updates, so take each release. A site on the list learns which pages are opened and what is filled in on `forms`, also with a picture or an address that it makes up itself: name only sites that may know. A button that costs money and does not say so is not known as one. There is no sign-in and no card behind it, so nobody can be charged.
+
 ## What is left
 
 - **A mistake in gVisor or in the kernel of the machine** can open the box. Keep both up to date. Run boxes on machines that do nothing else.

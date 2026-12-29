@@ -6,6 +6,7 @@
  * in the pages, up to three of a kind. A new tool or list is so looked at without a line here.
  *
  * - From 320 to 2560 pixels no page scrolls sideways.
+ * - On a computer nothing lies over a control or over other text, with the list and the panel open beside the page (`support/lies-over.ts`).
  * - On a phone (390 and 320 pixels, with a finger) everything that can be pressed answers on 44 by 44 pixels (`support/thumb.ts`).
  * - Made larger by 200 and 400 percent (a window of 640 by 450 and of 320 by 256 pixels) and with letters twice as large, no page scrolls
  *   sideways, and the bars above the page leave it most of the window.
@@ -24,6 +25,7 @@ import { signInNew } from '../support/people.ts'
 import { en } from '../support/session-checks.ts'
 import { sideways } from '../support/sideways.ts'
 import { buildBigProject, type BigProject } from './support/big-project.ts'
+import { liesOver } from './support/lies-over.ts'
 import { openStill } from './support/measure.ts'
 import { clientOf, expect, setNewScreens, specsPaths, test } from './support/specs-fixtures.ts'
 import { closeGuests, newAddress, newGuest, signedInNow } from './support/specs-guests.ts'
@@ -182,6 +184,7 @@ async function walk(context: BrowserContext, base: string, pages: Pages, { sizes
         await resize(page, size)
         say(size, 'wider than the window', await sideways(page))
         if (look === 'phone') say(size, 'too small for a thumb', await missedByThumb(page))
+        if (look === 'computer') say(size, 'one over the other', await liesOver(page))
         if (size.room) say(size, 'has little room', await littleRoom(page, size.room))
       }
       if (look === 'zoomed') return

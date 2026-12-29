@@ -23,8 +23,8 @@ A notification only says that something happened and links to it. It never holds
 |---|---|---|---|
 | You are invited to an organisation | the invited address | | always |
 | Someone joins an organisation | owners and admins | on | off |
-| A thread needs you, or failed | everyone who can open the workspace | on | on |
-| A thread finished, or the coordinator posted | everyone who can open the workspace | on | off |
+| The agent needs you in a thread, or stopped with an error | everyone who can open the workspace | on | on |
+| The agent finished a thread, or the coordinator posted | everyone who can open the workspace | on | off |
 | A workspace failed to start | its owner, and owners and admins | on | on |
 | A workspace has not been opened for 60 and 83 days | its owner | on | always |
 | A limit of the plan is at 80% or 100% | owners and admins | on | on |

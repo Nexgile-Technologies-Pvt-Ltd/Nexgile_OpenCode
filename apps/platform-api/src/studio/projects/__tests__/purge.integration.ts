@@ -36,6 +36,7 @@ const FEW: Record<string, string> = {
   studio_project_locks: 'at most 50 that hold and 200 that ended, for each project', studio_unlock_asks: 'one of each person for a lock that holds, and they go with its end',
   // what is in the app store stays there, and forgets the project
   studio_store_entries: 'at most 200 in an organisation', studio_store_versions: 'they stay with their entry',
+  studio_trial_releases: 'one for each release that somebody tries, in at most three trials',
   // what was measured in it stays with the judge, and forgets the project
   studio_judge_measurements: 'at most 20 for each judge',
 }
@@ -140,6 +141,9 @@ async function fullProject(org: string, owner: string, title: string, deletedAt:
   }
   // each release names the one before it
   await s`update studio_releases r set before_id = b.before from (select id, lag(id) over (order by state, id) as before from studio_releases where project_id = ${id}) b where r.id = b.id`
+  const trial = Bun.randomUUIDv7()
+  await s`insert into studio_trials (id, org_id, label, state, place, created_at, ends_at, limit_usd, state_at, ended_at, ended_why, proof) values (${trial}, ${org}, ${id.replaceAll('-', '').slice(-20)}, 'ended', 'x', ${at}, ${at}::timestamptz + interval '1 day', 1, ${at}, ${at}, 'asked', '{}')`
+  await s`insert into studio_trial_releases (org_id, trial_id, release_id, project_id, asked_at, state, problem, plan) select ${org}, ${trial}, id, ${id}, ${at}, 'failed', 'away', '{}' from studio_releases where project_id = ${id} limit 1`
   await s`insert into studio_release_files (org_id, release_id, archive) select ${org}, id, 'x' from studio_releases where project_id = ${id} and state = 'taken_back' limit ${n('studio_release_files')}`
   return id
 }
@@ -359,7 +363,7 @@ describe('the deletion of an organisation', () => {
     // once more, as after a stop
     expect(await run()).toEqual({ projects_deleted: 0 })
     const left = Object.entries(await orgRows(B)).filter(([, n]) => n > 0).map(([table]) => table)
-    expect(left).toEqual(['studio_judges', 'studio_registry_folders', 'studio_registry_views', 'studio_runtimes', 'studio_signing_keys', 'studio_store_entries', 'studio_texts'])
+    expect(left).toEqual(['studio_judges', 'studio_registry_folders', 'studio_registry_views', 'studio_runtimes', 'studio_signing_keys', 'studio_store_entries', 'studio_texts', 'studio_trials'])
     expect(await run('rows')).toMatchObject({ organizations: 1 })
     expect(Object.values(await orgRows(B)).every((n) => n === 0)).toBe(true)
     expect(await orgRows(A)).toEqual(others)

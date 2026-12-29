@@ -8,7 +8,7 @@ import { ListChecks } from 'lucide-react'
 import type { MeetingPoint } from '@nexgile/platform-client'
 import { clockOf, type ShownLine } from '@nexgile/file-readers/transcript-text'
 import type { Span } from '../text-blocks'
-import { decidedIn, isMarkedWhole, pointsAtLine } from './model'
+import { decidedIn, isAtLine, isMarkedWhole, pointsAtLine, type BlockAt } from './model'
 
 /** What the text of a file needs of the meeting behind it. */
 export interface TextOfMeeting {
@@ -58,24 +58,32 @@ export function DecidedWords({ text, span, points, onCard, words }: { text: stri
   return <>{pieces}</>
 }
 
-export function SpokenLines({ lines, text, meeting, words }: { lines: readonly ShownLine[]; text: string; meeting: TextOfMeeting; words(span: Span): ReactNode }) {
+export interface SpokenLinesProps {
+  lines: readonly ShownLine[]
+  text: string
+  meeting: TextOfMeeting
+  blockBegins: BlockAt
+  words(span: Span): ReactNode
+}
+
+export function SpokenLines({ lines, ...rest }: SpokenLinesProps) {
   return (
     <div className="@container flex min-w-0 flex-col gap-0.5" data-spoken-lines="">
-      {lines.map((line) => <Line key={line.from} line={line} text={text} meeting={meeting} words={words} />)}
+      {lines.map((line) => <Line key={line.from} line={line} {...rest} />)}
     </div>
   )
 }
 
-function Line({ line, text, meeting, words }: { line: ShownLine; text: string; meeting: TextOfMeeting; words(span: Span): ReactNode }) {
+function Line({ line, text, meeting, blockBegins, words }: Omit<SpokenLinesProps, 'lines'> & { line: ShownLine }) {
   const { t } = useTranslation()
   const said = text.slice(line.from, line.to)
-  const points = pointsAtLine(line, said, meeting.points)
+  const points = pointsAtLine(line, said, meeting.points, blockBegins)
   const isWhole = isMarkedWhole(line, decidedIn(said, points))
   const isDecided = points.length > 0
   const time = clockOf(line.second)
   const { onPlay } = meeting
   /** The whole line leads to its card, as its button does; words that somebody marks to copy them do not. */
-  const isShown = meeting.shown?.second === line.second && !line.isGoingOn
+  const isShown = !line.isGoingOn && isAtLine(line, meeting.shown?.second ?? null, blockBegins)
   const press = (event: MouseEvent) => {
     if ((event.target as Element).closest('button, a') || (window.getSelection()?.toString() ?? '') !== '') return
     meeting.onCard(points[0]!.id)

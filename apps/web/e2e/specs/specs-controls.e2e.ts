@@ -299,7 +299,7 @@ test('a list of the organisation: made once, used by a project, and changed only
   await make.locator('[data-list-official-url]').fill('https://law.example.test/2027')
   await make.locator('[data-list-official-on]').fill('2027-01-15')
   await make.locator('[data-demand-list-make]').click()
-  await expect(page.getByRole('heading', { level: 2, name: NAME })).toBeVisible()
+  await expect(page.getByRole('heading', { name: NAME })).toBeVisible()
   await expect(page.locator('[data-list-official] a')).toHaveAttribute('href', 'https://law.example.test/2027')
   for (const [number, title] of [['5.1', 'Backups'], ['5.2', 'Keys']] as const) {
     await page.locator('[data-demand-add]').click()
@@ -317,7 +317,7 @@ test('a list of the organisation: made once, used by a project, and changed only
   await expectNoSeriousViolations(page, { include: '[data-settings-dialog="use-control-list"]' })
   await dialog(page, 'use-control-list').locator('[data-control-list-use]').click()
   await expect(dialog(page, 'use-control-list')).toHaveCount(0)
-  await expect(page.getByRole('heading', { level: 2, name: NAME })).toBeVisible()
+  await expect(page.getByRole('heading', { name: NAME })).toBeVisible()
   const client = clientOf(team)
   const { items, projectId } = await client.call('specs.controlLists.list', { params: { orgId: team.orgId } })
   const listId = items[0]!.list.id

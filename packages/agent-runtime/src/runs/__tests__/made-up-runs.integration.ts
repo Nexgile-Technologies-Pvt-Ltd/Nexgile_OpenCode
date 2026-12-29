@@ -1,7 +1,7 @@
 /** Made-up workflows on the real engine, many at once: each ends as the plain reading of its steps says, also when the process ends again and again. */
 import { afterAll, beforeAll, expect, test } from 'bun:test'
 import { MadeUpBoxes } from '../../box/testing/index.ts'
-import type { JsonObject } from '../../contracts/index.ts'
+import type { JsonObject, ModelRequest } from '../../contracts/index.ts'
 import { countedIn, expected, fateOf, INPUT, type MadeUp, madeUpWorkflow, outsideOf, RUN } from '../../interpreter/__tests__/random-workflows.ts'
 import { verifyRecord } from '../../record/index.ts'
 import { innerRunId } from '../index.ts'
@@ -56,6 +56,8 @@ async function play(seeds: readonly number[], meanwhile: () => Promise<void> = a
   const of = (runId: string) => names.get(runId)!
   w.outside.gateway = { act: (call, signal) => of(call.scope.runId).outside.gateway.act(call, signal) }
   w.outside.functions = (call, signal) => of(call.scope.runId).outside.functions(call, signal)
+  const modelsOf = ({ runId }: ModelRequest) => of(runId!).outside.models
+  w.outside.models = { highestCost: (request) => modelsOf(request).highestCost(request), call: (request, ...rest) => modelsOf(request).call(request, ...rest) }
   // a box knows of no run, and these scripts get its id in their input
   await w.services.code!.turn('finance', true, 'For the tests.', { kind: 'person', id: 'hugo' })
   w.outside.boxes = new MadeUpBoxes((input, call) => of(String(input.run)).outside.boxes.answer(input, call))
@@ -74,7 +76,8 @@ async function play(seeds: readonly number[], meanwhile: () => Promise<void> = a
   for (const { made, runId } of runs) {
     expect({ seed: made.seed, result: (await w.over(runId)).result, steps: await w.states(runId) }).toEqual({ seed: made.seed, ...expected(made) })
     expect((await verifyRecord({ store: w.t.store }, { areaId: 'finance', runId })).problem).toBeNull()
-    const kept = (await w.kept(runId)).flatMap(({ event }) => (event.type.startsWith('question.') ? [] : 'step' in event ? `${event.type} ${event.step}` : event.type))
+    // A step with a score asks models more than once, and scores more than one answer
+    const kept = (await w.kept(runId)).flatMap(({ event }) => (event.type.startsWith('question.') || event.type === 'model.called' ? [] : 'step' in event ? `${event.type} ${event.step}${event.type === 'answer.scored' ? ` ${event.number}` : ''}` : event.type))
     // Each step begins once and ends once, whatever became of the process
     expect(kept.filter((name, at) => kept.indexOf(name) !== at)).toEqual([])
     expect(kept.at(-1)).toBe('run.finished')

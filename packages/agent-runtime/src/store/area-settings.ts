@@ -58,6 +58,13 @@ export async function listOlderSettings(tx: AreaTx, name: string, before: number
   return (await sqlOf(tx)<Raw>`select ${columnsOf(tx)} from area_settings where area_id = ${tx.area} and name = ${name} and number < ${before} order by number desc limit ${limit}`).map(toSetting)
 }
 
+/** Changes of the names that begin like this, after the number `after`, the oldest first. */
+export async function listSettingsAfter(tx: AreaTx, startsWith: string, after: number, limit: number): Promise<SettingRow[]> {
+  return (await sqlOf(tx)<Raw>`
+    select ${columnsOf(tx)}
+    from area_settings where area_id = ${tx.area} and starts_with(name, ${startsWith}) and number > ${after} order by number limit ${limit}`).map(toSetting)
+}
+
 export async function getSetting(tx: AreaTx, number: number): Promise<SettingRow | null> {
   const row = one(await sqlOf(tx)<Raw>`
     select ${columnsOf(tx)}

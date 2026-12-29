@@ -1,18 +1,20 @@
 /**
  * "This still waits for something": asked before a person sets an item to Done while an item or a request it waits for
- * is open, or a line of its Done when has no test or a failed one (`done-waits.ts`). It warns: the person may go on. Cancel leaves the
+ * is open, or a line of its Done when was not checked, or failed (`done-waits.ts`). It warns: the person may go on. Cancel leaves the
  * status as it was.
  */
 import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react'
 import { useTranslation } from 'react-i18next'
 import { ConfirmDialog } from '../../settings/components/ConfirmDialog'
 import type { ConfirmDone, OpenWaits } from './done-waits'
+import type { OpenLine } from './line-tests'
 import { statusLabel } from './statuses'
 
 /** The most lines the dialog shows; the rest is a number. */
 const SHOWN = 10
 /** The letters that it shows of a line of Done when. */
 const LINE_CHARS = 140
+const LINE_WORDS: Readonly<Record<OpenLine['why'], string>> = { none: 'specs.workItems.doneWaits.lineNone', failed: 'specs.workItems.doneWaits.lineFailed', wrong: 'specs.workItems.doneWaits.lineWrong' }
 const cut = (text: string) => ([...text].length > LINE_CHARS ? `${[...text].slice(0, LINE_CHARS - 1).join('').trimEnd()}…` : text)
 
 /** What the dialog says (unit tests render it with `react-dom/server`). */
@@ -24,7 +26,7 @@ export function DoneWaitsList({ waits }: { waits: readonly OpenWaits[] }) {
     ...(w.requests > 0 ? [{ id: `${w.key}:requests`, by: w.key, words: t('specs.workItems.doneWaits.requests', { count: w.requests }) }] : []),
   ].map((line) => ({ ...line, words: one ? line.words : t('specs.workItems.doneWaits.line', { key: line.by, what: line.words }) })).concat(
     (w.lines ?? []).map((line, n) => {
-      const words = t(line.why === 'failed' ? 'specs.workItems.doneWaits.lineFailed' : 'specs.workItems.doneWaits.lineNone', { line: cut(line.text) })
+      const words = t(LINE_WORDS[line.why], { line: cut(line.text) })
       return { id: `${w.key}:line:${n}`, by: w.key, words: one ? words : t('specs.workItems.doneWaits.ofItem', { key: w.key, what: words }) }
     }),
   ))

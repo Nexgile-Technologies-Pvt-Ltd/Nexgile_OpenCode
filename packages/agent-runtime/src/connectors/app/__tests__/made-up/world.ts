@@ -1,0 +1,107 @@
+/** One connection to a made-up system, and what a test does with it. */
+import { afterAll, beforeAll, beforeEach, expect } from 'bun:test'
+import { APPS } from '@nexgile/agent-connectors/all'
+import { attemptOf } from '@nexgile/agent-connectors/testing'
+import { type FakeApps, startFakeApps } from '../../../../../../../infra/dev/fake-apps.ts'
+import type { AskForStart, FoundWrite, JsonObject, ToolOutcome } from '../../../../contracts/index.ts'
+import { type AppConnector, createAppConnector } from '../../index.ts'
+
+export const MINUTE = 60_000
+export const START = new Date('2027-03-31T09:00:00Z')
+/** As fast as the settings allow: the made-up systems have limits of their own. */
+const PER_SECOND = 1_000
+
+type Service = Parameters<FakeApps['state']>[0]
+export interface World {
+  app: string
+  service: Service
+  /** The secret of a person. */
+  secretOf(person: string): string
+  /** Who asks when a test names nobody. */
+  person: string
+  fields?: Record<string, string>
+  /** What only a call says that changes something, when a question goes the same way. */
+  changesSay?: string
+}
+
+export function madeUpWorld({ app: id, service, secretOf, person, fields, changesSay }: World) {
+  const app = APPS[id]!
+  let apps: FakeApps
+  let time = START
+  let count = 0
+  let connector: AppConnector
+  const kept = new Map<string, JsonObject>()
+  const as = (who: string) => void (connector = createAppConnector({ now: () => time, connectionOf: async () => ({ settings: { app: id, sign_in: 'key', made_up: apps.url, per_second: PER_SECOND, ...(fields && { fields }) }, secret: secretOf(who) }) }))
+  beforeAll(async () => { apps = await startFakeApps({ port: 0, now: () => time }) })
+  afterAll(() => apps.stop())
+  beforeEach(() => {
+    time = START
+    apps.reset()
+    apps.clearFaults()
+    kept.clear()
+    as(person)
+  })
+
+  /** The same call again is the same attempt, with what it has written down. */
+  const call = (action: string, input: JsonObject, { limit, ...more }: JsonObject & { limit?: number } = {}) => {
+    const { changes, version } = app.actions[action]!
+    const attemptId = changes ? attemptOf(++count, time) : null
+    return {
+      areaId: 'office', connection: 'mine', operation: { app: id, action, version, ...(limit !== undefined && { limit }) }, input, outputSchema: null, forPerson: null, attemptId, key: null, expectVersion: null, timeoutMs: 20_000,
+      ...(attemptId && { memory: { get known() { return kept.get(attemptId) ?? null }, write: async (value: JsonObject) => void kept.set(attemptId, value) } }), ...more,
+    } as never
+  }
+  const write = (action: string, input: JsonObject, more: JsonObject = {}): Promise<ToolOutcome> => connector.write(call(action, input, more))
+  const answered = async (action: string, input: JsonObject, more: JsonObject & { limit?: number } = {}) => {
+    const outcome = await connector.read(call(action, input, more))
+    if (outcome.kind !== 'done') throw new Error(JSON.stringify(outcome))
+    return outcome
+  }
+  const good = async (action: string, input: JsonObject, more: JsonObject = {}) => {
+    const outcome = await write(action, input, more)
+    if (outcome.kind !== 'done') throw new Error(JSON.stringify(outcome))
+    return outcome
+  }
+  const held = (found: ToolOutcome, words: string | RegExp, code: string) => {
+    expect(found).toMatchObject({ code })
+    expect((found as { message: string }).message).toMatch(words)
+    expect(found.kind).toMatch(/^(refused|not_sent)$/)
+  }
+  /** How long ago the last question about something new was asked, and what came. */
+  const happened = (start: string, chosen: JsonObject, minutes = 10) => {
+    const { version } = app.starts![start]!
+    return connector.happened({ areaId: 'office', connection: 'mine', app: id, start, version, chosen, since: new Date(time.getTime() - minutes * MINUTE), until: time, limit: 100, timeoutMs: 20_000 } as unknown as AskForStart)
+  }
+  return {
+    get apps() { return apps },
+    get connector() { return connector },
+    get time() { return time },
+    as, call, write, answered, good, happened,
+    later: (ms: number) => { time = new Date(time.getTime() + ms) },
+    read: async <T = any>(action: string, input: JsonObject, more: JsonObject & { limit?: number } = {}): Promise<T> => (await answered(action, input, more)).output as T,
+    done: async (action: string, input: JsonObject, more: JsonObject = {}): Promise<any> => (await good(action, input, more)).output,
+    /** A question that is refused, and nobody was asked in vain. */
+    notRead: async (action: string, input: JsonObject, words: string | RegExp, code = 'bad_input') => held(await connector.read(call(action, input)), words, code),
+    /** A change that is refused, with nothing changed. */
+    async notDone(action: string, input: JsonObject, words: string | RegExp, code = 'bad_input', more: JsonObject = {}) {
+      const before = JSON.stringify(apps.state(service))
+      held(await write(action, input, more), words, code)
+      expect(JSON.stringify(apps.state(service))).toBe(before)
+    },
+    /** The answer of a change is lost. What the system says about it afterwards, and the call itself. */
+    async lost(action: string, input: JsonObject, fault: JsonObject = {}): Promise<{ found: FoundWrite; again(): Promise<FoundWrite> }> {
+      apps.fault({ fault: 'lost_answer', service, ...(changesSay && { says: changesSay }), ...fault })
+      const wants = call(action, input)
+      expect((await connector.write(wants)).kind).toBe('not_known')
+      const again = async () => (await connector.findWrite!(wants))!
+      return { found: await again(), again }
+    },
+    /** What the start gives for the last minutes. */
+    async entries(start: string, chosen: JsonObject = {}, minutes = 10): Promise<any[]> {
+      const outcome = await happened(start, chosen, minutes)
+      if (!outcome.ok) throw new Error(JSON.stringify(outcome))
+      return outcome.entries.map(({ output }) => output)
+    },
+    state: () => apps.state(service) as any,
+  }
+}

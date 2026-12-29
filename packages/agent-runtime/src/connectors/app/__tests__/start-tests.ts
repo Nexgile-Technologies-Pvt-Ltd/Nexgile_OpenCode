@@ -5,7 +5,7 @@
 import { createHmac } from 'node:crypto'
 import { describe, expect, test } from 'bun:test'
 import { exportJWK, generateKeyPair, type JWTPayload, SignJWT } from 'jose'
-import { eventsIn, listIn, signedBytes } from '@nexgile/agent-connectors/calls'
+import { eventsIn, listIn, signedBytes, valueAt } from '@nexgile/agent-connectors/calls'
 import { type AppDescription, type AppEvent, type AppSignature, type Examples, type ExchangeExample, type Place, rightsOf, stepsOf, type StartDescription, type StartExample } from '@nexgile/agent-connectors/schema'
 import { asSent, withAt, withRun } from '@nexgile/agent-connectors/testing'
 import type { AskedForStart, AskForStart, EventFound, Json, JsonObject, SentEvent, WaitingStart } from '../../../contracts/index.ts'
@@ -146,8 +146,8 @@ export function startTests(app: AppDescription, examples: Examples, run: { since
       /** As the system signs it. */
       const signedAs = ({ header, form, before = '', time, of }: AppSignature, text: string, { secret = EVENT_SECRET, seconds = NOW.getTime() / 1000 } = {}): Signed => {
         const headers: Record<string, string> = theirHeaders()
-        if (time) headers[time.toLowerCase()] = asWritten(headers[time.toLowerCase()], seconds)
-        const sent = sentWith(headers, new TextEncoder().encode(text))
+        if (typeof time === 'string') headers[time.toLowerCase()] = asWritten(headers[time.toLowerCase()], seconds)
+        const sent = sentWith(headers, new TextEncoder().encode(typeof time === 'object' ? withTimeAt(text, time.at, seconds) : text))
         headers[header.toLowerCase()] = `${before}${createHmac('sha256', secret).update(signedBytes({ of }, sent.headerOf, sent.body, ADDRESS)!).digest(form)}`
         return sent
       }
@@ -194,12 +194,15 @@ export function startTests(app: AppDescription, examples: Examples, run: { since
           signedAs(signature, body, { secret: `${EVENT_SECRET}x` }), other({ [name]: null }), other({ [name]: '' }), other({ [name]: `${right.headers[name]!.slice(0, -4)}AAAA` }), other({ [name]: right.headers[name]!.slice(0, 20) }),
           other({}, new TextEncoder().encode(`${body} `)), other({}, new Uint8Array()),
           ...(signature.before ? [other({ [name]: right.headers[name]!.slice(signature.before.length) })] : []),
-          ...(signature.time ? [other({ [signature.time.toLowerCase()]: '1700000000' }), other({ [signature.time.toLowerCase()]: null })] : []),
+          ...(typeof signature.time === 'string' ? [other({ [signature.time.toLowerCase()]: '1700000000' }), other({ [signature.time.toLowerCase()]: null })] : []),
+          ...(typeof signature.time === 'object' ? [other({}, new TextEncoder().encode(withTimeAt(body, signature.time.at, NOW.getTime() / 1000 + 1)))] : []),
         ]
         // one that was meant for somebody else
         if (signature.of.includes('{address}')) wrong.push({ ...right, address: `${ADDRESS}-too` })
         for (const one of wrong) expect(await events().read('office', 'mine', one, [waiting])).toEqual({ kind: 'not_proven', reason: 'wrong_signature' })
         if (signature.time) for (const minutes of [-6, 6]) expect(await events().read('office', 'mine', signedAs(signature, body, { seconds: NOW.getTime() / 1000 + minutes * 60 }), [waiting])).toEqual({ kind: 'not_proven', reason: 'old_time' })
+        // whoever signs a body without its time sends one that can be sent again at any time
+        if (typeof signature.time === 'object') for (const text of ['{}', '7', 'no json', JSON.stringify(withAt(told, signature.time.at, { at: 1 }))]) expect(await events().read('office', 'mine', signedAs({ ...signature, time: undefined }, text), [waiting])).toEqual({ kind: 'not_proven', reason: 'old_time' })
         expect(await events({ secret: 'short' }).read('office', 'mine', signedAs(signature, body, { secret: 'short' }), [waiting])).toEqual({ kind: 'not_proven', reason: 'short_secret' })
         expect(await events().read('office', 'another', right, [waiting])).toEqual({ kind: 'not_proven', reason: null })
       })
@@ -243,9 +246,12 @@ export function startTests(app: AppDescription, examples: Examples, run: { since
           return JSON.stringify(event.inside === undefined ? changed : withAt(told, event.inside, Buffer.from(JSON.stringify(changed)).toString('base64')))
         }
         if (event.is) expect(await read(withOther(event.is.at, 'something.else'))).toEqual(nothing)
-        for (const odd of ['[]', '{}', 'null', '7']) expect(await read(odd)).toEqual(nothing)
+        // without the time in it, nobody knows when it was signed
+        const isTimed = typeof event.signature?.time === 'object'
+        const undated: EventFound = { kind: 'not_proven', reason: 'old_time' }
+        for (const odd of ['[]', '{}', 'null', '7']) expect(await read(odd)).toEqual(isTimed ? undated : nothing)
         if (event.inside !== undefined) for (const odd of ['', '%', 'bm8gSlNPTg==', '/w==', 7, null]) expect(await read(JSON.stringify(withAt(told, event.inside, odd)))).toEqual(nothing)
-        expect(await read('{"half":')).toEqual({ kind: 'not_json' })
+        expect(await read('{"half":')).toEqual(isTimed ? undated : { kind: 'not_json' })
         expect(await read(body, undefined, [])).toEqual(nothing)
         expect(await read(body, undefined, [{ ...waiting, connection: 'another' }, { ...waiting, version: '999' }, { ...waiting, app: 'another' }])).toEqual(nothing)
         if (event.account !== undefined) {
@@ -298,6 +304,18 @@ function withTime(start: StartDescription, entry: Json, time: string): Json {
   const source = typeof named === 'object' && 'time' in named ? named.time : named
   if (typeof source !== 'string' && !Array.isArray(source)) throw new Error('A time that is made of other things needs a test of its own.')
   return withAt(entry, source, time)
+}
+
+/** The same body with this time in it, as a number where the example has a number. */
+function withTimeAt(text: string, place: Place, seconds: number): string {
+  let body: Json = null
+  try {
+    body = JSON.parse(text) as Json
+  } catch {}
+  const there = valueAt(body, place)
+  if (there === undefined || there === null) return text
+  const time = asWritten(String(there), seconds)
+  return JSON.stringify(withAt(body, place, typeof there === 'number' ? Number(time) : time))
 }
 
 /** A time in the way in which the example has one: as seconds, as thousandths of a second, or as a day with its hour. */

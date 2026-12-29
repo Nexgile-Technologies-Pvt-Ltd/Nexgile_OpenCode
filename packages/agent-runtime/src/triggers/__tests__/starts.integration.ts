@@ -5,7 +5,7 @@ import { StoredFacts } from '../../gateway/facts.ts'
 import { deletePersonalData } from '../../record/index.ts'
 import type { JsonObject } from '../../contracts/index.ts'
 import { getCase, listTriggers, sha256 } from '../../store/index.ts'
-import type { StartResult } from '../index.ts'
+import type { StartForm, StartResult } from '../index.ts'
 import { packageTest } from '../testing/index.ts'
 import { BY_SHOP, KEYS, SHOP, StartsWorld, type TestArea, workflow } from './world.ts'
 
@@ -104,11 +104,19 @@ describe('the form of a start', () => {
     expect(form).toEqual({
       id: 'orders.returns.by-hand', kind: 'manual', title: 'Taken back at the desk', package: 'orders', packageTitle: 'Orders', workflow: 'returns', workflowTitle: 'Take back an order', description: null,
       input: { type: 'object', properties: { order: { type: 'string', maxLength: 2000 }, pieces: { type: 'integer', minimum: 1 }, note: { type: 'string', maxLength: 100000 } }, required: ['order'] },
-      needsPerson: null,
+      needsPerson: null, examples: [{ id: 'comes-back', title: 'An order comes back', input: { order: 'A-1' } }],
     })
     expect(await area.program.starts.form(area.id, 'orders.returns.from-shop')).toMatchObject({ kind: 'api', title: null })
     await area.activate(workflow({ more: '    color: { type: string }\n' }))
     expect(await area.program.starts.form(area.id, 'orders.returns.by-hand')).toMatchObject({ title: null, input: { properties: { color: { type: 'string' } } } })
+  })
+
+  test('has the tests of the workflow as examples, with their titles and inputs', async () => {
+    const example = (id: string, of: string, input: string) => ({ [`tests/${id}.yaml`]: `id: ${id}\ntitle: The test ${id}\nworkflow: ${of}\ninput: ${input}\nexpect: { result: taken }\n` })
+    const refunds = { 'workflows/refunds.yaml': workflow()['workflows/returns.yaml']!.replace('id: returns', 'id: refunds') }
+    await area.activate({ ...workflow(), ...refunds, ...example('two', 'returns', '{ order: A-2, pieces: 2 }'), ...example('one', 'returns', '{ order: A-1 }'), ...example('money', 'refunds', '{ order: A-3 }') })
+    expect(((await area.program.starts.form(area.id, 'orders.returns.by-hand')) as StartForm).examples).toEqual([{ id: 'comes-back', title: 'An order comes back', input: { order: 'A-1' } }, { id: 'one', title: 'The test one', input: { order: 'A-1' } }, { id: 'two', title: 'The test two', input: { order: 'A-2', pieces: 2 } }])
+    expect(((await area.program.starts.form(area.id, 'orders.refunds.by-hand')) as StartForm).examples.map(({ id }) => id)).toEqual(['money'])
   })
 
   test('is not there without an active release, for another area and for a start that nobody has written', async () => {

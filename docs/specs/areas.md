@@ -54,8 +54,8 @@ project are unassigned. Finished and cancelled ones keep their name, as they do 
 
 ## What they see
 
-They find the project in the list, with the line "You work on a part of this project" under its name, and the tabs Specs,
-Work items, Tests, Features, Knowledge and Agent. Lists, counts, boards, search, activity, exports, notifications and their
+They find the project in the list, with the line "You work on a part of this project" under its name, and the pages Requirements,
+Work, Tests, Features, Knowledge and Agent. Lists, counts, boards, search, activity, exports, notifications and their
 home have their part only. Any other page of the project, and any address of something outside, is the page for what does not
 exist: it says the same whether the thing exists or not.
 
@@ -82,8 +82,9 @@ and the one for a spec's features say it as well.
 ## Guests
 
 A [guest](guests.md) can be given a feature **with everything under it**, as Viewer or Commenter, until a day you choose. They
-read and comment on the documents of that part: the features, and the specs that change them. They get no lists, no work
-items and no search, like every guest.
+read and comment on the documents of that part: the features, and the specs that change them. They get no work items and no search of
+the project, like every guest; their own page lists the part as the project holds it. Give it in the feature's **Share** dialog, or in
+the project's settings under **Guests**, **Invite a guest**, **A part of the project**.
 
 ## Not there yet
 

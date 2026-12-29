@@ -1,6 +1,7 @@
 /** OBS-6: questions about runs through HTTP, with the real program, database, rules and record, and a model that says what a script says. */
 import { afterAll, beforeAll, beforeEach, describe, expect, test } from 'bun:test'
 import type { ModelRequest } from '@nexgile/agent-runtime/contracts'
+import { openSecret } from '@nexgile/agent-runtime/secrets'
 import { addStart, giveRole, putTrigger, takeRole } from '@nexgile/agent-runtime/store'
 import { addTestRelease } from '@nexgile/agent-runtime/store/testing'
 import { ManualClock, ScriptedModel, type Reply, type ScriptedAnswer } from '@nexgile/agent-runtime/testing'
@@ -40,7 +41,7 @@ const settings = (features: string) => (text: string) => `${text
 
 beforeAll(async () => {
   t = await createInstallation(settings('runs, run_questions, settings'))
-  program = await t.start({ clock, aroundModels: () => model, runQuestionTimes: { roundMs: 20 } })
+  program = await t.start({ clock, aroundModels: () => model, runQuestionTimes: { roundMs: 20, beatMs: 50 } })
   for (const role of ['administrator', 'operator', 'approver', 'builder', 'auditor', 'employee'] as const) who[role] = await addPerson(program, role, { finance: [role] })
   who.colleague = await addPerson(program, 'colleague', { finance: ['auditor'] })
   abroad = await addPerson(program, 'abroad', { sales: ['administrator'] })
@@ -153,6 +154,20 @@ describe('a question', () => {
     reply = () => answer([], { cannot })
     expect((await ask(question)).answer).toMatchObject({ cannot, sentences: [], facts: [] })
   })
+  test('whoever had a role in the area and has it no more hears nothing of what they were told then', async () => {
+    reply = () => answer(['It was so.'])
+    const { id } = await ask('How many were there?', who.employee, {})
+    ;(clock as unknown as { time: number }).time += 1_000
+    await ask('Again?', who.employee, {})
+    expect(JSON.stringify(model.requests[1]!.messages)).toContain('How many were there?')
+    await t.owner`update run_questions set sees_all = true where id = ${id}`
+    await ask('And now?', who.employee, {})
+    ;(clock as unknown as { time: number }).time -= 1_000
+    expect(JSON.stringify(model.requests[2]!.messages)).toContain('Again?')
+    expect(JSON.stringify(model.requests[2]!.messages)).not.toContain('How many were there?')
+    await call(program, who.employee, 'DELETE', PAGE)
+  })
+
   test('about tomorrow finds nothing, also when the model asks for it', async () => {
     reply = (request, place) => (place === 0 ? look('count_runs', { filter: { from: '2026-12-29' } }) : (expect(told(request)).toContain('This time is still to come'), answer([], { cannot: 'future' })))
     expect((await ask('How many tomorrow?')).answer.cannot).toBe('future')
@@ -183,6 +198,11 @@ describe('rights', () => {
     // nor may they learn of others by a filter with a tag
     reply = (request, place) => (place === 0 ? look('count_runs', { filter: { as_page: true } }) : answer([`${mark(request, /These runs: /)} runs.`]))
     expect(wordsOf(await ask('And with this tag?', who.employee, { tag: 'secret' }))).toEqual(['<count:0> runs.'])
+    const { text } = model.requests.at(-1)!.messages[0] as { text: string }
+    expect(text).toContain('also only those with one tag, which you cannot read')
+    expect(JSON.stringify(model.requests)).not.toContain('secret')
+    // of no runs there is nothing more to say
+    expect(told(model.requests.at(-1)!)).toMatch(/These runs: \{f\d+\}=0 runs\.?\n/)
   })
 
   test.each(['administrator', 'operator', 'approver', 'builder', 'auditor'] as const)('%s sees all runs, a conversation of their own, and nobody else reads it', async (role) => {
@@ -190,6 +210,7 @@ describe('rights', () => {
     reply = (request, place) => (place === 0 ? look('count_runs', {}) : answer([`${mark(request, /These runs: /)} runs.`]))
     const asked = await ask(`I am the ${role}`, who[role], {})
     expect(wordsOf(asked)).toEqual(['<count:152> runs.'])
+    expect((model.requests[0]!.messages[0] as { text: string }).text).toContain('The person sees every run of this area.')
     const other = (await call(program, who.colleague, 'GET', PAGE)).body
     expect(other.questions).toEqual([])
     expect((await call(program, who.colleague, 'POST', `${PAGE}/${asked.id}/stop`)).status).toBe(404)
@@ -254,6 +275,13 @@ describe('the rules of the area', () => {
     expect(JSON.stringify(model.requests)).not.toMatch(/eva\.example|asked before today/)
   })
 
+  test('hold back an answer too', async () => {
+    reply = () => answer(['Ask eva.example@acme.test.'])
+    expect((await ask('Whom can I ask?')).answer.sentences).toEqual(['Ask eva.example@acme.test.'])
+    await change({ places: { to_model: { email: 'refuse' }, to_system: { email: 'refuse' } } })
+    expect(await ask('Whom can I ask?')).toMatchObject({ state: 'failed', reason: 'held_back', calls: 1, answer: null })
+  })
+
   test('a stop of the area ends it before the next call, and one of the model too', async () => {
     const by = { kind: 'person', id: who.operator.id } as const
     let set: { stop: { stopId: string } } | undefined
@@ -309,6 +337,18 @@ describe('a model that does not do its work', () => {
     for (const { tools } of model.requests.slice(6)) expect(tools.map(({ name }) => name)).toEqual(['answer'])
   })
 
+  test('writes its answer after it has read what a tool says, which comes marked as data', async () => {
+    reply = (request, place) => (place === 0 ? looks(['count_runs', {}], ['answer', { language: 'en', sentences: ['None at all.'] }]) : answer([`${mark(request, /These runs: /)} runs.`]))
+    const asked = await ask('How many?')
+    expect([asked.calls, wordsOf(asked)[0]]).toEqual([2, expect.stringMatching(/^<count:\d+> runs\.$/)])
+    expect(told(model.requests[1]!)).toContain('Read first what the other tools say.')
+    expect(told(model.requests[1]!)).toMatch(/^<(data-[0-9a-f]+) source="count_runs">\n[^]*\n<\/\1>/)
+    // of all that was looked up the row keeps the numbers alone
+    const [row] = (await t.owner`select ciphertext, key_id from run_questions where id = ${asked.id}`) as Array<{ ciphertext: Buffer; key_id: string }>
+    const kept = openSecret(program.runtime.settings.encryptionKeys, ['run_question', 'finance', asked.id], { ciphertext: row!.ciphertext, keyId: row!.key_id })
+    expect(JSON.parse(kept)).toMatchObject({ steps: [], passed: null, text: 'How many?' })
+  })
+
   test('is told what was wrong with a call, and goes on', async () => {
     reply = (request, place) => {
       if (place === 0) return looks(['count_runs', { filter: { tool: 'erp' } }], ['count_runs', { by: 'person' }], ['open_run', { run: 'f99' }], ['compare_times', { what: 'time', since: 'Friday' }])
@@ -339,6 +379,17 @@ describe('asking', () => {
     await program.runtime.runQuestions.idle()
     expect(await ended(id, who.operator)).toMatchObject({ state: 'stopped', reason: null, answer: null })
     expect(model.requests).toHaveLength(1)
+  })
+  test('that was stopped at another copy of the program ends the call of the model that is on its way here', async () => {
+    const isBroken = Promise.withResolvers<true>()
+    reply = (_, __, signal) => new Promise((_, no) => signal!.addEventListener('abort', () => (isBroken.resolve(true), no(signal!.reason))))
+    const id = crypto.randomUUID()
+    await call(program, who.operator, 'POST', PAGE, { id, text: 'How many?', filter: {} })
+    while (model.requests.length === 0) await Bun.sleep(5)
+    await t.owner`update run_questions set state = 'stopped', ended_at = asked_at, taken_until = null where id = ${id}`
+    expect(await Promise.race([isBroken.promise, Bun.sleep(3_000)])).toBe(true)
+    await program.runtime.runQuestions.idle()
+    expect(await ended(id, who.operator)).toMatchObject({ state: 'stopped', reason: null })
   })
   test('needs a text, and a filter that the page knows', async () => {
     for (const [body, field] of [[{ text: ' ' }, 'text'], [{ text: 'x'.repeat(501) }, 'text'], [{ text: 'x', filter: { colour: 'red' } }, 'filter'], [{ text: 'x', filter: { last: '8d' } }, 'filter.last'], [{ text: 'x', id: '1' }, 'id']] as const) {

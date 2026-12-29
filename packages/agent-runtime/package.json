@@ -11,7 +11,7 @@
     "./*": "./src/*/index.ts"
   },
   "scripts": {
-    "typecheck": "tsc --noEmit",
+    "typecheck": "NODE_OPTIONS=--max-old-space-size=8192 tsc --noEmit",
     "test": "bun test src",
     "lint": "eslint src/ security/"
   },
@@ -28,6 +28,7 @@
     "@nexgile/agent-ontology": "workspace:*",
     "@nexgile/agent-spec": "workspace:*",
     "@nexgile/db": "workspace:*",
+    "@nexgile/document-systems": "workspace:*",
     "@nexgile/file-readers": "workspace:*",
     "@nexgile/redaction": "workspace:*",
     "@nexgile/text-recognition": "workspace:*",

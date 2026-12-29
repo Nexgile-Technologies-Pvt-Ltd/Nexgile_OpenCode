@@ -5,7 +5,7 @@
  * Run by `bun run test:platform` with TEST_DATABASE_URL.
  */
 import { afterAll, beforeAll, describe, expect, setDefaultTimeout, test } from 'bun:test'
-import { GuestDocuments, ProjectGuests, SpecPersonSees, type SpecAreaReaders } from '@nexgile/platform-client'
+import { GuestDocumentDetail, GuestDocuments, ProjectGuests, SpecPersonSees, type SpecAreaReaders } from '@nexgile/platform-client'
 import type { Person } from '../../../../test/helpers/two-orgs.ts'
 import { FlagService, staticFlagSource } from '../../../flags/flags.ts'
 import { areaWorld, traces, type AreaWorld } from './world.ts'
@@ -94,6 +94,62 @@ describe('a guest with everything of a feature', () => {
     expect([v.sees, v.areas, v.features.count, v.specs.count, v.shared.items.map((d) => [d.id, d.kind])]).toEqual(['documents', [], 0, 0, [[s.features.shipping, 'feature']]])
     expect((await invite({ documentIds: [s.features.shipping], withArea: true })).status).toBe(201)
     expect(await mine()).toEqual(ofShipping())
+  })
+
+  describe('what they find (QAL-2)', () => {
+    const list = async () => GuestDocuments.parse((await s.w.call(gina, 'GET', s.org('/guest/documents'))).body).items
+    const page = async (id: string) => {
+      const res = await s.w.call(gina, 'GET', s.org(`/guest/documents/${id}`))
+      expect([res.status, traces(s, res.text)]).toEqual([200, []])
+      return GuestDocumentDetail.parse(res.body)
+    }
+
+    test('the documents in the order of the project, each under its feature; the feature of another part is not mentioned', async () => {
+      const { shipping, parcels } = s.features
+      const [both, own] = [s.both.docs, s.shipping.docs]
+      expect((await list()).map((d) => [d.documentId, d.underId])).toEqual([
+        [shipping, null], ...[both.requirements, both.design, both.tasks].map((id) => [id, shipping]),
+        [parcels, shipping], ...[own.requirements, own.design, own.tasks].map((id) => [id, parcels]),
+      ])
+      const at = await page(own.design!)
+      const ids = (places: ReadonlyArray<{ documentId: string }>) => places.map((p) => p.documentId)
+      expect([ids(at.around.above), ids(at.around.beside), at.around.below]).toEqual([[shipping, parcels], [own.requirements!, own.design!, own.tasks!], []])
+      expect(ids((await page(shipping)).around.below)).toEqual([both.requirements!, parcels])
+    })
+
+    test('a document that still holds the words it began with says so; after somebody wrote it, it does not', async () => {
+      const written = async () => new Map((await list()).map((d) => [d.documentId, d.written]))
+      const { requirements, tasks } = s.shipping.docs
+      const before = await written()
+      expect([before.get(requirements!), before.get(tasks!)]).toEqual([true, false])
+      expect([(await page(tasks!)).written, (await page(requirements!)).around.beside.map((p) => p.written)]).toEqual([false, [true, true, false]])
+      await s.w.t.admin`update spec_documents set markdown = ${'# Tasks\n\n- [ ] 1. Print the label\n'}, revision = revision + 1 where id = ${tasks!}`
+      expect((await written()).get(tasks!)).toBe(true)
+    })
+
+    test('a link to a document of theirs leads there, also as an address of a page; one to any other says nothing', async () => {
+      const [{ slug }] = (await s.w.t.admin`select slug::text as slug from organizations where id = ${s.A}`) as [{ slug: string }]
+      const at = `/o/${slug}/specs/${s.project.key}`
+      const origin = new URL(s.w.config.publicUrl).origin
+      const from = s.shipping.docs.requirements!
+      const links: Array<[href: string, target: string | null, theirs: string | null]> = [
+        ['design.md#label', s.shipping.docs.design!, s.shipping.docs.design!],
+        ['../pricing/requirements.md', s.pricing.docs.requirements!, null],
+        [`${at}/features/shipping`, null, s.features.shipping],
+        [`${origin}${at}/s/${s.both.slug}/design#a`, null, s.both.docs.design!],
+        [`${at}/s/${s.both.slug}`, null, s.both.docs.requirements!],
+        [`${at}/features/pricing`, null, null],
+        [`${at}/s/${s.pricing.slug}/design`, null, null],
+        [`https://elsewhere.test${at}/features/shipping`, null, null],
+        [`${at}/features/never`, null, null],
+        ['https://example.com', null, null],
+      ]
+      await s.w.t.admin`delete from spec_document_links where document_id = ${from}`
+      for (const [i, [href, target]] of links.entries())
+        await s.w.t.admin`insert into spec_document_links (id, org_id, project_id, document_id, position, kind, href, target_document_id) values (${Bun.randomUUIDv7()}, ${s.A}, ${s.project.id}, ${from}, ${i}, ${target ? 'document' : 'external'}, ${href}, ${target})`
+      const told = await page(from)
+      expect(told.links.toSorted((a, b) => a.href.localeCompare(b.href))).toEqual(links.flatMap(([href, , theirs]) => (theirs ? [{ href, documentId: theirs }] : [])).toSorted((a, b) => a.href.localeCompare(b.href)))
+    })
   })
 
   test('is not given while the switch is off; who has it keeps it', async () => {

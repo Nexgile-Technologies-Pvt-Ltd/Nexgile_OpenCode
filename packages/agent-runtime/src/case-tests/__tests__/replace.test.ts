@@ -52,6 +52,24 @@ describe('the same value has the same made-up one', () => {
     })
   })
 
+  test('a family name that reads like a thing: the address says that it is somebody, and so does the end of a letter', async () => {
+    const out = await replaced({
+      letter: 'By when is my invoice due? Greetings, Petra Geld, petra.geld84@mailhaus.test',
+      note: 'Geld, Petra hat angerufen. Petra Geld wartet.',
+      end: 'Wann ist die Rechnung fällig?\n\nMit freundlichen Grüßen\nUwe Rechnung',
+      desk: 'uwe.service@mailhaus.test',
+      money: 'Das Geld ist da. The order is paid.',
+    }, { days: 0 })
+    expect(out.letter).toBe('By when is my invoice due? Greetings, Ada Muster, ada.muster84@example.test')
+    expect(out.note).toBe('Muster, Ada hat angerufen. Ada Muster wartet.')
+    expect(out.end).toMatch(/Grüßen\nBen Beispiel$/)
+    // the word for a desk stays, and nobody makes a name of it
+    expect(out.desk).toBe('ben.service@example.test')
+    expect(out.money).toEndWith('The order is paid.')
+    // only the address names the family
+    expect((await replaced({ text: 'Petra hat angerufen.', from: 'petra.geld@mailhaus.test' })).from).toBe('ada.muster@example.test')
+  })
+
   test('two people of one family keep one family name, and others have another', async () => {
     const out = await replaced({ text: 'Petra Haferkamp und Uwe Haferkamp haben Frau Rautenberg geschrieben.' })
     const [petra, uwe, clerk] = /^(.+) und (.+) haben Frau (.+) geschrieben\.$/.exec(out.text)!.slice(1)

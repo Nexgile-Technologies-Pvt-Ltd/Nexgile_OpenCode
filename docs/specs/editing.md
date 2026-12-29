@@ -25,9 +25,9 @@ A spec document opens at `/o/<org>/specs/<project>/s/<spec>/<document>` (for exa
 shows, from top to bottom: the mode picker, the status line, the people in the document, any banner, the document
 itself, and beside it the outline (one entry per heading; choosing one puts the cursor there) and the side panels.
 
-### The page on the new screens
+### The page of a document
 
-With the new screens (the switch `specs.new_screens`, plan #1848) every document is shown in a page of three parts beside the project's
+Every document is shown in a page of three parts beside the project's
 menu: a spec with its contracts, its plan and what it touches, a feature, a design, a component of the design, a product or steering
 document, a skill, and a page of the knowledge. The bar, the tree, the tabs and the first line of the text stand at the same place for
 all of them. The page itself does not scroll, each part does (`editor/DocumentFrame.tsx`):
@@ -94,9 +94,9 @@ Every document has the same four tabs, each named by what you ask (`editor/side-
   `side-panel-places.test.ts` fails. `showSpecSidePanel(id)` opens the tab and goes to the section. What a tab says of itself is given with
   `useSideTabMark`. A page without a document gives `DocumentFrame` its `tabsWithWords` (`TABS_WITHOUT_DOCUMENT`).
 
-### Where everything is on the new screens
+### Where everything is
 
-Above the text stands one bar, the same on every document (`editor/DocumentPageBar.tsx`), and no toolbar.
+Above the text stands one bar, the same on every document (`editor/DocumentPageBar.tsx`).
 
 | Place | What is there |
 |---|---|
@@ -217,7 +217,7 @@ stay as written.
 Markdown tables (the GitHub kind) show as tables (EDT-4): the Measures of success table of a product doc, or any table
 someone writes, imports or pastes at the top level of a document. A table inside a list or a quote stays a raw block.
 
-- **Insert table** in the document's toolbar (Editing) adds a table of three columns, a header row and two rows, after
+- **Insert table** in the document's menu (Editing) adds a table of three columns, a header row and two rows, after
   the block the caret is in (or in place of an empty paragraph), with the caret in its first cell.
 - **Keys in a cell.** Tab goes to the next cell, and in the last cell adds a row; Shift+Tab goes back. Enter goes to
   the cell below, and in the last row adds a row: a cell's Markdown is one line, so Enter never splits a cell, and
@@ -309,7 +309,7 @@ Type `@` at the start of a line, or after a space or an opening bracket, to ment
 design documents, skills), work items (by title, by key such as `NEX-41`, or by its number), knowledge files (the project's and the
 organisation's), feedback items and themes, at most eight of each, grouped by kind. Arrow keys move, Enter chooses,
 Escape closes the picker and keeps the `@` as typed. An `@` inside a word (an email address such as
-`ana@example.com`) or in code never opens it. **Mention** in the document toolbar, under **Share**, opens the same picker, and puts the
+`ana@example.com`) or in code never opens it. **Mention** in the document's menu, under **Add to the text**, opens the same picker, and puts the
 mention at the cursor.
 
 Choosing a document offers its headings next: **Whole document**, then each heading in order (Backspace or **Back**

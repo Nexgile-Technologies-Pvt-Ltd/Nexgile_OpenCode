@@ -1,9 +1,10 @@
 /** What is different between two versions of an organisation's rules, line by line, for whoever has to approve one. */
 import type { OrganizationRules } from './rules.ts'
+import { sourcesRuleOf } from './sources.ts'
 import { CONTENT_HARMS, CONTENT_PLACES, CONTENT_SHAPES, type ContentHarm, type ContentPlace, HARM_LEVELS, harmLevels, type HarmLevel, type HarmRule, ORDER_MARKS, USUAL_CHECK_PLACES, USUAL_TOPIC_PLACES } from './words.ts'
 
 /** Which part of the rules a change is in. The words are stored nowhere, and the page has a sentence for each. */
-export const RULES_PARTS = ['kind', 'mark', 'harm', 'harm_away', 'harm_says', 'harm_tell', 'own', 'topic', 'readable', 'shown', 'outside', 'check', 'model', 'label'] as const
+export const RULES_PARTS = ['kind', 'mark', 'harm', 'harm_away', 'harm_says', 'harm_tell', 'own', 'topic', 'readable', 'shown', 'outside', 'sources', 'sources_below', 'check', 'model', 'label'] as const
 export type RulesPart = (typeof RULES_PARTS)[number]
 
 export interface RulesChange {
@@ -74,6 +75,9 @@ export function changesOfRules(before: OrganizationRules, after: OrganizationRul
   list('readable', a.readable, b.readable)
   for (const what of CONTENT_SHAPES) line({ part: 'shown', what }, a.shownToPeople?.some((one) => one === what) ? 'yes' : null, b.shownToPeople?.some((one) => one === what) ? 'yes' : null)
   line({ part: 'outside' }, a.outsideCheckFails, b.outsideCheckFails)
+  const [asked, asks] = [a.sources && sourcesRuleOf(a.sources), b.sources && sourcesRuleOf(b.sources)]
+  if (Number(asked?.least) !== Number(asks?.least)) line({ part: 'sources' }, asked?.least, asks?.least)
+  line({ part: 'sources_below' }, asked?.below, asks?.below)
 
   const ids = [...new Set([...Object.keys(before.checks ?? {}), ...Object.keys(after.checks ?? {})])]
   for (const what of ids) {

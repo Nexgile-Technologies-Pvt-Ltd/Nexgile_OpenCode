@@ -77,7 +77,7 @@ Archiving a project (`project.delete`) is a project owner's right, and also ever
 ## Sharing one document
 
 A project's Owners and Admins (`members.manage`) can share one document with a member of the organisation whose
-project role does not cover it (EDT-7): **Share** in the document's toolbar, or
+project role does not cover it (EDT-7): **Share** in the bar over the document, or
 `PUT /api/v1/orgs/:orgId/documents/:documentId/shares/:userId` with `{ "role": "commenter" }` or `"viewer"`. The
 person finds it under **Shared with me** on the Specs home and opens it at `/o/<org>/specs/shared/<documentId>`.
 
@@ -127,7 +127,7 @@ For which countries, customers or editions a project's one text is written (SCP-
 them; Editors and above change the list. Guests and people with a part of the project do not see it, because it may name
 customers.
 
-## Questions for people
+## Question sets
 
 What people of each role are asked, and what they said (SCP-6, [question-sets.md](question-sets.md#who-may-do-what)):
 Editors and above write, send and close the questions, read the answers and decide what follows. Asking somebody outside

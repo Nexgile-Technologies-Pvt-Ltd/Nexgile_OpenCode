@@ -270,7 +270,10 @@ export class CheckedWorkflow {
       if (step.kind === 'improve') this.scored(step, place)
     }
     else if (step.kind === 'classify' || step.kind === 'rank') missing('model', this.pkg.models?.models ?? {}, step.model)
-    else if (step.kind === 'workflow') missing('workflow', this.pkg.workflows, step.workflow)
+    else if (step.kind === 'workflow') {
+      if (step.package !== undefined) throw new CannotRun(`${place}: this version of the Runtime cannot start a workflow of another package ("${step.package}") yet.`)
+      missing('workflow', this.pkg.workflows, step.workflow)
+    }
     else if (step.kind === 'rule') this.rule(step.rule)
     else if (step.kind === 'script') missing('script', this.pkg[step.language], step.script)
     else if (step.kind === 'write-file' && step.template !== undefined) missing('template', this.pkg.templates, step.template)

@@ -183,7 +183,7 @@ function builds(body: unknown): FakeTurn {
 /** What stands in the way of the first run: the model's provider refuses, because nothing is paid. */
 const NO_CREDIT = 'Your credit balance is too low to use this model.'
 /** What the engine makes of it (`packages/shared/src/agent/errors.ts`), and she reads. */
-export const NOT_PAID = 'Your account has a billing issue. Check your provider account status.'
+export const NOT_PAID = 'The account behind this AI connection has a billing issue.'
 
 export interface NewShop {
   /** Answers every request of the walk. */

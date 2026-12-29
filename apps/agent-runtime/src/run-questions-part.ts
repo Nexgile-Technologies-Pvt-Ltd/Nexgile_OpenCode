@@ -30,13 +30,14 @@ const ROUND_MS = 5_000
 /** A question is gone soon after midnight in the area. */
 const CLEAN_MS = 10 * 60_000
 
-export function createRunQuestions({ settings, areaSettings, store, releases, models, stops, labelsOf, rules, programId, clock, log }: RunQuestionsBase, { roundMs = ROUND_MS }: { roundMs?: number } = {}): { runQuestions: RunQuestionDesk; part: Part } {
+export function createRunQuestions({ settings, areaSettings, store, releases, models, stops, labelsOf, rules, programId, clock, log }: RunQuestionsBase, { roundMs = ROUND_MS, beatMs }: { roundMs?: number; beatMs?: number } = {}): { runQuestions: RunQuestionDesk; part: Part } {
   const isOn = (area: string): boolean => hasFeature(settings, area, 'run_questions') && hasFeature(settings, area, 'runs')
   const runQuestions = new RunQuestionDesk({
     store, clock, models, stops, labelsOf, keys: settings.encryptionKeys, program: programId,
     settingOf: (area) => (isOn(area) ? areaSettings.of(area, 'runQuestions') : null),
     checksWith: (values) => createContentChecks({ ...rules, values }),
     looksFor: (wanted) => looksFor({ store, releases, log }, wanted),
+    ...(beatMs !== undefined && { beatMs }),
     onError: (error, { areaId, question }) => log.warn('run_question_failed', { area: areaId, question, ...errorWords(error) }),
   })
   const areas = settings.areas.map(({ id }) => id).filter(isOn)

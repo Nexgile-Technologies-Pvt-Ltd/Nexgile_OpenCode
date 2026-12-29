@@ -15,6 +15,8 @@ export interface SwitchRowProps {
   problem: string | null
   /** For the tests and the styles: `data-calculate="on"`. */
   mark: string
+  /** One word behind the name, such as what kind of tool it is. */
+  badge?: string
   onTurn(): void
   /** The button that opens the rest. Null: nothing can be opened, or it has to stay open. */
   more: { words: string; label: string } | null
@@ -23,7 +25,7 @@ export interface SwitchRowProps {
   children: ReactNode
 }
 
-export function SwitchRow({ name, about, isOn, disabled, problem, mark, onTurn, more, isOpen, onOpen, children }: SwitchRowProps) {
+export function SwitchRow({ name, about, isOn, disabled, problem, mark, badge, onTurn, more, isOpen, onOpen, children }: SwitchRowProps) {
   const id = useId()
   return (
     <div className="flex min-w-0 flex-col gap-2 border-t border-border pt-2" {...{ [`data-${mark}`]: isOn ? 'on' : 'off' }}>
@@ -39,6 +41,7 @@ export function SwitchRow({ name, about, isOn, disabled, problem, mark, onTurn, 
           <p id={`${id}-name`} className="wrap-anywhere">{name}</p>
           <p id={`${id}-about`} className="text-label-sm text-secondary wrap-anywhere">{about}</p>
         </div>
+        {badge && <span className="shrink-0 rounded-full bg-success/10 px-2 py-0.5 text-label-sm text-[color:var(--success-text)]">{badge}</span>}
         {more && (
           <button
             type="button" aria-expanded={isOpen} aria-controls={`${id}-more`} aria-label={more.label} onClick={onOpen}

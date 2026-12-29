@@ -15,8 +15,10 @@ import { usePeriodicRefresh } from '../../settings/components/use-periodic-refre
 import type { CurrentOrg } from '../../shell/OrgRoute'
 import { usePageHeadingFocus } from '../../shell/page-heading'
 import { navigateShell } from '../../shell/router'
+import { useSession } from '../../shell/session'
 import { AGENT_DRAWER_ID } from '../agent/chat/AgentDrawer'
 import { agentShortcutLabel, toggleAgentDrawer, useAgentDrawer } from '../agent/chat/drawer-state'
+import { mayConnect } from '../agent/missing-ai'
 import type { RowAction, RowWords } from '../components/ListRow'
 import { PageBar } from '../components/PageBar'
 import { SkeletonRows, SpecsProblemNotice } from '../components/parts'
@@ -33,8 +35,8 @@ import { specsProblem } from '../specs-errors'
 import { LEARNING_ENTRY } from './learning-model'
 import { automationProblem, AUTOMATIONS_REFRESH_MS, runReasonWords, triggersOf, triggersText } from './model'
 import { costWords, doneWords, LINE_KEYS, lineProblem, otherEntries, ownAutomations } from './overview-model'
-import { FailingOnes, Figures, Lines, MiniBars, type LinesProps } from './OverviewParts'
-import { orgAutomationsSettingsPath, PauseBanner, StateBadge } from './parts'
+import { AskedOnes, FailingOnes, Figures, Lines, MiniBars, type LinesProps } from './OverviewParts'
+import { orgAutomationsSettingsPath, PauseBanner, PendingBadge, StateInList } from './parts'
 import { ProposalsBox, type ProposalsBoxProps } from './ProposalsBox'
 import { RecommendedSection, UpdateBadge } from './RecommendedParts'
 import { useRecommended } from './use-recommended'
@@ -58,6 +60,13 @@ const TRIGGER_ICONS: Partial<Record<AutomationTriggerType, LucideIcon>> = {
   work_item_status: SquareCheck,
 }
 
+/** Whether it is on, and one thing more: who has to take it over, or that its Recommended one has a newer version. */
+export function automationChips(a: Automation, me: string | null): NonNullable<RowWords['chips']> {
+  const state = <StateInList key="state" automation={a} />
+  if (a.pendingRunAs) return [state, <PendingBadge key="pending" automation={a} me={me} />]
+  return a.recommended?.updateAvailable ? [state, <UpdateBadge key="update" />] : [state]
+}
+
 interface Read {
   overview: AutomationOverview
   items: Automation[]
@@ -70,9 +79,11 @@ export function AutomationsHome({ org, project, client }: { org: CurrentOrg; pro
   const locale = i18n.language || 'en'
   const heading = usePageHeadingFocus()
   const drawer = useAgentDrawer()
+  const { session } = useSession()
+  const me = session?.user.id ?? null
   const [state, setState] = useState<State>({ status: 'loading' })
   const [repositories, setRepositories] = useState<ReadonlyMap<string, string>>(new Map())
-  const [connected, setConnected] = useState<Array<{ id: string; fullName: string }> | null>(null)
+  const [connected, setConnected] = useState<Array<{ id: string; fullName: string }> | 'failed' | null>(null)
   const [busy, setBusy] = useState<AutomationLineId | null>(null)
   const busyRef = useRef(false)
   const [asking, setAsking] = useState<AutomationLineId | null>(null)
@@ -113,7 +124,7 @@ export function AutomationsHome({ org, project, client }: { org: CurrentOrg; pro
         setRepositories(new Map(page.items.map((r) => [r.gitRepositoryId, r.fullName])))
         setConnected(hostedRepositories(page.items).filter((r) => !r.removed).map((r) => ({ id: r.gitRepositoryId, fullName: r.fullName })))
       },
-      () => live && setConnected([]),
+      (error: unknown) => live && setConnected(specsProblem(error).retryable ? 'failed' : []),
     )
     return () => {
       live = false
@@ -189,7 +200,7 @@ export function AutomationsHome({ org, project, client }: { org: CurrentOrg; pro
       href: automationPath(org.slug, project.key, a.id),
       symbol: <Icon aria-hidden="true" className="size-4 text-foreground/70" />,
       second: triggersText(triggersOf(a), locale, (key, values) => t(key, values), (id) => repositories.get(id) ?? null),
-      chips: a.recommended?.updateAvailable ? [<StateBadge key="state" automation={a} />, <UpdateBadge key="update" />] : [<StateBadge key="state" automation={a} />],
+      chips: automationChips(a, me),
       facts: facts ? [cost ? `${done} · ${cost}` : done, <MiniBars key="bars" days={facts.days} firstDay={overview.firstDay} />] : [],
       actions,
     }
@@ -238,7 +249,7 @@ export function AutomationsHome({ org, project, client }: { org: CurrentOrg; pro
               entries: [
                 { id: 'runs', label: t('specs.automations.home.allRuns'), icon: List, href: automationRunsPath(org.slug, project.key) },
                 { id: 'search', label: t('specs.search.box.label'), icon: Search, shortcut: searchShortcutLabel(isMac), onSelect: openSearch },
-                { id: 'pause', label: t('specs.automations.home.pauseAll'), icon: Pause, href: orgAutomationsSettingsPath(org.slug) },
+                mayConnect(org) && { id: 'pause', label: t('specs.automations.home.pauseAll'), icon: Pause, href: orgAutomationsSettingsPath(org.slug) },
               ],
             },
           ]}
@@ -250,6 +261,7 @@ export function AutomationsHome({ org, project, client }: { org: CurrentOrg; pro
       {ready && (
         <div className="flex min-w-0 flex-col gap-4 sm:gap-5" data-automations="" data-automations-home="">
           <PauseBanner pause={ready.orgPause} orgSlug={org.slug} />
+          <AskedOnes automations={ready.items} me={me} orgSlug={org.slug} projectKey={project.key} />
           {isBare ? (
             <PlaceEmpty
               place="automations"

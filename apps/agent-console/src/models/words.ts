@@ -1,7 +1,9 @@
 /** What the page of the models says, in the words of the reader. */
 import type { TextKey, Texts } from '../i18n/index.ts'
 import { visible } from '../ui/outside.ts'
+import { dateIn, dayIn } from '../ui/time.ts'
 import type { Connection, ModelOfRole, Role, StepInReason } from './draft.ts'
+import type { Price } from './standing.ts'
 
 const tagOf = (language: Texts['language']): string => (language === 'en' ? 'en-GB' : 'de-DE')
 export const numberIn = (language: Texts['language'], value: number): string => new Intl.NumberFormat(tagOf(language), { maximumFractionDigits: 2 }).format(value)
@@ -51,7 +53,22 @@ export function canText({ t }: Pick<Texts, 't'>, { kind, signsInAs, good }: Pick
 
 export const valueNames = ({ t, language }: Texts, values: ModelOfRole['doesNotTake']): string => listIn(language, values.map((value) => t(value === 'top_p' ? 'models.topP' : 'models.temperature')), 'conjunction')
 export const namesIn = ({ language }: Pick<Texts, 'language'>, names: readonly string[]): string => listIn(language, names.map(visible), 'conjunction')
-export const priceText = ({ t }: Pick<Texts, 't'>, price: { input: string; output: string }): string => t('models.price', { input: price.input, output: price.output })
+/** `2.50`, and `2,50` in German. The whole of it: nobody rounds what a model costs. */
+const dollarsIn = (language: Texts['language'], price: string): string =>
+  new Intl.NumberFormat(tagOf(language), { minimumFractionDigits: 2, maximumFractionDigits: 9 }).format(price as `${number}`)
+export const amountsOf = ({ language }: Pick<Texts, 'language'>, { input, output }: { input: string; output: string }) => ({ input: dollarsIn(language, input), output: dollarsIn(language, output) })
+
+/** `USD 2.50 in, 10.00 out (list of 21 Dec 2026)`, and no line ends between an amount and its words. `listDay`: the day of the list that comes with the Runtime. */
+export function priceText(texts: Texts, price: Price, listDay: string, timeZone: string): string {
+  const { t, language } = texts
+  const from =
+    price.from === 'new' ? t('models.price.from.new')
+    : price.from === 'list' ? t('models.price.from.list', { day: dayIn(language, listDay) })
+    : price.changed ? t('models.price.from.page', { day: dateIn(language, Date.parse(price.changed.at), timeZone) })
+    : t('models.price.from.file')
+  const isFree = Number(price.input) === 0 && Number(price.output) === 0
+  return `${isFree ? t('models.price.free') : t('models.price', amountsOf(texts, price))} (${from})`
+}
 
 /** What a role is for, when it has no agents by itself. */
 export function roleUse({ t }: Pick<Texts, 't'>, { role, agents, writes }: Role, hasMainList: boolean): string {

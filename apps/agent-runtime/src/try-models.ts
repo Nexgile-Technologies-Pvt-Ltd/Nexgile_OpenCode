@@ -4,7 +4,7 @@
  * sorts what was found says which of two texts answers a question. It needs no running Runtime and no database, and writes nothing. docs/agents/models.md is the guide.
  */
 import { systemClock } from '@nexgile/agent-runtime/clock'
-import { askOne, azureTokens, callsTheTool, connectionsIn, EMBEDDING_ROLE, isRoleOfSearch, localSecrets, type ModelChoice, type ModelLine, type ModelLines, type ModelQuestion, modelsInOrder, modelsOfLevels, type ModelTried, SORTING_ROLE, tryOne } from '@nexgile/agent-runtime/models'
+import { askOne, azureTokens, callsTheTool, connectionsIn, EMBEDDING_ROLE, isRoleOfSearch, localSecrets, type ModelChoice, type ModelLine, type ModelLines, type ModelQuestion, modelsInOrder, PRICE_LIST, pricesFor, modelsOfLevels, type ModelTried, SORTING_ROLE, tryOne } from '@nexgile/agent-runtime/models'
 import { createVectorModels, type SearchModelTried, trySorting, tryVectors } from '@nexgile/agent-runtime/search'
 import type { Output } from './main.ts'
 import { openOutside, type Environment } from './models-part.ts'
@@ -17,6 +17,8 @@ interface Asked {
   name: string
   /** Every place that uses this model on this connection: it is asked once for all of them. */
   usedAs: string[]
+  /** As each of these places names it: two of them can have another price. */
+  choices: ModelChoice[]
 }
 
 /** Where each model of a role stands. */
@@ -35,8 +37,8 @@ function modelsOf({ areas }: Settings['models']): Asked[] {
       const key = `${isRoleOfSearch(role) ? role : ''} ${name}`
       const known = found.get(key)
       const usedAs = `${area}.${role}${place}`
-      if (known) known.usedAs.push(usedAs)
-      else found.set(key, { area, role, chosen, name, usedAs: [usedAs] })
+      if (known) (known.usedAs.push(usedAs), known.choices.push(chosen))
+      else found.set(key, { area, role, chosen, name, usedAs: [usedAs], choices: [chosen] })
     }
   }
   return [...found.values()]
@@ -70,6 +72,13 @@ const ASKED: Record<Exclude<ModelQuestion, 'answers' | 'tool' | 'vectors' | 'sor
 const STATES: Record<ModelLine['state'], string> = { yes: 'yes', no: 'no', not_tested: 'not tested' }
 const lineOf = (asked: string, { state, message, ms }: ModelLine): string => `       ${asked}: ${STATES[state]}${state === 'yes' && ms !== null ? `, ${inSeconds(ms)} seconds` : ''}${message === null ? '' : `. ${message}`}`
 
+/** What the page says beside the name of the model. Without a price the first line says that it is not known. */
+async function pricesOf(settings: Settings, { area, choices }: Asked): Promise<string[]> {
+  const connections = connectionsIn(settings.models, area)
+  const found = await Promise.all(choices.map((one) => pricesFor(connections[one.connection]!, one)))
+  return [...new Set(found.flatMap(({ prices }) => (prices ? [`       price: ${prices.input} in and ${prices.output} out, in US dollars for one million tokens (${prices.from === 'list' ? `list of ${PRICE_LIST.day}` : 'settings file'})`] : [])))]
+}
+
 /** The answer is the exit code: 1 when one of them does not answer. */
 export async function tryModels(settings: Settings, output: Output, env: Environment, signal = new AbortController().signal): Promise<number> {
   const asked = modelsOf(settings.models)
@@ -92,13 +101,15 @@ export async function tryModels(settings: Settings, output: Output, env: Environ
   const vectors = createVectorModels({ connectionsOf: (area) => connectionsIn(settings.models, area), choiceOf: (area) => settings.models.areas[area]?.[EMBEDDING_ROLE], sortingChoiceOf: (area) => settings.models.areas[area]?.[SORTING_ROLE], secrets, network, azure, clock: systemClock })
   let isAllGood = true
   try {
-    for (const { area, role, chosen, name, usedAs } of asked) {
+    for (const one of asked) {
+      const { area, role, chosen, name, usedAs } = one
       const { isGood, text, lines } =
         role === EMBEDDING_ROLE ? ofSearch(await tryVectors(vectors, area, signal))
         : role === SORTING_ROLE ? ofSearch(await trySorting(vectors, area, signal))
         : wordsOf(await tryOne(ask, area, connectionsIn(settings.models, area), chosen, { signal }))
       isAllGood &&= isGood
       output.out(`${isGood ? 'ok    ' : 'FAILED'} ${name} (${usedAs.join(', ')}): ${text}`)
+      for (const line of await pricesOf(settings, one)) output.out(line)
       for (const [question, asked] of Object.entries(ASKED)) if (lines[question as ModelQuestion]) output.out(lineOf(asked, lines[question as ModelQuestion]!))
     }
   } finally {

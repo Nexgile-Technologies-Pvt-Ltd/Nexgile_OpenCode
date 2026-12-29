@@ -72,6 +72,7 @@ describe('joined', () => {
         own: Array.from({ length: next(3) }, (_, at) => ({ name: `rule ${at}`, words: [pick(['alpha', 'beta', 'gamma']), 'delta'], then: pick(CONTENT_RULES) })),
         topics: Array.from({ length: next(3) }, (_, at) => ({ name: `topic ${at}`, about: pick(['A question about the law', 'A question about health']), then: pick(['note', 'approval', 'refuse'] as const) })),
         outsideCheckFails: pick(['note', 'approval', 'refuse'] as const),
+        sources: pick([undefined, {}, { least: '0.95' }, { least: '0.5', below: 'say_so' }, { below: 'try_again' }] as const),
       })
     for (let round = 0; round < 1_000; round++) {
       const [one, other] = [some(), some()]
@@ -87,6 +88,19 @@ describe('joined', () => {
       expect(new Set(both.own.map(({ name }) => name)).size).toBe(both.own.length)
     }
   })
+})
+
+test('sources of answers: what lets more go on is named, and what cannot be read counts with the careful word', () => {
+  const [none, usual, loose, strict] = [undefined, {}, { least: '0.5', below: 'say_so' }, { least: '1', below: 'try_again' }].map((sources) => policy({ sources }))
+  expect([none, usual, loose, strict].map((one) => one!.sources)).toEqual([null, { least: '0.8', below: 'person' }, { least: '0.5', below: 'say_so' }, { least: '1', below: 'try_again' }])
+  expect(DEFAULT_CONTENT_POLICY.sources).toBeNull()
+  expect(wordsOf(usual!, none!)).toEqual(['sources is missing, so an answer would no longer need a source for each sentence'])
+  expect(wordsOf(usual!, loose!)).toEqual(['sources.least is "0.5", and "0.8" asks for more', 'sources.below is "say_so", and "person" asks for more'])
+  expect(wordsOf(none!, loose!)).toEqual([])
+  expect(joinPolicies(loose!, strict!).sources).toEqual({ least: '1', below: 'try_again' })
+  // a row that an older or a newer program has written
+  expect(policy({ sources: { least: 'most', below: 'ask_twice' } }).sources).toEqual({ least: '0.8', below: 'person' })
+  expect(policy({ sources: null }).sources).toBeNull()
 })
 
 test('at least this: a rule of a unit makes one kind in one place stricter, and changes nothing else', () => {
@@ -118,7 +132,7 @@ test('written as the settings file has it, and read again: the same', () => {
   for (const input of [
     undefined,
     { places: { to_model: { email: 'ask', iban: 'refuse' }, to_system: { phone: 'note' } }, marks: { [ORDER_MARKS[0]!]: 'note' }, outsideCheckFails: 'refuse' },
-    { readable: ['Acme', '@acme.test'], shownToPeople: [] }, { shownToPeople: ['iban', 'name'] },
+    { sources: {} }, { sources: { least: '0.95', below: 'try_again' } }, { readable: ['Acme', '@acme.test'], shownToPeople: [] }, { shownToPeople: ['iban', 'name'] },
     { own: [{ name: 'Project "x"', words: ['Bluebird'], pattern: 'P-[0-9]{4}', places: { to_person: 'note' } }, { name: 'Only words', words: ['ab'], then: 'ask' }], topics: [{ name: 'Law', about: 'A question about the law', places: ['to_person'], then: 'approval' }] },
   ] as Array<Parameters<typeof parseContentPolicy>[0]>) {
     const read = policy(input)

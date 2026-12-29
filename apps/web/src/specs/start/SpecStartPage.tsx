@@ -48,6 +48,8 @@ const NEXT = [
   { name: 'specs.start.next.build', does: 'specs.start.next.buildDoes', person: 'specs.start.next.merges' },
 ] as const
 
+/** So long a file that is missing is told: long enough to read, and gone from the pages that the person goes on to. */
+const SAID_MS = 30_000
 /** The value of the choice that makes a new project. */
 const NEW = ''
 
@@ -157,8 +159,8 @@ export default function SpecStartPage({ client = platform }: { client?: SpecsCli
   }
 
   function sayMissing({ late, unreadable }: StartedSpec['missing']) {
-    if (late.length > 0) toast.info(t('specs.start.documents.late', { count: late.length, names: formatList(late) }), { duration: Infinity })
-    if (unreadable.length > 0) toast.warning(t('specs.start.documents.unreadable', { count: unreadable.length, names: formatList(unreadable) }), { duration: Infinity })
+    if (late.length > 0) toast.info(t('specs.start.documents.late', { count: late.length, names: formatList(late) }), { duration: SAID_MS })
+    if (unreadable.length > 0) toast.warning(t('specs.start.documents.unreadable', { count: unreadable.length, names: formatList(unreadable) }), { duration: SAID_MS })
   }
 
   /** A place is connected to a project that is there, so a new one is made now. */

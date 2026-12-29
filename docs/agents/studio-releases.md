@@ -160,6 +160,12 @@ and no second person and no test report. The signed file says nothing about test
 mark it as one for tests ([areas](releases.md#its-tests)). It is no release that later ones are compared with. The same files with the same number can be released
 for the real work later.
 
+## Try it hosted
+
+At a release that is signed, also at one for tests, stands **Try it hosted by Nexgile**, where the organisation has the switch `studio.gaps.hst` and the installation has a place for
+[trials](trial-runtime.md#from-a-release-to-the-first-answer). It says what the release finds in the trial and what it goes without, and one press sends the release there. The needs
+of a release stay what they are: nothing that was not signed gets into a trial.
+
 ## The key
 
 The organisation has one key that signs now. There are two ways:
@@ -218,6 +224,8 @@ three times and sends its report.
   that is silent that it is away.
 - **One at a time:** a project has one run of its tests. Whoever starts a second one reads that the first one runs, and everybody with the
   right to edit can stop it. An answer that comes after that changes nothing.
+- **From the Runtime too:** after a change of a model, an operator there can [start the tests again](models.md#whose-tests-have-to-run-again), always of the newest version. The page says that somebody at
+  this Runtime started them. Studio does not know the person: the record of the Runtime has the name, and the [audit log](../cloud/audit-log.md) says which Runtime it was.
 - **What the report is about:** the version that ran. When the project was changed meanwhile, the newest version still needs its tests.
 - **Studio believes nothing in it because it came from a Runtime.** It goes the same way as a file: the files, the test set and the results of
   the rules are looked at again. A report that proves nothing about the version is not kept, and the page says why.

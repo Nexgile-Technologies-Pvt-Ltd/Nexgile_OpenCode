@@ -82,6 +82,8 @@ test('look at what goes wrong, let a change be tried, read the tests before and 
     await expect(press(page, 'looking')).toContainText('12 of 41 cases are read.')
     await runtime.found(order.id, groups)
     await expect(part(page, 'groups')).toContainText('From 38 low scores and 3 failed tests of the last 30 days. Names are replaced.')
+    // what was said about it while it was under way is over too
+    await expect(said(page)).toHaveText('The Runtime has looked at what goes wrong.')
     await expect(groupLine(page, mac)).toHaveText('Answers about Windows when a Mac is meant14 cases · since release 1.8.0')
     await expect(groupLine(page, screen)).toHaveText('Does not know who pays for a broken screen9 cases · no document says it')
     await expect(page.locator('[data-group]')).toHaveCount(4)
@@ -111,6 +113,7 @@ test('look at what goes wrong, let a change be tried, read the tests before and 
     // nothing can be said to it before it is over
     await expect(part(page, 'say')).toHaveCount(0)
     await runtime.tried(order.id, all)
+    await expect(said(page)).toHaveText('The change for “Answers about Windows when a Mac is meant” was tried.')
   })
 
   await test.step('the change, why, and the tests on both sides', async () => {
@@ -505,7 +508,8 @@ test('200 groups and 300 decisions are on the page within a second', async ({ pa
     const all: number[] = []
     for (let count = 0; count < 20; count++) {
       await page.goto(testsPath(org, project))
-      await press(page, 'to-improve').waitFor()
+      // the button stands still: what comes in above it is of the page before
+      await press(page, 'to-improve').click({ trial: true })
       const before = Date.now()
       await press(page, 'to-improve').click()
       await row(page, 'cases').waitFor()

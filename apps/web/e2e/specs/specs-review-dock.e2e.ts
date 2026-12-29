@@ -24,6 +24,7 @@ import { holds } from '../support/waits.ts'
 import { answerPlayer } from './support/answer-progress.ts'
 import { agentAtWork, aShop, nineChanges, waitingIn, type Shop } from './support/changed-documents.ts'
 import { openPanel } from './support/side-panel.ts'
+import { comment } from './support/findings.ts'
 import { editorMarkdown, p95, seedDocuments, selectText } from './support/spec-editor.ts'
 import { clientOf, documentCalled, expect, openShown, reloadShown, setNewScreens, test, type SpecsTeam } from './support/specs-fixtures.ts'
 
@@ -696,6 +697,107 @@ test('LIV-5: one change, two on the same word, one over two criteria, a text tha
   await expect(dock(ana).locator('[data-dock-all-decided]')).toBeVisible()
   await expect.poll(() => waitingIn(team, merge), { timeout: 15_000 }).toEqual([])
   await agent.close()
+})
+
+test('QAL-1: with open flags the bar leads through them in place of the approval, and offers the approval once they are answered', async ({ page, browser, specsTeam, scriptedModel, consoleGuard }) => {
+  test.setTimeout(180_000)
+  const { team, shop, ana } = await setUp(browser, specsTeam, scriptedModel, consoleGuard, 'FL')
+  const { saved, merge } = shop.documents
+  const agent = await agentAtWork(team, ANA, shop.project.id)
+  const flag = await comment(team, saved, { exact: 'the basket of the last visit', kind: 'unclear', body: 'Which visit?\n\nA visit on another device can be the later one.' })
+  await comment(team, saved, { exact: 'on every device', body: 'I like this.' })
+  await agent.change([{ document: saved, kind: 'insert', exact: 'the basket of the last visit', text: ' within one second' }])
+  const flags = dock(page).locator('[data-dock-flags]')
+  const approve = dock(page).locator('[data-dock-approve]')
+  const all = dock(page).locator('[data-dock-all-decided]')
+
+  // one flag, and a comment that is none: while a change waits, nothing of it stands in the bar
+  await page.setViewportSize({ width: 1280, height: 800 })
+  await open(page, team, shop, 'saved')
+  await expect(counter(page)).toHaveText('1 of 1 change', { timeout: 30_000 })
+  await expect(flags).toHaveCount(0)
+  await accept(page).click()
+  await expect(all).toHaveText('All changes are decided. 1 accepted, 1 flag still open', { timeout: 10_000 })
+  await expect(said(page)).toContainText('All changes are decided. 1 flag still open.')
+  await expect(flags).toHaveText('Go through it with me')
+  await expect(approve).toHaveCount(0)
+  await expectNoSeriousViolations(page)
+
+  // it leads to the question about the flag, and the bar does not ask for the same twice
+  await flags.click()
+  await expect(page.locator('[data-walk]')).toBeVisible({ timeout: 20_000 })
+  await expect(flags).toHaveCount(0)
+  await expect(all).toContainText('1 flag still open')
+  await expect(approve).toHaveCount(0)
+
+  // answered by somebody else meanwhile: the approval is next, and its dialog opens
+  await clientOf(team).call('specs.comments.resolve', { params: { orgId: team.orgId, threadId: flag.id } })
+  await expect(all).toHaveText('All decided. 1 accepted', { timeout: 20_000 })
+  await expect(flags).toHaveCount(0)
+  await expect(approve).toHaveText('Approve Requirements')
+  await approve.click()
+  await expect(page.getByRole('dialog', { name: 'Approve Requirements' })).toBeVisible()
+  await page.keyboard.press('Escape')
+
+  // with another document next, the way on stays the main one: its flags are asked about when it is the last
+  await comment(team, saved, { exact: 'on every device', kind: 'missing', body: 'For how long?' })
+  await agent.change([
+    { document: saved, kind: 'insert', exact: 'A customer finds the basket again on every device.', text: ' It is kept for 90 days.' },
+    { document: merge, kind: 'insert', exact: 'Merging baskets of two customers.', text: ' Merging wish lists.' },
+  ])
+  await open(ana, team, shop, 'saved', `?chat=${agent.chatId}`)
+  await accept(ana).click()
+  await expect(dock(ana).locator('[data-dock-all-decided]')).toContainText('All decided here.', { timeout: 10_000 })
+  await expect(nextDocument(ana)).toBeFocused()
+  await expect(dock(ana).locator('[data-dock-flags]')).toHaveCount(0)
+})
+
+test('QAL-1: who goes on while the answer is on its way keeps the menu that is open and the field that they write in', async ({ browser, specsTeam, scriptedModel, consoleGuard }) => {
+  test.setTimeout(240_000)
+  const { team, shop, ana } = await setUp(browser, specsTeam, scriptedModel, consoleGuard, 'DM')
+  const { saved } = shop.documents
+  const agent = await agentAtWork(team, ANA, shop.project.id)
+  await agent.change(nineChanges(shop))
+  await agent.close()
+  await ana.setViewportSize({ width: 1440, height: 900 })
+  await open(ana, team, shop, 'saved', `?chat=${agent.chatId}`)
+  await openChat(ana, agent.chatId)
+  await expect(counter(ana)).toHaveText('1 of 2 changes', { timeout: 30_000 })
+  // each answer takes a moment, in which a person does something else
+  const slowly = /\/api\/v1\/orgs\/[^/]+\/(documents\/[^/]+\/suggestions|suggestions\/[^/]+)\/[a-z-]+$/
+  await ana.route(slowly, async (route) => {
+    await new Promise((done) => setTimeout(done, 1_500))
+    await route.continue()
+  })
+  const acceptAll = dock(ana).locator('[data-dock-accept-all]')
+  const allDecided = dock(ana).locator('[data-dock-all-decided]')
+
+  // the menu of the page
+  await acceptAll.click()
+  await ana.locator('.frame-page-bar [data-page-bar-menu]').click()
+  const menu = ana.locator('[data-page-bar-entries]').or(ana.getByRole('menu')).first()
+  await expect(menu).toBeVisible()
+  await expect(allDecided).toContainText('2 accepted', { timeout: 20_000 })
+  await expect.poll(() => numbers(ana, saved)).toEqual({ text: 0, bar: 0, box: 0 })
+  await expect(menu, 'the menu stays open').toBeVisible()
+  await ana.keyboard.press('Escape')
+  await expect(menu).toHaveCount(0)
+
+  // what is written to the agent
+  const question = ana.locator('[data-chat-question]').filter({ visible: true })
+  const words = 'Does this count for a guest, too?'
+  await undo(ana).click()
+  await question.click()
+  await question.pressSequentially(words, { delay: 90 })
+  await expect.poll(() => numbers(ana, saved), { timeout: 20_000 }).toEqual(same(2))
+  await expect(question, 'every word stays in the question').toHaveValue(words)
+  await expect(question).toBeFocused()
+
+  // and who stays there is led on: from the bar to the bar
+  await acceptAll.focus()
+  await ana.keyboard.press('Enter')
+  await expect(allDecided).toContainText('2 accepted', { timeout: 20_000 })
+  await expect.poll(() => ana.evaluate(() => document.activeElement?.closest('[data-review-dock]') !== null)).toBe(true)
 })
 
 test('LIV-5: a double click on a word of another change chooses that word, and what is typed stands in its place', async ({ browser, specsTeam, scriptedModel, consoleGuard }) => {

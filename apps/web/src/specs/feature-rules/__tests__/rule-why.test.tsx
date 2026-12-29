@@ -92,7 +92,7 @@ describe('the answer', () => {
 
   test('nobody wrote why: the date and the commit, and that there is no reason; nothing to keep', () => {
     const html = answer({ why: why({ answer: reason({ outcome: 'no_reason', reason: null, source: null, tickets: [] }) }) })
-    expect(textOf(html)).toContain('No reason is given.')
+    expect(textOf(html)).toContain('The history of its code gives no reason.')
     expect(textOf(html)).toContain('Changed on 2024-03-02 in commit')
     for (const part of ['data-why-reason', 'data-why-quote', 'data-why-ticket', 'data-why-keep']) expect(html).not.toContain(part)
   })

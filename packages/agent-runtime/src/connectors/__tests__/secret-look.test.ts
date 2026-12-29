@@ -51,6 +51,13 @@ describe('the look', () => {
     expect(await look({ ...database, settings: { sign_in: 'password' } }, 'word')).toBeNull()
   })
 
+  test('the key of a search on the web is one word that a header takes', async () => {
+    const web = { kind: 'web', name: 'the-web', settings: { search: 'brave', sites: ['customs.example.test'] } }
+    expect(secretText(web, { key: 'word' })).toEqual({ text: 'word' })
+    expect(await look(web, 'word')).toBeNull()
+    expect(await look(web, 'two\nlines')).toBe(await look(http({ sign_in: 'bearer' }), 'two\nlines').then((said) => String(said).replace('yard', 'the-web')))
+  })
+
   test('refuses one that has ended or does not hold yet, on the day of the clock that is given', async () => {
     const at = (from: number, until: number) => {
       const { certificate, key } = yardlyKeys().issue('other', dates(from, until))

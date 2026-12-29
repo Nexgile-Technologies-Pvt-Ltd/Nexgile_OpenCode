@@ -16,9 +16,11 @@
  * A run that is typed is cut where Japanese changes its script ("請求書の保存期間" asks for 請求書 and 保存期間; the
  * particles between them are dropped), and more than four Han characters in a row into the two-character words most
  * Chinese and Japanese terms are made of; in quotes a run is asked for as it is. A number of thousands is asked for in
- * each way it is written (`numbers.ts`), as alternatives like those of an `or`.
+ * each way it is written (`numbers.ts`), as alternatives like those of an `or`, and so is a word with accents
+ * (`accents.ts`); "Groesse" is asked as "Größe" too in an organisation that has texts in German (`Question.german`).
  */
 
+import { letterWays, umlautWays, withUmlauts } from './accents.ts'
 import { breakAngles, breakTags } from './breaks.ts'
 import { foldNumbers, numberMarks, numberWays, type NumberWays } from './numbers.ts'
 
@@ -157,8 +159,21 @@ export interface QuestionGroup {
 
 export interface Question {
   groups: QuestionGroup[]
+  /** What is asked instead of `groups` where the organisation has texts in German: the same, and each word with the umlauts it may stand for. */
+  german: QuestionGroup[]
   /** The words and runs a text is marked at: what was typed, without what is excluded. */
   marks: { words: string[]; runs: string[] }
+}
+
+/** Adds `group` to `groups` once for each way its words are asked in. */
+function addGroups(groups: QuestionGroup[], group: QuestionGroup, asked: Iterable<string>, not: readonly string[]): void {
+  const of = { ...group, not: [...new Set(not)] }
+  for (const words of asked) {
+    if (words || of.runs || of.not.length > 0 || of.not_runs.length > 0) groups.push({ ...of, words })
+    // a text stored before paths were broken holds `src/UserHandler.h` as one word
+    const asOne = breakAngles(words)
+    if (asOne !== words) groups.push({ ...of, words: asOne })
+  }
 }
 
 const TERM = /(-?)"([^"]*)(?:"|$)|(-?)([^\s"]+)/g
@@ -168,6 +183,7 @@ export function readQuestion(typed: string): Question {
   // `<DatePicker>` and `src/UserHandler.h` typed find the words, as the passages hold them
   const text = breakTags(usualForms(typed))
   const groups: QuestionGroup[] = []
+  const german: QuestionGroup[] = []
   const marks: Question['marks'] = { words: [], runs: [] }
   let words: string[] = []
   let runs: string[] = []
@@ -176,13 +192,9 @@ export function readQuestion(typed: string): Question {
   let group: QuestionGroup = { words: '', not: [], runs: null, not_runs: [] }
   const close = () => {
     group.runs = runs.length > 0 ? runs.join(' & ') : null
-    for (const asked of ways ? [ways.plain, ways.apart, ways.point] : [words]) {
-      group.words = asked.join(' ')
-      if (group.words || group.runs || group.not.length > 0 || group.not_runs.length > 0) groups.push({ ...group })
-      // a text stored before paths were broken holds `src/UserHandler.h` as one word
-      const asOne = breakAngles(group.words)
-      if (asOne !== group.words) groups.push({ ...group, words: asOne })
-    }
+    const typed = new Set((ways ? [ways.plain, ways.apart, ways.point] : [words]).flatMap((asked) => letterWays(asked.join(' '))))
+    addGroups(groups, group, typed, group.not.flatMap(letterWays))
+    addGroups(german, group, new Set([...typed].flatMap(umlautWays)), group.not.flatMap((word) => [...letterWays(word), withUmlauts(word)]))
     words = []
     runs = []
     ways = null
@@ -218,13 +230,14 @@ export function readQuestion(typed: string): Question {
         ways.point.push(inWays ? (phrase ? `"${inWays.point}"` : inWays.point) : word)
       }
       words.push(word)
-      marks.words.push(...(foldNumbers(plain).match(/[\p{L}\p{N}]+/gu) ?? []), ...numberMarks(plain))
+      for (const written of [...letterWays(plain), withUmlauts(plain)]) marks.words.push(...(foldNumbers(written).match(/[\p{L}\p{N}]+/gu) ?? []))
+      marks.words.push(...numberMarks(plain))
     }
     runs.push(...terms.map(termQuery))
     marks.runs.push(...terms)
   }
   close()
-  return { groups, marks: { words: [...new Set(marks.words)], runs: [...new Set(marks.runs)] } }
+  return { groups, german, marks: { words: [...new Set(marks.words)], runs: [...new Set(marks.runs)] } }
 }
 
 /**

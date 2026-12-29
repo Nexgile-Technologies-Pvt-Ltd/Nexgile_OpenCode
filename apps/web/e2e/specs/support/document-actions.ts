@@ -17,7 +17,7 @@
  * - `pressStep(page, phase, action)`, `stepAction`, `focusStep`, `stepsOffered(page, phase)`: Approve, Send back and the others of a phase.
  * - `inDocumentMenu(page, selector)`: what is no registered action, such as the plus for an API contract. `isInDocumentMenu`: whether it is there.
  * - `chooseMode(page, mode)`: Editing, Suggesting or Viewing. `modesOffered(page)`: which of them a person may choose.
- * - `approvedNotice(page)`: what says that the document is approved and cannot be edited.
+ * - `approvedNotice(page)`: what says that the document is approved and cannot be edited; `ownApproval(page)`: the same for who approved it.
  */
 import type { Locator, Page } from '@playwright/test'
 import { closeMenu } from '../../support/menu.ts'
@@ -240,3 +240,5 @@ export async function modesOffered(page: Page): Promise<string[]> {
 
 /** What says that the document is approved and cannot be edited: a card in the panel on the new screens, a banner before. */
 export const approvedNotice = (page: Page): Locator => page.locator('[data-approved-banner], [data-document-alert="locked"] [data-alert-card] p + p')
+/** The same for whoever approved it: on the new screens only the bar says it, and no card tells them what they did themselves (QAL-1). */
+export const ownApproval = (page: Page): Locator => page.locator('[data-approved-banner], .frame-page-bar [data-bar-part="state"]').filter({ hasText: /approved/i })

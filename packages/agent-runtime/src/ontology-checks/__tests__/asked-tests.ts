@@ -3,7 +3,7 @@
  * every line that comes back is held against an answer that was worked out here row by row, without any SQL.
  */
 import { afterAll, beforeAll, describe, expect, test } from 'bun:test'
-import type { DatabaseEngine } from '@nexgile/agent-ontology/from-sql'
+import type { SqlEngine } from '@nexgile/agent-ontology/from-sql'
 import { QUESTION_SQL, writeQuestion, type QuestionTable, type WrittenQuestion } from '@nexgile/agent-ontology/questions'
 import { askableOf, checkQuestion, rowsFor, type CheckedQuestion } from '@nexgile/agent-spec/asked'
 import { openDatabase } from '../../connectors/sql/index.ts'
@@ -74,7 +74,7 @@ function madeUp(count: number): string[] {
   })
 }
 
-export function askedTests(engine: DatabaseEngine, start: () => Promise<MeaningsServer>, size: { orders: number; madeUp: number } = { orders: 300, madeUp: 150 }): void {
+export function askedTests(engine: SqlEngine, start: () => Promise<MeaningsServer>, size: { orders: number; madeUp: number } = { orders: 300, madeUp: 150 }): void {
   const sql = QUESTION_SQL[engine]
   const rows = figureRows(size.orders)
   let server: MeaningsServer

@@ -38,9 +38,9 @@ const has = (pattern: (name: string) => string) => (text: string, name: string):
 
 /** `case 'wait':`, `kind === 'wait'`, `kind: 'wait'`, `kind: wait`, `kind="wait"`. */
 const named = has((name) => `(?:\\bcase |\\b\\w*[kK]ind["']?\\]?\\)? ?(?:===|!==|==|:|=) ?)(?:${quoted(name)}|${name}\\b)`)
-/** Or through `agentOfStep(step)`, for the steps that name an agent, and `BY_MODEL`, for those that ask a model. */
+/** Or through `agentOfStep(step)`, for the steps that name an agent, `ownWorkflowOf(step)`, for the one that starts a workflow, and `BY_MODEL`, for those that ask a model. */
 const compared: Place['knows'] = (text, name) =>
-  named(text, name) || (['agent', 'improve'].includes(name) && /\bagentOfStep\(/.test(text)) || (['agent', 'classify', 'rank', 'improve'].includes(name) && /\bBY_MODEL\.has\(/.test(text))
+  named(text, name) || (['agent', 'improve'].includes(name) && /\bagentOfStep\(/.test(text)) || (name === 'workflow' && /\bownWorkflowOf\(/.test(text)) || (['agent', 'classify', 'rank', 'improve'].includes(name) && /\bBY_MODEL\.has\(/.test(text))
 /** The name between the first line with `from` and the end of what begins there: `'wait'`, or `wait` as a key. */
 const inside = (from: string) => (text: string, name: string): boolean => {
   const begin = text.indexOf(from)
@@ -130,7 +130,7 @@ export const STEP_PLACES: readonly Place[] = [
     file: `${SPEC}/hints/half-written.ts`,
     what: 'A step of which only half is written yet, so that hints and the canvas do not fall over it.',
     knows: compared,
-    nothing: { for: ['agent', 'read', 'rule', 'action', 'workflow', 'end'], because: 'they have only texts and an input, which are made whole for every kind' },
+    nothing: { for: ['agent', 'read', 'rule', 'action', 'end'], because: 'they have only texts and an input, which are made whole for every kind' },
   },
   {
     file: `${SPEC}/hints/names.ts`,

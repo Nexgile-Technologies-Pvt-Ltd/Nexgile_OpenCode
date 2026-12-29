@@ -327,6 +327,34 @@ describe('the number and the check of a file', () => {
     // of another project nothing is said
     expect(await check(P.editor, await x.project(), bytes)).toBeNull()
   })
+  test('a guest who was given something of the project asks it too (QAL-2): of its files, unchanged, as long as they are a guest', async () => {
+    const [p, other] = [await x.project(), await x.project()]
+    const [spec, elsewhere] = [await x.spec(p, 'Returns'), await x.spec(other, 'Prices')]
+    const gina = await x.w.signIn(`gina-${crypto.randomUUID().slice(0, 8)}@client.test`)
+    const { bytes, file } = await made(P.viewer, p, { of: `document:${spec.requirements}` })
+    const foreign = (await made(P.owner, other, { of: `document:${elsewhere.requirements}` })).bytes
+    const ask = (who: Who | typeof gina | null, sum: string) => x.w.call(who, 'GET', `${x.org}/guest/evidence/check?sha256=${sum}`)
+    // not yet a guest: the organisation is not there for them
+    expect((await ask(gina, shaOf(bytes))).status).toBe(404)
+    const invited = (await x.ok(P.owner, 'POST', `/spec-projects/${p.id}/guests`, { email: gina.email, role: 'viewer', documentIds: [spec.requirements] })) as { acceptUrl: string }
+    expect((await x.w.call(gina, 'POST', '/api/v1/guest-invitations/accept', { token: new URL(invited.acceptUrl).hash.replace('#token=', '') })).status).toBe(200)
+    const answer = async (sum: string) => {
+      const res = await ask(gina, sum)
+      expect(res.status).toBe(200)
+      return EvidenceCheck.parse(res.body).made
+    }
+    expect(await answer(shaOf(bytes))).toMatchObject({ number: file.number, madeBy: await nameOf(P.viewer) })
+    const changed = bytes.slice()
+    changed[changed.length - 1] = changed[changed.length - 1]! ^ 1
+    expect(await answer(shaOf(changed))).toBeNull()
+    // of a project that is not theirs nothing is said, not even to who has the file
+    expect(await answer(shaOf(foreign))).toBeNull()
+    expect([(await ask(null, shaOf(bytes))).status, (await ask(P.outsider, shaOf(bytes))).status, (await ask(P.owner, shaOf(bytes))).status]).toEqual([401, 404, 404])
+    expect((await ask(gina, 'abc')).status).toBe(400)
+    const grants = ((await x.w.call(P.owner, 'GET', `${x.org}/spec-projects/${p.id}/guests`)).body as { items: Array<{ grants: Array<{ id: string }> }> }).items.flatMap((g) => g.grants)
+    for (const grant of grants) expect((await x.w.call(P.owner, 'DELETE', `${x.org}/spec-projects/${p.id}/guest-grants/${grant.id}`)).status).toBe(204)
+    expect((await ask(gina, shaOf(bytes))).status).toBe(404)
+  })
   test('what is no sum is refused with a sentence', async () => {
     const p = await x.project()
     for (const sum of ['', 'abc', 'Z'.repeat(64), 'a'.repeat(65)]) {

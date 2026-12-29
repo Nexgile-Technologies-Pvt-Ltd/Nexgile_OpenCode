@@ -1,7 +1,7 @@
 /** What a package holds, for the checks that go from one file to another. */
 import { actionOf, appOf, NO_APPS, type AppActionFacts, type AppCatalogue } from '../apps/index.ts'
 import type { PackageFiles } from '../files/read.ts'
-import { filePath, isAppCall, partOfPath, toolOf, walkSteps, type Action, type Agent, type AgentPackage, type Connection, type PartName, type Read, type Rule, type ScriptLanguage, type Step, type StepPath, type Workflow } from '../schema/index.ts'
+import { filePath, isAppCall, partOfPath, toolOf, walkSteps, type Action, type Agent, type AgentPackage, type Connection, type PartName, type Read, type Rule, type ScriptLanguage, type Step, type StepPath, type Workflow, agentsOfTeam } from '../schema/index.ts'
 
 type Named = 'agents' | 'workflows' | 'objects' | 'links' | 'reads' | 'rules' | 'actions' | 'numbers' | 'skills' | 'documents' | 'facts' | 'policies' | 'tests' | 'judges' | 'templates' | ScriptLanguage
 
@@ -81,8 +81,13 @@ export class Known {
     return agent.mode === 'act' ? agent.tools.map(toolOf).flatMap(({ kind, id }) => (kind === 'action' ? [id] : [])) : []
   }
 
-  /** An agent and the helpers that it can ask, as far as they can be read. */
+  /** The place in the team of an agent through which another one works for it, or -1. */
+  placeInTeam(agent: Agent, member: string): number {
+    return agent.team?.helpers.findIndex((helper) => helper.package === undefined && helper.agent !== agent.id && agentsOfTeam(this.pkg.agents, helper.agent).includes(member)) ?? -1
+  }
+
+  /** An agent and the helpers of this package that work for it, also through others, as far as they can be read. */
   teamOf(agent: Agent): Agent[] {
-    return [agent, ...(agent.team?.helpers ?? []).flatMap(({ agent: id }) => (id === agent.id ? [] : (this.agent(id) ?? [])))]
+    return [agent, ...agentsOfTeam({ ...this.pkg.agents, [agent.id]: agent }, agent.id).slice(1).map((id) => this.pkg.agents[id]!)]
   }
 }

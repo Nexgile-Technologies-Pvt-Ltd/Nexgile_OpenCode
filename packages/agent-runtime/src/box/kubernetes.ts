@@ -65,8 +65,11 @@ export class KubernetesBoxes implements BoxMaker {
   }
 
   async make(signal: AbortSignal): Promise<OpenBox> {
-    const { metadata: { name } } = (await this.pods('POST', '', { signal, body: this.pod() })) as Pod
+    signal.throwIfAborted()
+    // Who asked may go away in the middle of it. The cluster makes it all the same, and only its answer says which one has to be taken away
+    const { metadata: { name } } = (await this.pods('POST', '', { body: this.pod() })) as Pod
     try {
+      signal.throwIfAborted()
       await this.untilItRuns(name, signal)
       const line = await this.attach(name, signal)
       return { name, output: line.output(), write: line.write, remove: () => this.remove(name, line) }
@@ -77,8 +80,8 @@ export class KubernetesBoxes implements BoxMaker {
   }
 
   private pod(): object {
-    const { image, installation, limits, processors, runtimeClass, nodeSelector, tolerations, pullSecrets, requests, owner } = this.options
-    const memory = memoryOf(limits)
+    const { image, installation, limits, processors, runtimeClass, nodeSelector, tolerations, pullSecrets, requests, owner, temporary = TEMPORARY } = this.options
+    const memory = memoryOf(this.options)
     const folder = (name: string, size: number) => ({ name, emptyDir: { medium: 'Memory', sizeLimit: String(size) } })
     return {
       apiVersion: 'v1',
@@ -104,7 +107,7 @@ export class KubernetesBoxes implements BoxMaker {
         ...(tolerations ? { tolerations } : {}),
         ...(pullSecrets ? { imagePullSecrets: pullSecrets.map((name) => ({ name })) } : {}),
         // the last one takes the place of the memory that programs share: every pod gets one that can be written, 64 MB beside its limits
-        volumes: [folder('work', limits.disk), folder('tmp', TEMPORARY), folder('run', 2 * 1024 * 1024), folder('shared', 4096)],
+        volumes: [folder('work', limits.disk), folder('tmp', temporary), folder('run', 2 * 1024 * 1024), folder('shared', 4096)],
         containers: [
           {
             name: 'box',
