@@ -1956,6 +1956,11 @@ export class HeadlessBrowserPaneManager implements IBrowserPanelHost, IBrowserLi
     if (!instance) return { accepted: false, applied: 0, reason: 'unknown-instance' }
     this.noteCaller(caller)
     const checked = checkInput(input)
+    // A click made at once after Select element is for the picker: before it runs, the click would be refused, or press something in the page
+    if (instance.pickStarting?.sub === caller.sub) {
+      await instance.pickStarting.over
+      if (this.instances.get(id) !== instance) return { accepted: false, applied: 0, reason: 'unknown-instance' }
+    }
     // Only the member who has the browser types into it (or who opened this manual browser, while nobody has it)
     if (this.inputRefusalFor(instance, caller, 'refusal' in checked ? null : checked.events)) return { accepted: false, applied: 0, reason: 'not-holder' }
     if ('refusal' in checked) return { accepted: false, applied: 0, reason: checked.refusal }
@@ -2359,17 +2364,21 @@ export class HeadlessBrowserPaneManager implements IBrowserPanelHost, IBrowserLi
       assertMayView(instance, caller)
     }
     // Escape right after Select element can come before the picker runs in the page: remembered here
-    const starting = { cancelled: false }
+    let isOver!: () => void
+    const starting = { sub: caller?.sub ?? '', cancelled: false, over: new Promise<void>(resolve => { isOver = resolve }) }
     instance.pickStarting = starting
-    const clearStarting = () => { if (instance.pickStarting === starting) instance.pickStarting = null }
+    const clearStarting = () => {
+      if (instance.pickStarting === starting) instance.pickStarting = null
+      isOver()
+    }
     return this.withPage(id, async (live) => {
       const before = live.picker
       if (before) await live.scripts.evaluate(CANCEL_PICKER_SCRIPT, { contextId: before.contextId }).catch(() => false)
       const contextId = await this.isolatedWorld(live)
+      const picker = { sub: starting.sub, contextId }
+      if (!starting.cancelled) live.picker = picker
       clearStarting()
       if (starting.cancelled) return null
-      const picker = { sub: caller?.sub ?? '', contextId }
-      live.picker = picker
       this.log.info(`[browser-host] picker started id=${id}`)
       let picked: unknown = null
       try {
