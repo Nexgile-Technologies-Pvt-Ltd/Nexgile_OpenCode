@@ -201,7 +201,7 @@ describe('Word files, PDFs and published pages', () => {
       await rm(folder, { recursive: true, force: true })
     }
   }
-  const env = () => ({ db: x.w.t.db, objects: { read: async () => { throw new Error('no picture here') } } as never, check: x.env.check!, publicUrl: 'https://app.example.test', now: () => x.w.clock.now })
+  const env = () => ({ db: x.w.t.db, objects: { read: async () => { throw new Error('no picture here') } } as never, check: x.env.check!, publicUrl: 'https://app.example.test', now: () => x.w.clock.now, personScope: async () => null, decisions: () => true })
 
   test('a Word file and a PDF end with the signatures, whatever else was asked for', async () => {
     const spec = await x.aSpec()
