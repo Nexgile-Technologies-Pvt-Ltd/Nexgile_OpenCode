@@ -50,6 +50,7 @@ import type { Adding } from '../ready/TakeIn'
 import { whatOfName } from '../ready/standing'
 import type { Wanted } from '../ready/ReadyDialog'
 import type { What } from '../ready/take'
+import type { KeptExamples } from '../reshape/use-examples'
 import type { TriesOf } from '../reshape/use-values'
 import { useIsApart } from '../units/Belongs'
 import { NEW_CHAT, queryOf } from '../try/place'
@@ -122,7 +123,8 @@ export default function EditWorkflows({ project, version, files: saved, findings
     navigateShell(studioProjectPath(org.slug, project.id, 'picture', { workflow: place.workflow, step: place.step, thing: place.thing && nameOfThing(place.thing), note: place.note }), { replace: true })
   }, [org.slug, project.id])
   const isApart = useIsApart(client, project.unit)
-  const tries = useMemo<TriesOf | null>(() => (offersData || offersScripts ? { client, orgId: org.orgId, projectId: project.id, isApart, hrefOf: (tryId) => studioProjectPath(org.slug, project.id, 'try', queryOf({ open: tryId })) } : null), [offersData, offersScripts, client, org.orgId, org.slug, project.id, isApart])
+  const examples = useRef<KeptExamples['current']>(null)
+  const tries = useMemo<TriesOf | null>(() => (offersData || offersScripts ? { client, orgId: org.orgId, projectId: project.id, isApart, examples, hrefOf: (tryId) => studioProjectPath(org.slug, project.id, 'try', queryOf({ open: tryId })) } : null), [offersData, offersScripts, client, org.orgId, org.slug, project.id, isApart])
   const hrefOfLine = useCallback((file: string, line?: number) => studioProjectPath(org.slug, project.id, 'code', { file, line: line === undefined ? null : String(line) }), [org.slug, project.id])
 
   const picture = useMemo(() => pictureOf(path, lookAt(files, path)?.value, findings), [files, path, findings])

@@ -61,14 +61,14 @@ export function ResultsForm({ editing, context, step, at, file, tries, onOpen, o
   const zone = useMemo(() => (lookAt(files, file)?.value as { time_zone?: unknown } | undefined)?.time_zone, [files, file])
   const values = useValues(tries, workflow, model, zone)
   const path = step.path.join('.')
-  const examples = useExamples()
+  const kept = `reshape.${tries.projectId}.${workflow}.${step.id}`
+  const examples = useExamples(kept, tries.examples)
   // eslint-disable-next-line react-hooks/exhaustive-deps -- the path is a new list each time
   const seen = useMemo(() => resultsNow(files, file, step.path, { values: values.now, examples: rowsOfExamples(examples.files) }), [files, file, path, values.now, examples.files])
 
   /** The rows of a file have a form only where files are switched on. */
   const formOf = <One extends { recipe: Recipe | null } | null>(one: One): One | null => (one?.recipe?.kind === 'rows' && !hasFiles ? null : one)
   // What somebody has chosen and not put in yet is there again after another page or a new sign-in
-  const kept = `reshape.${tries.projectId}.${workflow}.${step.id}`
   const [draft, setDraft] = useState<Draft | null>(() => formOf(unsentOf(kept, isDraft)))
   const [byHand, setByHand] = useState<string | null>(null)
   const change = (next: Draft | null) => {
