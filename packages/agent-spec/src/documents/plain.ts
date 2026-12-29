@@ -2,6 +2,7 @@
 import { Blocks, unreadable, type Converted } from './blocks.ts'
 import { fences } from './fences.ts'
 import { plainWords, struck } from './struck.ts'
+import { MOST_HEAD as MOST_NAMES } from './table-parts.ts'
 
 /** The first line of a table stands before each part of it, so a longer one is cut there. */
 export const MOST_HEAD = 1_600
@@ -26,7 +27,7 @@ export function decoded(bytes: Uint8Array, named?: string): { text: string; isGu
 }
 
 /** The line of Markdown between the first row of a table and the others: `|---|:-:|`. */
-const isUnderHead = (line: string): boolean => line.length < 2_000 && line.includes('|') && /^\|?\s*:?-+:?\s*(?:\|\s*:?-+:?\s*)*\|?$/.test(line.trim())
+const isUnderHead = (line: string): boolean => line.length < 100_000 && line.includes('|') && /^\|?\s*:?-+:?\s*(?:\|\s*:?-+:?\s*)*\|?$/.test(line.trim())
 
 /** `~~old~~` of Markdown is struck out, and in a piece of code it is only text. */
 const withStruck = (text: string): string => text.replace(/`[^`\n]{0,500}`|~~(?=[^\s~])([^~]*[^\s~])~~(?!~)/g, (all, words?: string) => (words === undefined ? all : struck(words)))
@@ -79,7 +80,8 @@ export function convertText(text: string, form: 'text' | 'markdown' | 'table', n
       flush()
       table = { number: blocks.addTable(), from: i }
       blocks.setHead(table.number, line)
-      blocks.add({ text: `${line}\n${lines[i + 1]}`, line: i + 1, table: table.number, isHead: true })
+      // the line below it is only there to show it as a table, and nobody shows one that is longer than a part
+      blocks.add({ text: line.length > MOST_NAMES ? line : `${line}\n${lines[i + 1]}`, line: i + 1, table: table.number, isHead: true })
       continue
     }
     if (heading) blocks.add({ text: sayStruck(withoutEnd(heading[2]!)), level: heading[1]!.length, line: i + 1 })

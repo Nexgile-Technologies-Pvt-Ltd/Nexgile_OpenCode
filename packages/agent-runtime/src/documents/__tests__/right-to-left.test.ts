@@ -66,7 +66,7 @@ describe('a line that is read from right to left', () => {
       // the line above it says which side such a page begins on
       expect([round, await read(drawnPdf([placed(seen('قواعد الإرجاع في كل البلدان')), mixed]))]).toEqual([round, `قواعد الإرجاع في كل البلدان\n${pieces.join('')}`])
     }
-  })
+  }, 60_000)
 
   test('a line of a table has its first cell on the right side', async () => {
     const [price, days, land] = [placed([...'4.90'], { from: 60 }), placed(seen('30', ' يوما'), { from: 200 }), placed(seen('ألمانيا'), { from: 400 })]

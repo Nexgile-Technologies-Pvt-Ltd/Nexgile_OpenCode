@@ -239,19 +239,48 @@ export function tableIn(each: (take: (row: FileRow) => void) => void, reading: T
 
 const filledIn = ({ cells }: FileRow): Array<[number, FileCell]> => [...cells].filter(([, cell]) => cell.kind !== 'text' || cell.text.trim() !== '')
 
+/** An amount or a day. A year is as good as a word above a column. */
+const isValue = (cell: FileCell): boolean => {
+  const reading = readingOf(cell)
+  if (reading.is === 'moment' || reading.is === 'day') return true
+  const text = cell.kind === 'text' ? spaces(cell.text) : cell.kind === 'number' ? cell.shown : ''
+  return (reading.is === 'number' || reading.is === 'exact') && !/^(?:19|20)\d\d$/.test(text)
+}
+
 /** A report begins with its title, so the headings are the first row with more than one cell. A row with an amount or a day in it is none. */
 function headingAt(rows: readonly FileRow[]): number | null {
   const widest = rows.slice(0, ROWS_ABOVE).reduce((most, row) => Math.max(most, filledIn(row).length), 0)
-  const at = widest === 1 ? 0 : rows.findIndex((row) => filledIn(row).length > 1)
-  const cells = filledIn(rows[at]!).map(([, cell]) => ({ cell, reading: readingOf(cell) }))
-  const isValue = ({ cell, reading }: (typeof cells)[number]): boolean => {
-    if (reading.is === 'moment' || reading.is === 'day') return true
-    const text = cell.kind === 'text' ? spaces(cell.text) : cell.kind === 'number' ? cell.shown : ''
-    // a year is as good as a word above a column
-    return (reading.is === 'number' || reading.is === 'exact') && !/^(?:19|20)\d\d$/.test(text)
-  }
-  return cells.some(isValue) ? null : at
+  const first = widest === 1 ? 0 : rows.findIndex((row) => filledIn(row).length > 1)
+  const at = widest === 1 ? 0 : belowTitle(rows, first)
+  return filledIn(rows[at]!).some(([, cell]) => isValue(cell)) ? null : at
 }
+
+/** Rows of a title with several cells that can stand above the headings, and rows that are looked at below them. */
+const TITLE_ROWS = 10
+const COMPARED = 50
+/**
+ * A title can have several cells too, such as its day at the right or links to other sheets. Then a row below it is at least twice as full, and
+ * most of its words stand above amounts or days. A row above that one belongs to it when it groups its columns.
+ */
+function belowTitle(rows: readonly FileRow[], first: number): number {
+  let most = filledIn(rows[first]!).length
+  for (let at = first + 1; at < Math.min(first + TITLE_ROWS, rows.length - 1); at++) {
+    const cells = filledIn(rows[at]!)
+    if (cells.length >= Math.max(3, most * 2) && !cells.some(([, cell]) => isValue(cell))) {
+      const below = rows.slice(at + 1, at + 1 + COMPARED)
+      const isOverValues = ([index]: (typeof cells)[number]): boolean => {
+        const under = below.flatMap(({ cells: own }) => own.get(index) ?? [])
+        return under.length > 0 && under.filter(isValue).length * 2 > under.length
+      }
+      if (cells.filter(isOverValues).length * 2 >= cells.length) return isGroupsOf(rows[at - 1]!, rows[at]!) ? at - 1 : at
+    }
+    most = Math.max(most, cells.length)
+  }
+  return first
+}
+/** It leaves the first column free, and at least one of its cells lies over several others. */
+const isGroupsOf = (above: FileRow, headings: FileRow): boolean =>
+  (above.across?.length ?? 0) > 0 && Math.min(...filledIn(above).map(([index]) => index)) > Math.min(...filledIn(headings).map(([index]) => index)) && headingUnder(above, headings) !== null
 
 /** `2026` over four columns, and `Q1` to `Q4` below it: such headings are `2026 Q1` to `2026 Q4`. Null: the next row is one of the table. */
 function headingUnder(head: FileRow, next: FileRow | undefined): FileRow | null {

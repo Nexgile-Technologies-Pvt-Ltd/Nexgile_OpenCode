@@ -146,6 +146,43 @@ describe('a table without headings', () => {
   })
 })
 
+describe('a title with several cells above a table', () => {
+  const ROWS: Value[][] = [['A1', 'Northtown', 94.2, 27, 173.3], ['A2', 'Southtown', 198.1, 51, 418.3], ['A3', 'Westtown', 241, 66, 393.3]]
+  const BODY = ['| 4 | A1 | Northtown | 94.2 | 27 | 173.3 |', '| 5 | A2 | Southtown | 198.1 | 51 | 418.3 |', '| 6 | A3 | Westtown | 241 | 66 | 393.3 |']
+
+  test('is text, with everything that stands in it, and the row over the values has the headings', () => {
+    expect(textOf([['Use of electricity', null, null, 'Corrected 5 April'], ['Back to contents', 'See notes'], ['Code', 'Area', 'Sales', 'Meters', 'Trade'], ...ROWS])).toBe(
+      `Use of electricity | Corrected 5 April\n\nBack to contents | See notes\n\n${table('| Row | Code | Area | Sales | Meters | Trade |', ...BODY)}`,
+    )
+  })
+
+  test('the row that groups the headings stays with them: merged over its columns, or over the first of them alone', () => {
+    const rows = [['Use of electricity', null, null, 'Corrected 5 April'], [null, null, 'Homes', null, 'Trade'], ['Code', 'Area', 'Sales', 'Meters', 'Sales'], ...ROWS]
+    expect(textOf(rows, { merged: ['C2:D2'] })).toBe(`Use of electricity | Corrected 5 April\n\n${table('| Row | Code | Area | Homes / Sales | Homes / Meters | Trade / Sales |', ...BODY)}`)
+    expect(textOf(rows)).toBe(`Use of electricity | Corrected 5 April\n\n${table('| Row | Code | Area | Homes / Sales | Meters | Trade / Sales |', ...BODY)}`)
+  })
+
+  test('a group alone in its row, over some of the headings, and a title alone in its row, over all of them', () => {
+    const [head, ...rows] = [['Year', 'All', 'Women', 'Men'], [2025, 10, 6, 4], [2026, 12, 7, 5]] as Value[][]
+    expect(textOf([[null, null, 'By gender'], head!, ...rows], { merged: ['C1:D1'] })).toBe(table('| Row | Year | All | By gender / Women | By gender / Men |', '| 3 | 2025 | 10 | 6 | 4 |', '| 4 | 2026 | 12 | 7 | 5 |'))
+    expect(textOf([['People who care'], head!, ...rows], { merged: ['A1:D1'] })).toStartWith('People who care\n\n| Row | Year | All | Women | Men |')
+    // nobody says what a word beside a title stands over
+    expect(textOf([[null, null, 'thousands'], head!, ...rows])).toStartWith('thousands\n\n| Row | Year | All | Women | Men |')
+  })
+
+  test('a table with few headings and rows that are fuller keeps them', () => {
+    expect(textOf([['Name', 'Role'], ['Ann', 'clerk'], ['Ben', 'cook', 'since May', 'in Oslo', 'half days'], ['Cleo', 'cook']])).toStartWith('| Row | Name | Role | (column C) | (column D) | (column E) |')
+    expect(textOf([['Name', 'Days'], ['Ann', 5], ['Ben', 6, 7, 8, 9], ['Cleo', 4]])).toStartWith('| Row | Name | Days | (column C) | (column D) | (column E) |')
+  })
+
+  test('a row alone with an amount in it names nothing, also when the one below it has other cells', () => {
+    expect(textOf([['Relief', 'Paid', 'Due'], ['Rural', 'none', 'none'], [], ['37. Amount due', null, -143_745, 39]])).toEndWith(`\n\n${table('| Row | A | C | D |', '| 4 | 37. Amount due | -143745 | 39 |')}`)
+    expect(textOf([['Total', 5]])).toBe(table('| Row | A | B |', '| 1 | Total | 5 |'))
+    // words alone may be the headings of what somebody still writes below them
+    expect(textOf([['Name', 'Days']])).toBe(table('| Row | Name | Days |'))
+  })
+})
+
 describe('merged cells', () => {
   test('a heading over several columns stands over each, with the headings below it', () => {
     const rows = [['Country', '2025', null, '2026', null], [null, 'Q1', 'Q2', 'Q1', 'Q2'], ['France', 1, 2, 3, 4]]

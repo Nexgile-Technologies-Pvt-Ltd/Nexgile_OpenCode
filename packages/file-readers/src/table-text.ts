@@ -5,6 +5,9 @@
  *   or more; what stands above it is text. Without such a row, and when the first row is one as those below it (`REQ-001`
  *   over `REQ-002`), the headings are the column letters. A heading merged over several columns stands over each of them,
  *   together with the heading below it: `2026 / Q1`.
+ * - A title can have several cells too, such as its day at the right or links to other sheets. Then the heading row is the one
+ *   below it that is at least twice as full, with words over values (`headingRow`).
+ * - A row with an amount that stands alone is no heading of anything.
  * - The first column, `Row`, has the number of the row. A column without any value is left out, a value in a column
  *   without a heading stands under `(column C)`.
  * - Cells after an empty row that go on with the table above (`goesOnWithTable`) have its headings: people leave a row
@@ -37,6 +40,8 @@ interface Before {
 }
 /** Rows of a table that a row behind it is compared with. */
 const COMPARED_ROWS = 50
+/** Rows of a title with several cells that can stand above the headings. */
+const MAX_TITLE_ROWS = 10
 
 /** The last item whose number is `at` or less, of items in the order of their numbers. */
 export function lastUpTo<T>(items: readonly T[], at: number, numberOf: (item: T) => number): T | undefined {
@@ -209,8 +214,36 @@ function hasNoHeading([first, ...below]: Row[]): boolean {
   return at < 0 ? two.text > one.text : after[at]! > (before[at] ?? 0)
 }
 
-/** Rows of one cell as lines of text. */
-const linesOf = (rows: Row[]) => rows.map((row) => plainLine(ifHidden(row.cells[0]!.text, row.hidden)))
+/** Rows above a table as lines of text. */
+const linesOf = (rows: Row[]) => rows.map((row) => plainLine(ifHidden(row.cells.map(({ text }) => text).join(' | '), row.hidden)))
+
+/** Whether a row says what the cells below it are: most of them are of another kind, or all of them look different. */
+function isOver(row: Row, below: Row[]): boolean {
+  const columns = row.cells.map((cell) => ({ cell, under: cellsIn(below, cell.column) })).filter(({ under }) => under.length > 0)
+  const others = columns.filter(({ cell, under }) => mostOf(under, ({ kind }) => kind !== cell.kind))
+  return columns.length > 1 && (others.length * 2 >= columns.length || columns.every(({ cell, under }) => cell.style !== undefined && cell.style !== under[0]!.style))
+}
+
+/**
+ * The row with the headings: the first one with several cells, unless that one belongs to a title. Then a row below it is at least twice as full
+ * as all before it, and has words or years over values.
+ */
+function headingRow(block: Row[], first: number): number {
+  let most = block[first]!.cells.length
+  for (let at = first + 1; at < Math.min(first + MAX_TITLE_ROWS, block.length - 1); at++) {
+    const row = block[at]!
+    if (row.cells.length >= Math.max(3, most * 2) && !row.cells.some(isAmount) && isOver(row, block.slice(at + 1, at + 1 + COMPARED_ROWS))) return at
+    most = Math.max(most, row.cells.length)
+  }
+  return first
+}
+
+/** Whether a row above the headings groups them: it leaves the first column free, and each of its cells stands over one of the others. */
+function isGroupsOf(row: Row | undefined, headings: Row, merged: Area[], isTitle: boolean): row is Row {
+  if (!row || row.cells[0]!.column <= headings.cells[0]!.column || row.cells.some(isAmount)) return false
+  const isWide = ({ column }: Cell) => merged.some((m) => m.fromRow === row.number && m.fromColumn === column && m.toColumn > column && headings.cells.some((cell) => cell.column > column && cell.column <= m.toColumn))
+  return row.cells.every((cell) => textAt(headings, cell.column) !== '' && (isTitle || isWide(cell)))
+}
 
 /** Rows without an empty one between them: the lines above the table, the table's heading, and its rows. */
 export interface Block {
@@ -233,21 +266,29 @@ function readBlock(block: Row[], merged: Area[], before: Before | null, behind: 
     return { lines: linesOf(block.slice(0, first)), heading: { columns: own, texts: own.map(columnLetter), rows: [] }, rows: block.slice(first) }
   }
 
-  const headings = [block[first]!]
+  // a row alone with an amount in it names nothing
+  if (first === block.length - 1 && block[first]!.cells.some(isAmount)) {
+    return { lines: linesOf(block.slice(0, first)), heading: { columns: columnsOf([block[first]!]), texts: block[first]!.cells.map(({ column }) => columnLetter(column)), rows: [] }, rows: [block[first]!] }
+  }
+
+  const at = headingRow(block, first)
+  const headings = [block[at]!]
+  while (headings.length < MAX_HEADING_ROWS && isGroupsOf(block[at - headings.length], headings[0]!, merged, at > first)) headings.unshift(block[at - headings.length]!)
+  const start = at + 1 - headings.length
   while (headings.length < MAX_HEADING_ROWS) {
-    const next = block[first + headings.length]
+    const next = block[start + headings.length]
     if (!goesOnWithHeading(next, headings.at(-1)!, merged)) break
     headings.push(next)
   }
   const over = merged.filter((m) => headings.some((row) => m.fromRow <= row.number && row.number <= m.toRow))
-  const table = block.slice(first)
+  const table = block.slice(start)
   const covered = over.flatMap((m) => (textAt(headings.find((row) => row.number === m.fromRow), m.fromColumn) ? Array.from({ length: m.toColumn - m.fromColumn + 1 }, (_, i) => m.fromColumn + i) : []))
   const own = [...new Set([...columnsOf(table), ...covered])].sort((a, b) => a - b)
   const texts = own.map((column) => {
     const parts = headings.map((row) => headingAt(row, column, over, block)).filter((text, i, all) => text !== '' && text !== all[i - 1])
     return parts.join(' / ') || `(column ${columnLetter(column)})`
   })
-  return { lines: linesOf(block.slice(0, first)), heading: { columns: own, texts, rows: headings }, rows: table.slice(headings.length) }
+  return { lines: linesOf(block.slice(0, start)), heading: { columns: own, texts, rows: headings }, rows: table.slice(headings.length) }
 }
 
 /** The rows of a sheet as its tables and the lines of text above them. */

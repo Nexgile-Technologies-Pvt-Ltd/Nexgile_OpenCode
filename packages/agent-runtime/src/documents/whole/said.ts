@@ -28,6 +28,8 @@ function list({ places, count }: Noticed, write: (name: string) => string = clea
   return `${named.join(', ')}${others > 0 && named.length > 0 ? ` and ${others.toLocaleString('en-US')} more` : ''}`
 }
 const quoted = (name: string): string => `"${clean(name)}"`
+/** "from row 40000 (120000 cells)", as a person writes such numbers. */
+const grouped = (place: string): string => clean(place).replace(/\d+(?= \(\d+ cells?\)$)|\d+(?= cells?\)$)/g, (number) => Number(number).toLocaleString('en-US'))
 const was = ({ count }: Noticed): string => (count === 1 ? 'was' : 'were')
 /** `: "Rates", "Old"`, or nothing when the reader names none. */
 const named = (noticed: Noticed, write?: (name: string) => string): string => (noticed.places.length === 0 ? '' : `: ${list(noticed, write)}`)
@@ -42,7 +44,7 @@ const SENTENCES: Readonly<Record<NoteCode, (noticed: Noticed) => string>> = {
   hidden_text: ({ count }) => `${plural(count, 'piece')} of text ${count === 1 ? 'is' : 'are'} hidden in the file, and ${count === 1 ? 'is' : 'are'} not here.`,
   macros: (all) => `${plural(all.count, 'part')} of the page ${all.count === 1 ? 'is' : 'are'} made only when somebody opens it, and ${all.count === 1 ? 'is' : 'are'} not here${named(all)}.`,
   encoding_guessed: () => 'The file does not say how its signs are written. Some of them may be wrong.',
-  cells_left_out: (all) => `The workbook is too long to be here as a whole. These cells are missing${named(all)}.`,
+  cells_left_out: (all) => `The file has too many cells to be here as a whole. These are missing${named(all, grouped)}.`,
   formulas_left_out: (all) => `Not every formula of the workbook is listed here${named(all)}. The values are not touched by that.`,
   attachments_left_out: (all) => `${plural(all.count, 'file')} attached to the message ${all.count === 1 ? 'was' : 'were'} not read${named(all, quoted)}.`,
   pictures: (all) => `${plural(all.count, 'picture has', 'pictures have')} no text here${named(all)}. What ${all.count === 1 ? 'it shows' : 'they show'} is not known.`,
