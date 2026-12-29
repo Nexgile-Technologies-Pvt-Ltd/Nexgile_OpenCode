@@ -10,7 +10,7 @@ import { actionsOf } from '../../drift/differences/rights.ts'
 import { orgGitSettings } from '../../modules/git/git-settings.ts'
 import { cutText } from '../cut-text.ts'
 import { rulesOfNow } from '../rule-certainty.ts'
-import { codeToday, placeKey } from './read.ts'
+import { codeToday, placeKey, type CodeTodayReader } from './read.ts'
 
 const cut = (text: string | null): string | null => (text === null ? null : cutText(text, L.textChars / 2))
 const answered = (c: CodeToday): CodeToday => ({ ...c, does: cut(c.does), right: cut(c.right), differences: c.differences.slice(0, L.differences), work: c.work.slice(0, L.work) })
@@ -22,11 +22,11 @@ const readableIn = async (tx: OrgTx): Promise<ReadonlySet<string> | null> => ((a
  * By `placeKey`, for one reader. What the code comes to is not for somebody with a role on a part of the project only, nor for its guest: a
  * repository belongs to no part.
  */
-async function todayFor(tx: OrgTx, userId: string, projectId: string, documentIds: readonly string[]): Promise<Map<string, CodeToday[]>> {
+export async function todayFor(tx: OrgTx, userId: string, projectId: string, documentIds: readonly string[], only: Pick<CodeTodayReader, 'onlyDecided'> = {}): Promise<Map<string, CodeToday[]>> {
   if (documentIds.length === 0) return new Map()
   const { isForParts, isGuest } = await actionsOf(tx, { userId, source: 'person' }, projectId)
   const readable = isForParts || isGuest ? new Set<string>() : await readableIn(tx)
-  const today = await codeToday(tx, projectId, [...new Set(documentIds)], { readable, decisions: true })
+  const today = await codeToday(tx, projectId, [...new Set(documentIds)], { readable, decisions: true, ...only })
   return new Map([...today].map(([key, known]) => [key, known.slice(0, L.reasons).map(answered)]))
 }
 

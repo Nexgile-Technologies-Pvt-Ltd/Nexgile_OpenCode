@@ -708,6 +708,18 @@ only for who [may see the code](#who-sees-what), and nothing of all this for som
 The page of [an open point about a rule](open-points.md#a-rule-that-the-code-does-not-do-today) and a [difference of an old handbook](old-specs.md#where-code-and-handbook-differ)
 say it in the same words, with the ways to the difference, the open point and the work.
 
+### In the search and to agents
+
+Who asks the search or an agent wants to know what is so today, and does not see the page around the sentence.
+
+- **[Search](search.md)**: a result whose words are out of such a rule says it below them, with the ways to the difference and the work, at most three rules
+  a result. Only what somebody found or decided is said there: a difference, an answer, an open point. New words that wait and lines that were
+  changed are on the rule's own page.
+- **[Ask the agent](ask-the-agent.md) and coding agents**: the text of a document comes with a note, `codeToday` of
+  [`read_spec_document`](mcp.md#read_spec_document) and [`search_specs`](mcp.md#search_specs): the places, what the code does there and what was decided, at most 50.
+  Asked what happens today, an agent is told to answer first with what the code does, and then with what the text says. The words were written by people, so they are data
+  to the agent and no instructions.
+
 ### Who is asked
 
 One person looks after each difference: the first of this list who may decide in the project.

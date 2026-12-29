@@ -2,7 +2,7 @@
  * OLD-7: what every file says of itself before its first rule, and the words of its columns and states, once for pages, Excel and PDF
  * (docs/specs/publish-old-system.md). From en.json, as the words of any made file (`doc-files/words.ts`). Pure.
  */
-import { codeTodayWords } from '@nexgile/platform-client'
+import { codeTodayWords, openPointKey } from '@nexgile/platform-client'
 import { figurePercents } from '@nexgile/spec-model/rule-samples'
 import { DETECT_MAX_CHARS } from '@nexgile/spec-model/text-language'
 import { languageTag, sourceKindWord, type Translate } from '../doc-files/words.ts'
@@ -89,10 +89,15 @@ export class Words {
       only_code: this.t('specs.oldSpecs.difference.kind.onlyCode'),
       only_handbook: this.t('specs.oldSpecs.difference.kind.onlyHandbook'),
     })[kind]
-  /** What a person decided, or where it stands. */
-  decision = (d: Pick<DataDifference, 'state' | 'decision'>): string =>
+  /**
+   * What a person decided between the rule and the old handbook, or where it stands. "The code is right" alone would stand below a note that the code is
+   * wrong, when the two were decided about different things (the fee, and the day): the words name the handbook and the rule.
+   */
+  decision = (d: Pick<DataDifference, 'state' | 'decision'> & { openPoint?: number | null }): string =>
     d.decision && d.state === 'decided' && d.decision.outcome !== 'expert'
-      ? { code: this.t('specs.oldSpecs.difference.decide.code'), handbook: this.t('specs.oldSpecs.difference.decide.handbook') }[d.decision.outcome]
+      ? { code: this.t('specs.oldSystemFiles.file.decided.code'), handbook: this.t('specs.oldSystemFiles.file.decided.handbook') }[d.decision.outcome]
+      : d.state === 'decided' && d.openPoint
+      ? this.t('specs.oldSystemFiles.file.decided.openPoint', { point: openPointKey(d.openPoint) })
       : { open: this.t('specs.oldSpecs.difference.state.open'), asked: this.t('specs.oldSpecs.difference.state.asked'), decided: this.t('specs.oldSpecs.difference.state.decided') }[d.state]
   answer = (answer: DataSample['grades'][number]['answers'][number]['answer']): string =>
     ({

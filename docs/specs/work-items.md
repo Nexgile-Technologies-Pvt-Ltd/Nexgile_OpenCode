@@ -221,6 +221,10 @@ that has no links (below). If someone else changed the item since you opened it,
 **Reload and apply my change again**. A text of the description stays in its form until it is stored, and what somebody else wrote
 in it meanwhile stands above it.
 
+A requirement of an item is shown with its words. They come from the item's spec: a criterion (`1.2`) or a whole requirement (`1`, its title). An ID that says
+itself what it belongs to (`REQ-PRL-004`, `AC-CHK-001.2`) is looked up in the features and specs of the project too, so an item without a spec can
+name a rule of a feature. When two documents have the ID with different words, no words are shown: "Not in the requirements".
+
 **An item beside its list.** A press on an item in the table, on the board, on the
 roadmap, in My work or on the Epics page opens it in a [sheet](screen-pieces.md#the-side-sheet) beside them, with everything that its page
 has. The list keeps its filters, order, groups and place.

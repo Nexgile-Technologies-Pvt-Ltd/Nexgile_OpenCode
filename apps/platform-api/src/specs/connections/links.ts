@@ -320,6 +320,18 @@ function armsOf(tx: OrgTx, c: StepContext): Arm[] {
       from n join work_items i on i.org_id = ${org} and i.id = n.id join work_item_context_links l on l.org_id = ${org} and l.item_id = i.id
         join spec_documents d on ${inProject} and d.id = l.document_id and d.kind = 'feature' join feature_rules f on f.org_id = ${org} and f.document_id = d.id and f.gone_at is null
       where n.k = 'work_item' and n.w in ('start', 'up') and f.ref is not null and ${namesRule(tx.fragment`f.ref`)}` },
+    // an item without a spec names the rules it is for by their numbers (QAL-2)
+    { part: 'work', from: ['place'], ways: DOWN, sql: tx.fragment`
+      select pl.r, 'work_item:' || u.id, 'built_by', 'down', ${none}
+      from pl join (select i.id, upper(substring(q from '[^:]*$')) as ref from work_items i cross join lateral unnest(i.requirement_ids) q where i.org_id = ${org} and i.project_id = ${c.projectId} and i.spec_id is null) u on u.ref = upper(pl.id)
+        join spec_documents f on f.org_id = ${org} and f.id = pl.doc and f.kind = 'feature'
+      where pl.w in ('start', 'down') and pl.id !~ '^#'` },
+    { part: 'work', from: ['work_item'], ways: UP, sql: tx.fragment`
+      select n.r, 'place:' || d.id || '/' || f.ref, 'built_by', 'up', ${none}
+      from n join work_items i on i.org_id = ${org} and i.id = n.id and i.spec_id is null cross join lateral (select upper(substring(q from '[^:]*$')) as id from unnest(i.requirement_ids) q) u
+        join feature_rules f on f.org_id = ${org} and f.project_id = ${c.projectId} and upper(f.ref) = u.id and f.gone_at is null
+        join spec_documents d on ${inProject} and d.id = f.document_id and d.kind = 'feature'
+      where n.k = 'work_item' and n.w in ('start', 'up')` },
     // a page that was put on an item for whoever does it
     { part: 'work', from: ['work_item'], ways: UP, sql: tx.fragment`
       select z.* from (select n.r, ${ref(d)} as t, case when ${isDesign(tx, d)} then 'built_by' else 'refers_to' end, case when ${isDesign(tx, d)} then 'up' else 'out' end as d, null::text, '#' || l.heading, null::jsonb

@@ -628,6 +628,15 @@ export interface AgentChatPromptDocument {
   retiredOn?: string | null;
   /** Its Markdown, or null when only its id and title go in the prompt (the agent reads it with the tools). */
   markdown: string | null;
+  /** QAL-2: where the code does something else today than its text says. Absent: nowhere, as far as the project knows. */
+  codeToday?: AgentCodeTodayNote | null;
+}
+
+/** QAL-2: places of a document where the code does something else today, each with whole sentences about it (`codeToday` of `read_spec_document`). */
+export interface AgentCodeTodayNote {
+  places: ReadonlyArray<{ place: string; says: readonly string[] }>;
+  /** All of them; `places` holds the first. */
+  total: number;
 }
 
 /** A passage the person selected in a document (a quote as SPC-04 anchors it). */
@@ -1567,6 +1576,20 @@ export const AGENT_CHAT_PLANNED_NOTE =
 export const AGENT_CHAT_RETIRED_NOTE =
   'A document with `retired="<day>"` is a feature the product no longer has since that day: its text says what the feature was. Asked how the product works today, do not answer from it.';
 
+/**
+ * QAL-2: the note after a document's text. A document of an old system says what was agreed, or what the code did when it was read; without this
+ * note the agent answers a question about today from it. What the code does was written by people, so it stands inside a tag.
+ */
+export function codeTodayText(note: AgentCodeTodayNote): string {
+  const left = note.total - note.places.length;
+  return [
+    '_The code of today, not part of the document: at the places below the code does something else than the text says, as far as this project knows. Asked what is so today, what the product does or what happens to somebody now, answer first with what the code does, or that it is not known what it does; then say what the text says, what was decided, and which item changes it. Never give the text of such a place as what is so today._',
+    '',
+    ...note.places.map((p) => `<untrusted_code_today place="${untrustedAttr(oneLine(p.place))}">${escapeUntrustedData(oneLine(p.says.join(' ')))}</untrusted_code_today>`),
+    ...(left > 0 ? [`_${left} more such place${left === 1 ? '' : 's'}: before you name another one as what is so today, look at its lines of code._`] : []),
+  ].join('\n');
+}
+
 function documentTag(d: AgentChatPromptDocument, text: string | null): string[] {
   const attrs = [`id="${untrustedAttr(d.id)}"`, `kind="${untrustedAttr(d.kind)}"`, `title="${untrustedAttr(oneLine(d.title))}"`];
   if (d.specName) attrs.push(`spec="${untrustedAttr(oneLine(d.specName))}"`);
@@ -1856,7 +1879,8 @@ export function buildAgentChatInstructions(input: AgentChatPromptInput): string 
   const contextDocumentId = context?.kind === 'document' ? context.document.id : null;
   for (const d of input.documents) {
     if (d.id === contextDocumentId) continue;
-    docs.push(...documentTag(d, input.toolsAvailable ? null : take(d)));
+    const text = input.toolsAvailable ? null : take(d);
+    docs.push(...documentTag(d, text), ...(text !== null && d.codeToday ? [codeTodayText(d.codeToday)] : []));
   }
   if (input.specIndex) lines.push(...specIndexLines(input.specIndex, input.toolsAvailable));
   const planned = [...input.documents, ...(context?.kind === 'document' ? [context.document] : [])].some((d) => d.specState);
@@ -2066,7 +2090,7 @@ export function agentChatContextLines(context: AgentChatPromptContext, opts: { d
   switch (context.kind) {
     case 'document': {
       const text = opts.documentText(context.document);
-      const lines = ['## The document this chat is about', '', ...documentTag(context.document, text || null), '', ...(context.document.retiredOn ? [AGENT_CHAT_RETIRED_NOTE, ''] : [])];
+      const lines = ['## The document this chat is about', '', ...documentTag(context.document, text || null), '', ...(context.document.codeToday ? [codeTodayText(context.document.codeToday), ''] : []), ...(context.document.retiredOn ? [AGENT_CHAT_RETIRED_NOTE, ''] : [])];
       const heading = context.headingId ? agentChatHeadingSlug(context.headingId) : '';
       if (heading) lines.push(`The person is at the heading \`#${heading}\` of this document.`, '');
       if (context.selection && context.selection.exact.trim()) {

@@ -50,6 +50,21 @@ describe('the order', () => {
     expect(HOME_PAGE_ALERTS.map((kind) => PAGE_ALERT_KINDS.indexOf(kind))).toEqual([3, 4, 5, 6, 7, 8])
   })
 
+  test('QAL-2: of what says two things, code that is wrong and has the priority High comes first, however new it is; the other wrong code stands among the differences', () => {
+    const weight = weighed('wrong_code').weight
+    const wrong = (id: string, minute: number, priority?: 'urgent' | 'high' | 'medium' | 'low') => ({ id: `wrong_code:${id}`, weight, isMine: false, since: at(minute), ...(priority ? { priority } : {}) })
+    const entries = [
+      wrong('low', 1, 'low'),
+      wrong('none', 2),
+      { id: 'difference:code', weight: weighed('difference').weight, since: at(3), sides: [{ kind: 'code' as const, value: null }] },
+      wrong('medium', 4, 'medium'),
+      { id: 'comment:1', weight: weighed('comment', { isFlag: true }).weight, since: at(0) },
+      wrong('high', 9, 'high'),
+      wrong('older', 8, 'high'),
+    ]
+    expect(inOrder(entries).map((e) => e.id)).toEqual(['wrong_code:older', 'wrong_code:high', 'wrong_code:low', 'wrong_code:none', 'difference:code', 'wrong_code:medium', 'comment:1'])
+  })
+
   test('what makes one entry another than its kind', () => {
     expect(weighed('comment')).toEqual({ weight: 'stops_others', action: 'answer' })
     expect(weighed('comment', { isFlag: true })).toEqual({ weight: 'differs', action: 'settle' })

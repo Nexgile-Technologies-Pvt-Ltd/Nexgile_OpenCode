@@ -185,7 +185,11 @@ describe('a difference', () => {
     inAll(d, 'After how many days is a premium late?', 'Handbook 1998.docx, Premiums, page 13', '=30 days', w.decision(decided), 'The board decided it in 2012.', 'Expert 3')
     // it is asked, or an expert was asked and has not answered: then that is where it stands, whatever was said before
     expect([w.decision({ state: 'open', decision: null }), w.decision({ state: 'asked', decision: { ...decided.decision!, outcome: 'expert' } }), w.decision({ state: 'open', decision: decided.decision })]).toEqual([t('specs.oldSpecs.difference.state.open'), t('specs.oldSpecs.difference.state.asked'), t('specs.oldSpecs.difference.state.open')])
-    expect([w.decision({ state: 'decided', decision: decided.decision }), w.decision({ state: 'decided', decision: { ...decided.decision!, outcome: 'handbook' } }), w.decision({ state: 'decided', decision: { ...decided.decision!, outcome: 'expert' } })]).toEqual([t('specs.oldSpecs.difference.decide.code'), t('specs.oldSpecs.difference.decide.handbook'), t('specs.oldSpecs.difference.state.decided')])
+    expect([w.decision({ state: 'decided', decision: decided.decision }), w.decision({ state: 'decided', decision: { ...decided.decision!, outcome: 'handbook' } }), w.decision({ state: 'decided', decision: { ...decided.decision!, outcome: 'expert' } })]).toEqual([t('specs.oldSystemFiles.file.decided.code'), t('specs.oldSystemFiles.file.decided.handbook'), t('specs.oldSpecs.difference.state.decided')])
+    // QAL-2: below a note that the code is wrong about another thing, "the code is right" was read as the opposite of it
+    expect(w.decision(decided)).not.toMatch(/code is right/i)
+    // settled at its open point, without a word about the two sides: where, so that somebody can look
+    expect([w.decision({ state: 'decided', decision: null, openPoint: 13 }), w.decision({ state: 'open', decision: null, openPoint: 13 }), w.decision({ state: 'decided', decision: null, openPoint: null })]).toEqual(['Decided at the open point OP-13', t('specs.oldSpecs.difference.state.open'), t('specs.oldSpecs.difference.state.decided')])
   })
 
   test('whose handbook the reader may not open says that', () => {

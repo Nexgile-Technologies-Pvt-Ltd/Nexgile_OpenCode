@@ -13,14 +13,18 @@
  * not in the code yet.
  * IMP-11: and a hit in a feature that is retired or will be says so (`retirement`).
  *
+ * QAL-2: and a hit whose words are a rule that the code does not follow today says what is known of the code (`codeToday`).
+ *
  * RPL-7: with `place` (a country, customer or site of the project) each hit in a feature document says the feature's state there.
  */
 import type { OrgTx } from '@nexgile/db'
-import { parseSpecsSearchQuery, type SpecsSearchResult } from '@nexgile/platform-client'
+import { codeTodayWords, parseSpecsSearchQuery, type SpecsSearchResult } from '@nexgile/platform-client'
 import { SPECS_MCP_LIMITS, type SpecsMcpRetirementNote } from '@nexgile/platform-client/mcp-tools'
 import { issuerOf } from '../../modules/oauth/metadata.ts'
 import { McpToolFailure } from '../errors.ts'
 import { callerKeyOf } from '../actor.ts'
+import { sayTodayOfHits } from '../../specs/code-today/search.ts'
+import { translator } from '../../specs/doc-files/words.ts'
 import { openRuleSpecsBySlug, type OpenSpecState } from '../../specs/feature-rules-agent.ts'
 import { FEATURE_RULES_FLAG } from '../../specs/feature-rules.ts'
 import { placeNamed } from '../../specs/places/agent.ts'
@@ -107,6 +111,7 @@ export const searchSpecsTool = defineSpecsTool('search_specs', async (deps, inpu
         const told = deps.app.flags.isEnabled(FEATURE_RULES_FLAG, { orgId: org.id, userId: ctx.principal.userId })
         const ofFeatures = answer.items.flatMap((r) => (r.documentKind === 'feature' && r.documentId ? [r.documentId] : []))
         if (answer.partly) partlyFound = true
+        await sayTodayOfHits(tx, ctx.principal.userId, answer.items)
         return { items: answer.items, skipped: answer.skipped, retirements: await retirementNotes(tx, ofFeatures), open: told ? await openRuleSpecsBySlug(tx, ofSpecs) : new Map<string, OpenSpecState>() }
       })
       if (skipped === 'no_words') noWords = true
@@ -125,6 +130,7 @@ export const searchSpecsTool = defineSpecsTool('search_specs', async (deps, inpu
       throw err
     }
   }
+  const t = translator()
   if (results.length === 0) deps.app.metrics.specsSearchResultsEmpty.inc({ route: 'mcp' })
   const where = (r: (typeof results)[number]) =>
     r.objectType === 'work_item'
@@ -137,6 +143,6 @@ export const searchSpecsTool = defineSpecsTool('search_specs', async (deps, inpu
   const text =
     results.length === 0
       ? nothingFound(input.query, noWords)
-      : [...(partlyFound ? [SOME_OF_THE_WORDS] : []), ...results.map((r) => `- **${flat(r.title)}** (${where(r)}): ${flat(r.snippet.text)}`)].join('\n')
+      : [...(partlyFound ? [SOME_OF_THE_WORDS] : []), ...results.flatMap((r) => [`- **${flat(r.title)}** (${where(r)}): ${flat(r.snippet.text)}`, ...(r.codeToday ?? []).map((c) => `  - ${flat(c.place)} is not what the code does today: ${flat(c.known.map((k) => codeTodayWords(k, t, (at) => at.slice(0, 10))).join(' '))}`)])].join('\n')
   return { result: { results, ...(partlyFound ? { partly: true as const } : {}) }, text }
 })

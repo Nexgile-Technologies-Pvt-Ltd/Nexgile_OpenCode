@@ -148,6 +148,7 @@ import { promptTerms, textsIn } from '../terms.ts'
 import { isAboutNewChange, newChangeLines } from './new-change.ts'
 import { proposalStates } from './proposals.ts'
 import { recoveryPrompt } from './recovery-turn.ts'
+import { codeTodayNotes } from '../code-today/agent.ts'
 import { promptDocumentsChosen } from './prompt-documents.ts'
 import { summaryTurn } from './summary-turn.ts'
 import { agentChatTurnPrompts, agentChatTurnSkillLines, chatWritingRules } from './turn-prompt.ts'
@@ -319,6 +320,7 @@ interface DocumentRow {
  * tree from the list (`AGENT_CHAT_FEATURE_TREE_NOTE`).
  * IMP-11: a retired feature is no part of today's product, so it is not in the list; the one the person has open is, with
  * the day it was retired.
+ * QAL-2: a document whose text is there says where the code does something else today (`codeToday`).
  * QAL: a project with more documents than the prompt names gets some of each kind, and the prompt says what is not there
  * (prompt-documents.ts).
  */
@@ -327,6 +329,7 @@ async function promptDocuments(
   projectId: string,
   contextId: string | null,
   ruleStates: boolean,
+  reader: { userId: string; at: Date },
 ): Promise<{ context: AgentChatPromptDocument | null; others: AgentChatPromptDocument[]; left: AgentChatPromptDocumentsLeft | null }> {
   const all = await tx.named('specs.agent_chat.prompt_documents')<DocumentRow>`
     select d.id, d.kind, d.title, d.spec_id as "specId", s.title as "specName", s.updated_at as "specUpdatedAt",
@@ -359,6 +362,8 @@ async function promptDocuments(
   }
   // IMP-3: the specs that change rules and are not finished: what their documents say is not in the code yet
   const open = ruleStates ? await openRuleSpecs(tx, rows.flatMap((r) => (r.specId ? [r.specId] : []))) : new Map<string, OpenSpecState>()
+  // QAL-2: a question about today is not answered from a text that the code does not follow
+  const today = await codeTodayNotes(tx, reader.userId, projectId, rows.flatMap((r) => (texts.has(r.id) ? [{ id: r.id, kind: r.kind, markdown: texts.get(r.id)! }] : [])), reader.at)
   const docOf = (r: DocumentRow & { treeParentId: string | null }): AgentChatPromptDocument => ({
     id: r.id,
     kind: r.kind,
@@ -367,6 +372,7 @@ async function promptDocuments(
     ...(r.kind === 'feature' ? { name: r.name, parent: r.treeParentId } : {}),
     ...(open.has(r.specId ?? '') ? { specState: open.get(r.specId!)! } : {}),
     ...(r.retiredAt ? { retiredOn: r.retiredAt.toISOString().slice(0, 10) } : {}),
+    ...(today.has(r.id) ? { codeToday: today.get(r.id)! } : {}),
     markdown: texts.get(r.id) ?? null,
   })
   const context = contextId ? rows.find((r) => r.id === contextId) : undefined
@@ -549,7 +555,7 @@ async function prepare(env: AgentChatEnv, deps: AgentChatTurnsDeps, turn: AgentC
       const reader: ContextReader = { userId: turn.userId, projectId: project.id, knowledgeOn: deps.toolFlag('specs.knowledge', { orgId: turn.orgId, userId: turn.userId }), testsOn: deps.toolFlag('specs.tests', { orgId: turn.orgId, userId: turn.userId }), ownArea: true }
       const asked = question.context === undefined ? chat.context : question.context
       const loaded = asked ? await promptContextOf(tx, reader, asked) : null
-      const docs = allowed.includes('document.read') ? await promptDocuments(tx, project.id, loaded?.kind === 'document' ? loaded.documentId : null, deps.toolFlag('specs.rule_states', { orgId: turn.orgId, userId: turn.userId })) : { context: null, others: [], left: null }
+      const docs = allowed.includes('document.read') ? await promptDocuments(tx, project.id, loaded?.kind === 'document' ? loaded.documentId : null, deps.toolFlag('specs.rule_states', { orgId: turn.orgId, userId: turn.userId }), { userId: turn.userId, at: new Date(env.now()) }) : { context: null, others: [], left: null }
       const context = promptContext(loaded, docs.context)
       // a session that holds the chat gets what the person looks at now when it changed since their last question, or
       // when they may no longer read it

@@ -20,6 +20,7 @@ import { useFlag } from '../../shell/flags'
 import { useCurrentOrg } from '../../shell/OrgRoute'
 import { platform } from '../../shell/platform'
 import { navigateShell, onEveryMove } from '../../shell/router'
+import { CodeTodayNote } from '../components/CodeTodayNote'
 import { KeyBadge, ShellLink, SkeletonRows, SpecsProblemNotice } from '../components/parts'
 import { SPECS_CONTROL, SPECS_FIELD, SPECS_PANEL, SpecsScreen } from '../components/SpecsScreen'
 import type { SpecsClient } from '../hooks/useSpecsProject'
@@ -55,16 +56,16 @@ const CHIP = 'inline-flex min-h-8 max-w-full items-center gap-1.5 rounded-full b
 const ACTIVE_CHIP = 'border-accent/30 bg-accent-tint font-medium text-accent hover:bg-accent-tint-strong'
 const GROUP_ICONS = { document: FileText, comment: MessageSquareText, work_item: ListTodo, test_case: FlaskConical, open_point: CircleHelp }
 
-function ResultItem({ result, inPlace, onOpen }: { result: SpecsSearchResult; /** The name of the place the search is for. */ inPlace: string | null; onOpen(result: SpecsSearchResult): void }) {
+function ResultItem({ orgSlug, result, inPlace, onOpen }: { orgSlug: string; result: SpecsSearchResult; /** The name of the place the search is for. */ inPlace: string | null; onOpen(result: SpecsSearchResult): void }) {
   const { t } = useTranslation()
   const { day } = useVersionTimes()
   const place = resultPlace(result)
   return (
-    <li className="flex min-w-0 flex-col gap-1 px-4 py-3.5 hover:bg-fill-hover/50 sm:px-5" data-search-result={result.objectType}>
+    <li className="relative flex min-w-0 flex-col gap-1 px-4 py-3.5 hover:bg-fill-hover/50 sm:px-5" data-search-result={result.objectType}>
       <div className="flex min-w-0 flex-wrap items-center gap-2">
         <a
           href={result.url}
-          className="min-w-0 rounded-sm text-label-lg font-semibold wrap-anywhere underline-offset-4 hover:text-accent hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent"
+          className="min-w-0 rounded-sm text-label-lg font-semibold wrap-anywhere underline-offset-4 hover:text-accent hover:underline after:absolute after:inset-0 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent"
           onClick={event => {
             if (event.defaultPrevented || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey || event.button !== 0) return
             event.preventDefault()
@@ -92,6 +93,12 @@ function ResultItem({ result, inPlace, onOpen }: { result: SpecsSearchResult; /*
         <p className="min-w-0 text-label-sm font-medium wrap-anywhere" data-search-in-place={result.place.state}>{t('specs.search.result.inPlace', { place: inPlace, state: cellWords(result.place, t, day) })}</p>
       )}
       <Snippet snippet={result.snippet} />
+      {result.codeToday?.map(({ place: rule, known }) => (
+        <div key={rule} className="relative flex min-w-0 flex-col gap-1 text-label-sm" data-search-code-today={rule}>
+          <span className="min-w-0 font-medium wrap-anywhere" dir="auto">{rule}</span>
+          <CodeTodayNote today={known} at={{ orgSlug, projectKey: result.projectKey }} />
+        </div>
+      ))}
     </li>
   )
 }
@@ -275,7 +282,7 @@ export function SearchPageView({ orgSlug, value, state, onChange, field, onOpen,
                 </h2>
                 <ul className="divide-y divide-border">
                   {results.map((result, index) => (
-                    <ResultItem key={`${result.objectId}:${result.anchor.block ?? ''}:${result.anchor.part ?? ''}:${index}`} result={result} inPlace={inPlace} onOpen={onOpen} />
+                    <ResultItem orgSlug={orgSlug} key={`${result.objectId}:${result.anchor.block ?? ''}:${result.anchor.part ?? ''}:${index}`} result={result} inPlace={inPlace} onOpen={onOpen} />
                   ))}
                 </ul>
               </section>

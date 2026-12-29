@@ -17,7 +17,7 @@ import { sawWords } from '../automations/proposals-model'
 import { DELIVERY_KEYS, demandsHref, todayOf } from '../demands/model'
 import { STEP_KEYS } from '../old-system/model'
 import { NO_FILTERS, POINT_KIND_KEYS, pointFiltersSearch } from '../open-points/model'
-import { alertHref, askedApprovalPath, askPath, automationRunPath, differencePath, feedbackConnectPath, lateItemsPath, meetingPath, oldSystemStepPath, openPointPath, openPointsPath, projectPath, reviewWalkHref, ruleChecksPath, rulesFirstPath, skillProposalPath, statusProposalPath, suggestionHref, testBugPath, threadHref, urgentFixPath, waitingTextsPath, workItemPath } from '../paths'
+import { alertHref, askedApprovalPath, askPath, assignItemPath, automationRunPath, differencePath, feedbackConnectPath, lateItemsPath, meetingPath, oldSystemStepPath, openPointPath, openPointsPath, projectPath, reviewWalkHref, ruleChecksPath, rulesFirstPath, skillProposalPath, statusProposalPath, suggestionHref, testBugPath, threadHref, urgentFixPath, waitingTextsPath, workItemPath } from '../paths'
 import { dayWords } from '../urgent/model'
 import { homeDocumentLabel, PHASE_DOCUMENT_KEYS, type HomePlace } from './home-model'
 
@@ -155,7 +155,7 @@ export function waitHref(wait: ProjectWait, place: HomePlace): string {
     case 'difference':
       return differencePath(orgSlug, projectKey, wait.number)
     case 'wrong_code':
-      return wait.place === 'item' ? workItemPath(orgSlug, projectKey, wait.key) : testBugPath(orgSlug, projectKey, Number(wait.key.slice(wait.key.indexOf('-') + 1)))
+      return wait.place === 'item' ? (wait.action === 'assign' ? assignItemPath(orgSlug, projectKey, wait.key) : workItemPath(orgSlug, projectKey, wait.key)) : testBugPath(orgSlug, projectKey, Number(wait.key.slice(wait.key.indexOf('-') + 1)))
     case 'chat_question':
       return askPath(orgSlug, projectKey, wait.chatId)
     case 'meeting':
@@ -314,6 +314,7 @@ export function waitDetails(wait: ProjectWait, t: Translate, now: number, locale
     }
     case 'wrong_code':
       return [
+        ...(wait.priority === 'high' || wait.priority === 'urgent' ? [{ text: t(wait.priority === 'high' ? 'specs.project.waits.wrongCode.high' : 'specs.project.waits.wrongCode.urgent') }] : []),
         { text: t(wait.isMine ? 'specs.project.waits.wrongCode.mine' : 'specs.project.waits.wrongCode.nobodys') },
         { text: name ? t('specs.project.waits.wrongCode.decidedBy', { name, when }) : t('specs.project.waits.wrongCode.decided', { when }) },
         ...due,
@@ -325,7 +326,7 @@ export function waitDetails(wait: ProjectWait, t: Translate, now: number, locale
     case 'page_alert':
       return [{ text: t(ALERT_KEYS[wait.alert].why, { count: wait.count }) }, { text: when }]
     case 'old_system':
-      return [{ text: t('specs.project.waits.oldSystemStep', { step: t(STEP_KEYS[wait.step]) }) }]
+      return [{ text: wait.differences ? t('specs.project.waits.oldSystemDifferences', { count: wait.differences, number: formatNumber(wait.differences) }) : t('specs.project.waits.oldSystemStep', { step: t(STEP_KEYS[wait.step]) }) }]
     case 'suggestion':
       return [{ text: t(wait.byAgent ? 'specs.project.waits.proposedAgent' : name ? 'specs.project.waits.proposedBy' : 'specs.project.waits.proposed', { count: wait.pending, name, when }) }]
     case 'status_proposal':

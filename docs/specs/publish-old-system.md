@@ -51,7 +51,8 @@ the words of the rule, and at the beginning how many rules have it. It says what
 - The check of the rule beside its code found other words, and nobody has accepted them yet. The file says that, and not the new words: words that nobody accepted are no rule.
 - The lines of code were changed, and nobody has compared them with the rule since.
 
-It stands a second time at each difference from the handbook that such a rule has: the words that were compared there are those of the comparison. The state
+It stands a second time at each difference from the handbook that such a rule has: the words that were compared there are those of the comparison. What was decided there
+speaks of the handbook ("The rule holds, and the handbook is out of date"), because the code can be wrong about another thing of the same rule. The state
 of such a rule is "Read in the code earlier".
 
 Where the organisation [lets people read code only in repositories that they can open](../cloud/code-index.md#who-sees-code), the files say that the code does something else and

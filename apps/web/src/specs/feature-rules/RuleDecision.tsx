@@ -9,8 +9,6 @@
 import { useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { createIdempotencyKey, openPointKey, type FeatureRuleDecision, type FeatureRuleView } from '@nexgile/platform-client'
-import { ruleKey } from '@nexgile/spec-model/feature-rules'
-import { ruleWords } from '@nexgile/spec-model/rule-values'
 import { focusSoon, isFocusLost } from '@nexgile/ui/focus-soon'
 import { SecondaryButton } from '../../pages/page-parts'
 import { useFlag } from '../../shell/flags'
@@ -24,7 +22,7 @@ import { AddPointDialog, type AboutRule } from '../open-points/AddPointDialog'
 import { pointProblem, pointRights } from '../open-points/model'
 import { useMembers } from '../open-points/parts'
 import { openPointPath, testBugPath } from '../paths'
-import { bugKey } from './decision-mark'
+import { bugKey, saysRight } from './decision-mark'
 import { ruleLabel } from './model'
 
 const LINK = 'min-w-0 rounded-sm underline underline-offset-2 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent'
@@ -72,13 +70,13 @@ export function RuleDecisionState({ decision: d, text, place, date }: RuleDecisi
       ) : d.verdict === 'fix' ? (
         <>
           <p className="flex min-w-0 flex-wrap items-baseline gap-x-1.5 font-medium">
-            <span>{t(d.stage === 'declined' ? 'specs.rules.decision.declined' : 'specs.rules.decision.fix')}</span>
+            <span>{t(d.stage === 'declined' ? 'specs.rules.decision.declined' : saysRight(d, text) ? 'specs.rules.decision.fixCode' : 'specs.rules.decision.fix')}</span>
             {bug && (place ? <ShellLink href={testBugPath(place.orgSlug, place.projectKey, d.bug!)} className={`${LINK} font-mono`} data-rule-bug={bug}>{bug}</ShellLink> : <span className="font-mono">{bug}</span>)}
             {pointLink}
           </p>
           {d.right && <p className="min-w-0 break-words" data-rule-right=""><span className="text-foreground/70">{t('specs.rules.decision.right')}</span> <span dir="auto">{d.right}</span></p>}
           {by}
-          {d.stage && <p className="min-w-0 break-words text-foreground/70" data-rule-stage="">{t((d.right !== null && ruleKey(ruleWords(d.right)) === ruleKey(ruleWords(text)) ? RIGHT_STAGE_KEYS[d.stage] : undefined) ?? STAGE_KEYS[d.stage])}</p>}
+          {d.stage && <p className="min-w-0 break-words text-foreground/70" data-rule-stage="">{t((saysRight(d, text) ? RIGHT_STAGE_KEYS[d.stage] : undefined) ?? STAGE_KEYS[d.stage])}</p>}
         </>
       ) : (
         <p className="font-medium">{t(d.verdict === 'unknown' ? 'specs.rules.decision.unknown' : 'specs.rules.decision.open')} {pointLink}</p>

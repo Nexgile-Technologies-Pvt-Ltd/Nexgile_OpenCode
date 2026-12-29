@@ -45,7 +45,7 @@ import { specPath } from '../paths'
 import { SendRules } from '../rule-checks/SendRules'
 import { SecondLookLink } from '../second-look/SecondLookLink'
 import { specsProblem } from '../specs-errors'
-import { countsWords, markedCounts, notConfirmed, wordsOfTheCode } from './certainty'
+import { isOtherRule, countsWords, markedCounts, notConfirmed, wordsOfTheCode } from './certainty'
 import { changeStateKey, FILTER_KEYS, filterCounts, filterRules, ruleLabel, RULE_FILTERS, type RuleFilter } from './model'
 import { NumberRules } from './NumberRules'
 import { ConfirmProblem, ConfirmRuleButton, mayConfirmRules, RuleCertaintyState, useConfirmRule, type ConfirmState } from './RuleCertainty'
@@ -155,7 +155,7 @@ function RuleItem({ rule, filter, selected, marked, tested, confirm, decisions, 
           ))}
         </>
       )}
-      {rule.certainty && ofTheCode === null && <RuleCertaintyState certainty={rule.certainty} marked={marked} date={date} />}
+      {rule.certainty && ofTheCode === null && <RuleCertaintyState certainty={rule.certainty} marked={marked} isOther={isOtherRule(rule)} date={date} />}
       {rule.inText && rule.codeCheck && <RuleCodeState check={rule.codeCheck} place={place} date={date} />}
       {rule.inText && place && handbook && <RuleHandbook rule={rule} name={ruleLabel(rule, 60)} source={handbook} at={place} />}
       {rule.decision && <RuleDecisionState decision={rule.decision} text={rule.text} place={place} date={date} />}

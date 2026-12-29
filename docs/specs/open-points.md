@@ -156,7 +156,7 @@ its words changed meanwhile, nothing is decided and the person reads the new one
 | | |
 | --- | --- |
 | **Keep the rule** | This is how it stays, and why. The reason stands beside the rule, in the text as "Stays so: …" and in the section **Rules**. The list of open points shows everything that was kept with **It stays as it is** under **Answer** (`?state=all&kind=behaviour&verdict=keep`) |
-| **Fix the code** | The code is wrong, what is right and why. A [bug](tests.md#bugs) is filed with the rule, its files and lines, what is right and the way back to the point. The text gets the mark "Will change: BUG-31" |
+| **Fix the code** | The code is wrong, what is right and why. A [bug](tests.md#bugs) is filed with the rule, its files and lines, what is right and the way back to the point. The text gets the mark "Will change: BUG-31", or "Code is wrong: BUG-31" when it says already what is right |
 | **Not known yet** | The point stays open; who finds out and until when are needed |
 
 A point that stands for one difference of a [comparison with old specs](old-specs.md#deciding) is decided on its own page in the words of
@@ -185,7 +185,7 @@ of code named for the rule were then named for its earlier words, and nothing sh
 
 - the page of the point, the list and the dialogs head it with **What the rule says**, not with "What the product does today";
 - **Fix the code** takes the rule's own words as what is right: they need no change, and the bug says that the code is to follow;
-- the mark "Will change: BUG-31" stays until the bug is resolved **and** a push changed the lines. The same holds when the right
+- the mark "Will change: BUG-31" (or "Code is wrong: BUG-31") stays until the bug is resolved **and** a push changed the lines. The same holds when the right
   words are written into the text by hand while the bug is open. A declined bug is still said beside the rule: the text says
   what is right, and the code does something else.
 

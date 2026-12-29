@@ -27,7 +27,7 @@ export function RuleCodeWrong({ wrong: w, place, date }: { wrong: FeatureRuleCod
   return (
     <div className="flex min-w-0 flex-col gap-1 border-l-2 border-accent-solid pl-2" data-rule-code-wrong={w.difference}>
       <p className="flex min-w-0 flex-wrap items-baseline gap-x-1.5 font-medium">
-        <span>{t('specs.rules.decision.fix')}</span>
+        <span>{t('specs.rules.decision.fixCode')}</span>
         {w.item && (place ? <ItemLink {...place} itemKey={w.item} className={`${LINK} font-mono`} data-rule-item={w.item}>{w.item}</ItemLink> : <span className="font-mono">{w.item}</span>)}
         {place ? <DifferenceOf {...place} number={w.difference}>{question}</DifferenceOf> : <span>{question}</span>}
       </p>

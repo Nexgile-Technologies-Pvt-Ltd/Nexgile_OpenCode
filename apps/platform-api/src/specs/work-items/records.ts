@@ -23,6 +23,7 @@ import {
   type WorkItemType,
 } from '@nexgile/platform-client'
 import { parseRequirements, parseBugfix } from '@nexgile/spec-model/grammar'
+import { STABLE_CRITERION_ID_SOURCE, STABLE_REQUIREMENT_ID_SOURCE } from '@nexgile/spec-model/requirement-ids'
 import { defaultResourceGrants, type ResourceGrantRegistry, type ResourceRef } from '../../authz/authorize.ts'
 import { ApiError } from '../../http/errors.ts'
 import { ticketAddress } from '../../trackers/client.ts'
@@ -484,13 +485,56 @@ export function criteriaText(spec: SpecInfo | null, ids: readonly string[]): Arr
   })
 }
 
+/** `REQ-PRL-004`, `AC-PRL-004.1`: an id that says itself what it belongs to, unlike the `1.2` of a spec. */
+const STABLE_ID = new RegExp(`^(?:${STABLE_REQUIREMENT_ID_SOURCE}|${STABLE_CRITERION_ID_SOURCE})$`, 'i')
+/** An id without the name of the spec before it, as the documents write it. */
+const bareId = (id: string): string => id.slice(id.lastIndexOf(':') + 1).toUpperCase()
+/** What each requirement and criterion of a document says: of a requirement its title. */
+const saidIn = (d: { kind: string; markdown: string }): Array<{ id: string; text: string }> => {
+  if (d.kind === 'bugfix') return parseBugfix(d.markdown).criteria
+  if (d.kind !== 'requirements') return []
+  const { requirements, criteria } = parseRequirements(d.markdown)
+  return [...criteria, ...requirements.map((r) => ({ id: r.id, text: r.title }))]
+}
+
+/**
+ * QAL-2: what an id says that is no criterion of the item's spec: a whole requirement of it, or a rule or requirement of another document of the
+ * project (an item without a spec names `REQ-PRL-004`, a rule of a feature). One with two texts gets none: a wrong text would be worse.
+ */
+async function textsElsewhere(tx: OrgTx, projectId: string, spec: SpecInfo | null, ids: readonly string[]): Promise<Map<string, string>> {
+  const found = new Map<string, Set<string>>()
+  const add = (id: string, text: string) => void (text.trim() && found.set(bareId(id), (found.get(bareId(id)) ?? new Set()).add(text.slice(0, 4000))))
+  const left = () => [...new Set(ids.map(bareId))].filter((id) => !found.has(id))
+  for (const d of spec?.documents ?? []) for (const said of saidIn(d)) if (left().includes(bareId(said.id))) add(said.id, said.text)
+  const inRules = left().filter((id) => STABLE_ID.test(id))
+  if (inRules.length > 0) {
+    const rules = await tx.named('specs.work_items.rules_named')<{ ref: string; text: string }>`
+      select r.ref, r.text from feature_rules r join spec_documents d on d.org_id = r.org_id and d.id = r.document_id and d.deleted_at is null
+      where r.org_id = ${tx.orgId} and r.project_id = ${projectId} and upper(r.ref) = any(${textArray(inRules)}::text[]) and r.gone_at is null limit 1000`
+    for (const r of rules) add(r.ref, r.text)
+  }
+  const inSpecs = left().filter((id) => STABLE_ID.test(id))
+  if (inSpecs.length > 0) {
+    const documents = await tx.named('specs.work_items.criteria_named')<{ kind: string; markdown: string }>`
+      select d.kind, d.markdown from spec_documents d join specs s on s.org_id = d.org_id and s.id = d.spec_id and s.deleted_at is null
+      where d.org_id = ${tx.orgId} and d.project_id = ${projectId} and d.kind in ('requirements', 'bugfix') and d.deleted_at is null
+        and exists (select 1 from unnest(${textArray(inSpecs)}::text[]) as q (id) where strpos(upper(d.markdown), q.id) > 0)
+      order by d.id limit 50`
+    for (const said of documents.flatMap(saidIn)) if (inSpecs.includes(bareId(said.id))) add(said.id, said.text)
+  }
+  return new Map([...found].flatMap(([id, texts]) => (texts.size === 1 ? [[id, [...texts][0]!] as const] : [])))
+}
+
 /**
  * The item's criteria with their texts, and for each the other items of its spec that it is linked on: a criterion
  * such as "keeps its last state for 10 years" is often the work of several tasks, and none of them meets it alone. Its
  * own parent and sub-items are the same work, and a canceled item does nothing for it; nor is an item of `family` named.
  */
-export async function criteriaOfItem(tx: OrgTx, spec: SpecInfo | null, item: Pick<WorkItemRow, 'id' | 'specId' | 'parentId' | 'requirementIds'>, family: readonly string[] = []): Promise<WorkItemCriterion[]> {
-  const criteria = criteriaText(spec, item.requirementIds)
+export async function criteriaOfItem(tx: OrgTx, spec: SpecInfo | null, item: Pick<WorkItemRow, 'id' | 'projectId' | 'specId' | 'parentId' | 'requirementIds'>, family: readonly string[] = []): Promise<WorkItemCriterion[]> {
+  const ofSpec = criteriaText(spec, item.requirementIds)
+  const unknown = ofSpec.flatMap((c) => (c.text === null ? [c.id] : []))
+  const elsewhere = unknown.length === 0 ? null : await textsElsewhere(tx, item.projectId, spec, unknown)
+  const criteria = elsewhere ? ofSpec.map((c) => (c.text === null ? { id: c.id, text: elsewhere.get(bareId(c.id)) ?? null } : c)) : ofSpec
   if (!spec || !item.specId || criteria.length === 0) return criteria
   const rows = await tx.named('specs.work_items.shared_criteria')<{ projectKey: string; number: number; status: WorkItemStatus; requirementIds: string[] }>`
     select p.key as "projectKey", o.number, o.status, o.requirement_ids as "requirementIds"

@@ -191,6 +191,10 @@ export const SPECS_MCP_LIMITS = {
   ruleEarlierPieces: 3,
   /** `read_spec_document` (TRC-2): the sources whose file changed that it tells of. */
   changedSources: 20,
+  /** `read_spec_document` (QAL-2): the places where the code does something else today that it names, the characters of each name, and of each reason. */
+  codeTodayPlaces: 50,
+  codeTodayPlaceChars: 400,
+  codeTodayChars: 2_000,
   withoutSource: 200,
   /** `read_spec_document` (SGN-6): the requirements of other projects that it names. */
   sharedRequirements: 100,
@@ -3579,6 +3583,24 @@ const ChangedSourcesNote = z.strictObject({
 })
 export type ChangedSourcesNote = z.infer<typeof ChangedSourcesNote>
 
+/** QAL-2: the places where the code does something else today than the document says, as far as the project knows. */
+const CodeTodayNote = z.strictObject({
+  places: z
+    .array(
+      z.strictObject({
+        /** The rule or requirement as the text writes it (`REQ-CHK-003`), or the heading. */
+        place: z.string().max(SPECS_MCP_LIMITS.codeTodayPlaceChars),
+        /** In whole sentences: what the code does, who has to decide or what was decided, and the item that changes it. */
+        says: z.array(z.string().max(SPECS_MCP_LIMITS.codeTodayChars)).min(1).max(CODE_TODAY_LIMITS.reasons),
+      }),
+    )
+    .min(1)
+    .max(SPECS_MCP_LIMITS.codeTodayPlaces),
+  /** All of them; `places` holds the first in the order of the text. */
+  total: z.number().int().min(1),
+})
+export type CodeTodayNote = z.infer<typeof CodeTodayNote>
+
 /** TRC-7: the requirements that nobody named a source for, where the project wants one for each. */
 const WithoutSourceNote = z.strictObject({
   /** The requirement as the document writes it: `3`, `REQ-CHK-003`. */
@@ -3755,6 +3777,8 @@ const ReadSpecDocumentOutput = z.strictObject({
   ruleCertainty: RuleCertaintyNote.optional(),
   /** TRC-2: on the first page, the places whose source changed; absent when there are none. */
   changedSources: ChangedSourcesNote.optional(),
+  /** QAL-2: on the first page, the places where the code does something else today than the text says; absent when none is known. */
+  codeToday: CodeTodayNote.optional(),
   /** TRC-7: on the first page of a requirements document, the requirements without a source; absent when there are none, or the project does not ask. */
   withoutSource: WithoutSourceNote.optional(),
   /** DBR-2: on the first page, that places rest on values of configuration tables, and which of those changed; absent when none does. */
@@ -6298,7 +6322,7 @@ export const SPECS_MCP_TOOLS = {
     access: 'read',
     title: 'Read a spec document',
     description:
-      "The Markdown of a spec document (an API contract's YAML or JSON), by id or spec and kind, in pages of 100000 characters: if truncated, read on from offset plus the length returned. pendingSuggestions: wait, not in the text. ruleStates: rules a planned spec changes, not in the code yet. ruleCertainty: how sure a feature's rules are (concluded: uncertain). changedSources: places quoting a file whose words changed. apiCallers: who calls a contract's routes.",
+      "The Markdown of a spec document (an API contract's YAML or JSON), by id or spec and kind, in pages of 100000 characters; if truncated, go on from offset plus length. pendingSuggestions: wait, not in the text. ruleStates: rules a planned spec changes, not in the code yet. ruleCertainty: how sure they are (concluded: uncertain). changedSources: places whose quoted file changed. codeToday: where the code does something else now. apiCallers: who calls a contract's routes.",
     input: ReadSpecDocumentInput,
     output: ReadSpecDocumentOutput,
   }),

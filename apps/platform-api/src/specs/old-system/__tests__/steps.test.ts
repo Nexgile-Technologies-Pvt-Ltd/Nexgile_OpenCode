@@ -433,6 +433,16 @@ describe('the step that waits on the home of the project (SHL-3)', () => {
     expect(waits({ compare: compareStep({ isOn: true, plan: { ...HANDBOOK, state: 'done', kinds: kinds(2) } }), publish: published })).toBe('compare')
   })
 
+  test('QAL-2: experts who answer are people and take days: what waits at another step waits meanwhile, and nobody is told of the experts themselves', () => {
+    const decide = compareStep({ isOn: true, plan: { ...HANDBOOK, state: 'done', kinds: kinds(2) } })
+    const experts = expertsStep({ isOn: true, asked: 5, confirmed: 0, waiting: 5, toRead: 0, sample: null })
+    expect(experts.state).toBe('going')
+    expect(waits({ compare: decide, experts, publish: published })).toBe('compare')
+    expect(waits({ experts, publish: published })).toBeNull()
+    // an agent that works is another thing: its step may bring what waits
+    expect(waits({ compare: decide, experts, publish: publishStep({ isOn: true, isMaking: true, newest: null }) })).toBeNull()
+  })
+
   test('the documents of a run are created by whom it worked for: nobody else is told', () => {
     const toReview = { write: write(run('done', { toReview: 4 }), { rules: 5 }) }
     expect(waits(toReview)).toBe('write')

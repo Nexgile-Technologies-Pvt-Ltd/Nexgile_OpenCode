@@ -598,6 +598,36 @@ describe('the brief', () => {
     expect((await api(P.viewer, 'GET', item(made.body.key))).body.brief).toBeUndefined()
   })
 
+  test('QAL-2: an item without a spec has the words of the rules it names; so has a whole requirement; a number with two texts, or none, has none', async () => {
+    const p = await aProject()
+    const texts = async (body: Record<string, unknown>) => Object.fromEntries(((await create(P.editor, p.id, { title: 'Work', ...body })).body.criteria as Array<{ id: string; text: string | null }>).map((c) => [c.id, c.text]))
+    const rule = async (ref: string, text: string, project = p.id, gone = false) => {
+      const id = Bun.randomUUIDv7()
+      const made = await api(P.owner, 'POST', `/api/v1/orgs/${A}/spec-projects/${project}/documents`, { kind: 'feature', name: `f-${id.slice(-8)}`, title: 'Reminders' })
+      expect(made.status).toBe(201)
+      const document = made.body.id
+      await w.t.admin`insert into feature_rules (id, org_id, project_id, document_id, ref, section, text, position, gone_at) values (${id}, ${A}, ${project}, ${document}, ${ref}, 'requirements', ${text}, 0, ${gone ? new Date() : null})`
+    }
+    await rule('REQ-PRL-004', 'The first reminder goes out after 21 days.')
+    await rule('REQ-PRL-005', 'One text')
+    await rule('REQ-PRL-005', 'Another text')
+    await rule('REQ-PRL-006', 'It was left out.', p.id, true)
+    await rule('REQ-PRL-007', 'Of another project', (await aProject()).id)
+    expect(await texts({ requirementIds: ['REQ-PRL-004', 'reminders:req-prl-004', 'REQ-PRL-005', 'REQ-PRL-006', 'REQ-PRL-007', '1.1'] })).toEqual({
+      'REQ-PRL-004': 'The first reminder goes out after 21 days.',
+      'reminders:req-prl-004': 'The first reminder goes out after 21 days.',
+      'REQ-PRL-005': null,
+      'REQ-PRL-006': null,
+      'REQ-PRL-007': null,
+      '1.1': null,
+    })
+    // with a spec: its own criteria, a whole requirement of it, and a rule of the feature that it changes
+    expect(await texts({ specId: p.specId, requirementIds: ['1.2', '1', '7', 'REQ-PRL-004'] })).toEqual({ '1.2': 'THE SYSTEM SHALL accept each link once', '1': expect.stringMatching(/\S/), '7': null, 'REQ-PRL-004': 'The first reminder goes out after 21 days.' })
+    // the stable ids of a spec that the item is not of
+    await w.t.admin`update spec_documents set markdown = ${'# Requirements\n\n### REQ-CHK-001: Returns\n\n#### Acceptance Criteria\n\n1. AC-CHK-001.1 THE SYSTEM SHALL take returns for 14 days\n'} where spec_id = ${p.specId} and kind = 'requirements'`
+    expect(await texts({ requirementIds: ['AC-CHK-001.1', 'REQ-CHK-001', 'REQ-CHK-002'] })).toEqual({ 'AC-CHK-001.1': 'THE SYSTEM SHALL take returns for 14 days', 'REQ-CHK-001': 'Returns', 'REQ-CHK-002': null })
+  })
+
   test('a criterion linked on several items of the spec names the others; sub-items, canceled items and other specs do not count', async () => {
     const p = await aProject()
     const other = await aProject()

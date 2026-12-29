@@ -617,6 +617,32 @@ describe('RUL-4: what was decided about a rule that looks wrong', () => {
       expect(said(stage)).not.toContain('what the product does today')
       expect(said(stage)).toContain('what is right')
     }
+    // "Will change" is said of a text that still says what the code does; of this one only the code has to follow
+    expect(textOf(list(fix('bug')))).toContain('Will change: BUG-31')
+    expect(said('bug')).toContain('The code is wrong: BUG-31')
+    expect(said('bug')).not.toContain('Will change')
+    const mark = (d: FeatureRuleDecision) => ruleMarksOf(withDecision(d), t).map((m) => m.text)
+    expect(mark(fix('bug', { right }))).toEqual(['Code is wrong: BUG-31'])
+    expect(mark(fix('no_bug', { right, bug: null }))).toEqual(['Code is wrong: OP-12'])
+    expect(mark(fix('declined', { right }))).toEqual(['Not fixed: BUG-31'])
+  })
+
+  test('QAL-2: "read" is not said of a rule while the code does something else: it was read earlier', () => {
+    const today = { why: 'undecided' as const, does: 'more than 45 days late', right: null, differences: [3], openPoint: null, at: null, work: [] }
+    const words = (o: Partial<FeatureRuleView>) => {
+      const value = rules()
+      value.items = [{ ...value.items[0]!, certainty: certainty(), ...o }]
+      value.certainty = { read: 1, concluded: 0, observed: 0, confirmed: 0, withoutEvidence: 0 }
+      return [ruleMarksOf(value, t)[0]!.text, textOf(render(createElement(RulesList, { state: { status: 'ready', value }, filter: 'all', selectedRule: null, locale: 'en', hrefOf: () => null, onFilter: noop, onShow: noop, onRetry: noop }))).includes('Read in the code earlier')]
+    }
+    expect(words({})).toEqual(['read', false])
+    expect(words({ codeToday: [] })).toEqual(['read', false])
+    expect(words({ codeToday: [today] })).toEqual(['read earlier', true])
+    expect(words({ codeWrong: { difference: 3, item: null, byName: null, at: '2026-12-21T09:00:00.000Z' } })).toEqual(['read earlier', true])
+    // the page still says what the code does: only somebody called it wrong
+    expect(words({ codeToday: [{ ...today, why: 'code_is_wrong', does: null, right: 'more than 60 days late' }] })).toEqual(['read', false])
+    // what a person confirmed, and what was only concluded, keeps its word
+    expect(words({ certainty: certainty({ state: 'concluded', reason: 'By the name' }), codeToday: [today] })).toEqual(['concluded', false])
   })
 
   test('QAL-2: a rule whose code a check found wrong names the work item that changes it, and the question; a bug of an open point says it already', () => {
@@ -627,16 +653,17 @@ describe('RUL-4: what was decided about a rule that looks wrong', () => {
       return value
     }
     const marks = (o?: Partial<FeatureRuleView>) => ruleMarksOf(withWrong(o), t).map((m) => [m.text, m.decision])
-    expect(marks()).toEqual([['Will change: NEX-12', 'code']])
-    expect(marks({ codeWrong: { ...wrong, item: null } })).toEqual([['Will change: difference 3', 'code']])
-    expect(marks({ decision: decision() })).toEqual([['In question: OP-12', 'open'], ['Will change: NEX-12', 'code']])
+    expect(marks()).toEqual([['Code is wrong: NEX-12', 'code']])
+    expect(marks({ codeWrong: { ...wrong, item: null } })).toEqual([['Code is wrong: difference 3', 'code']])
+    expect(marks({ decision: decision() })).toEqual([['In question: OP-12', 'open'], ['Code is wrong: NEX-12', 'code']])
     expect(marks({ decision: fix('bug') })).toEqual([['Will change: BUG-31', 'fix']])
-    expect(marks({ decision: fix('declined') }).map(([text]) => text)).toEqual(['Not fixed: BUG-31', 'Will change: NEX-12'])
+    expect(marks({ decision: fix('declined') }).map(([text]) => text)).toEqual(['Not fixed: BUG-31', 'Code is wrong: NEX-12'])
     expect(marks({ inText: false })).toEqual([])
     const tab = (o?: Partial<FeatureRuleView>, place: { orgSlug: string; projectKey: string } | null = { orgSlug: 'acme-dev', projectKey: 'NEX' }) =>
       render(createElement(RulesList, { state: { status: 'ready', value: withWrong(o) }, filter: 'all', selectedRule: null, locale: 'en', hrefOf: () => null, onFilter: noop, onShow: noop, onRetry: noop, decisions: all, place }))
     const said = tab()
-    expect(textOf(said)).toContain('Will change: NEX-12 Difference 3')
+    expect(textOf(said)).toContain('The code is wrong: NEX-12 Difference 3')
+    expect(textOf(said)).not.toContain('Will change')
     for (const part of ['By Ada Editor on', 'The code is wrong and is to be fixed. This text says already what is right.']) expect(textOf(said)).toContain(part)
     for (const href of ['/o/acme-dev/specs/NEX/items/NEX-12', '/o/acme-dev/specs/NEX/differences/3']) expect(said).toContain(`href="${href}"`)
     // the question is answered, so nobody is asked it again; the mark stands in the text, so there is a way to it

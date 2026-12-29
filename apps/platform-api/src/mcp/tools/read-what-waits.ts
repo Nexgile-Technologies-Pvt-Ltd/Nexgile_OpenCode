@@ -145,13 +145,13 @@ function facts(wait: ProjectWait): string[] {
         ...(wait.pullRequest ? [`found in the pull request ${wait.pullRequest}`] : []),
       ]
     case 'wrong_code':
-      return [`its key: ${wait.key}`, wait.isMine ? 'it is theirs' : 'nobody has it']
+      return [`its key: ${wait.key}`, wait.isMine ? 'it is theirs' : 'nobody has it', ...(wait.priority ? [`its priority: ${wait.priority}`] : [])]
     case 'meeting':
       return [many(wait.waiting, 'decision', 'decisions')]
     case 'page_alert':
       return [`the page: ${inDocument(wait.document)}`, `what is open: ${ALERT_WORDS[wait.alert](wait.count)}`]
     case 'old_system':
-      return [`the step that is next: ${wait.step}`]
+      return [`the step that is next: ${wait.step}`, ...(wait.differences ? [`${many(wait.differences, 'difference', 'differences')} between the old handbook and the code to decide`] : [])]
     case 'suggestion':
       return [`in ${inDocument(wait.document)}`, many(wait.pending, 'suggestion', 'suggestions')]
     case 'status_proposal':

@@ -46,7 +46,7 @@ The criterion stays marked in the text while its map is open. The numbers are dr
 
 A wish of a customer for the whole page is not the source of one criterion, and work on its design counts as work on it. A work item that rests
 on a feature counts as work on the rules that its title, its purpose or its **Done when** names by their number (`REQ-DUE-002`), not on
-those under **Not part of this**. The design of a feature belongs to the rules that its text names, one by one or from the first to the last
+those under **Not part of this**. One without a spec counts as work on the rules whose IDs are among its requirements. The design of a feature belongs to the rules that its text names, one by one or from the first to the last
 ("REQ-DUE-005 to REQ-DUE-009"). A part that could not be read, or
 that you cannot see, is never called missing.
 
@@ -61,7 +61,8 @@ changes by itself.
 ## Save it as evidence
 
 An auditor asks why something is as it is, and who agreed to it. At the lower end of the map, and of the list, one sentence answers that:
-"Decided in “Weekly”, wished by 2 people, built in pull request 219, one test still to run." **Download as evidence** beside it makes a
+"Decided in “Weekly”, wished by 2 people, built in pull request 219, one test still to run." Code that is there already stays in it while
+somebody changes it: "Built in PRMDUE02.cbl (changed since), PA-6 not done yet." **Download as evidence** beside it makes a
 PDF of the same, which can be read without the app. Of a feature, and of the requirements of a spec, the sentence says too when no test is
 connected to any of it; when some of its requirements have a test and others do not, the first page of the PDF names those without.
 

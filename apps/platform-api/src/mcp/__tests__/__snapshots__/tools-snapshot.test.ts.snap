@@ -2574,7 +2574,7 @@ exports[`the tools clients see tools/list matches the snapshot 1`] = `
       "readOnlyHint": true,
       "title": "Read a spec document",
     },
-    "description": "The Markdown of a spec document (an API contract's YAML or JSON), by id or spec and kind, in pages of 100000 characters: if truncated, read on from offset plus the length returned. pendingSuggestions: wait, not in the text. ruleStates: rules a planned spec changes, not in the code yet. ruleCertainty: how sure a feature's rules are (concluded: uncertain). changedSources: places quoting a file whose words changed. apiCallers: who calls a contract's routes.",
+    "description": "The Markdown of a spec document (an API contract's YAML or JSON), by id or spec and kind, in pages of 100000 characters; if truncated, go on from offset plus length. pendingSuggestions: wait, not in the text. ruleStates: rules a planned spec changes, not in the code yet. ruleCertainty: how sure they are (concluded: uncertain). changedSources: places whose quoted file changed. codeToday: where the code does something else now. apiCallers: who calls a contract's routes.",
     "execution": {
       "taskSupport": "forbidden",
     },
@@ -2971,6 +2971,46 @@ exports[`the tools clients see tools/list matches the snapshot 1`] = `
                 "sources",
                 "total",
                 "hidden",
+              ],
+              "type": "object",
+            },
+            "codeToday": {
+              "additionalProperties": false,
+              "properties": {
+                "places": {
+                  "items": {
+                    "additionalProperties": false,
+                    "properties": {
+                      "place": {
+                        "maxLength": 400,
+                        "type": "string",
+                      },
+                      "says": {
+                        "items": {
+                          "maxLength": 2000,
+                          "type": "string",
+                        },
+                        "maxItems": 10,
+                        "type": "array",
+                      },
+                    },
+                    "required": [
+                      "place",
+                      "says",
+                    ],
+                    "type": "object",
+                  },
+                  "maxItems": 50,
+                  "type": "array",
+                },
+                "total": {
+                  "minimum": 1,
+                  "type": "integer",
+                },
+              },
+              "required": [
+                "places",
+                "total",
               ],
               "type": "object",
             },
@@ -4038,6 +4078,127 @@ exports[`the tools clients see tools/list matches the snapshot 1`] = `
                       },
                     },
                     "type": "object",
+                  },
+                  "codeToday": {
+                    "items": {
+                      "additionalProperties": false,
+                      "properties": {
+                        "known": {
+                          "items": {
+                            "additionalProperties": false,
+                            "properties": {
+                              "at": {
+                                "anyOf": [
+                                  {
+                                    "format": "date-time",
+                                    "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$",
+                                    "type": "string",
+                                  },
+                                  {
+                                    "type": "null",
+                                  },
+                                ],
+                              },
+                              "differences": {
+                                "items": {
+                                  "minimum": 1,
+                                  "type": "integer",
+                                },
+                                "maxItems": 50,
+                                "type": "array",
+                              },
+                              "does": {
+                                "anyOf": [
+                                  {
+                                    "maxLength": 4000,
+                                    "type": "string",
+                                  },
+                                  {
+                                    "type": "null",
+                                  },
+                                ],
+                              },
+                              "openPoint": {
+                                "anyOf": [
+                                  {
+                                    "minimum": 1,
+                                    "type": "integer",
+                                  },
+                                  {
+                                    "type": "null",
+                                  },
+                                ],
+                              },
+                              "right": {
+                                "anyOf": [
+                                  {
+                                    "maxLength": 4000,
+                                    "type": "string",
+                                  },
+                                  {
+                                    "type": "null",
+                                  },
+                                ],
+                              },
+                              "why": {
+                                "enum": [
+                                  "code_is_wrong",
+                                  "undecided",
+                                  "new_words",
+                                  "changed",
+                                ],
+                                "type": "string",
+                              },
+                              "work": {
+                                "items": {
+                                  "additionalProperties": false,
+                                  "properties": {
+                                    "key": {
+                                      "maxLength": 40,
+                                      "type": "string",
+                                    },
+                                    "title": {
+                                      "maxLength": 4000,
+                                      "type": "string",
+                                    },
+                                  },
+                                  "required": [
+                                    "key",
+                                    "title",
+                                  ],
+                                  "type": "object",
+                                },
+                                "maxItems": 20,
+                                "type": "array",
+                              },
+                            },
+                            "required": [
+                              "why",
+                              "does",
+                              "right",
+                              "differences",
+                              "openPoint",
+                              "at",
+                              "work",
+                            ],
+                            "type": "object",
+                          },
+                          "maxItems": 10,
+                          "type": "array",
+                        },
+                        "place": {
+                          "maxLength": 400,
+                          "type": "string",
+                        },
+                      },
+                      "required": [
+                        "place",
+                        "known",
+                      ],
+                      "type": "object",
+                    },
+                    "maxItems": 3,
+                    "type": "array",
                   },
                   "documentId": {
                     "format": "uuid",

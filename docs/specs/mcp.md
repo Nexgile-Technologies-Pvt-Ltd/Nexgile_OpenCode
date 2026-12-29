@@ -288,6 +288,11 @@ A rule that was reworded since its code was read has code: `earlier` gives the `
 first 60 such rules. The text says to read those lines before saying what the code does. Absent while nobody said anything of the feature's rules, and while
 `specs.rule_certainty` is off.
 
+`codeToday` ([drift-checks.md](drift-checks.md#in-the-search-and-to-agents)) says on the first page where the code does something else today
+than the text says, as far as the project knows: `places`, at most 50, each with the `place` (a requirement's ID, or the first words) and what it
+`says` in whole sentences: what the code does, that a person decided that it is wrong, and the work that will change it; `total` counts them all. The words stand
+in the text inside tags that mark them as data. Absent when nothing is known, on later pages, and with `release`.
+
 `changedSources` (TRC-2, [sources.md](sources.md#sources-to-check)) says on the first page which places of the document
 quote a knowledge file that changed since, and that nobody looked at yet: `sources`, at most the 20 newest, each with the `place`, the file
 (`fileId`, `fileName`, `version`) and its `section`, the passage as it `was` and as it is `now` (null when nothing stands in its
@@ -370,7 +375,8 @@ and the `marks` of the matched words), `anchor` (the block, the `route` or `comp
 address in the web app). The text lists each result on a line with the id of its document (and a project document's name)
 for a document or a comment, so an agent can read the document or comment on it (BRN-1.3). 120 searches a minute per
 sign-in, shared with the REST route. A document or comment of a spec that changes rules of a feature and is not finished
-has `specState` (`planned` or `in_work`, IMP-3): what it says is not in the code yet. With `project` and `place` (one of its
+has `specState` (`planned` or `in_work`, IMP-3): what it says is not in the code yet. One that is out of a rule the code does not follow today has `codeToday`:
+the `place`, and what is `known` of it ([drift-checks.md](drift-checks.md#in-the-search-and-to-agents)). With `project` and `place` (one of its
 [places](places.md), RPL-7) a result in a feature document has `place`: the feature's `state` there and `since`. Nothing is found in an organisation whose kill switch `specs.enabled` is off.
 Errors: `not_found` and `ambiguous_item` for the project, `invalid_input`, `rate_limited`, `timeout` (a search slower
 than 3 s).

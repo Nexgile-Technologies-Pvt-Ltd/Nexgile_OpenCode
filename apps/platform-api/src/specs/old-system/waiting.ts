@@ -23,7 +23,8 @@ export function waitingStep(facts: Pick<SystemFacts, 'steps' | 'next'> | { steps
   const all = stepsOf(steps)
   if (all.some((s) => s.state === 'unavailable')) return null
   if (next) return toGoOnWith(next)
-  if (all.some((s) => s.state === 'going' || s.reason === 'planning')) return null
+  // experts who answer are people, and take days: what waits for somebody else waits meanwhile (QAL-2)
+  if (all.some((s) => (s.state === 'going' && s.step !== 'experts') || s.reason === 'planning')) return null
   const waits = all.find((s) => s.state === 'needs_you')
   if (waits) {
     const by = waits.step === 'write' && waits.reason === 'documents_to_review' ? waits.numbers?.toReviewBy : null
@@ -34,11 +35,12 @@ export function waitingStep(facts: Pick<SystemFacts, 'steps' | 'next'> | { steps
   return publish.state === 'not_begun' && publish.reason === null && (write.numbers?.rules ?? 0) > 0 ? 'publish' : null
 }
 
-export async function waitingSystems(env: FactsEnv, tx: OrgTx, projectId: string, userId: string, isAsked: (id: string) => boolean): Promise<Array<{ id: string; name: string; step: OldSystemStepName; since: Date }>> {
+export async function waitingSystems(env: FactsEnv, tx: OrgTx, projectId: string, userId: string, isAsked: (id: string) => boolean): Promise<Array<{ id: string; name: string; step: OldSystemStepName; since: Date; differences: number }>> {
   const out = []
   for (const system of (await listSystems(tx, projectId)).filter((s) => isAsked(s.id)).slice(0, SYSTEMS_LOOKED_AT)) {
-    const step = waitingStep(await nextOrFacts(env, tx, system), { goesOn: system.autoBudgetUsd !== null && system.autoError === null }, userId)
-    if (step) out.push({ id: system.id, name: system.name, step, since: system.createdAt })
+    const facts = await nextOrFacts(env, tx, system)
+    const step = waitingStep(facts, { goesOn: system.autoBudgetUsd !== null && system.autoError === null }, userId)
+    if (step) out.push({ id: system.id, name: system.name, step, since: system.createdAt, differences: step === 'compare' && facts.steps?.compare.reason === 'differences_to_decide' ? (facts.steps.compare.numbers?.kinds.reduce((sum, k) => sum + k.open, 0) ?? 0) : 0 })
   }
   return out
 }

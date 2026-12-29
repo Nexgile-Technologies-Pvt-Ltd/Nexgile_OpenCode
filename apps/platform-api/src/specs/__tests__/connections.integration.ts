@@ -374,6 +374,25 @@ describe('the other links', () => {
     expect(await lines(p, names.third, 1, names)).toEqual(['third refers_to due'])
   })
 
+  test('QAL-2: an item without a spec is the work on the rules of a feature whose numbers it has among its requirements', async () => {
+    const p = await x.project()
+    const due = await x.document(p, { kind: 'feature', name: 'due', title: 'Reminders' })
+    for (const [i, ref] of ['REQ-DUE-002', 'REQ-DUE-003'].entries()) await x.rule(p, due.id, ref, `The system shall do ${ref.slice(-3)}.`, i)
+    await x.write(due.id, '# Reminders\n\n## Requirements\n\n- REQ-DUE-002: The system shall do 002.\n- REQ-DUE-003: The system shall do 003.\n')
+    const spec = await x.spec(p, 'Returns', { features: [due.id] })
+    const wish = await x.item(p, 'Remind by post', { requirementIds: ['REQ-DUE-002'] })
+    const typed = await x.item(p, 'Typed by hand', { requirementIds: ['reminders:req-due-002', 'REQ-DUE-009', '1.1'] })
+    const ofSpec = await x.item(p, 'Of the spec', { specId: spec.id, requirementIds: ['REQ-DUE-003'] })
+    const names = { two: `requirement:${due.id}/REQ-DUE-002`, three: `requirement:${due.id}/REQ-DUE-003`, wish: `work_item:${wish.id}`, typed: `work_item:${typed.id}`, ofSpec: `work_item:${ofSpec.id}` }
+    expect(await lines(p, names.two, 1, names)).toEqual(['two built_by typed', 'two built_by wish'])
+    expect((await lines(p, names.three, 1, names)).filter((line) => line.includes('ofSpec'))).toEqual([])
+    expect(await lines(p, names.wish, 1, names)).toEqual(['two built_by wish'])
+    expect(await lines(p, names.typed, 1, names)).toEqual(['two built_by typed'])
+    // the rule is gone: nothing says that it is built
+    await x.w.t.admin`update feature_rules set gone_at = now() where document_id = ${due.id} and ref = 'REQ-DUE-002'`
+    expect(await lines(p, names.wish, 1, names)).toEqual([])
+  })
+
   test('each kind of source of one criterion', async () => {
     const s = await aShop()
     const said = await x.ok(P.editor, 'POST', `/documents/${s.returns.requirements}/comment-threads`, { anchor: { type: 'document' }, body: 'Fourteen days, please.' })

@@ -227,6 +227,12 @@ const PLACES: Readonly<Record<ProjectWaitKind, { opens(page: Page): Locator; doe
     // the bug that a decision about the code made: its work item
     opens: (page) => page.locator('[data-item-field="status"]'),
     async does(page) {
+      // nobody's: "Assign" has the choice of the person open, and the address says it no longer
+      const person = page.locator('[data-item-field="assignee"]')
+      if ((await person.inputValue()) === '') {
+        await expect(person).toBeFocused()
+        expect(new URL(page.url()).search).toBe('')
+      }
       await page.locator('[data-item-field="status"]').selectOption('in_progress')
       await expect(page.locator('[data-item-field="status"]')).toHaveValue('in_progress')
     },
@@ -297,7 +303,7 @@ const PLACES: Readonly<Record<ProjectWaitKind, { opens(page: Page): Locator; doe
   },
 }
 
-const IN_ORDER = ['urgent_fix', 'late_items', 'contract_clause', 'restricted_text', 'expert_question', 'rule_check', 'rule_sample', 'question_set', 'automation_call', 'blocked_item', 'comment', 'approval', 'open_point', 'refused_feedback', 'difference', 'wrong_code', 'chat_question', 'page_alert', 'old_system', 'status_proposal', 'meeting', 'skill_proposal', 'proposed_point', 'suggestion'] as const satisfies readonly ProjectWaitKind[]
+const IN_ORDER = ['urgent_fix', 'late_items', 'contract_clause', 'restricted_text', 'expert_question', 'rule_check', 'rule_sample', 'question_set', 'automation_call', 'blocked_item', 'comment', 'approval', 'open_point', 'refused_feedback', 'wrong_code', 'difference', 'chat_question', 'page_alert', 'old_system', 'status_proposal', 'meeting', 'skill_proposal', 'proposed_point', 'suggestion'] as const satisfies readonly ProjectWaitKind[]
 
 test('one of each kind: the first button of the home opens the exact place, the thing is done there, and coming back the line is gone, until nothing waits', async ({ browser, specsTeam, scriptedModel }) => {
   test.setTimeout(300_000)
@@ -327,11 +333,12 @@ test('one of each kind: the first button of the home opens the exact place, the 
     // what the agent makes of the meeting are suggestions in the name of who asked for them: they wait in their turn
     if (kind === 'meeting') waiting.push('suggestion')
     // to say that the code is wrong makes a bug that nobody has, which waits for who runs the project
-    if (kind === 'difference') waiting.splice(at + 2, 0, 'wrong_code')
+    if (kind === 'difference') waiting.splice(at + 1, 0, 'wrong_code')
     const after = waiting.slice(at + 1)
     await test.step(`${at + 1}: ${kind}`, async () => {
       await expect.poll(() => kinds(page), soon).toEqual(shown)
-      await rows(page).first().locator('[data-wait-go]').click()
+      // what it is about leads to the same place as the button
+      await rows(page).first().locator(at % 2 === 0 ? '[data-wait-go]' : '[data-wait-title]').click()
       await expect(PLACES[kind].opens(page).first()).toBeInViewport({ timeout: 20_000 })
       await PLACES[kind].does(page)
       await page.goBack()

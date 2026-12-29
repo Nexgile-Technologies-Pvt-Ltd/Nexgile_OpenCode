@@ -72,7 +72,7 @@ import { Id, Timestamp } from './common.ts'
 import { AgentsAtWork, AgentsAtWorkQuery } from './specs-agents-at-work.ts'
 import { SPEC_DOCUMENT_NAME_CHARS, SpecDocumentKindSchema } from './specs.ts'
 import { SpecPhaseSchema } from './specs-approvals.ts'
-import { WORK_ITEM_STATUSES } from './specs-work-items.ts'
+import { WORK_ITEM_PRIORITIES, WORK_ITEM_STATUSES } from './specs-work-items.ts'
 import { FINDING_KINDS } from './specs-comments.ts'
 import type { PageAlertKind } from './specs-page-alerts.ts'
 import { OLD_SYSTEM_STEPS } from './specs-old-system.ts'
@@ -518,14 +518,15 @@ export const ProjectWait = z.discriminatedUnion('kind', [
   /**
    * A bug about code of which a person decided that it is wrong, and which nobody has begun: it is the reader's (`isMine`), or nobody's,
    * and they hand it out. `title` is the bug's, `person` decided. `place`: a work item, or a bug under Tests that is on no card yet.
+   * `priority`: the work item's, when it has one.
    */
-  z.strictObject({ ...WaitFields, kind: z.literal('wrong_code'), key: z.string().max(40), place: z.enum(['item', 'bug']), isMine: z.boolean() }),
+  z.strictObject({ ...WaitFields, kind: z.literal('wrong_code'), key: z.string().max(40), place: z.enum(['item', 'bug']), isMine: z.boolean(), priority: z.enum(WORK_ITEM_PRIORITIES).optional() }),
   /** `title` is the chat's: the start of its first question. */
   z.strictObject({ ...WaitFields, kind: z.literal('chat_question'), chatId: Id, waiting: z.number().int().min(1) }),
   /** `count`: how many criteria, sources or finished specs it is about. */
   z.strictObject({ ...WaitFields, kind: z.literal('page_alert'), alert: z.enum(HOME_PAGE_ALERTS), document: WaitDocument, count: z.number().int().min(1) }),
-  /** OLD-1: an old system that does not go on without a person. `title` is its name, `step` the one that is next. */
-  z.strictObject({ ...WaitFields, kind: z.literal('old_system'), systemId: Id, step: z.enum(OLD_SYSTEM_STEPS) }),
+  /** OLD-1: an old system that does not go on without a person. `title` is its name, `step` the one that is next; `differences`: so many between the old handbook and the code are to be decided there. */
+  z.strictObject({ ...WaitFields, kind: z.literal('old_system'), systemId: Id, step: z.enum(OLD_SYSTEM_STEPS), differences: z.number().int().min(1).optional() }),
   z.strictObject({ ...WaitFields, kind: z.literal('suggestion'), document: WaitDocument, suggestionId: Id, pending: z.number().int().min(1) }),
   /** REG-1.2: `title` and `number` are those of the point when there is one alone. */
   z.strictObject({ ...WaitFields, kind: z.literal('proposed_point'), waiting: z.number().int().min(1), number: PointNumber.nullable() }),

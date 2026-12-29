@@ -69,6 +69,18 @@ describe('the sentence', () => {
     expect(only(node('source', { fact: { code: 'said', name: 'Mia', at: '2026-12-12T08:00:00Z' } as Node['fact'] }))).toBe('Said by Mia on the day 2026-12-12.')
     expect(only(meeting, node('source'))).toContain('2 ')
   })
+  test('QAL-2: code that is there already is still named while somebody changes it; once that is done, the work says it', () => {
+    const rule: Node = { ...criterion, kind: 'requirement', place: {} }
+    const lines = node('code', { title: 'PRMDUE02.cbl', state: 'changed' })
+    const of = (...nodes: Node[]) => say(about(nodes, { start: rule }))
+    const [open, done, canceled] = [node('work_item', { key: 'PA-6', state: 'backlog' }), node('work_item', { key: 'PA-7', state: 'done' }), node('work_item', { key: 'PA-8', state: 'canceled' })]
+    expect(of(lines, open)).toBe('Built in PRMDUE02.cbl (changed since), PA-6 not done yet, no test yet.')
+    expect(of(lines, open, done)).toBe('Built in PRMDUE02.cbl (changed since), 1 of 2 work items done, no test yet.')
+    expect(of(lines, open, pull('open'))).toBe('Built in PRMDUE02.cbl (changed since), being built in pull request 219, no test yet.')
+    expect(of(lines, done)).toBe('Built in PA-7, no test yet.')
+    expect(of(lines, open, pull('merged'))).toBe('Built in pull request 219, no test yet.')
+    expect(of(lines, canceled)).toBe('Built in PRMDUE02.cbl (changed since), no test yet.')
+  })
   test('what builds it: pull requests before items, items before code', () => {
     const only = (...nodes: Node[]) => say(about(nodes, { closed: ['sources', 'tests'] }))
     expect(only(pull('open'))).toBe('Being built in pull request 219.')

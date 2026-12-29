@@ -355,13 +355,13 @@ gets neither the answer nor the words of a source that was kept from it.
 A rule that was read in the code can still be a mistake of the code. **It looks wrong** in the section **Rules**, for everyone who
 may comment, asks about it: somebody who may edit the project's documents then keeps the rule, has the code fixed or says that
 nobody knows yet ([open-points.md](open-points.md#a-rule-that-looks-wrong)). A mark after the rule says where that is:
-"In question: OP-4", "Stays so: customers rely on it" ("Changed since OP-4 was decided" once the rule or its code is another one), "Will change: BUG-31", "Needs new words: BUG-31". The rule's text and
+"In question: OP-4", "Stays so: customers rely on it" ("Changed since OP-4 was decided" once the rule or its code is another one), "Will change: BUG-31" ("Code is wrong: BUG-31" when the rule says already what is right, so that only the code has to change), "Needs new words: BUG-31". The rule's text and
 its state stay what they are: the document says what the product does today. A rule that was given other words before its code was
 changed is the exception, and nothing on these pages calls it what the product does
 ([open-points.md](open-points.md#a-rule-whose-words-are-ahead-of-the-code)).
 
 The code can be wrong without a question about the rule: a check of the code found a [difference](drift-checks.md), and somebody
-answered **The code is wrong**. From then on the rule has the mark "Will change: SHOP-12", the work item that changes the code, and the
+answered **The code is wrong**. From then on the rule has the mark "Code is wrong: SHOP-12", the work item that changes the code, and the
 section **Rules** names that item, the difference, who said so and when. **It looks wrong** is not there meanwhile, because the question is
 answered. The mark goes when the code says the same as the rule, and when the difference is open again. A rule that says something else than
 the side that is right has no such mark: it has to change itself.

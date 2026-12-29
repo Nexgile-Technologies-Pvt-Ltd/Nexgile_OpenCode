@@ -137,8 +137,8 @@ describe('the list', () => {
       ['approval', 'stops_others', 'review'],
       ['open_point', 'stops_others', 'decide'],
       ['refused_feedback', 'stops_others', 'decide'],
-      ['difference', 'differs', 'decide'],
       ['wrong_code', 'differs', 'begin'],
+      ['difference', 'differs', 'decide'],
       ['chat_question', 'unfinished', 'answer'],
       ['page_alert', 'unfinished', 'draft_tests'],
       ['old_system', 'unfinished', 'go_on'],
@@ -705,6 +705,7 @@ describe('who gets what', () => {
     for (const who of [P.commenter, P.viewer]) expect(await read(who)).toEqual([])
 
     const of = new Map((await allOf(P.owner, p)).map((i) => [i.id, i]))
+    expect([nobodys, ruleOfNobody].map((id) => (of.get(`wrong_code:${id}`) as { priority?: string }).priority)).toEqual(['high', undefined])
     expect(of.get(`wrong_code:${nobodys}`)).toMatchObject({ title: 'The fee is 5 euros', since: ago(8).toISOString(), place: 'item', person: { name: expect.any(String) } })
     expect(of.get(`wrong_code:${ruleOfNobody}`)).toMatchObject({ title: 'A card is charged twice', key: expect.stringMatching(/^BUG-\d+$/), place: 'bug' })
     // a bug without a title is called after the first line of its text

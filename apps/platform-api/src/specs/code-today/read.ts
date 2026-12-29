@@ -29,6 +29,8 @@ export interface CodeTodayReader {
   readable: ReadonlySet<string> | null
   /** Whether what people decided at open points about rules is read (`specs.rule_decisions`). */
   decisions: boolean
+  /** Only what somebody found or decided (differences and open points), not what a check or a push left open. */
+  onlyDecided?: true
 }
 
 /** What names a place among those of several documents. */
@@ -56,6 +58,7 @@ export async function codeToday(tx: OrgTx, projectId: string, documentIds: reado
   if (documentIds.length === 0) return out
   if (knownDifferencesShown(tx.orgId)) await addDifferences(tx, projectId, documentIds, reader, add)
   if (reader.decisions) await addDecisions(tx, projectId, documentIds, out, add)
+  if (reader.onlyDecided) return out
   const checked = new Map((read ?? (await checkedRules(tx, projectId, documentIds))).flatMap((r) => (r.rule.anchor === null || r.checked === null ? [] : [[placeKey(r.rule.documentId, r.rule.anchor), r]])))
   for (const { rule, newWords } of checked.values()) {
     // they say what the code does; somebody decided that this is what is wrong

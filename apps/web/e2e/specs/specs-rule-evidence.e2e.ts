@@ -367,7 +367,7 @@ test('QAL-2: new lines with another number than the rule: the page says so, "No 
   // the rule names the work item that changes the code, in the text and in the tab, and nobody is asked again whether it looks wrong
   const item = (await owner.call('specs.differences.get', { params: { orgId, projectId: project.id, number: 1 } })).item!.key
   const mark = editor.locator('[data-spec-editor-content] [data-rule-decided="code"]')
-  await expect(mark).toHaveText(`Will change: ${item}`)
+  await expect(mark).toHaveText(`Code is wrong: ${item}`)
   await mark.click()
   const wrong = editor.locator('[data-rules] [data-rule-code-wrong="1"]')
   await expect(wrong).toContainText('This text says already what is right.')

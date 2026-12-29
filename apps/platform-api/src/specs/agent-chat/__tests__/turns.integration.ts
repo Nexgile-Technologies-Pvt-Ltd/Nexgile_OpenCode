@@ -55,6 +55,7 @@ import { StreamableHTTPClientTransport } from '@modelcontextprotocol/sdk/client/
 import { AgentChatDeltaEvent, AgentChatDoneEvent, AgentChatQuestions, SentAgentChatMessage, type AgentChatCodeRead, type AgentChatMessage } from '@nexgile/platform-client'
 import { AGENT_CHAT_FEATURE_TREE_NOTE, AGENT_CHAT_KEPT_ANSWER_NOTE, AGENT_CHAT_QUESTIONS_INSTRUCTIONS, AGENT_CHAT_RETIRED_NOTE, AGENT_CHAT_TOOLS_UNREACHABLE_NOTE, AGENT_CHAT_WEB_OFF_LINE, AGENT_CHAT_WEB_UNREACHABLE_LINE } from '@nexgile/shared/specs/agent-chat-prompt'
 import { checkSpecAgentChatLimits, checkSpecAgentChatRequest, SPEC_AGENT_CHAT_CODE_COMING, SPEC_AGENT_CHAT_NO_ROOM, SPEC_AGENT_CHAT_PROMPT_MAX_CHARS, type SpecAgentChatEvent, type SpecAgentChatLimits, type SpecAgentChatLimitsSet, type SpecAgentChatRequest } from '@nexgile/shared/specs/agent-chat-runner'
+import { wordingKey } from '../../rule-certainty.ts'
 import { forgetRunnerWorkspace } from '../../agent-jobs/runner-workspace.ts'
 import { whileDbAway } from '../../../../test/helpers/db-away.ts'
 import { createFakeRunnerCalls, type FakeRunnerCalls, type FakeRunnerHandler } from '../../../../test/helpers/fake-runner-calls.ts'
@@ -4071,6 +4072,45 @@ describe('GRN-5.1: the feature tree in the prompt', () => {
     expect(req!.prompt).toContain(`<untrusted_document id="${F.saved}" kind="feature" title="Saved &quot;cards&quot;" name="saved-cards" parent="${F.checkout}">`)
     const listed = req!.prompt.slice(req!.prompt.indexOf("## The project's documents"))
     expect([...listed.matchAll(/kind="feature" title="[^"]+" name="([^"]+)"/g)].map((m) => m[1])).toEqual(['checkout', 'search'])
+  })
+
+  test('QAL-2: a rule that the code does not follow today says so below the page that the person has open, and in the list of a turn without tools', async () => {
+    const rule = 'A card is kept for 60 days.'
+    const text = `# Checkout\n\n## Requirements\n\n- REQ-CHK-001: ${rule}\n- REQ-CHK-002: A card can be deleted.\n`
+    const [before] = (await w.t.admin`select markdown from spec_documents where id = ${F.checkout}`) as Array<{ markdown: string }>
+    const source = Bun.randomUUIDv7()
+    const at = new Date()
+    await w.t.admin`update spec_documents set markdown = ${text} where id = ${F.checkout}`
+    await w.t.admin`
+      insert into requirement_sources (id, org_id, project_id, document_id, anchor, anchor_text, kind, wording_key, source, created_at, activated_at)
+      select ${source}, org_id, project_id, id, 'REQ-CHK-001', ${rule}, 'code', ${wordingKey(rule)}, 'agent', ${at}, ${at} from spec_documents where id = ${F.checkout}`
+    await w.t.admin`
+      insert into requirement_source_code (source_id, org_id, project_id, repository, path, line_from, line_to, commit_sha, lines, state, checked_at, now_path, now_line_from, now_line_to, now_commit_sha, now_lines, changed_at)
+      select ${source}, org_id, project_id, 'octo/shop', 'src/cards.ts', 3, 3, ${'a'.repeat(40)}, 'const DAYS = 60', 'changed', ${at}, 'src/cards.ts', 3, 3, ${'b'.repeat(40)}, 'const DAYS = 45', ${at} from spec_documents where id = ${F.checkout}`
+    try {
+      const note = '<untrusted_code_today place="REQ-CHK-001">Its lines of code were changed on '
+      const promptsOf = async (chatId: string) => {
+        const s = await sent(P.editor, chatId, 'Is a card deleted after 60 days today?')
+        const req = await until(() => requests.find((r) => r.messageId === s.messageId), Boolean, 5000, 'the runner call')
+        await ended(s.messageId)
+        return req!
+      }
+      const about = await promptsOf(await newChat(P.editor, { context: { documentId: F.checkout } }))
+      for (const prompt of [about.prompt, about.promptWithoutTools]) {
+        expect(prompt.split(note)).toHaveLength(2)
+        expect(prompt).not.toContain('place="REQ-CHK-002"')
+        // below the text of its page, before anything else
+        expect(prompt.indexOf(note)).toBeGreaterThan(prompt.indexOf('A card can be deleted.'))
+        expect(prompt).toContain('Never give the text of such a place as what is so today.')
+      }
+      const general = await promptsOf(await newChat(P.editor))
+      // with tools the texts are read with them, and read_spec_document says it
+      expect(general.prompt).not.toContain(note)
+      expect(general.promptWithoutTools.split(note)).toHaveLength(2)
+    } finally {
+      await w.t.admin`delete from requirement_sources where id = ${source}`
+      await w.t.admin`update spec_documents set markdown = ${before!.markdown} where id = ${F.checkout}`
+    }
   })
 
   test('IMP-11: a retired feature is not in the list, and says so when the chat is about it', async () => {

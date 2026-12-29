@@ -12,7 +12,7 @@
  * - `hidden` are the entries that the person put off until tomorrow (put-off.ts): they are not counted, or only they are (`show`).
  */
 import type { OrgTx, SqlFragment } from '@nexgile/db'
-import { dateInTimeZone, DEMAND_LIMITS, HOME_PAGE_ALERTS, isDevelopmentAddress, LATE_ITEM_STATUSES, PROJECT_HOME_LIMITS, PROJECT_WAIT_KINDS, SKILL_PROPOSAL_KINDS, testBugTitle, type DifferencePlaceKind, type FindingKind, type FlagKey, type HomePageAlert, type OpenPointKind, type PageAlertKind, type ProjectWait, type ProjectWaitKind, type ProjectWaitShow, type SkillProposalKind } from '@nexgile/platform-client'
+import { dateInTimeZone, DEMAND_LIMITS, HOME_PAGE_ALERTS, isDevelopmentAddress, LATE_ITEM_STATUSES, PROJECT_HOME_LIMITS, PROJECT_WAIT_KINDS, SKILL_PROPOSAL_KINDS, testBugTitle, type WorkItemPriority, type DifferencePlaceKind, type FindingKind, type FlagKey, type HomePageAlert, type OpenPointKind, type PageAlertKind, type ProjectWait, type ProjectWaitKind, type ProjectWaitShow, type SkillProposalKind } from '@nexgile/platform-client'
 import { automationActionsOf } from '../../automations/authz.ts'
 import { waitsForSql, waitsSql, placesOf } from '../../drift/differences/store.ts'
 import { DIFFERENCES_FLAG } from '../../drift/differences/env.ts'
@@ -572,13 +572,13 @@ const READ: Record<ProjectWaitKind, (q: Question) => Promise<Found>> = {
    */
   async wrong_code(q) {
     const { tx, project, reader } = q
-    const rows = await tx.named('specs.home.waits.wrong_code')<Counted & { id: string; place: 'item' | 'bug'; key: string; title: string; description: string; isMine: boolean; by: string | null; hasBy: boolean; isUrgent: boolean; since: Date; dueOn: string | null }>`
+    const rows = await tx.named('specs.home.waits.wrong_code')<Counted & { id: string; place: 'item' | 'bug'; key: string; title: string; description: string; isMine: boolean; by: string | null; hasBy: boolean; isUrgent: boolean; priority: WorkItemPriority; since: Date; dueOn: string | null }>`
       with wrong as (${wrongCode(tx, project.id, reader)})
       select x.id, x.place, x.key, x.title, x.description, x."isMine", x.by is not null as "hasBy", (select left(u.display_name, 200) from users u where u.id = x.by) as by,
-        x."isUrgent", x.since, x."dueOn", count(*) over ()::int as total
+        x."isUrgent", x.priority, x.since, x."dueOn", count(*) over ()::int as total
       from wrong x
       where ${asked(q, tx.fragment`x.id`)}
-      order by x."isUrgent" desc, x.since, x.id
+      order by x."isUrgent" desc, x.priority = 'high' desc, x.since, x.id
       limit ${q.limit}`
     return found(rows, (r) => ({
       id: `wrong_code:${r.id}`,
@@ -592,6 +592,7 @@ const READ: Record<ProjectWaitKind, (q: Question) => Promise<Found>> = {
       key: r.key,
       place: r.place,
       isMine: r.isMine,
+      ...(r.priority === 'none' ? {} : { priority: r.priority }),
     }))
   },
 
@@ -758,7 +759,7 @@ const READ: Record<ProjectWaitKind, (q: Question) => Promise<Found>> = {
     const { tx, project, reader } = q
     const env = { now: () => reader.now.getTime(), logger: reader.logger, flagEnabled: reader.isOn }
     const systems = await waitingSystems(env, tx, project.id, reader.userId, (id) => isAsked(q, id))
-    return foundAll(q, systems.map(({ id, name, step, since }): ProjectWait => ({ id: `old_system:${id}`, kind: 'old_system', ...weighed('old_system'), title: name, person: null, byAgent: false, since: iso(since), dueOn: null, systemId: id, step })))
+    return foundAll(q, systems.map(({ id, name, step, since, differences }): ProjectWait => ({ id: `old_system:${id}`, kind: 'old_system', ...weighed('old_system'), title: name, person: null, byAgent: false, since: iso(since), dueOn: null, systemId: id, step, ...(differences > 0 ? { differences } : {}) })))
   },
 
   /** Those that this person may accept: a new automation runs as the person it is for, so for the others it does not wait. */

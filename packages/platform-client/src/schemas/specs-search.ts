@@ -33,6 +33,7 @@
 import { z } from 'zod'
 import { defineRoute } from '../define.ts'
 import { Id, Timestamp } from './common.ts'
+import { CODE_TODAY_LIMITS, CodeToday } from './specs-code-today.ts'
 import { PLACE_STATES } from './specs-places.ts'
 import { SPEC_DOCUMENT_NAME_CHARS, SPEC_PROJECT_KEY_PATTERN, SpecDocumentKindSchema } from './specs.ts'
 import { WORK_ITEM_STATUSES } from './specs-work-items.ts'
@@ -79,6 +80,9 @@ export const SPECS_SEARCH_LIMITS = {
   snippetChars: 1200,
   /** Things found by their name (`named`), at most. */
   named: 20,
+  /** Rules of one hit that the code does not follow today, and the characters of the name of each (a heading). */
+  codeToday: 3,
+  codeTodayPlaceChars: 400,
   /** Searches a minute: per person, and per API token. */
   perPersonPerMinute: 30,
   perTokenPerMinute: 120,
@@ -335,6 +339,12 @@ export const SpecsSearchResult = z.strictObject({
   updatedAt: Timestamp,
   /** With `place`, for what is in a feature document: the feature's state in that place. */
   place: z.strictObject({ state: z.enum(PLACE_STATES), since: z.iso.date().nullable() }).optional(),
+  /** Documents: the rules in the words shown that the code does not follow today, each with what is known of it. Absent for none, and for a token of no person. */
+  codeToday: z
+    .array(z.strictObject({ place: z.string().max(SPECS_SEARCH_LIMITS.codeTodayPlaceChars), known: z.array(CodeToday).min(1).max(CODE_TODAY_LIMITS.reasons) }))
+    .min(1)
+    .max(SPECS_SEARCH_LIMITS.codeToday)
+    .optional(),
 })
 export type SpecsSearchResult = z.infer<typeof SpecsSearchResult>
 
