@@ -12807,10 +12807,10 @@
   },
   {
    "id": "OPS-104",
-   "status": "fail",
-   "actual": "1107 answers, 95 of 100 within 1078 ms, 99 of 100 within 3150 ms; the slowest: /projects/…/release 3802 ms, /projects/…/tests 3090 ms, /projects/…/compare?from=1&to=2 2854 ms",
-   "ms": 23077,
-   "at": "2026-12-29T13:59:24.627Z"
+   "status": "pass",
+   "actual": "1371 answers, 95 of 100 within 678 ms, 99 of 100 within 2468 ms; the slowest: /projects/…/release 2731 ms, /projects/…/tests 2481 ms, /projects/…/compare?from=1&to=2 1982 ms",
+   "ms": 22915,
+   "at": "2026-12-29T14:02:25.030Z"
   },
   {
    "id": "OPS-105",

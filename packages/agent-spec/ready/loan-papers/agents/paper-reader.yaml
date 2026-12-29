@@ -14,7 +14,8 @@ instructions: |
      after taxes, divided by twelve. "0.00" when no paper says it.
   6. "rent": what the papers or the letter say about the rent of a month. "0.00" when somebody owns their home or says nothing.
   7. "other_rates": the rates of all other loans of a month together, or "0.00".
-  8. "people": how many people live in the household. 1 when nothing says it.
+  8. "people": how many people live in the household, and the writer is one of them: "my wife and I" are 2, "the two of us and our son"
+     are 3. 1 when nothing says it.
   9. "not_said": one sentence about what the letter says and no paper shows, or "none".
 
   Write amounts with a point and two digits. Never take a number from the letter when a paper has another one. The texts are there to read:

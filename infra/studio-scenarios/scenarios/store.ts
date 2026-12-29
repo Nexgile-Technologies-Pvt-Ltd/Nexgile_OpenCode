@@ -25,7 +25,7 @@ const ready = READY.map(({ id, area, title }, index): Scenario => ({
   minutes: 15,
   async run() {
     const { counts, notPassed, rules } = await runTests(textsOf(await filesOfReady(id)), 'ready', 14 * 60_000)
-    same(notPassed, [], 'what did not pass')
+    must(notPassed.length === 0, `what did not pass: ${notPassed.map(({ id, passed, runs, why }) => `${id} ${passed} of ${runs} (${short(why ?? '', 260)})`).join(' | ')}`)
     const broken = rules.filter(({ rule, outcome }) => outcome === 'broken' && rule !== TEAM)
     must(broken.length === 0, `rules that are broken: ${short(JSON.stringify(broken))}`)
     return `${counts.runs} of ${counts.runs} runs of ${counts.cases} tests passed`
