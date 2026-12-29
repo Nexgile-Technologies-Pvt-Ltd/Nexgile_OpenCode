@@ -118,7 +118,7 @@ test('the Runtime makes a mistake, the line breaks, or it takes long: the questi
   }
 })
 
-test('a reading comes to its amount, goes on with more, is paused, and is ended', async ({ page, context, bench }) => {
+test('a reading comes to its amount, waits, and goes on with more', async ({ page, context, bench }) => {
   await factsOf(bench, context, page, { facts: [], changes: [[...PLANT, ...Array.from({ length: 30 }, (_, i) => ({ key: `more-${i}`, title: `More ${i}`, text: `# More ${i}\n\nPump X-${i} is built into unit Y-${i}.` }))]] })
   await button(page, 'Let a model read them').click()
   await dialog(page).getByLabel('The most that it may cost, in US dollars').fill('0.0001')
@@ -135,6 +135,72 @@ test('a reading comes to its amount, goes on with more, is paused, and is ended'
   await button(page, 'Go on').click()
   await expect(reading).toHaveAttribute('data-state', 'done')
   await expect(reading).toContainText('34 of 34 documents read')
+})
+
+test('somebody ends a reading that has come to its amount: what it has found stays, and another one can begin', async ({ page, context, bench }) => {
+  const { get } = await factsOf(bench, context, page, { facts: [] })
+  const begin = async (usd: string): Promise<void> => {
+    await button(page, 'Let a model read them').click()
+    await dialog(page).getByLabel('The most that it may cost, in US dollars').fill(usd)
+    await dialog(page).getByRole('button', { name: 'Begin' }).click()
+  }
+  await begin('0.0001')
+  const reading = main(page).locator('[data-reading]')
+  await expect(reading).toHaveAttribute('data-state', 'paused')
+  // one reading at a time
+  await expect(button(page, 'Let a model read them')).toHaveCount(0)
+  await button(page, 'End it').dblclick()
+  await expect(reading).toHaveAttribute('data-state', 'stopped')
+  await expect(reading.getByRole('button')).toHaveCount(0)
+  await begin('1')
+  await expect(reading).toHaveAttribute('data-reading', '2')
+  await expect(reading).toHaveAttribute('data-state', 'done')
+  expect((await get()).counts.draft).toBe(7)
+  await main(page).getByText('Earlier readings').click()
+  await expect(main(page).locator('[data-readings] details')).toContainText('of 4 documents read')
+})
+
+test('the same page in two tabs, a second press, a new load in the middle, and a sign-in that ends while somebody writes', async ({ page, context, bench }) => {
+  const { at, get } = await factsOf(bench, context, page, { facts: PLANT_FACTS, isWaiting: true })
+  const other = await context.newPage()
+  for (const tab of [page, other]) {
+    await tab.goto(`${at}/facts/waiting`)
+    await main(tab).getByRole('link', { name: 'Parts list' }).click()
+    await expect(main(tab).locator('[data-fact]')).toHaveCount(3)
+  }
+  let sent = 0
+  await page.route(/\/facts\/decisions$/, async (route) => {
+    sent++
+    await new Promise((done) => setTimeout(done, 1_000))
+    await route.fallback()
+  })
+  await button(page, 'Approve 3').dblclick()
+  await page.keyboard.press('Enter')
+  await expect(main(page)).toContainText('3 facts approved.')
+  expect([sent, (await get()).counts.approved]).toEqual([1, 3])
+  await other.bringToFront()
+  await expect(main(other)).toContainText('Nothing of this document waits any more.', { timeout: 40_000 })
+  // Back and Forward, and the address, which says where somebody is
+  await button(page, 'Approved').click()
+  await expect(main(page).locator('[data-fact]')).toHaveCount(3)
+  await page.goBack()
+  await expect(main(page)).toContainText('Nothing of this document waits any more.')
+  await page.goForward()
+  await page.reload()
+  await expect(main(page).locator('[data-fact]')).toHaveCount(3)
+
+  await page.goto(`${at}/facts/kinds`)
+  await main(page).getByLabel('Name', { exact: true }).first().fill('Something else')
+  const saving = /\/facts\/kinds$/
+  await page.route(saving, (route) => (route.request().method() === 'GET' ? route.fallback() : route.fulfill({ status: 401, json: { error: { code: 'not_signed_in', message: 'Sign in first.', requestId: 'r-1' } } })))
+  await button(page, 'Save').click()
+  await expect(page.getByRole('dialog', { name: 'You are signed out' })).toBeVisible()
+  await page.unroute(saving)
+  await page.keyboard.press('Escape')
+  await expect(main(page).getByLabel('Name', { exact: true }).first()).toHaveValue('Something else')
+  await button(page, 'Save').click()
+  await expect(main(page).getByText('Saved', { exact: true })).toBeVisible()
+  expect((await get()).kinds[0]).toMatchObject({ id: 'part', title: 'Something else' })
 })
 
 test('a unit with a thousand parts and a thousand facts that wait: there within a second, the picture shows some of them and the list says how many more', async ({ page, context, bench }) => {

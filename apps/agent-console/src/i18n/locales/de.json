@@ -2397,7 +2397,7 @@
   "bases.facts.kinds.things": "Dinge",
   "bases.facts.leftOut_one": "{{number}} Fakt nutzt eine Verbindung, die Sie entfernt haben. Keine Frage geht mehr darüber. Er bleibt erhalten und kommt mit der Verbindung zurück.",
   "bases.facts.leftOut_other": "{{number}} Fakten nutzen eine Verbindung, die Sie entfernt haben. Keine Frage geht mehr darüber. Sie bleiben erhalten und kommen mit der Verbindung zurück.",
-  "bases.facts.limits": "höchstens {{links}} Verbindungen, {{answers}} Antworten, {{seconds}} s",
+  "bases.facts.limits": "höchstens {{links}} Verbindungen, {{answers}} Antworten, {{seconds}} s",
   "bases.facts.link.back": "Worte für den umgekehrten Weg",
   "bases.facts.link.from": "Das eine Ding",
   "bases.facts.link.more": "Mehr zu dieser Verbindung",

@@ -2397,7 +2397,7 @@
   "bases.facts.kinds.things": "Things",
   "bases.facts.leftOut_one": "{{number}} fact uses a link that you have removed. No question goes over it any more. It is kept, and comes back with the link.",
   "bases.facts.leftOut_other": "{{number}} facts use a link that you have removed. No question goes over them any more. They are kept, and come back with the link.",
-  "bases.facts.limits": "at most {{links}} links, {{answers}} answers, {{seconds}} s",
+  "bases.facts.limits": "at most {{links}} links, {{answers}} answers, {{seconds}} s",
   "bases.facts.link.back": "Words for the other way round",
   "bases.facts.link.from": "One thing",
   "bases.facts.link.more": "More about this link",

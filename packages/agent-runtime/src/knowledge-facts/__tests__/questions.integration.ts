@@ -79,6 +79,20 @@ describe('20 documents of a company', () => {
     w.says.now = careful
   })
 
+  test('are decided by whoever is first: the second person changes nothing, and hears of how many', async () => {
+    const base = await w.company('first', [{ key: 'a', text: '# A\n\nPart P-1 is built into unit U-1.\n\nPart P-2 is built into unit U-1.' }])
+    await w.facts.begin(AREA, EDDIE, base, { sources: null, names: null, again: false }, 5)
+    await w.readFacts()
+    const { document } = (await w.facts.waiting(AREA, EDDIE, base)).groups[0]!
+    const { facts } = await w.facts.ofDocument(AREA, EDDIE, base, document)
+    const [one, two] = facts.map(({ id }) => id) as [string, string]
+    expect(await w.facts.decide(AREA, EDDIE, base, [one], { was: 'draft', is: 'refused' })).toEqual({ changed: 1 })
+    // somebody else still sees both of them waiting
+    expect(await w.facts.decide(AREA, EDDIE, base, [one, two], { was: 'draft', is: 'approved' })).toEqual({ changed: 1 })
+    const state = async (is: 'approved' | 'refused' | 'draft') => (await w.facts.ofDocument(AREA, EDDIE, base, document, { states: [is] })).facts.map(({ id }) => id)
+    expect([await state('refused'), await state('approved'), await state('draft')]).toEqual([[one], [two], []])
+  })
+
   test('are asked once for the same question, and the answer is a new one each time', async () => {
     const before = w.model.requests.length
     const question = 'Which orders wait because of part P-40?'
