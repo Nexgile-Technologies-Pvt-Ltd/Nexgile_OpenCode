@@ -54683,6 +54683,131 @@
                               "since"
                             ],
                             "additionalProperties": false
+                          },
+                          "codeToday": {
+                            "minItems": 1,
+                            "maxItems": 3,
+                            "type": "array",
+                            "items": {
+                              "type": "object",
+                              "properties": {
+                                "place": {
+                                  "type": "string",
+                                  "maxLength": 400
+                                },
+                                "known": {
+                                  "minItems": 1,
+                                  "maxItems": 10,
+                                  "type": "array",
+                                  "items": {
+                                    "type": "object",
+                                    "properties": {
+                                      "why": {
+                                        "type": "string",
+                                        "enum": [
+                                          "code_is_wrong",
+                                          "undecided",
+                                          "new_words",
+                                          "changed"
+                                        ]
+                                      },
+                                      "does": {
+                                        "anyOf": [
+                                          {
+                                            "type": "string",
+                                            "maxLength": 4000
+                                          },
+                                          {
+                                            "type": "null"
+                                          }
+                                        ]
+                                      },
+                                      "right": {
+                                        "anyOf": [
+                                          {
+                                            "type": "string",
+                                            "maxLength": 4000
+                                          },
+                                          {
+                                            "type": "null"
+                                          }
+                                        ]
+                                      },
+                                      "differences": {
+                                        "maxItems": 50,
+                                        "type": "array",
+                                        "items": {
+                                          "type": "integer",
+                                          "minimum": 1,
+                                          "maximum": 9007199254740991
+                                        }
+                                      },
+                                      "openPoint": {
+                                        "anyOf": [
+                                          {
+                                            "type": "integer",
+                                            "minimum": 1,
+                                            "maximum": 9007199254740991
+                                          },
+                                          {
+                                            "type": "null"
+                                          }
+                                        ]
+                                      },
+                                      "at": {
+                                        "anyOf": [
+                                          {
+                                            "type": "string",
+                                            "format": "date-time",
+                                            "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$"
+                                          },
+                                          {
+                                            "type": "null"
+                                          }
+                                        ]
+                                      },
+                                      "work": {
+                                        "maxItems": 20,
+                                        "type": "array",
+                                        "items": {
+                                          "type": "object",
+                                          "properties": {
+                                            "key": {
+                                              "type": "string",
+                                              "maxLength": 40
+                                            },
+                                            "title": {
+                                              "type": "string",
+                                              "maxLength": 4000
+                                            }
+                                          },
+                                          "required": [
+                                            "key",
+                                            "title"
+                                          ],
+                                          "additionalProperties": false
+                                        }
+                                      }
+                                    },
+                                    "required": [
+                                      "why",
+                                      "does",
+                                      "right",
+                                      "differences",
+                                      "openPoint",
+                                      "at",
+                                      "work"
+                                    ],
+                                    "additionalProperties": false
+                                  }
+                                }
+                              },
+                              "required": [
+                                "place",
+                                "known"
+                              ],
+                              "additionalProperties": false
+                            }
                           }
                         },
                         "required": [
