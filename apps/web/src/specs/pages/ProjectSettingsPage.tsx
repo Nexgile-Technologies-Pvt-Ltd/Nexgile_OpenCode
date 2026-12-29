@@ -67,6 +67,7 @@ import { MembersSettings } from '../components/MembersTable'
 import { PageBar } from '../components/PageBar'
 import { ROLE_KEYS, ShellLink, SpecsProblemNotice } from '../components/parts'
 import { ProjectFrame } from '../components/ProjectFrame'
+import { ProjectKeyInput } from '../components/ProjectKeyInput'
 import { PROJECT_SETTINGS_SECTION, ProjectSettingsHeading } from '../components/ProjectSettingsParts'
 import { SPECS_FIELD, SPECS_PANEL } from '../components/SpecsScreen'
 import { AreasSettings } from '../areas/AreasSettings'
@@ -101,7 +102,6 @@ import { useSearchAndAgent } from '../components/useSearchAndAgent'
 import { useNewScreens } from '../hooks/useNewScreens'
 import { archivedProjectsStore, projectsStore, type SpecsClient } from '../hooks/useSpecsProject'
 import { setHomeNotice } from '../home-notice'
-import { KEY_MAX, normaliseKeyInput } from '../key-suggest'
 import { feedbackConnectPath, projectHistoryPath, projectPath, projectSettingsPath, specsHomePath, type SettingsTab } from '../paths'
 import { projectAllows, visibleSettingsTabs } from '../permissions'
 import { checkProject, projectChanges, projectValues, PROJECT_DESCRIPTION_MAX, PROJECT_NAME_MAX, type GeneralValues, type ProjectFault } from '../project-form'
@@ -407,20 +407,14 @@ function GeneralSettings({ org, project, client, controls }: { org: CurrentOrg; 
         />
         <div className="flex min-w-0 flex-col gap-1.5">
           <label htmlFor={`${id}-key`} className="text-label-sm font-medium">{t('specs.project.form.key')}</label>
-          <input
+          <ProjectKeyInput
             ref={keyRef}
             id={`${id}-key`}
-            name="key"
-            autoComplete="off"
-            autoCapitalize="characters"
-            spellCheck={false}
-            maxLength={KEY_MAX}
             value={values.key}
             aria-invalid={keyError ? true : undefined}
             aria-describedby={[`${id}-key-hint`, keyError ? `${id}-key-error` : null].filter(Boolean).join(' ')}
-            onChange={event => change({ key: normaliseKeyInput(event.target.value) })}
+            onKey={key => change({ key })}
             className={`${SPECS_FIELD} font-mono uppercase ${keyError ? 'border-destructive' : ''}`}
-            data-project-key-input=""
           />
           <p id={`${id}-key-hint`} className="text-label-sm text-foreground/70">{t('specs.project.settings.keyHint')}</p>
           {keyError && <p id={`${id}-key-error`} className="text-label-sm text-destructive">{keyError}</p>}

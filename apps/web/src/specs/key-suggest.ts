@@ -33,9 +33,9 @@ export function suggestProjectKey(name: string): string {
   return SPEC_PROJECT_KEY_PATTERN.test(key) ? key : ''
 }
 
-/** What the key field holds after the person typed: upper case, without spaces, at most 6 characters. */
+/** What the key field holds after the person typed: upper case, without spaces, at most 6 characters; the wide letters of an input method as plain ones. */
 export function normaliseKeyInput(text: string): string {
-  return text.toUpperCase().replace(/\s+/g, '').slice(0, KEY_MAX)
+  return text.normalize('NFKC').toUpperCase().replace(/\s+/g, '').slice(0, KEY_MAX)
 }
 
 export type KeyFault = 'required' | 'invalid'

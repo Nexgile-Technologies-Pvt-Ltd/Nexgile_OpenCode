@@ -19,7 +19,7 @@ import type { CurrentOrg } from '../../shell/OrgRoute'
 import { navigateShell } from '../../shell/router'
 import { useKeyCheck, type KeyCheck } from '../hooks/useKeyCheck'
 import { projectsStore, type SpecsClient } from '../hooks/useSpecsProject'
-import { keyAfterKeyInput, keyAfterNameChange, KEY_MAX, type KeyField } from '../key-suggest'
+import { keyAfterKeyInput, keyAfterNameChange, type KeyField } from '../key-suggest'
 import { VisibilityField } from '../pages/NewProjectPage'
 import { projectPath } from '../paths'
 import { checkCopy, copyBody, copyDefaults, copyOutcome, copyProblem, COPY_PART_KEYS, PROJECT_COPY_PARTS, toggledParts, type CopyFault, type CopyValues } from '../project-copy'
@@ -27,6 +27,7 @@ import { PROJECT_DESCRIPTION_MAX, PROJECT_NAME_MAX } from '../project-form'
 import type { SpecsProblem } from '../specs-errors'
 import { Submitter } from '../submission'
 import { SpecsProblemNotice } from './parts'
+import { ProjectKeyInput } from './ProjectKeyInput'
 
 export interface CopyProjectDialogProps {
   org: Pick<CurrentOrg, 'orgId' | 'slug' | 'personal'>
@@ -78,21 +79,15 @@ export function CopyProjectFields({ values, keyField, keyCheck, personal, faults
       />
       <div className="flex flex-col gap-1.5">
         <label htmlFor={`${id}-key`} className="text-label-sm font-medium">{t('specs.project.form.key')}</label>
-        <input
+        <ProjectKeyInput
           ref={keyRef}
           id={`${id}-key`}
-          name="key"
-          autoComplete="off"
-          autoCapitalize="characters"
-          spellCheck={false}
-          maxLength={KEY_MAX}
           value={values.key}
           disabled={busy}
           aria-invalid={keyError ? true : undefined}
           aria-describedby={describedKey}
-          onChange={event => onKey(event.target.value)}
+          onKey={onKey}
           className={`h-9 w-40 rounded-md border bg-background px-3 font-mono text-label-sm uppercase outline-none focus-visible:ring-2 focus-visible:ring-accent ${keyError ? 'border-destructive' : 'border-border'}`}
-          data-project-key-input=""
         />
         <p id={`${id}-key-hint`} className="text-label-sm text-foreground/70">
           {keyField.edited ? t('specs.project.form.keyHint') : t('specs.project.form.keySuggested')}
