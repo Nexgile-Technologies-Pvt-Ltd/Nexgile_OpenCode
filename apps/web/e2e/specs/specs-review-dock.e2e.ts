@@ -752,6 +752,54 @@ test('QAL-1: with open flags the bar leads through them in place of the approval
   await expect(dock(ana).locator('[data-dock-flags]')).toHaveCount(0)
 })
 
+test('QAL-1: who goes on while the answer is on its way keeps the menu that is open and the field that they write in', async ({ browser, specsTeam, scriptedModel, consoleGuard }) => {
+  test.setTimeout(240_000)
+  const { team, shop, ana } = await setUp(browser, specsTeam, scriptedModel, consoleGuard, 'DM')
+  const { saved } = shop.documents
+  const agent = await agentAtWork(team, ANA, shop.project.id)
+  await agent.change(nineChanges(shop))
+  await agent.close()
+  await ana.setViewportSize({ width: 1440, height: 900 })
+  await open(ana, team, shop, 'saved', `?chat=${agent.chatId}`)
+  await openChat(ana, agent.chatId)
+  await expect(counter(ana)).toHaveText('1 of 2 changes', { timeout: 30_000 })
+  // each answer takes a moment, in which a person does something else
+  const slowly = /\/api\/v1\/orgs\/[^/]+\/(documents\/[^/]+\/suggestions|suggestions\/[^/]+)\/[a-z-]+$/
+  await ana.route(slowly, async (route) => {
+    await new Promise((done) => setTimeout(done, 1_500))
+    await route.continue()
+  })
+  const acceptAll = dock(ana).locator('[data-dock-accept-all]')
+  const allDecided = dock(ana).locator('[data-dock-all-decided]')
+
+  // the menu of the page
+  await acceptAll.click()
+  await ana.locator('.frame-page-bar [data-page-bar-menu]').click()
+  const menu = ana.locator('[data-page-bar-entries]').or(ana.getByRole('menu')).first()
+  await expect(menu).toBeVisible()
+  await expect(allDecided).toContainText('2 accepted', { timeout: 20_000 })
+  await expect.poll(() => numbers(ana, saved)).toEqual({ text: 0, bar: 0, box: 0 })
+  await expect(menu, 'the menu stays open').toBeVisible()
+  await ana.keyboard.press('Escape')
+  await expect(menu).toHaveCount(0)
+
+  // what is written to the agent
+  const question = ana.locator('[data-chat-question]').filter({ visible: true })
+  const words = 'Does this count for a guest, too?'
+  await undo(ana).click()
+  await question.click()
+  await question.pressSequentially(words, { delay: 90 })
+  await expect.poll(() => numbers(ana, saved), { timeout: 20_000 }).toEqual(same(2))
+  await expect(question, 'every word stays in the question').toHaveValue(words)
+  await expect(question).toBeFocused()
+
+  // and who stays there is led on: from the bar to the bar
+  await acceptAll.focus()
+  await ana.keyboard.press('Enter')
+  await expect(allDecided).toContainText('2 accepted', { timeout: 20_000 })
+  await expect.poll(() => ana.evaluate(() => document.activeElement?.closest('[data-review-dock]') !== null)).toBe(true)
+})
+
 test('LIV-5: a double click on a word of another change chooses that word, and what is typed stands in its place', async ({ browser, specsTeam, scriptedModel, consoleGuard }) => {
   test.setTimeout(180_000)
   const { team, shop, ana } = await setUp(browser, specsTeam, scriptedModel, consoleGuard, 'DW')

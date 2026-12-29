@@ -20,6 +20,7 @@ import type { Editor } from '@tiptap/core'
 import { ArrowRight, Check, ChevronDown, ChevronUp, CircleCheck, Undo2, X } from 'lucide-react'
 import type { PendingSuggestionsDocuments, PlatformClient, Suggestion } from '@nexgile/platform-client'
 import { suggestionsIn } from '@nexgile/spec-editor'
+import { isFocusLost } from '@nexgile/ui/focus-soon'
 import { isMac } from '@/lib/platform'
 import { ConfirmDialog } from '../../settings/components/ConfirmDialog'
 import { navigateShell, useShellPath, useShellSearch } from '../../shell/router'
@@ -277,6 +278,8 @@ type Asking = { kind: 'one'; id: string; from: From } | { kind: 'all' }
 
 /** After this time a decided change counts as gone although its marks are still there (the text's own connection is broken). */
 const MARKS_GO_MS = 2000
+/** What a person loses when the focus goes from there: an open menu closes, and what they type goes nowhere. */
+const IN_USE = 'input, textarea, select, [contenteditable="true"], [role="menu"], [role="listbox"], [role="dialog"], [role="alertdialog"], dialog'
 /** Something else than a suggestion event that changes which documents wait, or who may decide. */
 const WAY_EVENTS: ReadonlySet<string> = new Set(['suggestion.changed', 'approval.changed', 'spec.changed'])
 /**
@@ -452,12 +455,21 @@ export function ReviewDock({ ctx, deps }: { ctx: SpecDocumentContext; deps: Revi
   /** The change to bring into view once its card is there, and the button that gets the focus. */
   const sightNext = useRef<string | null>(null)
   const focusNext = useRef<{ id: string; on: Decision } | { until: number } | null>(null)
+  /** What had the focus when the person decided. */
+  const decidedFrom = useRef<Element | null>(null)
+  /** The person went on while the answer was on its way, to a menu or a field: nothing takes the focus from there (QAL-1). */
+  const isElsewhere = (): boolean => {
+    if (document.querySelector('[role="menu"][data-state="open"]')) return true
+    const at = document.activeElement
+    if (isFocusLost() || at === null || at === decidedFrom.current || dock()?.contains(at) || host?.contains(at)) return false
+    return at.closest(IN_USE) !== null
+  }
   const show = (id: string, how: { focus?: Decision; select?: boolean } = {}) => {
     const m = marks.get(id)
     setCurrent({ id, from: m?.from ?? 0 })
     sightNext.current = id
     if (how.focus) focusNext.current = { id, on: how.focus }
-    if (how.select && m && editor && !editor.isDestroyed) choosingWords(editor, m).focus(undefined, { scrollIntoView: false }).run()
+    if (how.select && m && editor && !editor.isDestroyed && (editor.view.dom.contains(document.activeElement) || !isElsewhere())) choosingWords(editor, m).focus(undefined, { scrollIntoView: false }).run()
   }
   useEffect(() => {
     if (sightNext.current !== null && sightNext.current === shownId && host?.isConnected) {
@@ -469,6 +481,7 @@ export function ReviewDock({ ctx, deps }: { ctx: SpecDocumentContext; deps: Revi
     if ('until' in next) {
       if (list.length > 0 && Date.now() < next.until) return
       focusNext.current = null
+      if (isElsewhere()) return
       const bar = dock()
       ;(bar?.querySelector<HTMLElement>('[data-dock-next-document], [data-dock-back]') ?? bar)?.focus({ preventScroll: true })
       return
@@ -477,7 +490,7 @@ export function ReviewDock({ ctx, deps }: { ctx: SpecDocumentContext; deps: Revi
     const button = host.querySelector<HTMLElement>(`[data-change-decision="${next.on}"]`) ?? host.querySelector<HTMLElement>('[data-change-card]')
     if (!button) return
     focusNext.current = null
-    button.focus({ preventScroll: true })
+    if (!isElsewhere()) button.focus({ preventScroll: true })
   })
 
   // a change that the caret is in before it is listed (one just typed, whose record comes after its marks) is shown once it is listed
@@ -543,6 +556,7 @@ export function ReviewDock({ ctx, deps }: { ctx: SpecDocumentContext; deps: Revi
   const decideThese = (ids: readonly string[], decision: Decision, from: From, what: Exclude<DockBusy, 'undo' | null>, send: () => Promise<{ decided: readonly string[]; said?: string }>) => {
     if (!canDecide || isAtWork.current || ids.length === 0) return
     isAtWork.current = true
+    decidedFrom.current = document.activeElement
     const at = Date.now()
     const settle = decidesHere(ids)
     const order = list.map((r) => r.id)
@@ -630,6 +644,7 @@ export function ReviewDock({ ctx, deps }: { ctx: SpecDocumentContext; deps: Revi
   const undo = (entry: DecidedEntry | null, from: From = 'bar') => {
     if (entry === null || isAtWork.current) return
     isAtWork.current = true
+    decidedFrom.current = document.activeElement
     setBusy('undo')
     setProblem(null)
     setNote(null)
@@ -646,7 +661,7 @@ export function ReviewDock({ ctx, deps }: { ctx: SpecDocumentContext; deps: Revi
         waitsAgain(here)
         setStuck((ids) => new Set([...ids].filter((id) => !here.includes(id))))
         setReturning({ ids: here, from })
-      } else if (from === 'bar') dock()?.focus({ preventScroll: true })
+      } else if (from === 'bar' && !isElsewhere()) dock()?.focus({ preventScroll: true })
       void records.refresh()
       if (goesOn) lookAhead()
     })

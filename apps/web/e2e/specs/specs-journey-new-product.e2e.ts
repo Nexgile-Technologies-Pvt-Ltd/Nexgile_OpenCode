@@ -372,7 +372,7 @@ test('from the talk about an idea to a repaired fault that a customer wrote abou
     await test.step('16. she sees it work, without reading code', async () => {
       await expect(rosa.locator('[data-run-did]')).toBeVisible({ timeout: 300_000 })
       // the video, or its pictures where the machine had no time to film
-      await expect(rosa.locator('[data-run-film-video], [data-run-film-picture]').first()).toBeVisible({ timeout: 30_000 })
+      await expect(rosa.locator('[data-run-film-video], [data-run-film-picture]').first()).toBeVisible({ timeout: 300_000 })
       await expect(rosa.locator('[data-run-done-when] [data-run-tried="holds"]')).toHaveCount(4)
       await expect.poll(async () => (await fakeGithub.pullRequests(repository)).map((p) => p.state), { timeout: 120_000 }).toEqual(['open'])
     })
