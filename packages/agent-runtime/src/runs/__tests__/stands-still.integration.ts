@@ -51,7 +51,8 @@ test.each([
   const pkg = flow(`- { id: both, title: B, kind: parallel, branches: [{ id: one, title: One, steps: [${ask('why')}] }, { id: two, title: Two, steps: [${event('paid')}] }] }\n${book}`)
   const runId = await w.start(pkg, { invoiceId: trouble })
   await w.question(runId)
-  await w.until(async () => (await w.states(runId)).paid === 'waiting', 'the wait for the event')
+  // both, and nothing under way any more: a program that stops while it still notes that it has asked leaves that step open too
+  await w.until(async () => (await w.states(runId)).paid === 'waiting' && (await w.engine.openRuns()).find((run) => run.runId === runId)?.steps.length === 0, 'the question and the wait for the event')
   cannot(pkg, why())
   await w.restart()
   // it only waits, so nobody asks for its release before something comes
