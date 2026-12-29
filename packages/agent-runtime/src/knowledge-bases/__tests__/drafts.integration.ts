@@ -53,7 +53,11 @@ describe('A draft', () => {
   })
 
   test('costs what it has cost, once for each, and never more than the money of the day', async () => {
-    const model = new ScriptedModel([DRAFT])
+    // no answer before all ten have asked: on a slow computer each would cost less than it could, and leave room for the next one
+    const model: ScriptedModel = new ScriptedModel(async () => {
+      while (model.requests.length + without.length < 10) await Bun.sleep(2)
+      return DRAFT
+    })
     const highest = Number(((await model.highestCost({ areaId: AREA, releaseDigest: '', role: 'main', labels: [], instructions: 'x'.repeat(900), messages: [{ role: 'user', text: 'Question 10?' }], tools: [], maxOutputTokens: 400 })) as { usd: string }).usd)
     const drafts = make(model)
     // so little that not all of ten at once have room

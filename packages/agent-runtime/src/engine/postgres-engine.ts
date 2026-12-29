@@ -104,6 +104,8 @@ export class PostgresEngine implements DurableEngine {
   private readonly executions = new Map<string, Execution>()
   /** Runs that are at work here, from the first line to the last, each with its place in the memory. */
   private readonly atHome = new Map<string, Place>()
+  /** The runs that are being given back at this moment, so that they begin once more. */
+  private readonly givenBack = new Map<string, Promise<unknown>>()
   private readonly starting = new Map<string, Promise<unknown>>()
   private readonly closing = new AbortController()
   private readonly connections: Connections
@@ -546,7 +548,17 @@ export class PostgresEngine implements DurableEngine {
    */
   private async beginAgain(): Promise<void> {
     await this.planQueuesAgain()
-    for (const runId of await this.tables.heldBut(this.settings.workerId, [...this.atHome.keys()], this.settings.deadAfterMs)) await this.outside(() => DBOS.resumeWorkflow(runId))
+    for (const runId of await this.tables.heldBut(this.settings.workerId, [...this.atHome.keys()], this.settings.deadAfterMs)) {
+      // On a computer that was held up, a run of this list was only about to begin, and has begun by now
+      if (this.atHome.has(runId) || DBOSExecutor.globalInstance?.systemDatabase.checkForRunningWorkflow(runId)) continue
+      const again = this.outside(() => DBOS.resumeWorkflow(runId))
+      this.givenBack.set(runId, again.catch(() => {}))
+      try {
+        await again
+      } finally {
+        this.givenBack.delete(runId)
+      }
+    }
   }
 
   /**
@@ -564,6 +576,8 @@ export class PostgresEngine implements DurableEngine {
   /** The one workflow of the library: finds the program and what it did already, and lets it go on. */
   private async run(input: RunInput): Promise<KeptValue> {
     const runId = DBOS.workflowID!
+    // What begins while the run is given back does not hold it any more. It has to know that before its first step
+    if (this.givenBack.has(runId)) await this.givenBack.get(runId)
     const here = this.room.place(input.startedAt)
     this.atHome.set(runId, here)
     const isGone = () => {
