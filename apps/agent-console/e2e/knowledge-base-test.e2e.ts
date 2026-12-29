@@ -9,6 +9,7 @@ import { BASE_AREA, type GivenBase, type GivenText, madeBase } from './support/b
 import { type Bench, expect, test } from './support/bench.ts'
 import { fits } from './support/fits.ts'
 import { settled } from './support/settled.ts'
+import { walkTo } from './support/walk.ts'
 
 const main = (page: Page): Locator => page.getByRole('main')
 const dialog = (page: Page): Locator => page.getByRole('dialog')
@@ -671,14 +672,7 @@ test('a name without a space, letters from right to left and marks of a page: sh
 
 test('with the keyboard alone: a question, what is right, and the measurement', async ({ page, context, bench }) => {
   await testOf(bench, context, page)
-  const onto = async (field: Locator): Promise<void> => {
-    await expect(field).toBeVisible()
-    for (let i = 0; i < 80; i++) {
-      if (await field.evaluate((one) => one === document.activeElement)) return
-      await page.keyboard.press('Tab')
-    }
-    throw new Error('The keyboard does not come there.')
-  }
+  const onto = (field: Locator) => walkTo(page, field)
   await onto(main(page).getByLabel('Question', { exact: true }))
   await page.keyboard.type('hotel euros')
   await page.keyboard.press('Enter')

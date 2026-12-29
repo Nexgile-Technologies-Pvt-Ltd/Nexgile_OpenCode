@@ -5,6 +5,7 @@ import { BASE_AREA, madeBase } from './support/bases.ts'
 import { expect, test } from './support/bench.ts'
 import { allWait, answer, around, ask, button, dialog, FACT_AREA, fact, factsOf, main, PLANT, PLANT_FACTS, QUESTION } from './support/facts.ts'
 import { fits } from './support/fits.ts'
+import { walkTo } from './support/walk.ts'
 
 
 test('who sees what: whoever only searches asks and changes nothing, another role finds no fact of a document that it may not read, and an area without the part has no such page', async ({ context, page, bench, browser }) => {
@@ -309,14 +310,7 @@ for (const [name, { path, open }] of Object.entries(LOOKS)) {
 
 test('with the keyboard alone: a question, its document and back, a fact that is not true, and a group approved', async ({ page, context, bench }) => {
   const { at, get, id } = await factsOf(bench, context, page, { facts: PLANT_FACTS })
-  const onto = async (field: Locator): Promise<void> => {
-    await expect(field).toBeVisible()
-    for (let i = 0; i < 80; i++) {
-      if (await field.evaluate((one) => one === document.activeElement)) return
-      await page.keyboard.press('Tab')
-    }
-    throw new Error('The keyboard does not come there.')
-  }
+  const onto = (field: Locator) => walkTo(page, field)
   await onto(main(page).getByLabel('Question to the facts'))
   await page.keyboard.type(QUESTION)
   await page.keyboard.press('Enter')

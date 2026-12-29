@@ -6,6 +6,7 @@ import { type Bench, expect, test } from './support/bench.ts'
 import { fits } from './support/fits.ts'
 import { heardOn, listen } from './support/heard.ts'
 import { settled } from './support/settled.ts'
+import { walkTo } from './support/walk.ts'
 
 interface CaseOfFiles { key: string; daysAgo?: number; isOpen?: boolean; files: Array<{ name: string; text?: string; by?: string; writtenBy?: 'agent' | 'workflow'; personal?: string[] }> }
 const bankList = (month: number, daysAgo: number): CaseOfFiles => ({ key: `payment-${month}`, daysAgo, files: [{ name: `bank-list-2026-0${month}.csv`, text: `iban;amount\nDE02120300000000202051;${month}0.00\n`, personal: ['iban', 'name'] }] })
@@ -307,14 +308,8 @@ test('with the keyboard alone: search, tick, delete, hold and the end of it, and
   const { page } = await open(bench, context, 'armoire', { cases: [{ key: 'keys-1', daysAgo: 6, files: [{ name: 'keys-a.txt' }] }, { key: 'keys-2', daysAgo: 7, files: [{ name: 'keys-b.txt' }] }], path: '?search=keys-' })
   await expect(list(page).getByRole('rowheader')).toHaveCount(2)
   await settled(page)
-  const to = async (target: Locator) => {
-    for (let i = 0; i < 40; i++) {
-      if (await target.evaluate((one) => one === document.activeElement)) return
-      await page.keyboard.press('Tab')
-      expect(await page.evaluate(() => (({ outlineStyle, boxShadow }) => outlineStyle !== 'none' || boxShadow !== 'none')(getComputedStyle(document.activeElement!)))).toBe(true)
-    }
-    throw new Error('Tab does not come there')
-  }
+  const hasLine = () => page.evaluate(() => (({ outlineStyle, boxShadow }) => outlineStyle !== 'none' || boxShadow !== 'none')(getComputedStyle(document.activeElement!)))
+  const to = (target: Locator) => walkTo(page, target, { each: async () => expect(await hasLine()).toBe(true) })
   await page.getByRole('searchbox', { name: 'Name, case or person' }).focus()
   await to(page.getByRole('checkbox', { name: 'Choose: keys-a.txt' }))
   await page.keyboard.press('Space')

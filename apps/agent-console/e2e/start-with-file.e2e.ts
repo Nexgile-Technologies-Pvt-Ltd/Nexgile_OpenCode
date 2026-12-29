@@ -6,6 +6,7 @@ import { type Bench, expect, test, TOO_LARGE_FOR_NGINX } from './support/bench.t
 import { fits } from './support/fits.ts'
 import { heardOn, listen } from './support/heard.ts'
 import { settled } from './support/settled.ts'
+import { walkTo } from './support/walk.ts'
 
 const MB = 1024 * 1024
 const XLSX = 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'
@@ -323,13 +324,7 @@ test('30 files at once, one more is left out, and all of it with the keyboard al
   // as long as somebody listens, Playwright takes the place of the window of the system
   page.on('filechooser', () => {})
   await page.getByLabel('order').focus()
-  const keyboardTo = async (name: string | RegExp): Promise<void> => {
-    for (let at = 0; at < 60; at++) {
-      if (await page.getByRole('button', { name }).first().evaluate((one) => one === document.activeElement).catch(() => false)) return
-      await page.keyboard.press('Tab')
-    }
-    throw new Error(`The keyboard does not come to ${name}`)
-  }
+  const keyboardTo = (name: string | RegExp) => walkTo(page, page.getByRole('button', { name }).first())
   const chooseByKeyboard = async (files: Chosen[]): Promise<void> => {
     const chooser = page.waitForEvent('filechooser')
     await page.keyboard.press('Enter')

@@ -9,6 +9,7 @@ import { expectAccessible } from './support/axe.ts'
 import { type Bench, expect, test } from './support/bench.ts'
 import { fits } from './support/fits.ts'
 import { settled } from './support/settled.ts'
+import { walkTo } from './support/walk.ts'
 
 const REASON = 'Reason, for the record'
 const main = (page: Page) => page.getByRole('main')
@@ -697,28 +698,15 @@ test('with the keyboard alone: add, test, a new secret, the old one ends, and re
   /** Tab by tab to something with this name, as somebody does who sees where they are. */
   const tabTo = async (name: string | RegExp, role: 'button' | 'link' | 'textbox' | 'radio' = 'button') => {
     const wanted = page.getByRole(role, { name, exact: true }).first()
-    await expect(wanted).toBeVisible()
-    let [key, stays] = ['Tab', 0]
-    for (let step = 0; step < 120; step++) {
-      if (await wanted.evaluate((node) => node === document.activeElement)) return
-      const before = await page.evaluateHandle(() => document.activeElement)
-      await page.keyboard.press(key)
-      // a day has a few parts of its own. Firefox without a window stays at the last one of the page: from there it goes back
-      stays = (await before.evaluate((node) => node === document.activeElement && node !== document.body)) ? stays + 1 : 0
-      if (stays === 6) key = 'Shift+Tab'
-      // behind the last one comes the browser itself, and then the first one again
-      expect([name, (await isSeen()) || (await page.evaluate(() => document.activeElement === document.body))]).toEqual([name, true])
-    }
-    throw new Error(`the keyboard does not come to "${name}"`)
+    // behind the last one comes the browser itself, and then the first one again
+    await walkTo(page, wanted, { each: async () => expect([name, (await isSeen()) || (await page.evaluate(() => document.activeElement === document.body))]).toEqual([name, true]) })
   }
   const press = async (name: string | RegExp, role: 'button' | 'link' = 'button') => {
     await tabTo(name, role)
     await page.keyboard.press('Enter')
   }
   const type = async (label: string, text: string) => {
-    await expect(field(page, label)).toBeVisible()
-    for (let step = 0; step < 60 && !(await field(page, label).evaluate((node) => node === document.activeElement)); step++) await page.keyboard.press('Tab')
-    await expect(field(page, label)).toBeFocused()
+    await walkTo(page, field(page, label), { presses: 60 })
     await page.keyboard.type(text)
   }
   await press(/Add a connection$/, 'link')

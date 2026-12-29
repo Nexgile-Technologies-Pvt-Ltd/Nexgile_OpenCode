@@ -9,6 +9,7 @@ import { BASE_AREA, type GivenBase, handIn, madeBase, rule } from './support/bas
 import { type Bench, expect, test } from './support/bench.ts'
 import { fits } from './support/fits.ts'
 import { settled } from './support/settled.ts'
+import { walkTo } from './support/walk.ts'
 
 const AREA = BASE_AREA
 const main = (page: Page) => page.getByRole('main')
@@ -448,13 +449,7 @@ test('a person makes a base, chooses documents and takes them out with the keybo
   await bench.signInAs(context, 'Kim Keyboard', { [AREA]: ['administrator'] })
   await page.goto(`${bench.address}/areas/${AREA}/knowledge-bases`)
   await settled(page)
-  const onto = async (one: Locator): Promise<void> => {
-    for (let presses = 0; presses < 120; presses++) {
-      if (await one.evaluate((element) => element === document.activeElement)) return
-      await page.keyboard.press('Tab')
-    }
-    throw new Error('The keyboard does not come there.')
-  }
+  const onto = (one: Locator) => walkTo(page, one)
   await onto(main(page).getByRole('button', { name: 'New knowledge base' }))
   await page.keyboard.press('Enter')
   await expect(dialog(page).getByLabel('Name', { exact: true })).toBeFocused()
