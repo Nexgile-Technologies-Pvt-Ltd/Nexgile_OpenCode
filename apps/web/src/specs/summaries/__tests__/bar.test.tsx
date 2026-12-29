@@ -34,10 +34,14 @@ describe('the bar of a document', () => {
   })
   test('with one button of its own keeps the first of the others', () => {
     expect(inBar(drawn({ ...OWN, buttons: OWN.buttons.slice(0, 1) }))).toEqual(['PDF', 'Connections'])
-    // QAL-1: a page that is made to be sent to somebody has Share there, and one whose reader may not share it loses nothing
-    expect(inBar(drawn({ ...OWN, buttons: OWN.buttons.slice(0, 1), ahead: 'share' }))).toEqual(['PDF', 'Share'])
-    expect(inBar(drawn({ ...OWN, buttons: OWN.buttons.slice(0, 1), ahead: 'somewhere' }))).toEqual(['PDF', 'Connections'])
-    expect(inBar(drawn({ ...OWN, ahead: 'share' }))).toEqual(['PDF', 'This is right'])
+  })
+  test('of a page that is made to be sent to somebody has Share from the start, and a reader who may not share it loses nothing', () => {
+    // a draft: the PDF is in the menu
+    expect(inBar(drawn({ ...OWN, ahead: 'share', yields: 'one-page-pdf' }))).toEqual(['This is right', 'Share'])
+    // somebody said that it is right, or this person may not say it
+    expect(inBar(drawn({ ...OWN, buttons: OWN.buttons.slice(0, 1), ahead: 'share', yields: 'one-page-pdf' }))).toEqual(['PDF', 'Share'])
+    expect(inBar(drawn({ ...OWN, ahead: 'somewhere', yields: 'one-page-pdf' }))).toEqual(['PDF', 'This is right'])
+    expect(inBar(drawn({ ...OWN, buttons: OWN.buttons.slice(0, 1), ahead: 'somewhere', yields: 'one-page-pdf' }))).toEqual(['PDF', 'Connections'])
   })
 })
 

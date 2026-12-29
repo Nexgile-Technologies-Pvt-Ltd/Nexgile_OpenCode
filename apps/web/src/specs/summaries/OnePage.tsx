@@ -2,8 +2,8 @@
  * The page of a one-page summary (PGE-7), and **One-page summary** in the menu of what one can be made of.
  *
  * - A summary is a product document, so its page is theirs. Its bar says that it is a draft, from how many pages it is and when it was last
- *   compared with them, and has **PDF** and **This is right**. The menu has Copy as text and Bring it up to date, which the alert of the
- *   panel presses too (`PageAlerts.tsx`).
+ *   compared with them, and has **Share**, for whoever may, and **This is right**. **PDF** takes the place of the one that is not there, and is
+ *   in the menu otherwise, with Copy as text and Bring it up to date, which the alert of the panel presses too (`PageAlerts.tsx`).
  * - "This is right" is of the text and the sources that the person sees. The text is open in front of them, so another state of it is asked
  *   for once more by itself; when a source is another one meanwhile, they look at the page again. With sources that changed since the page
  *   was compared with them, the button asks first.
@@ -184,6 +184,7 @@ function Summary({ ctx, place, summary, onSay, onReload }: SummaryProps) {
       ...(mayConfirm && !right ? [{ id: 'one-page-right', label: t('specs.summary.right'), primary: true, data: { 'data-one-page-right': '' } as const, onSelect: confirm }] : []),
     ],
     ahead: SHARE_ACTION_ID,
+    yields: 'one-page-pdf',
   })
   return (
     <>

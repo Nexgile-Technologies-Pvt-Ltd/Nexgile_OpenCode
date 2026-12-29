@@ -126,7 +126,14 @@
         padding: 0.25rem;
         border: 1px solid var(--border);
         border-radius: var(--radius-lg);
-        background: var(--surface-floating);
+        /* A shade at the end that has more: the list itself covers it (`local`) once it is scrolled to there. */
+        background:
+          linear-gradient(var(--surface-floating) 40%, transparent) top / 100% 2.5rem no-repeat local,
+          linear-gradient(transparent, var(--surface-floating) 60%) bottom / 100% 2.5rem no-repeat local,
+          linear-gradient(var(--more-to-come), transparent) top / 100% .875rem no-repeat scroll,
+          linear-gradient(transparent, var(--more-to-come)) bottom / 100% .875rem no-repeat scroll,
+          var(--surface-floating);
+        --more-to-come: color-mix(in srgb, var(--text) 16%, transparent);
         color: var(--text);
         box-shadow: var(--elev-2);
         font-size: var(--fs-label-sm);

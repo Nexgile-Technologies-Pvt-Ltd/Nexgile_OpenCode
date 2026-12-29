@@ -39,8 +39,10 @@ export interface OwnBar {
   fact: string
   /** The first ones in the bar. What stands there on every document has the room that is left, and is in the menu otherwise. */
   buttons: ReadonlyArray<Exclude<PageBarAction, { href: string }>>
-  /** Which of those that stand on every document comes first there (its id), because the page is made for it (QAL-1): Share of a one-page summary. */
+  /** Which of those that stand on every document comes first of all (its id), because the page is made for it (QAL-1): Share of a one-page summary. */
   ahead?: string
+  /** The button of its own that makes room for `ahead` (its id): it is in the menu then, while the others take both places. */
+  yields?: string
 }
 
 export class DocumentMenu extends PageList<DocumentMenuEntry> {

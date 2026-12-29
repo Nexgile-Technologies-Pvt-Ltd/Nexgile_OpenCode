@@ -65,7 +65,10 @@ export function DocumentPageBar({ bar, ctx = null, people }: { bar: DocumentBar;
   const once = <E extends { id: string; label: string; busy?: boolean; onSelect(from: HTMLElement | null): void }>(one: E): E => ({ ...one, busy: one.busy || running.has(one.id), onSelect: (from: HTMLElement | null) => void run(one.id, one.label, () => one.onSelect(from)) })
   // what the page itself has there (Connections) comes first
   const usual = [...(bar.actions ?? []), ...at('bar').sort((a, b) => (a.order ?? 100) - (b.order ?? 100)).map((action) => press(action))].filter((one): one is PageBarAction => Boolean(one))
-  const buttons = [...(own?.buttons.map((button) => once(button)) ?? []), ...usual.filter((one) => one.id === own?.ahead), ...usual.filter((one) => one.id !== own?.ahead)]
+  const [ahead, others] = [usual.filter((one) => one.id === own?.ahead), usual.filter((one) => one.id !== own?.ahead)]
+  const mine = own?.buttons.map((button) => once(button)) ?? []
+  const yielding = ahead.length > 0 ? mine.filter((one) => one.id === own?.yields) : []
+  const buttons = [...ahead, ...mine.filter((one) => !yielding.includes(one)), ...yielding, ...others]
   const entries: DocumentMenuEntry[] = [
     // the bar has room for two
     ...buttons.slice(2).map((button): DocumentMenuEntry => ({ ...button, group: 'see' })),

@@ -645,9 +645,11 @@ test.describe('the map of a system', () => {
       expect(texts).toContain('<b>A & B</b> "x"')
       expect(await faults(page)).toEqual([])
       expect(await outOfSight(page)).toEqual([])
-      // the Arabic name begins at the right of its box
-      const [r, name] = [(await named(page, 'خدمة سلة التسوق').locator('[data-map-outline]').boundingBox())!, (await named(page, 'خدمة سلة التسوق').locator('.map-name').boundingBox())!]
-      expect(r.x + r.width - (name.x + name.width)).toBeLessThan(20)
+      // the Arabic name begins at the right of its box; the map can still move while both are looked at
+      await expect.poll(async () => {
+        const [r, name] = [(await named(page, 'خدمة سلة التسوق').locator('[data-map-outline]').boundingBox())!, (await named(page, 'خدمة سلة التسوق').locator('.map-name').boundingBox())!]
+        return Math.abs(r.x + r.width - (name.x + name.width))
+      }).toBeLessThan(20)
       await named(page, 'خدمة سلة التسوق').click()
       await expect(sheet(page)).toContainText('تحفظ السلة والأسعار والطلبات')
     })

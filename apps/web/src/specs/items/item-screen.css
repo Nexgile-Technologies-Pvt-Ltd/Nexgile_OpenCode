@@ -352,6 +352,8 @@ button.item-tick {
   background: var(--accent-tint-strong);
   font-size: .625rem;
   font-weight: 600;
+
+  &.is-program { border: 1px solid var(--border); background: var(--surface-raised); }
 }
 
 .item-fold {

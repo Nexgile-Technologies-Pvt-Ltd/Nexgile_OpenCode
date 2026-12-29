@@ -61,6 +61,8 @@ test.describe('the first page after a first sign-in', () => {
     })
     await arrive(page, email)
     await expect(page.getByRole('heading', { level: 1 })).toHaveText(en('web.firstRun.create.heading'))
+    // The tab said "Loading" for as long as somebody filled in the form
+    await expect(page).toHaveTitle(`${en('web.titles.welcome')} · ${en('web.shell.productName')}`)
     // The name comes from the address, and the address of the organisation from the name
     const company = page.getByLabel(en('web.firstRun.create.name'), { exact: true })
     await expect(company).toHaveValue(new RegExp(`northwind.${tag}`, 'i'))

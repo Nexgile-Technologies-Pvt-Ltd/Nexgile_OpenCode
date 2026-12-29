@@ -743,7 +743,7 @@ function ProposalCard({
       {proposal.kind === 'document' && proposal.markdown.trim() !== '' && !applied && (
         <details className="text-label-sm" data-proposal-text="">
           <summary className="cursor-pointer text-foreground/70">{t('specs.agent.chat.proposal.documentText')}</summary>
-          <p className="mt-1 text-foreground/70">{t(proposal.documentType === 'note' ? 'specs.agent.chat.proposal.noteTextNote' : 'specs.agent.chat.proposal.documentTextNote')}</p>
+          <p className="mt-1 text-foreground/70">{t(proposal.documentType === 'note' ? 'specs.agent.chat.proposal.noteTextNote' : proposal.onePage ? 'specs.agent.chat.proposal.onePageTextNote' : 'specs.agent.chat.proposal.documentTextNote')}</p>
           <pre className="mt-1 max-h-60 overflow-auto whitespace-pre-wrap break-words rounded bg-foreground/[0.04] p-1.5 font-sans">{proposal.markdown}</pre>
         </details>
       )}

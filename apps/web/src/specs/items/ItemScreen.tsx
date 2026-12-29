@@ -13,9 +13,10 @@
  *   above the item, with what can be done about it, and the field shows what is stored.
  */
 import { useCallback, useEffect, useId, useMemo, useRef, useState, type ReactNode } from 'react'
-import { Ban, FileText, GitPullRequest, Globe, Library, ListChecks, Paperclip, Pencil, Sparkles, Ticket } from 'lucide-react'
+import { Ban, Bot, FileText, GitPullRequest, Globe, Library, ListChecks, Paperclip, Pencil, Sparkles, Ticket, Zap } from 'lucide-react'
 import { useTranslation } from 'react-i18next'
 import type { ProjectModelWords, WorkItemComment, WorkItemDetail, WorkItemLine } from '@nexgile/platform-client'
+import { writtenFor } from '@nexgile/shared/specs/comment-author'
 import { focusSoon, isFocusLost } from '@nexgile/ui/focus-soon'
 import { useFieldSizingFallback } from '@/hooks/useFieldSizingFallback'
 import { relativeTime } from '../../cloud/agents/relative-time'
@@ -418,6 +419,9 @@ export function ItemScreen(props: ItemScreenProps) {
   )
 }
 
+/** What a program says while it works for a person is not that person's word: it has a face and a name of its own. */
+const PROGRAM_FACES: Partial<Record<WorkItemComment['source'], typeof Bot>> = { agent: Bot, automation: Zap }
+
 function Talk({ comments, person, now, locale, canComment, saving, onComment }: { comments: readonly WorkItemComment[]; person(userId: string): string | null; now: number; locale: string; canComment: boolean; saving: boolean; onComment(body: string, done: () => void): void }) {
   const { t } = useTranslation()
   const id = useId()
@@ -445,14 +449,15 @@ function Talk({ comments, person, now, locale, canComment, saving, onComment }: 
       <ol ref={list} className="flex min-w-0 flex-col gap-3 empty:hidden">
         {comments.map((one) => {
           const name = one.authorName ?? (one.authorUserId ? person(one.authorUserId) : null) ?? t('specs.workItems.formerMember')
-          const source = sourceWords(one)
+          const Program = PROGRAM_FACES[one.source]
+          const source = one.source === 'person' || Program ? null : sourceWords(one)
           return (
-            <li key={one.id} tabIndex={-1} className="flex min-w-0 items-start gap-2.5" data-item-comment={one.id}>
-              <span aria-hidden="true" className="item-face">{initialsOf(name)}</span>
+            <li key={one.id} tabIndex={-1} className="flex min-w-0 items-start gap-2.5" data-item-comment={one.id} data-item-comment-source={one.source}>
+              <span aria-hidden="true" className={`item-face${Program ? ' is-program' : ''}`}>{Program ? <Program className="size-3.5" /> : initialsOf(name)}</span>
               <div className="flex min-w-0 flex-1 flex-col gap-0.5">
                 <p className="flex flex-wrap items-baseline gap-x-1.5 text-label-sm text-secondary">
-                  <span className="font-semibold text-foreground" {...nameProps(name)} />
-                  {one.source !== 'person' && <span className="rounded bg-accent/10 px-1" data-item-comment-source={one.source}>{t(source.key, source.values)}</span>}
+                  <span className="font-semibold text-foreground" {...nameProps(Program ? writtenFor(name, { source: one.source, sourceRef: { automationName: one.sourceRef } }, t) : name)} />
+                  {source && <span className="rounded bg-accent/10 px-1">{t(source.key, source.values)}</span>}
                   <time dateTime={one.createdAt}>{relativeTime(one.createdAt, now, locale) ?? ''}</time>
                 </p>
                 <CommentMarkdown body={one.body} mentionLabel={(who) => who} />

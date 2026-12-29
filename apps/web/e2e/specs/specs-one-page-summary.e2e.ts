@@ -125,15 +125,22 @@ test('PGE-7, the normal way: made for the product, corrected, its PDF on one pag
   expect(pdf.name).toMatch(/\.pdf$/)
   expect(pagesOfPdf(pdf.bytes)).toBe(1)
 
+  // it is made to be sent to somebody: whoever may share it has Share from the start, beside This is right, and the PDF in the menu
+  const share = (at: Page) => at.locator('.frame-page-bar').getByRole('button', { name: en('specs.shares.action'), exact: true })
+  await openSummary(owner, s, (await list()).items[0]!.name)
+  await expect(share(owner)).toBeVisible()
+  await expect(onePage(owner).right).toBeVisible()
+  expect(await isInDocumentMenu(owner, '[data-one-page-pdf]')).toBe(true)
+  await expect(share(page)).toHaveCount(0)
+
   // ── right, by a person, with one press; a word more and it is a draft again ──
   await bar.right.click()
   await expect(bar.state).toHaveText(RIGHT, { timeout: 20_000 })
   await expect(bar.said).toHaveText(en('specs.summary.saidRight'))
   await expect(bar.right).toHaveCount(0)
-  // it is made to be sent to somebody: whoever may share it has Share in the bar now, which does not offer a summary of the summary
-  const share = (at: Page) => at.locator('.frame-page-bar').getByRole('button', { name: en('specs.shares.action'), exact: true })
-  await expect(share(page)).toHaveCount(0)
+  // Share offers no summary of the summary
   await openSummary(owner, s, (await list()).items[0]!.name)
+  await expect(onePage(owner).pdf).toBeVisible()
   await share(owner).click()
   await expect(owner.getByRole('dialog')).toContainText(en('specs.shares.dialog.description'))
   await expect(owner.locator('[data-share-one-page]')).toHaveCount(0)
