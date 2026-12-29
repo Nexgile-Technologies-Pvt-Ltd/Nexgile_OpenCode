@@ -249,6 +249,8 @@ export const DEV_AREAS = ['finance', 'support'] as const
 
 /** The variable with which the Runtime proves itself to the sign-in service. The name is the one of docs/agents/runtime.md. */
 export const SIGN_IN_SECRET_VARIABLE = 'AGENTS_CLIENT_SECRET'
+/** What the tokens of the development sign-in for programs are made for. */
+export const PROGRAMS_AUDIENCE = 'nexgile-agents-dev'
 
 /**
  * What the development sign-in says about its client when it starts (apps/platform-api/scripts/dev-oidc.ts prints
@@ -319,7 +321,9 @@ signIn:
   # The development sign-in that agents:dev starts: a page that lists the test people
   issuer: http://127.0.0.1:${ports.signIn}
   clientId: ${signInClientId}
-  clientSecret: { env: ${SIGN_IN_SECRET_VARIABLE} }
+  clientSecret: { env: ${SIGN_IN_SECRET_VARIABLE} }${features.includes('a2a') ? `
+  # Programs that ask our agents get a token there, also in the name of a person (docs/agents/local-stack.md)
+  programs: { audience: ${PROGRAMS_AUDIENCE}, scopes: [agents.ask] }` : ''}
 mail:
   folder: ./agents-mail
 network:
@@ -408,6 +412,7 @@ ${CONNECTIONS_TO_DOCUMENTS}` : ''}${features.includes('web') ? `      # The made
     name: Support
     timeZone: America/New_York
     releasesFolder: ./${RELEASES_FOLDER}/support
+    forTests: true
     roles:
       administrator: { people: [owner@globex.test] }
       operator: { people: [owner@globex.test] }
@@ -614,7 +619,7 @@ function parts(repoRoot: string, dataDir: string, ports: AgentsPorts, database: 
       health: local(ports.signIn, '/.well-known/openid-configuration'),
       isOurs: body => body.includes('"authorization_endpoint"'),
       // The development sign-in of the cloud stack: the same page, the same people
-      cmd: [BUN, '--no-env-file', 'apps/platform-api/scripts/dev-oidc.ts', '--port', String(ports.signIn), '--users', 'infra/dev/seed/users.json'],
+      cmd: [BUN, '--no-env-file', 'apps/platform-api/scripts/dev-oidc.ts', '--port', String(ports.signIn), '--users', 'infra/dev/seed/users.json', '--programs', PROGRAMS_AUDIENCE],
       cwd: repoRoot,
       env: {},
     },

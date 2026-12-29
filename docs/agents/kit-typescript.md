@@ -1,6 +1,6 @@
 # Write an agent package in TypeScript
 
-The kit `@nexgile/adk` lets you write an [agent package](package-format.md) as code, with types, completion and tests. It describes a package and runs nothing: `build()` writes the same files that Studio writes, and the check, the signature and the Runtime work on those files as on any other package. There is the same kit [for Python](../../sdks/python/README.md).
+The kit `@nexgile/adk` lets you write an [agent package](package-format.md) as code, with types, completion and tests. It describes a package and runs nothing: `build()` writes the same files that Studio writes, and the check, the signature and the Runtime work on those files as on any other package. There is the same kit [for Python](../../sdks/python/README.md). A program that only wants to start a run and use what comes out needs no kit, but [one of the small libraries](program-libraries.md).
 
 This page builds a first agent in five steps, runs and tests it, and then adds a decision to it. It takes about half an hour.
 

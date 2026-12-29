@@ -1,0 +1,82 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- The company of a customer builds it into its own store of packages. It is published nowhere by itself (sdks/clients/README.md). -->
+<project xmlns="http://maven.apache.org/POM/4.0.0" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xsi:schemaLocation="http://maven.apache.org/POM/4.0.0 http://maven.apache.org/xsd/maven-4.0.0.xsd">
+  <modelVersion>4.0.0</modelVersion>
+  <groupId>com.nexgile</groupId>
+  <artifactId>nexgile-runtime</artifactId>
+  <version>0.0.0</version>
+  <packaging>jar</packaging>
+  <name>Nexgile Runtime</name>
+  <description>Start runs of a Nexgile Agent Runtime, wait for them and follow them. It needs nothing but Java 17 or later.</description>
+  <url>https://github.com/Nexgile-Technologies-Pvt-Ltd/Nexgile_OpenCode/tree/main/sdks/clients/java</url>
+  <licenses>
+    <license>
+      <name>Apache-2.0</name>
+      <url>https://www.apache.org/licenses/LICENSE-2.0.txt</url>
+    </license>
+  </licenses>
+  <developers>
+    <developer>
+      <name>Nexgile</name>
+      <url>https://github.com/Nexgile-Technologies-Pvt-Ltd</url>
+    </developer>
+  </developers>
+  <scm>
+    <connection>scm:git:https://github.com/Nexgile-Technologies-Pvt-Ltd/Nexgile_OpenCode.git</connection>
+    <developerConnection>scm:git:https://github.com/Nexgile-Technologies-Pvt-Ltd/Nexgile_OpenCode.git</developerConnection>
+    <url>https://github.com/Nexgile-Technologies-Pvt-Ltd/Nexgile_OpenCode</url>
+  </scm>
+  <properties>
+    <maven.compiler.release>17</maven.compiler.release>
+    <project.build.sourceEncoding>UTF-8</project.build.sourceEncoding>
+    <project.build.outputTimestamp>2026-01-01T00:00:00Z</project.build.outputTimestamp>
+  </properties>
+  <build>
+    <resources>
+      <resource>
+        <directory>${project.basedir}</directory>
+        <targetPath>META-INF</targetPath>
+        <includes>
+          <include>LICENSE</include>
+          <include>NOTICE</include>
+        </includes>
+      </resource>
+    </resources>
+    <plugins>
+      <plugin>
+        <groupId>org.apache.maven.plugins</groupId>
+        <artifactId>maven-jar-plugin</artifactId>
+        <configuration>
+          <archive>
+            <manifestEntries>
+              <Automatic-Module-Name>com.nexgile.runtime</Automatic-Module-Name>
+            </manifestEntries>
+          </archive>
+        </configuration>
+      </plugin>
+    </plugins>
+  </build>
+  <profiles>
+    <!-- What Maven Central wants beside the library: its sources and its documentation -->
+    <profile>
+      <id>central</id>
+      <build>
+        <plugins>
+          <plugin>
+            <groupId>org.apache.maven.plugins</groupId>
+            <artifactId>maven-source-plugin</artifactId>
+            <version>3.3.1</version>
+            <executions><execution><goals><goal>jar-no-fork</goal></goals></execution></executions>
+          </plugin>
+          <plugin>
+            <groupId>org.apache.maven.plugins</groupId>
+            <artifactId>maven-javadoc-plugin</artifactId>
+            <version>3.11.2</version>
+            <configuration><doclint>all,-missing</doclint></configuration>
+            <executions><execution><goals><goal>jar</goal></goals></execution></executions>
+          </plugin>
+        </plugins>
+      </build>
+    </profile>
+  </profiles>
+</project>

@@ -241,7 +241,7 @@ export class Starts {
    * the same input. Null: nobody can say it, because a file of it is not here any more, such as one that was sent a second time and that no run has
    * begun with. Then the name counts alone. A header that goes on to a system belongs to it. `wait`: nobody has looked into one of the files yet, so nobody knows which one it is.
    */
-  private async digestOfInput(asked: Asked): Promise<string | null | 'wait'> {
+  private async digestOfInput(asked: Asked): Promise<InputDigest | null | 'wait'> {
     if (!asked.name?.holdsInput) return null
     const { areaId, filesBeside, passOn } = asked
     const given = filesBeside ? { input: asked.input, files: filesBeside } : asked.input
@@ -364,7 +364,7 @@ export class Starts {
       if (asked.name) {
         const { kept: names } = asked.name
         // when the case is there already, nobody has looked whether the input holds something that the area hides
-        const known = await keepTriggerEvent(tx, { id: eventId, triggerId: row.id, key: names[hidesName ? 1 : 0], digest: inputDigest && this.same.write(inputDigest, checked?.hides !== false), at })
+        const known = await keepTriggerEvent(tx, { id: eventId, triggerId: row.id, key: names[hidesName ? 1 : 0], digest: inputDigest && this.same.write(inputDigest.now, checked?.hides !== false), at })
         if (known) {
           asked.onSameEvent?.()
           return this.sameAgain(known, inputDigest)
@@ -509,8 +509,8 @@ export class Starts {
   }
 
   /** The request came before, and its run is the answer. */
-  private sameAgain(event: TriggerEventRow, inputDigest: string | null): StartResult {
-    if (inputDigest !== null && event.digest !== null && !this.same.is(event.digest, inputDigest)) return refused('other_input', 'This Idempotency-Key came with another input before. A new request needs a new one.')
+  private sameAgain(event: TriggerEventRow, inputDigest: InputDigest | null): StartResult {
+    if (inputDigest !== null && event.digest !== null && !this.same.is(event.digest, inputDigest.now) && !this.same.is(event.digest, inputDigest.asWritten)) return refused('other_input', 'This Idempotency-Key came with another input before. A new request needs a new one.')
     return { kind: 'started', runId: event.runId, isNew: false }
   }
 
@@ -581,9 +581,20 @@ function opened(pkg: AgentPackage, workflow: string): CheckedStart | null {
   }
 }
 
+interface InputDigest {
+  /** The same for each order of the names in an object: JSON has none, and some languages write a map in another one each time. */
+  now: string
+  /** Of the text as it came. So the Runtime wrote it down before 29 December 2026, and a name holds for 30 days. */
+  asWritten: string
+}
 /** `undefined` cannot come over the network, but a caller in this process may forget the input. `files`: what stands in place of the numbers of files. */
-const digestOf = (input: unknown, files: ReadonlyMap<string, string>): string =>
-  sha256((files.size === 0 ? JSON.stringify(input) : JSON.stringify(input, (_name, value: unknown) => (typeof value === 'string' ? (files.get(value) ?? value) : value))) ?? '')
+function digestOf(input: unknown, files: ReadonlyMap<string, string>): InputDigest {
+  const withoutFiles = (value: unknown): unknown => (typeof value === 'string' ? (files.get(value) ?? value) : value)
+  const inOrder = (value: unknown): unknown =>
+    typeof value === 'object' && value !== null && !Array.isArray(value) ? Object.fromEntries(Object.entries(value).sort(([a], [b]) => (a < b ? -1 : 1))) : withoutFiles(value)
+  const of = (change: (value: unknown) => unknown): string => sha256(JSON.stringify(input, (_name, value: unknown) => change(value)) ?? '')
+  return { now: of(inOrder), asWritten: of(withoutFiles) }
+}
 
 /** Who has to have given the files of a start. A run in the name of a person who sends it through a program is still started by that person. */
 const giverOf = ({ by, accessKey }: Pick<Asked, 'by' | 'accessKey'>): FileGiver => (by.kind === 'person' ? { kind: 'person', id: by.id } : accessKey !== null ? { kind: 'api', id: accessKey } : { kind: 'event', id: by.id })

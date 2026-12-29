@@ -3,9 +3,11 @@ import { afterAll, describe, expect, test } from 'bun:test'
 import { mkdtempSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join, resolve } from 'node:path'
+import { createRemoteJWKSet, jwtVerify } from 'jose'
 import {
   DEV_OIDC_CLIENT_ID,
   DEV_OIDC_DEFAULT_USERS,
+  DEV_OIDC_PROGRAM,
   DevOidcError,
   parseDevOidcArgs,
   readDevPeople,
@@ -50,6 +52,8 @@ describe('arguments', () => {
       usersFile: '/abs/people.json',
       issuer: 'http://dev-oidc:9400',
     })
+    expect(parseDevOidcArgs(['--programs', 'nexgile-agents'], ROOT).programs).toBe('nexgile-agents')
+    expect(parseDevOidcArgs([], ROOT)).not.toHaveProperty('programs')
   })
 
   test('bad arguments are refused with the usage', () => {
@@ -59,6 +63,8 @@ describe('arguments', () => {
     expect(() => parseDevOidcArgs(['--verbose'], ROOT)).toThrow('Unknown option --verbose')
     expect(() => parseDevOidcArgs(['--host', 'a b'], ROOT)).toThrow('--host must be an address')
     expect(() => parseDevOidcArgs(['--issuer', 'ftp://x'], ROOT)).toThrow('--issuer must be an http or https URL')
+    expect(() => parseDevOidcArgs(['--programs', 'two words'], ROOT)).toThrow('--programs is a word without a space')
+    expect(() => parseDevOidcArgs(['--programs'], ROOT)).toThrow('--programs needs a value')
     expect(() => parseDevOidcArgs(['--help'], ROOT)).toThrow(DevOidcError)
   })
 })
@@ -125,6 +131,47 @@ describe('the running development identity', () => {
     } finally {
       await dev.server.close()
     }
+  })
+
+  describe('programs', () => {
+    const ask = async (issuer: string, form: Record<string, string>, authorization?: string) => {
+      const answer = await fetch(`${issuer}/token`, { method: 'POST', headers: { ...(authorization && { authorization }) }, body: new URLSearchParams({ grant_type: 'client_credentials', ...form }) })
+      return { status: answer.status, body: (await answer.json()) as Record<string, unknown> }
+    }
+    const program = { client_id: DEV_OIDC_PROGRAM.id, client_secret: DEV_OIDC_PROGRAM.secret }
+
+    test('with --programs a program gets a token for that audience, for itself or in the name of a person', async () => {
+      const dev = await startDevOidc({ env: { NEXGILE_ENV: 'development' }, argv: ['--port', '0', '--programs', 'nexgile-agents'], cwd: ROOT })
+      try {
+        const { issuer } = dev.server
+        const read = async (token: unknown) => (await jwtVerify(token as string, createRemoteJWKSet(new URL(`${issuer}/jwks`)), { issuer, audience: 'nexgile-agents' })).payload
+        const own = await ask(issuer, { ...program, scope: 'agents.ask' })
+        expect(own).toMatchObject({ status: 200, body: { token_type: 'Bearer', expires_in: expect.any(Number) } })
+        expect(await read(own.body.access_token)).toMatchObject({ sub: DEV_OIDC_PROGRAM.id, client_id: DEV_OIDC_PROGRAM.id, scope: 'agents.ask' })
+        // the same with the header, as many programs do it
+        const named = await ask(issuer, { person: 'member@acme.test' }, `Basic ${Buffer.from(`${DEV_OIDC_PROGRAM.id}:${DEV_OIDC_PROGRAM.secret}`).toString('base64')}`)
+        const claims = await read(named.body.access_token)
+        expect(claims).toMatchObject({ sub: 'dev|member@acme.test', azp: DEV_OIDC_PROGRAM.id })
+        expect(claims).not.toHaveProperty('client_id')
+        expect(claims).not.toHaveProperty('scope')
+
+        for (const wrong of [{ ...program, client_secret: 'other' }, { ...program, client_id: 'toString' }, { ...program, client_id: DEV_OIDC_CLIENT_ID }, { client_id: program.client_id }] as Array<Record<string, string>>) expect(await ask(issuer, wrong)).toEqual({ status: 401, body: { error: 'invalid_client' } })
+        expect(await ask(issuer, { ...program, person: 'nobody' })).toMatchObject({ status: 400, body: { error: 'invalid_request' } })
+      } finally {
+        await dev.server.close()
+      }
+    })
+
+    test('without --programs nobody gets one', async () => {
+      const dev = await startDevOidc({ env: {}, argv: ['--port', '0'], cwd: ROOT })
+      try {
+        expect((await ask(dev.server.issuer, program)).status).toBe(401)
+        // the web app's own client neither, with its right password
+        expect((await ask(dev.server.issuer, {}, `Basic ${Buffer.from(`${DEV_OIDC_CLIENT_ID}:dev-only`).toString('base64')}`)).body).not.toHaveProperty('access_token')
+      } finally {
+        await dev.server.close()
+      }
+    })
   })
 
   test('a request already waiting while the script starts gets an answer, not a crash (5 starts under a tight poll)', async () => {

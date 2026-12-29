@@ -1,0 +1,18 @@
+# Takes files and writes one.
+id: claim
+title: Take a photo and write a letter
+time_zone: Europe/Berlin
+case: { key: "${run.id}" }
+triggers:
+  - { id: by-program, title: By a program, kind: api }
+input:
+  type: object
+  properties:
+    photo: { type: string, format: file }
+    words: { type: string, maxLength: 2000 }
+  required: [photo, words]
+output: { photo: "${input.photo}", letter: "${steps.letter.output.file}" }
+steps:
+  - { id: letter, title: Write a letter, kind: write-file, name: letter, content: "We have read: {{words}}", with: { words: "${input.words}" }, as: txt }
+  - { id: over, title: Over, kind: end, result: written }
+deadline: 1d

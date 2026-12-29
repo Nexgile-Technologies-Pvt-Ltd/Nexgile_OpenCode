@@ -1,0 +1,86 @@
+# @nexgile/runtime
+
+Start runs of a Nexgile Agent Runtime, wait for them and follow them, from Node 20, Bun or a page. It needs no other package.
+
+```sh
+cd ~/nexgile/sdks/clients/typescript && npm pack     # where your checkout is
+cd ~/my-program && npm install ~/nexgile/sdks/clients/typescript/nexgile-runtime-0.0.0.tgz
+export NEXGILE_RUNTIME=https://agents.acme.example NEXGILE_ACCESS_KEY=nxr_…
+```
+
+```js
+import { Runtime } from '@nexgile/runtime'
+
+const finance = new Runtime().area('finance')
+const run = await finance.start('refund', LETTER, { key: 'letter-104' })
+for await (const event of run.events()) console.log(event.name)
+console.log((await run.result()).output)
+```
+
+[The guide](https://github.com/Nexgile-Technologies-Pvt-Ltd/Nexgile_OpenCode/blob/main/docs/agents/program-libraries.md) says what the key is for, what the library does by itself when a line breaks, what can go wrong, and how to try it on your machine. The three programs of the folder `examples` run there:
+
+```sh
+node examples/refund.mjs          # a letter goes in, and what was done about it comes out
+node examples/more.mjs            # what went wrong, files, all runs, a call of the Runtime
+node examples/helpdesk.mjs        # a conversation in the name of a person
+```
+
+In TypeScript, `start<{ refundId: string }>(…)` says what the run brings out, and `result().output` has that type. What the Runtime answers has its types too: `RunInfo`, `RunRow`, `Starts`, `FileInfo` and others.
+
+## What went wrong
+
+```js
+try {
+  const run = await finance.start('refund', letter, { key: letter.letterId })
+  return (await run.result({ limitMs: 600_000 })).output
+} catch (error) {
+  if (error instanceof Refused) console.log(error.reason, error.fields)
+  else if (error instanceof RunFailed) console.log(error.runId, error.state, error.code)
+  else if (error instanceof TookTooLong) console.log('It goes on. Ask again later, with the same key.')
+  else throw error
+}
+```
+
+## Files
+
+```js
+const photo = await finance.sendFile(new Blob(['a picture of a broken chair']), 'photo.txt')
+console.log(photo.id, photo.info.state)
+console.log((await finance.fetchFile(photo)).length, 'bytes')
+```
+
+A file of the disk is `await openAsBlob(path)` of `node:fs`. `photo` stands in the input of a start as it is: `finance.start('claim', { photo })`.
+
+## The ends of all your runs
+
+```js
+for await (const event of finance.follow({ events: ['run.done', 'run.failed'], after: last, limitMs: 1_000 })) {
+  console.log(event.runId, event.name)
+  last = event.id
+}
+```
+
+Without `limitMs` it goes on until the program ends. `signal` ends it from outside.
+
+## A call of the Runtime
+
+```js
+async function onCall(body, headers, secret) {
+  try {
+    const said = await checkWebhook(body, headers, secret)
+    console.log(said.type, said.data.run)
+    return 204
+  } catch (error) {
+    if (error instanceof WrongSignature) return 401
+    throw error
+  }
+}
+```
+
+`body` is the text or the bytes as they came, before anything reads them as JSON. `secret` can be two, while one takes the place of the other.
+
+## In a page
+
+Never put an access key into a page: everybody who opens it can read the key. A page of the Runtime's own address needs none. There `new Runtime()` asks with the session of the person who is signed in.
+
+Apache License 2.0.

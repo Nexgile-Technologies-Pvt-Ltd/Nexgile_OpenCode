@@ -44,6 +44,10 @@ What a message says about a person, or in its `metadata`, counts for nothing. A 
 
 With an agent of a chat, only people talk. So a program needs a token in the name of one.
 
+You need no kit of the protocol for a program of your own: [our libraries](program-libraries.md#questions-approvals-and-conversations) ask, answer and talk over this door.
+
+To try it without a sign-in service of your own, the [stack on your machine](local-stack.md#the-runtime) gives such tokens.
+
 ## What the other side sees
 
 The card stands at `https://<your Runtime>/a2a/<area>/<name>/.well-known/agent-card.json`. It is made from the package, so there is nothing to write twice: the title, the description, the fields of the input with their kinds, an example, and the ways to sign in. Each new release brings a new one. Everybody who knows the address can read it, so it holds no more than that. After signing in, `GetExtendedAgentCard` gives one with the fields as JSON Schema.

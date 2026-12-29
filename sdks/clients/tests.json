@@ -1,0 +1,514 @@
+{
+  "tests": [
+    {
+      "name": "a start gives its run, and the run its result",
+      "steps": [
+        {"do": "start", "as": "run", "with": {"workflow": "echo", "input": {"order": "A-${unique}"}}, "gives": {"run": {"$matches": "^[0-9a-f-]{36}$"}, "isNew": true}},
+        {"do": "result", "with": {"of": "run"}, "gives": {"runId": "${run.run}", "output": {"order": "A-${unique}"}, "costUsd": {"$matches": "^0(\\.0+)?$"}, "values": "shown"}},
+        {"do": "info", "with": {"of": "run"}, "gives": {"id": "${run.run}", "state": "done", "workflow": "echo"}}
+      ]
+    },
+    {
+      "name": "without an address and a key it takes those of the machine",
+      "open": false,
+      "env": {"NEXGILE_RUNTIME": "${line}", "NEXGILE_ACCESS_KEY": "${keys.caller}"},
+      "steps": [
+        {"do": "open", "with": {"as": "finance", "area": "finance"}},
+        {"do": "start", "as": "run", "with": {"workflow": "echo", "input": {"order": "one"}}, "gives": {"isNew": true}}
+      ]
+    },
+    {
+      "name": "without any address it says what is missing",
+      "open": false,
+      "steps": [
+        {"do": "open", "with": {"as": "finance", "area": "finance"}, "fails": {"kind": "WrongUse", "text": {"$matches": "NEXGILE_RUNTIME"}}}
+      ]
+    },
+    {
+      "name": "the example of the guide: a letter, its events and its refund",
+      "steps": [
+        {"world": "invoice", "as": "invoice"},
+        {"do": "start", "as": "run", "with": {"workflow": "refund", "key": "letter-${unique}", "input": {"letterId": "letter-${unique}", "customerId": "cus-1001", "letter": "The lamp of the invoice ${invoice} came broken. Please pay me my money back."}}},
+        {"do": "events", "with": {"of": "run"}, "gives": {"$inOrder": [{"name": "step.started"}, {"name": "step.done", "data": {"step": "read-letter"}}, {"name": "run.done", "runId": "${run.run}", "data": {"result": "done"}}]}},
+        {"do": "result", "with": {"of": "run"}, "gives": {"values": "shown"}}
+      ]
+    },
+    {
+      "name": "the same key is the same start, also for another program of the library",
+      "steps": [
+        {"world": "key", "as": "key"},
+        {"do": "open", "with": {"as": "finance", "area": "finance", "address": "${line}", "accessKey": "${key.key}"}},
+        {"do": "start", "as": "first", "with": {"workflow": "echo", "key": "key-${unique}", "input": {"order": "B-${unique}"}}, "gives": {"isNew": true}},
+        {"do": "start", "as": "second", "with": {"workflow": "echo", "key": "key-${unique}", "input": {"order": "B-${unique}"}}, "gives": {"isNew": false, "run": "${first.run}"}},
+        {"world": "runsOf", "with": {"key": "${key.id}"}, "gives": 1}
+      ],
+      "open": false
+    },
+    {
+      "name": "the same key with another input is refused",
+      "steps": [
+        {"do": "start", "as": "first", "with": {"workflow": "echo", "key": "key-${unique}", "input": {"order": "one"}}},
+        {"do": "start", "as": "second", "with": {"workflow": "echo", "key": "key-${unique}", "input": {"order": "two"}}, "fails": {"kind": "Refused", "status": 409, "reason": "other_input"}}
+      ]
+    },
+    {
+      "name": "the same case is the same run, without any key",
+      "steps": [
+        {"do": "start", "as": "first", "with": {"workflow": "by-order", "input": {"order": "C-${unique}"}}, "gives": {"isNew": true}},
+        {"do": "start", "as": "second", "with": {"workflow": "by-order", "input": {"order": "C-${unique}"}}, "gives": {"isNew": false, "run": "${first.run}"}}
+      ]
+    },
+    {
+      "name": "200 starts over a line that breaks make 200 runs",
+      "faults": [{"at": "^POST .*/workflows/echo/runs", "do": "once"}],
+      "steps": [
+        {"world": "key", "as": "key"},
+        {"do": "open", "with": {"as": "finance", "area": "finance", "address": "${line}", "accessKey": "${key.key}"}},
+        {"do": "start", "times": 200, "with": {"as": "run-${each}", "workflow": "echo", "input": {"order": "D-${unique}-${each}"}}, "gives": {"run": {"$matches": "^[0-9a-f-]{36}$"}}},
+        {"world": "runsOf", "with": {"key": "${key.id}"}, "gives": 200},
+        {"world": "seen", "with": {"at": "^POST .*/workflows/echo/runs"}, "gives": {"$length": {"$least": 300}}}
+      ],
+      "open": false
+    },
+    {
+      "name": "a wrong input names its fields",
+      "steps": [
+        {"do": "start", "as": "run", "with": {"workflow": "echo", "input": {"order": 7, "pieces": 0, "lines": [{"price": "1.00"}], "colour": "red"}}, "fails": {"kind": "Refused", "status": 400, "reason": "input_wrong", "fields": {"$has": {"field": "lines.0.sku", "code": "missing"}}, "text": {"$matches": "input_wrong.*order.*pieces"}}},
+        {"world": "seen", "with": {"at": "^POST"}, "gives": {"$length": 1}}
+      ]
+    },
+    {
+      "name": "an unknown workflow is refused once",
+      "steps": [
+        {"do": "start", "as": "run", "with": {"workflow": "no/such workflow", "input": {}}, "fails": {"kind": "Refused", "status": 404}},
+        {"world": "seen", "with": {"at": "^POST"}, "gives": {"$length": 1}}
+      ]
+    },
+    {
+      "name": "a wrong access key is refused once, and stands in no error",
+      "open": {"accessKey": "nxr_this-key-is-made-up-and-opens-nothing-00000"},
+      "steps": [
+        {"do": "start", "as": "run", "with": {"workflow": "echo", "input": {"order": "one"}}, "fails": {"kind": "Refused", "status": 401, "text": {"$not": {"$matches": "opens-nothing"}}}},
+        {"world": "seen", "with": {"at": "^POST"}, "gives": {"$length": 1}}
+      ]
+    },
+    {
+      "name": "a key that no header can hold is refused before anything is sent, and stands in no error",
+      "open": {"accessKey": "nxr_opens-nothing\r\nX-Other: 1"},
+      "steps": [
+        {"do": "start", "as": "run", "with": {"workflow": "echo", "input": {"order": "one"}}, "fails": {"kind": "WrongUse", "text": {"$not": {"$matches": "opens-nothing"}}}},
+        {"world": "seen", "with": {"at": ""}, "gives": []}
+      ]
+    },
+    {
+      "name": "a function gives a new access key each time",
+      "open": {"keys": ["${keys.other}", "${keys.caller}"]},
+      "steps": [
+        {"do": "start", "as": "first", "with": {"workflow": "echo", "input": {"order": "one"}}},
+        {"do": "start", "as": "second", "with": {"workflow": "echo", "input": {"order": "one"}}},
+        {"world": "person", "as": "of-first", "with": {"person": "admin@acme.test", "method": "GET", "path": "finance/runs/${first.run}"}},
+        {"world": "person", "with": {"person": "admin@acme.test", "method": "GET", "path": "finance/runs/${second.run}"}, "gives": {"startedBy": {"$not": "${of-first.startedBy}"}}}
+      ]
+    },
+    {
+      "name": "after 429 it waits as long as Retry-After says, and asks again",
+      "faults": [{"at": "^POST", "times": 2, "status": 429, "headers": {"retry-after": "1"}}],
+      "steps": [
+        {"do": "start", "as": "run", "with": {"workflow": "echo", "input": {"order": "one"}}, "gives": {"isNew": true}, "within": [2000, 8000]},
+        {"world": "seen", "with": {"at": "^POST"}, "gives": [{"status": 429}, {"status": 429}, {"status": 201}]}
+      ]
+    },
+    {
+      "name": "a wait that is longer than the patience is told at once",
+      "open": {"patienceMs": 5000},
+      "faults": [{"at": "^POST", "status": 429, "headers": {"retry-after": "3600"}, "body": {"error": {"code": "too_many", "reason": "budget_over", "message": "The budget of the month is used up."}}}],
+      "steps": [
+        {"do": "start", "as": "run", "with": {"workflow": "echo", "input": {"order": "one"}}, "fails": {"kind": "Refused", "status": 429, "reason": "budget_over", "retryAfterMs": 3600000}, "within": [0, 1500]},
+        {"world": "seen", "with": {"at": "^POST"}, "gives": {"$length": 1}}
+      ]
+    },
+    {
+      "name": "what a load balancer says while nobody is there is tried again",
+      "faults": [
+        {"at": "^POST", "times": 1, "status": 503, "body": "<html>Service Unavailable</html>"},
+        {"at": "^POST", "times": 1, "status": 502, "body": "<html>Bad Gateway</html>"},
+        {"at": "^POST", "times": 1, "status": 504, "body": "<html>Gateway Timeout</html>"}
+      ],
+      "steps": [
+        {"do": "start", "as": "run", "with": {"workflow": "echo", "input": {"order": "one"}}, "gives": {"isNew": true}},
+        {"world": "seen", "with": {"at": "^POST"}, "gives": {"$length": 4}}
+      ]
+    },
+    {
+      "name": "a failure inside of the Runtime is told, and not tried again",
+      "faults": [{"at": "^POST", "status": 500, "body": {"error": {"code": "internal", "message": "Something went wrong here.", "requestId": "r-1"}}}],
+      "steps": [
+        {"do": "start", "as": "run", "with": {"workflow": "echo", "input": {"order": "one"}}, "fails": {"kind": "Refused", "status": 500, "code": "internal", "text": {"$matches": "Something went wrong here"}}},
+        {"world": "seen", "with": {"at": "^POST"}, "gives": {"$length": 1}}
+      ]
+    },
+    {
+      "name": "the Runtime is away for 30 seconds, and one start makes one run",
+      "steps": [
+        {"world": "key", "as": "key"},
+        {"do": "open", "with": {"as": "finance", "area": "finance", "address": "${line}", "accessKey": "${key.key}"}},
+        {"world": "away", "beside": "pause", "with": {"ms": 30000}},
+        {"world": "sleep", "with": {"ms": 100}},
+        {"do": "start", "as": "run", "with": {"workflow": "echo", "input": {"order": "E-${unique}"}}, "gives": {"isNew": true}, "within": [28000, 60000]},
+        {"world": "runsOf", "with": {"key": "${key.id}"}, "gives": 1}
+      ],
+      "open": false
+    },
+    {
+      "name": "when nobody answers for longer than the patience, it says so",
+      "open": {"patienceMs": 1500, "address": "http://127.0.0.1:9"},
+      "steps": [
+        {"do": "start", "as": "run", "with": {"workflow": "echo", "input": {"order": "one"}}, "fails": {"kind": "NotReached", "text": {"$matches": "127\\.0\\.0\\.1:9"}}, "within": [300, 6000]}
+      ]
+    },
+    {
+      "name": "a limit of time ends the waiting, and not the run",
+      "steps": [
+        {"do": "start", "as": "run", "with": {"workflow": "long", "input": {"order": "one"}}},
+        {"do": "result", "with": {"of": "run", "limitMs": 1500}, "fails": {"kind": "TookTooLong"}, "within": [1000, 4000]},
+        {"do": "info", "with": {"of": "run"}, "gives": {"state": "waiting", "endedAt": null}}
+      ]
+    },
+    {
+      "name": "the waiting can be stopped at once, and the run goes on",
+      "steps": [
+        {"do": "start", "as": "run", "with": {"workflow": "long", "input": {"order": "one"}}},
+        {"do": "result", "beside": "waiting", "with": {"of": "run"}},
+        {"world": "sleep", "with": {"ms": 1500}},
+        {"do": "stop", "with": {"number": "${numbers.waiting}"}},
+        {"wait": "waiting", "fails": {"kind": "Stopped"}, "within": [1400, 4000]},
+        {"do": "info", "with": {"of": "run"}, "gives": {"state": "waiting"}}
+      ]
+    },
+    {
+      "name": "a run that fails says how",
+      "steps": [
+        {"do": "start", "as": "run", "with": {"workflow": "fails", "input": {"order": "one"}}},
+        {"do": "result", "with": {"of": "run"}, "fails": {"kind": "RunFailed", "state": "failed", "runId": "${run.run}"}},
+        {"do": "events", "with": {"of": "run"}, "gives": {"$has": {"name": "run.failed", "data": {"result": "failed"}}}}
+      ]
+    },
+    {
+      "name": "a run that somebody cancels ends the waiting",
+      "steps": [
+        {"do": "start", "as": "run", "with": {"workflow": "long", "input": {"order": "one"}}},
+        {"do": "result", "beside": "waiting", "with": {"of": "run"}},
+        {"world": "sleep", "with": {"ms": 700}},
+        {"world": "person", "with": {"person": "admin@acme.test", "method": "POST", "path": "finance/stops", "body": {"covers": "run", "id": "${run.run}", "form": "end", "reason": "Nobody needs it any more"}}},
+        {"wait": "waiting", "fails": {"kind": "RunFailed", "state": "canceled"}}
+      ]
+    },
+    {
+      "name": "each event comes once and in its order over a line that breaks",
+      "faults": [{"at": "^GET .*/events", "times": 3, "cutAnswer": 900}],
+      "steps": [
+        {"do": "start", "as": "run", "with": {"workflow": "slow", "input": {"order": "one"}}},
+        {"do": "events", "with": {"of": "run"}, "gives": [{"number": 1, "name": "run.started"}, {"number": 2, "name": "step.started"}, {"number": 3, "name": "step.done", "data": {"step": "first"}}, {"number": 4, "name": "step.started"}, {"number": 5, "name": "step.done", "data": {"step": "second"}}, {"number": 6, "name": "step.started"}, {"number": 7, "name": "step.done"}, {"number": 8, "name": "run.done"}]},
+        {"do": "result", "with": {"of": "run"}, "gives": {"output": {"order": "one"}}}
+      ]
+    },
+    {
+      "name": "the events of a run that is over, from a place on",
+      "steps": [
+        {"do": "start", "as": "run", "with": {"workflow": "echo", "input": {"order": "one"}}},
+        {"do": "result", "with": {"of": "run"}},
+        {"do": "events", "with": {"of": "run", "after": "2"}, "gives": {"$inOrder": [{"number": 3}, {"name": "run.done"}]}},
+        {"do": "events", "with": {"of": "run", "most": 1}, "gives": [{"number": 1}]}
+      ]
+    },
+    {
+      "name": "an area without the new parts gives the same, page by page",
+      "open": {"as": "support", "area": "support", "accessKey": "${keys.support}"},
+      "steps": [
+        {"do": "start", "as": "run", "with": {"on": "support", "workflow": "slow", "input": {"order": "one"}}},
+        {"do": "events", "with": {"of": "run"}, "gives": {"$inOrder": [{"number": 1, "id": "1", "runId": "${run.run}"}, {"name": "step.done", "data": {"step": "first"}}, {"name": "run.done", "data": {"result": "done"}}]}},
+        {"do": "result", "with": {"of": "run"}, "gives": {"output": {"order": "one"}}}
+      ]
+    },
+    {
+      "name": "all runs of a key are followed over a line that breaks, each end once",
+      "open": {"accessKey": "${keys.other}"},
+      "faults": [{"at": "^GET .*/finance/events", "times": 4, "cutAnswer": 700}],
+      "steps": [
+        {"do": "follow", "beside": "following", "with": {"workflow": "by-order", "most": 12, "limitMs": 60000}},
+        {"world": "answered", "with": {"at": "^GET .*/finance/events"}},
+        {"do": "start", "times": 12, "with": {"as": "run-${each}", "workflow": "by-order", "input": {"order": "F-${unique}-${each}"}}},
+        {"wait": "following", "as": "ends", "gives": {"$length": 12, "$has": {"name": "run.done"}}}
+      ]
+    },
+    {
+      "name": "a place in the events that the Runtime does not know any more is told",
+      "steps": [
+        {"do": "follow", "with": {"after": "ffff.1", "most": 1, "limitMs": 10000}, "fails": {"kind": "Refused", "status": 410, "reason": "events_gone"}}
+      ]
+    },
+    {
+      "name": "a run that waits for an event hears it, and nobody else does",
+      "steps": [
+        {"do": "start", "as": "run", "with": {"workflow": "hears", "input": {"order": "G-${unique}"}}},
+        {"do": "events", "with": {"of": "run", "most": 2}, "gives": [{"name": "run.started"}, {"name": "step.started"}]},
+        {"world": "sleep", "with": {"ms": 700}},
+        {"do": "tell", "with": {"event": "order-paid", "key": "nobody-${unique}", "value": {"amount": "1.00"}}, "gives": 0},
+        {"do": "tell", "with": {"event": "order-paid", "key": "G-${unique}", "value": {"amount": "12.50"}}, "gives": 1},
+        {"do": "result", "with": {"of": "run"}, "gives": {"output": {"paid": "12.50"}}}
+      ]
+    },
+    {
+      "name": "a file goes in, and what the run writes comes out",
+      "steps": [
+        {"do": "sendFile", "as": "photo", "with": {"name": "Foto „Käse“.txt", "text": "A broken lamp, 日本語"}, "gives": {"name": "Foto „Käse“.txt", "state": {"$matches": "ready|given"}}},
+        {"do": "start", "as": "run", "with": {"workflow": "claim", "input": {"photo": {"$file": "photo"}, "words": "It came broken"}}},
+        {"do": "result", "as": "result", "with": {"of": "run"}, "gives": {"output": {"photo": "${photo.id}", "letter": {"$matches": "^file-"}}}},
+        {"do": "files", "with": {"of": "run"}, "gives": {"$has": {"name": "letter.txt"}}},
+        {"do": "digest", "as": "letter", "with": {"text": "We have read: It came broken\n"}},
+        {"do": "fetchFile", "with": {"id": "${result.output.letter}"}, "gives": {"digest": "${letter}"}},
+        {"do": "digest", "as": "sent", "with": {"text": "A broken lamp, 日本語"}},
+        {"do": "fetchFile", "with": {"file": "photo"}, "gives": {"digest": "${sent}"}}
+      ]
+    },
+    {
+      "name": "a file of 10 MB comes whole over a line that breaks, in both ways",
+      "faults": [
+        {"at": "^PATCH .*/files/", "times": 1, "cutRequest": 1000000},
+        {"at": "^PATCH .*/files/", "times": 1, "do": "lose"},
+        {"at": "^GET .*/content", "times": 1, "cutAnswer": 3000000}
+      ],
+      "steps": [
+        {"do": "sendFile", "as": "large", "with": {"name": "large.bin", "size": 10485760}, "gives": {"state": {"$matches": "ready|given"}}},
+        {"do": "digest", "as": "digest", "with": {"size": 10485760}},
+        {"do": "fetchFile", "with": {"file": "large"}, "gives": {"size": 10485760, "digest": "${digest}"}}
+      ]
+    },
+    {
+      "name": "a file that comes for longer than a minute is read on, and fetched again when it breaks at its end",
+      "open": {"patienceMs": 5000},
+      "faults": [{"at": "^GET .*/content", "times": 1, "slowly": 64000}],
+      "steps": [
+        {"do": "sendFile", "as": "file", "with": {"name": "slow.bin", "size": 100000}},
+        {"do": "digest", "as": "digest", "with": {"size": 100000}},
+        {"do": "fetchFile", "with": {"file": "file"}, "gives": {"size": 100000, "digest": "${digest}"}, "within": [64000, 75000]},
+        {"world": "seen", "with": {"at": "^GET .*/content"}, "gives": {"$length": 2}}
+      ]
+    },
+    {
+      "name": "a file that is two kinds at once is refused, with the reason",
+      "steps": [
+        {"do": "sendFile", "as": "file", "with": {"name": "photo.gif", "base64": "R0lGODlhAQABAAAAAAAAAAAAAAAAAAAAAAAAAAAAJVBERi0xLjcKMSAwIG9iago8PCAvVHlwZSAvQ2F0YWxvZyA+PgplbmRvYmoKdHJhaWxlcgo8PCAvUm9vdCAxIDAgUiA+PgolJUVPRgo="}, "fails": {"kind": "FileRefused", "code": "two_kinds"}}
+      ]
+    },
+    {
+      "name": "amounts, days and times keep every place and their zone",
+      "steps": [
+        {"do": "start", "as": "run", "with": {"workflow": "echo", "input": {"order": "one", "amount": {"$amount": "12345678901234567.10"}, "due": {"$time": "2026-03-29T01:30:00Z"}, "day": {"$day": "2026-03-29"}, "pieces": 900719925474099, "lines": [{"sku": "a", "price": {"$amount": "0.10"}}]}}},
+        {"do": "result", "with": {"of": "run"}, "gives": {"output": {"amount": "12345678901234567.10", "due": {"$matches": "^2026-03-29T01:30:00(\\.000)?(Z|\\+00:00)$"}, "day": "2026-03-29", "pieces": 900719925474099, "lines": [{"sku": "a", "price": "0.10"}]}}}
+      ]
+    },
+    {
+      "name": "a time without a zone is refused before it is sent",
+      "not": {"typescript": "a Date is always a moment"},
+      "steps": [
+        {"do": "start", "as": "run", "with": {"workflow": "echo", "input": {"order": "one", "due": {"$timeWithoutZone": "2026-03-29T02:30:00"}}}, "fails": {"kind": "WrongUse", "text": {"$matches": "no zone"}}},
+        {"world": "seen", "with": {"at": ""}, "gives": []}
+      ]
+    },
+    {
+      "name": "fields whose names are words of a language, and every kind of letter",
+      "steps": [
+        {"do": "start", "as": "run", "with": {"workflow": "echo", "input": {"order": "Grüße, 日本語, עברית, 👩🏽‍🔧, \"quoted\" \\ and \u0001\ttab\nline", "class": "c", "def": "d", "event": "e", "from": "f", "import": "i", "namespace": "n", "None": "N", "params": "p", "public": "P"}}},
+        {"do": "result", "with": {"of": "run"}, "gives": {"output": {"order": "Grüße, 日本語, עברית, 👩🏽‍🔧, \"quoted\" \\ and \u0001\ttab\nline", "class": "c", "def": "d", "event": "e", "from": "f", "import": "i", "namespace": "n", "None": "N", "params": "p", "public": "P"}}}
+      ]
+    },
+    {
+      "name": "a question is answered in the name of a person",
+      "open": false,
+      "steps": [
+        {"world": "token", "as": "token", "with": {"person": "admin@acme.test"}},
+        {"do": "open", "with": {"as": "finance", "area": "finance", "address": "${line}", "accessKey": "${token}"}},
+        {"do": "send", "as": "task", "with": {"agent": "asks", "data": {"order": "H-${unique}"}}, "gives": {"state": "input-required", "text": {"$matches": "Take back H-${unique}\\?"}, "question": {"form": {"required": ["note"]}}, "approval": null}},
+        {"do": "answer", "with": {"of": "task", "data": {}}, "fails": {"kind": "Refused"}},
+        {"do": "answer", "with": {"of": "task", "data": {"note": "It is broken"}}, "gives": {"state": "completed", "data": {"why": "It is broken"}, "id": "${task.id}"}},
+        {"do": "task", "as": "again", "with": {"agent": "asks", "id": "${task.id}"}, "gives": {"state": "completed"}}
+      ]
+    },
+    {
+      "name": "a conversation remembers what was said, and a yes books the refund",
+      "open": false,
+      "steps": [
+        {"world": "invoice", "as": "invoice"},
+        {"world": "token", "as": "token", "with": {"person": "member@acme.test"}},
+        {"do": "open", "with": {"as": "finance", "area": "finance", "address": "${line}", "accessKey": "${token}"}},
+        {"do": "talk", "as": "talk", "with": {"agent": "refunds"}},
+        {"do": "say", "as": "first", "with": {"of": "talk", "text": "Is ${invoice} paid?"}, "gives": {"state": "completed", "text": {"$matches": "The invoice ${invoice} over 2.00 EUR is paid"}}},
+        {"do": "say", "as": "second", "with": {"of": "talk", "text": "Then please refund it."}, "gives": {"state": "input-required", "contextId": "${first.contextId}", "approval": {"action": "book-refund", "amount": {"value": {"$matches": "^2(\\.00)?$"}, "currency": "EUR"}}, "question": null}},
+        {"do": "approve", "as": "done", "with": {"of": "second"}, "gives": {"state": "completed", "id": "${second.id}", "text": {"$matches": "2.00 EUR for ${invoice} is booked"}}},
+        {"do": "approve", "with": {"of": "done"}, "fails": {"kind": "WrongUse"}},
+        {"do": "say", "with": {"of": "talk", "text": "Thank you. Which invoice was it about?"}, "gives": {"contextId": "${first.contextId}", "text": {"$matches": "${invoice}"}}}
+      ]
+    },
+    {
+      "name": "a no with its reason books nothing",
+      "open": false,
+      "steps": [
+        {"world": "invoice", "as": "invoice"},
+        {"world": "token", "as": "token", "with": {"person": "member@acme.test"}},
+        {"do": "open", "with": {"as": "finance", "area": "finance", "address": "${line}", "accessKey": "${token}"}},
+        {"do": "talk", "as": "talk", "with": {"agent": "refunds"}},
+        {"do": "say", "as": "asks", "with": {"of": "talk", "text": "Please refund 1.00 of ${invoice}."}, "gives": {"state": "input-required", "approval": {"action": "book-refund"}}},
+        {"do": "refuse", "with": {"of": "asks", "reason": "It was a mistake"}, "gives": {"state": "completed", "text": {"$matches": "Nothing was booked"}}}
+      ]
+    },
+    {
+      "name": "a task waits, is found again with the same message, and is canceled",
+      "open": {"accessKey": "${keys.platform}"},
+      "steps": [
+        {"do": "send", "with": {"as": "x", "agent": "long", "data": {"order": "one"}, "messageId": "m-${unique}", "limitMs": 2000}, "fails": {"kind": "TookTooLong"}, "within": [1500, 6000]},
+        {"world": "seen", "as": "sent", "with": {"at": "message:send"}, "gives": {"$length": 1}},
+        {"do": "send", "beside": "waiting", "with": {"as": "task", "agent": "long", "data": {"order": "one"}, "messageId": "m-${unique}"}},
+        {"world": "sleep", "with": {"ms": 800}},
+        {"world": "taskOf", "as": "known", "with": {}},
+        {"do": "task", "as": "same", "with": {"agent": "long", "id": "${known}"}, "gives": {"state": "working"}},
+        {"do": "cancel", "with": {"of": "same"}, "gives": {"state": "canceled"}},
+        {"wait": "waiting", "gives": {"state": "canceled", "id": "${known}"}}
+      ]
+    },
+    {
+      "name": "a file goes to an agent and comes back from it",
+      "open": {"accessKey": "${keys.platform}"},
+      "steps": [
+        {"do": "send", "as": "task", "with": {"agent": "claim", "data": {"words": "It came broken"}, "files": {"photo": {"name": "photo.txt", "text": "A broken lamp"}}}, "gives": {"state": "completed", "files": [{"name": "letter.txt", "type": "text/plain"}]}},
+        {"do": "taskFile", "with": {"agent": "claim", "of": "task"}, "gives": "We have read: It came broken\n"},
+        {"do": "taskFile", "with": {"agent": "claim", "url": "https://files.other.example.test/a2a/finance/claim/files/1"}, "fails": {"kind": "WrongUse"}}
+      ]
+    },
+    {
+      "name": "a certificate of the company's own is trusted when its authority is named",
+      "over": ["tls"],
+      "open": {"ca": "${ca}"},
+      "steps": [
+        {"do": "start", "as": "run", "with": {"workflow": "echo", "input": {"order": "one"}}},
+        {"do": "result", "with": {"of": "run"}, "gives": {"output": {"order": "one"}}}
+      ]
+    },
+    {
+      "name": "a certificate of an unknown authority is refused at once, and says what to do",
+      "over": ["tls"],
+      "steps": [
+        {"do": "start", "as": "run", "with": {"workflow": "echo", "input": {"order": "one"}}, "fails": {"kind": "NotReached", "text": {"$matches": "certificate"}}, "within": [0, 3000]},
+        {"world": "seen", "with": {"at": ""}, "gives": []}
+      ]
+    },
+    {
+      "name": "over a proxy with a name and a password, with a certificate of the company's own",
+      "over": ["tls", "proxy"],
+      "open": {"ca": "${ca}", "proxy": "${proxy}"},
+      "steps": [
+        {"do": "start", "as": "run", "with": {"workflow": "echo", "input": {"order": "one"}}},
+        {"do": "events", "with": {"of": "run"}, "gives": {"$has": {"name": "run.done"}}},
+        {"world": "wentOverProxy", "gives": {"$has": {"$matches": "^localhost:"}}}
+      ]
+    },
+    {
+      "name": "over a proxy with a name and a password, without TLS",
+      "over": ["proxy"],
+      "open": {"proxy": "${proxy}"},
+      "steps": [
+        {"do": "start", "as": "run", "with": {"workflow": "echo", "input": {"order": "one"}}},
+        {"world": "wentOverProxy", "gives": {"$length": {"$least": 1}}},
+        {"world": "seen", "with": {"at": "^POST"}, "gives": [{"headers": {"proxy-authorization": null}}]}
+      ]
+    },
+    {
+      "name": "a proxy that does not take the password is told, without the password",
+      "over": ["tls", "proxy"],
+      "open": {"ca": "${ca}", "proxy": "${proxyWithWrongPassword}"},
+      "steps": [
+        {"do": "start", "as": "run", "with": {"workflow": "echo", "input": {"order": "one"}}, "fails": {"kind": "NotReached", "text": {"$not": {"$matches": "clerk:wrong"}}}, "within": [0, 3000]}
+      ]
+    },
+    {
+      "name": "a proxy that does not take the password is told, without TLS too",
+      "over": ["proxy"],
+      "open": {"proxy": "${proxyWithWrongPassword}"},
+      "steps": [
+        {"do": "start", "as": "run", "with": {"workflow": "echo", "input": {"order": "one"}}, "fails": {"kind": "NotReached", "text": {"$matches": "407"}}, "within": [0, 3000]}
+      ]
+    },
+    {
+      "name": "nobody follows a redirect with the key",
+      "faults": [{"at": "^POST", "status": 307, "headers": {"location": "${runtime}/elsewhere"}, "body": ""}],
+      "steps": [
+        {"do": "start", "as": "run", "with": {"workflow": "echo", "input": {"order": "one"}}, "fails": {"kind": "Refused", "status": {"$not": 200}}}
+      ]
+    },
+    {
+      "name": "an address that is no Runtime is told",
+      "faults": [{"at": "", "status": 200, "body": "<html>Welcome</html>"}],
+      "steps": [
+        {"do": "start", "as": "run", "with": {"workflow": "echo", "input": {"order": "one"}}, "fails": {"kind": "NexgileError", "text": {"$matches": "no Runtime"}}}
+      ]
+    },
+    {
+      "name": "the key stands in nothing that somebody could write into a log",
+      "steps": [
+        {"do": "start", "as": "run", "with": {"workflow": "echo", "input": {"order": "one"}}},
+        {"do": "show", "with": {"of": ["finance", "run"]}, "gives": {"$matches": "finance"}}
+      ]
+    },
+    {
+      "name": "any other route is called by its name",
+      "steps": [
+        {"do": "call", "with": {"operation": "agents.list", "values": {}}, "gives": {"agents": {"$length": {"$least": 1}}}},
+        {"do": "call", "with": {"operation": "runs.get", "values": {}}, "fails": {"kind": "WrongUse", "text": {"$matches": "runs.get needs run"}}},
+        {"do": "call", "with": {"operation": "no.such", "values": {}}, "fails": {"kind": "WrongUse"}},
+        {"do": "starts", "gives": {"starts": {"$has": {"workflow": "echo"}}}}
+      ]
+    },
+    {
+      "name": "a POST without a key goes only once, and with one again",
+      "open": false,
+      "faults": [{"at": "^POST .*/workflows/echo/runs", "times": 1, "do": "lose"}, {"at": "^POST .*/workflows/by-order/runs", "times": 1, "do": "lose"}],
+      "steps": [
+        {"world": "key", "as": "key"},
+        {"do": "open", "with": {"as": "finance", "area": "finance", "address": "${line}", "accessKey": "${key.key}"}},
+        {"do": "call", "with": {"operation": "runs.start", "values": {"workflow": "echo"}, "body": {"input": {"order": "one"}}}, "fails": {"kind": "NotReached"}},
+        {"world": "runsOf", "with": {"key": "${key.id}"}, "gives": 1},
+        {"world": "seen", "with": {"at": "echo/runs"}, "gives": {"$length": 1}},
+        {"do": "call", "with": {"operation": "runs.start", "values": {"workflow": "by-order"}, "body": {"input": {"order": "K-${unique}"}}, "headers": {"Idempotency-Key": "K-${unique}"}}, "gives": {"runId": {"$matches": "^[0-9a-f-]{36}$"}}},
+        {"world": "runsOf", "with": {"key": "${key.id}"}, "gives": 2}
+      ]
+    },
+    {
+      "name": "the runs of an area come page after page",
+      "open": {"accessKey": "${keys.other}"},
+      "steps": [
+        {"do": "start", "times": 60, "with": {"as": "run-${each}", "workflow": "fails", "input": {"order": "${unique}-${each}"}}},
+        {"do": "runs", "with": {"filters": {"workflow": "fails"}, "most": 60}, "gives": {"$length": 60}}
+      ]
+    },
+    {
+      "name": "a call of the Runtime is known by its signature",
+      "steps": [
+        {"world": "signed", "as": "signature", "with": {"secret": "${madeUp.secret}", "id": "call_1", "at": "1798448400", "body": "{\"type\":\"run.done\",\"data\":{\"run\":\"Käse\"}}"}},
+        {"do": "webhook", "with": {"body": "{\"type\":\"run.done\",\"data\":{\"run\":\"Käse\"}}", "now": 1798448500, "secrets": ["${madeUp.secret}"], "headers": {"webhook-id": "call_1", "webhook-timestamp": "1798448400", "webhook-signature": "${signature}"}}, "gives": {"type": "run.done", "data": {"run": "Käse"}}},
+        {"do": "webhook", "with": {"body": "{\"type\":\"run.done\",\"data\":{\"run\":\"Käse\"}}", "now": 1798448500, "secrets": ["${madeUp.other}", "${madeUp.secret}"], "headers": {"Webhook-Id": "call_1", "Webhook-Timestamp": "1798448400", "Webhook-Signature": "v1,AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA= ${signature}"}}, "gives": {"type": "run.done"}},
+        {"do": "webhook", "with": {"body": "{\"type\":\"run.done\",\"data\":{\"run\":\"Kase\"}}", "now": 1798448500, "secrets": ["${madeUp.secret}"], "headers": {"webhook-id": "call_1", "webhook-timestamp": "1798448400", "webhook-signature": "${signature}"}}, "fails": {"kind": "WrongSignature"}},
+        {"do": "webhook", "with": {"body": "{\"type\":\"run.done\",\"data\":{\"run\":\"Käse\"}}", "now": 1798448500, "secrets": ["${madeUp.other}"], "headers": {"webhook-id": "call_1", "webhook-timestamp": "1798448400", "webhook-signature": "${signature}"}}, "fails": {"kind": "WrongSignature"}}
+      ]
+    },
+    {
+      "name": "an old call, one without a signature, and a secret that is too short are refused",
+      "steps": [
+        {"world": "signed", "as": "signature", "with": {"secret": "${madeUp.secret}", "id": "call_1", "at": "1798448400", "body": "{}"}},
+        {"do": "webhook", "with": {"body": "{}", "now": 1798448701, "secrets": ["${madeUp.secret}"], "headers": {"webhook-id": "call_1", "webhook-timestamp": "1798448400", "webhook-signature": "${signature}"}}, "fails": {"kind": "WrongSignature", "text": {"$matches": "too old"}}},
+        {"do": "webhook", "with": {"body": "{}", "now": 1798448400, "secrets": ["${madeUp.secret}"], "headers": {}}, "fails": {"kind": "WrongSignature"}},
+        {"do": "webhook", "with": {"body": "{}", "now": 1798448400, "secrets": ["${madeUp.secret}"], "headers": {"webhook-id": "call_1", "webhook-timestamp": "1798448400", "webhook-signature": "v1,x v2,${signature} nothing"}}, "fails": {"kind": "WrongSignature"}},
+        {"do": "webhook", "with": {"body": "{}", "now": 1798448400, "secrets": ["short"], "headers": {"webhook-id": "call_1", "webhook-timestamp": "1798448400", "webhook-signature": "${signature}"}}, "fails": {"kind": "WrongUse"}}
+      ]
+    }
+  ]
+}

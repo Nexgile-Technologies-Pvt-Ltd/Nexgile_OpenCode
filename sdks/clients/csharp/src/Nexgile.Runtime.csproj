@@ -1,0 +1,24 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!-- The company of a customer builds it into its own store of packages. It is published nowhere by itself (sdks/clients/README.md). -->
+  <PropertyGroup>
+    <TargetFramework>net8.0</TargetFramework>
+    <Nullable>enable</Nullable>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <LangVersion>12</LangVersion>
+    <TreatWarningsAsErrors>true</TreatWarningsAsErrors>
+    <AnalysisLevel>8.0-recommended</AnalysisLevel>
+    <GenerateDocumentationFile>true</GenerateDocumentationFile>
+    <!-- CS1591: what its name says needs no more words -->
+    <NoWarn>$(NoWarn);CS1591</NoWarn>
+    <PackageId>Nexgile.Runtime</PackageId>
+    <Version>0.0.0</Version>
+    <Authors>Nexgile</Authors>
+    <Description>Start runs of a Nexgile Agent Runtime, wait for them and follow them. It needs nothing but .NET 8 or later.</Description>
+    <PackageLicenseExpression>Apache-2.0</PackageLicenseExpression>
+    <PackageReadmeFile>README.md</PackageReadmeFile>
+    <Deterministic>true</Deterministic>
+  </PropertyGroup>
+  <ItemGroup>
+    <None Include="../README.md;../NOTICE;../LICENSE" Pack="true" PackagePath="/" />
+  </ItemGroup>
+</Project>

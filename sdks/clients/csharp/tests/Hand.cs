@@ -1,0 +1,177 @@
+// Does with the library what each step of `sdks/clients/tests.json` says: one JSON object on each line of the input, one on each line of the output.
+// The other languages have the same program. `scripts/agent-clients/run.ts` says what comes and looks at what goes back.
+using System.Collections.Concurrent;
+using System.Globalization;
+using System.Security.Cryptography;
+using System.Text;
+using System.Text.Json;
+using System.Text.Json.Nodes;
+using Nexgile.Runtime;
+
+var kept = new ConcurrentDictionary<string, object>();
+var stops = new ConcurrentDictionary<int, CancellationTokenSource>();
+var utf8 = new UTF8Encoding(false);
+Console.SetOut(TextWriter.Synchronized(new StreamWriter(Console.OpenStandardOutput(), utf8) { AutoFlush = true }));
+
+T Kept<T>(JsonNode with, string name) => (T)kept[(string)with[name]!];
+
+// { "$amount": "1.10" } and the like, as somebody writes them in this language
+object? Native(JsonNode? value) => value switch
+{
+    JsonArray list => list.Select(Native).ToArray(),
+    JsonObject { Count: 1 } one when one.First() is { Key: ['$', ..] } said => said.Key switch
+    {
+        "$amount" => decimal.Parse((string)said.Value!, CultureInfo.InvariantCulture),
+        "$time" => DateTimeOffset.Parse((string)said.Value!, CultureInfo.InvariantCulture),
+        "$timeWithoutZone" => DateTime.Parse((string)said.Value!, CultureInfo.InvariantCulture),
+        "$day" => DateOnly.Parse((string)said.Value!, CultureInfo.InvariantCulture),
+        _ => kept[(string)said.Value!],
+    },
+    JsonObject map => map.ToDictionary(one => one.Key, one => Native(one.Value)),
+    _ => value,
+};
+
+// the bytes of a made-up file, the same in every language
+byte[] MadeUp(JsonNode what) => what["text"] is { } text ? Encoding.UTF8.GetBytes((string)text!) : what["base64"] is { } base64 ? Convert.FromBase64String((string)base64!)
+    : Enumerable.Range(0, (int)what["size"]!).Select(index => (byte)(((index * 31) + (index >> 8)) % 251)).ToArray();
+
+string Digest(byte[] bytes) => Convert.ToHexString(SHA256.HashData(bytes)).ToLowerInvariant();
+
+object TaskOf(JsonNode with, AgentTask task)
+{
+    if (with["as"] is { } name) kept[(string)name!] = task;
+    return new { id = task.Id, contextId = task.ContextId, state = task.State, text = task.Text, data = task.Data, question = task.Question, approval = task.Approval, files = task.Files.Select(one => new { name = one.Name, type = one.Type, url = one.Url }) };
+}
+
+async Task<List<object>> Some<T>(IAsyncEnumerable<T> lines, JsonNode with, Func<T, object> told)
+{
+    var all = new List<object>();
+    await foreach (var one in lines)
+    {
+        all.Add(told(one));
+        if (all.Count == (int?)with["most"]) break;
+    }
+    return all;
+}
+
+object Told(RunEvent one) => new { name = one.Name, runId = one.RunId, number = one.Number, id = one.Id, data = one.Data };
+
+async Task<object?> Does(string what, JsonNode w, CancellationToken token)
+{
+    string? Text(string name) => (string?)w[name];
+    TimeSpan? limit = w["limitMs"] is { } ms ? TimeSpan.FromMilliseconds((int)ms) : null;
+    Dictionary<string, object?> Values(string name) => (w[name] as JsonObject ?? []).ToDictionary(one => one.Key, one => (object?)one.Value);
+    var headers = (w["headers"] as JsonObject)?.ToDictionary(one => one.Key, one => (string)one.Value!);
+    switch (what)
+    {
+        case "open":
+        {
+            var options = new RuntimeOptions { Proxy = Text("proxy") };
+            if (w["patienceMs"] is { } patience) options.Patience = TimeSpan.FromMilliseconds((int)patience);
+            if (w["keys"] is JsonArray keys)
+            {
+                var left = new Queue<string>(keys.Select(one => (string)one!));
+                options.AccessKey = _ => new(left.Count > 1 ? left.Dequeue() : left.Peek());
+            }
+            if (Text("ca") is { } ca) await File.WriteAllTextAsync(options.Certificates = Path.GetTempFileName(), ca, token);
+            kept[Text("as")!] = new NexgileRuntime(Text("address"), w["keys"] is null ? Text("accessKey") : null, options).Area(Text("area")!);
+            if (options.Certificates is not null) File.Delete(options.Certificates);
+            return null;
+        }
+        case "start":
+        {
+            var run = await Kept<Area>(w, "on").StartAsync(Text("workflow")!, Native(w["input"]), Text("key"), Text("package"), Text("trigger"), null, headers, token);
+            kept[Text("as")!] = run;
+            return new { run = run.Id, isNew = run.IsNew };
+        }
+        case "run": kept[Text("as")!] = Kept<Area>(w, "on").Run(Text("id")!); return null;
+        case "info":
+        {
+            var info = await Kept<Run>(w, "of").InfoAsync(token);
+            return new { id = info.Id, state = info.State, workflow = info.Workflow, endedAt = info.EndedAt };
+        }
+        case "result":
+        {
+            var result = await Kept<Run>(w, "of").ResultAsync(limit, token);
+            return new { runId = result.RunId, output = result.Output, costUsd = result.CostUsd, values = result.Values };
+        }
+        case "events": return await Some(Kept<Run>(w, "of").EventsAsync(Text("after") ?? "0", limit, token), w, Told);
+        case "files": return (await Kept<Run>(w, "of").FilesAsync(token)).Select(one => new { id = one.Id, name = one.Name });
+        case "follow": return await Some(Kept<Area>(w, "on").FollowAsync(after: Text("after"), workflow: Text("workflow"), limit: limit, cancellationToken: token), w, Told);
+        case "tell": return await Kept<Area>(w, "on").TellAsync(Text("event")!, Text("key")!, Native(w["value"]), null, token);
+        case "runs": return await Some(Kept<Area>(w, "on").RunsAsync(Values("filters"), token), w, one => new { id = one.Id, state = one.State });
+        case "starts": return new { starts = (await Kept<Area>(w, "on").StartsAsync(token)).StartsValue.Select(one => new { workflow = one.Workflow }) };
+        case "call": return await Kept<Area>(w, "on").CallAsync(Text("operation")!, Values("values"), Native(w["body"]), headers, token);
+        case "sendFile":
+        {
+            using var stream = new MemoryStream(MadeUp(w));
+            var sent = await Kept<Area>(w, "on").SendFileAsync(stream, Text("name")!, null, token);
+            kept[Text("as")!] = sent;
+            return new { id = sent.Id, name = sent.Info.Name, state = sent.Info.State };
+        }
+        case "fetchFile":
+        {
+            var bytes = await Kept<Area>(w, "on").FetchFileAsync(Text("id") ?? Kept<SentFile>(w, "file").Id, token);
+            return new { size = bytes.Length, digest = Digest(bytes) };
+        }
+        case "digest": return Digest(MadeUp(w));
+        case "send":
+        {
+            var files = (w["files"] as JsonObject)?.ToDictionary(one => one.Key, one => new InputFile((string)one.Value!["name"]!, MadeUp(one.Value!)));
+            var agent = Kept<Area>(w, "on").Agent(Text("agent")!);
+            return TaskOf(w, Text("text") is { } text ? await agent.SendAsync(text, Text("messageId"), Text("contextId"), limit, token) : await agent.SendAsync(Native(w["data"])!, files, Text("messageId"), Text("contextId"), limit, token));
+        }
+        case "task": return TaskOf(w, await Kept<Area>(w, "on").Agent(Text("agent")!).TaskAsync(Text("id")!, token));
+        case "answer": return TaskOf(w, await Kept<AgentTask>(w, "of").AnswerAsync(Native(w["data"])!, token));
+        case "approve": return TaskOf(w, await Kept<AgentTask>(w, "of").ApproveAsync(token));
+        case "refuse": return TaskOf(w, await Kept<AgentTask>(w, "of").RefuseAsync(Text("reason")!, token));
+        case "cancel": return TaskOf(w, await Kept<AgentTask>(w, "of").CancelAsync(token));
+        case "wait": return TaskOf(w, await Kept<AgentTask>(w, "of").WaitAsync(limit, token));
+        case "taskFile": return Encoding.UTF8.GetString(await Kept<Area>(w, "on").Agent(Text("agent")!).FetchFileAsync(Text("url") is { } url ? new TaskFile("x", null, new Uri(url)) : Kept<AgentTask>(w, "of").Files[0], token));
+        case "talk": kept[Text("as")!] = Kept<Area>(w, "on").Agent(Text("agent")!).Talk(Text("contextId")); return null;
+        case "say": return TaskOf(w, await Kept<Talk>(w, "of").SayAsync(Text("text")!, limit, token));
+        case "webhook":
+        {
+            var given = new Dictionary<string, string>(headers!, StringComparer.OrdinalIgnoreCase);
+            return Webhook.Check(Encoding.UTF8.GetBytes(Text("body")!), given.GetValueOrDefault, w["secrets"]!.AsArray().Select(one => (string)one!), DateTimeOffset.FromUnixTimeSeconds((long)w["now"]!));
+        }
+        // everything that somebody could write into a log
+        case "show": return string.Join('\n', w["of"]!.AsArray().Select(name => $"{kept[(string)name!]}\n{JsonSerializer.Serialize(kept[(string)name!])}"));
+        case "stop": await stops[(int)w["number"]!].CancelAsync(); return null;
+        default: throw new NotSupportedException(what);
+    }
+}
+
+object Failed(Exception error)
+{
+    var kind = error switch { NexgileException => error.GetType().Name.Replace("Exception", "").Replace("Nexgile", "NexgileError"), OperationCanceledException => "Stopped", ArgumentException or InvalidOperationException => "WrongUse", _ => "Unknown" };
+    var (no, run) = (error as RefusedException, error as RunFailedException);
+    return new
+    {
+        kind, status = no?.Status, reason = no?.Reason, code = (error as NexgileException)?.Code, say = no?.Say, state = run?.State, runId = run?.RunId, message = error.Message, text = error.ToString(),
+        retryAfterMs = no?.RetryAfter?.TotalMilliseconds, fields = no?.Fields.Select(one => new { field = one.Field, message = one.Message, code = one.Code }),
+    };
+}
+
+async Task Answer(JsonNode step)
+{
+    var n = (int)step["n"]!;
+    object answer;
+    try
+    {
+        answer = new { n, gives = await Does((string)step["do"]!, step["with"] ?? new JsonObject(), stops[n].Token) };
+    }
+    catch (Exception error)
+    {
+        answer = new { n, fails = Failed(error) };
+    }
+    Console.WriteLine(JsonSerializer.Serialize(answer));
+}
+
+using var input = new StreamReader(Console.OpenStandardInput(), utf8);
+while (await input.ReadLineAsync() is { } line)
+{
+    var step = JsonNode.Parse(line)!;
+    stops[(int)step["n"]!] = new CancellationTokenSource();
+    _ = Task.Run(() => Answer(step));
+}

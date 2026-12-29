@@ -1,0 +1,7 @@
+# The same with files, for an area that takes them.
+format: nexgile.agents/v1
+name: client-files
+version: "1.0.0"
+title: Tests of the libraries with files
+description: A workflow that takes a file and writes one, for the tests of the small libraries.
+owner: role:finance-head

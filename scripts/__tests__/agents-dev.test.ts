@@ -33,6 +33,7 @@ import {
   PG_DIR_VARIABLE,
   portTaken,
   postgresProblem,
+  PROGRAMS_AUDIENCE,
   runAgentsDev,
   RELEASE_KEY_FILE,
   RELEASES_FOLDER,
@@ -824,6 +825,14 @@ describe('the settings that the Runtime gets', () => {
     expect(featuresIn()).toEqual([[], []])
     expect(featuresIn(['sealed_box', 'files'])).toEqual([['files', 'sealed_box'], []])
     expect(() => featuresIn(['made_up'])).toThrow('areas.finance.features.0')
+  })
+
+  test('programs of others get a token of the development sign-in with --features=a2a only, and both areas are for tests', () => {
+    const { signIn, areas } = read(runtimeSettings(ports, 'a-client', null, ['a2a']))
+    expect(signIn.programs).toMatchObject({ audience: PROGRAMS_AUDIENCE, scopes: ['agents.ask'] })
+    expect(runtimeSettings(ports, 'a-client')).not.toContain(PROGRAMS_AUDIENCE)
+    // so that a package can be tried in both without a test report
+    expect(areas.map(({ id, forTests }) => [id, forTests])).toEqual([['finance', true], ['support', true]])
   })
 
   test('with the channels the area finance has a bot in each made-up chat program, and the area support has none', () => {

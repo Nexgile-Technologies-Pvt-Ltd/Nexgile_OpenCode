@@ -69,6 +69,8 @@ curl -X POST "$RUNTIME/api/v1/areas/finance/workflows/refund/runs" \
   -d '{ "input": { "letterId": "4711", "customerId": "cus-1", "letter": "…" } }'
 ```
 
+A program in Python, TypeScript, Java or C# does the same with [a small library](program-libraries.md), which also waits for the end and asks again when a line breaks.
+
 It needs the role `operator` or `builder` in the area, or for a person [one that the start names](#for-people-who-are-no-operators). For a person who is signed in, the workflow needs a start of the kind `manual`; for an access key, one of the kind `api`.
 
 | Field | Meaning |

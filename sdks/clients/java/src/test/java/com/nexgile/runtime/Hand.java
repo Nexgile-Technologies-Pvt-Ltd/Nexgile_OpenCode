@@ -1,0 +1,188 @@
+package com.nexgile.runtime;
+
+import java.io.*;
+import java.math.BigDecimal;
+import java.nio.charset.StandardCharsets;
+import java.nio.file.*;
+import java.security.MessageDigest;
+import java.time.*;
+import java.util.*;
+import java.util.concurrent.ConcurrentHashMap;
+import java.util.stream.*;
+
+/**
+ * Does with the library what each step of {@code sdks/clients/tests.json} says: one JSON object on each line of the input, one on each line of the
+ * output. The other languages have the same program. {@code scripts/agent-clients/run.ts} says what comes and looks at what goes back.
+ */
+public final class Hand {
+    private static final Map<String, Object> KEPT = new ConcurrentHashMap<>();
+    private static final Map<Long, Thread> THREADS = new ConcurrentHashMap<>();
+    private static final PrintStream OUT = new PrintStream(new FileOutputStream(FileDescriptor.out), true, StandardCharsets.UTF_8);
+
+    private Hand() {}
+
+    interface Does { Object with(Values values) throws Exception; }
+
+    /** What a step says. */
+    record Values(Map<String, Object> all) {
+        String text(String name) { return (String) all.get(name); }
+        Long whole(String name) { return (Long) all.get(name); }
+        Map<String, Object> map(String name) { return Json.object(all.get(name)); }
+        Map<String, String> texts(String name) { return map(name).entrySet().stream().collect(Collectors.toMap(Map.Entry::getKey, one -> (String) one.getValue())); }
+        boolean has(String name) { return all.get(name) != null; }
+        Duration limit() { return has("limitMs") ? Duration.ofMillis(whole("limitMs")) : null; }
+        @SuppressWarnings("unchecked") <T> T kept(String name) { return (T) KEPT.get(text(name)); }
+        <T> T keeps(T one) {
+            if (has("as")) KEPT.put(text("as"), one);
+            return one;
+        }
+    }
+
+    /** {@code { "$amount": "1.10" }} and the like, as somebody writes them in this language. */
+    static Object nativeOf(Object value) {
+        if (value instanceof List<?> list) return list.stream().map(Hand::nativeOf).toList();
+        if (!(value instanceof Map<?, ?> map)) return value;
+        if (map.get("$amount") instanceof String amount) return new BigDecimal(amount);
+        if (map.get("$time") instanceof String time) return OffsetDateTime.parse(time);
+        if (map.get("$timeWithoutZone") instanceof String time) return LocalDateTime.parse(time);
+        if (map.get("$day") instanceof String day) return LocalDate.parse(day);
+        if (map.get("$file") instanceof String file) return KEPT.get(file);
+        var all = new LinkedHashMap<String, Object>();
+        map.forEach((name, one) -> all.put((String) name, nativeOf(one)));
+        return all;
+    }
+
+    /** The bytes of a made-up file, the same in every language. */
+    static byte[] madeUp(Values what) {
+        if (what.has("text")) return what.text("text").getBytes(StandardCharsets.UTF_8);
+        if (what.has("base64")) return Base64.getDecoder().decode(what.text("base64"));
+        var bytes = new byte[what.whole("size").intValue()];
+        for (var index = 0; index < bytes.length; index++) bytes[index] = (byte) ((index * 31 + (index >> 8)) % 251);
+        return bytes;
+    }
+
+    static String digest(byte[] bytes) throws Exception { return HexFormat.of().formatHex(MessageDigest.getInstance("SHA-256").digest(bytes)); }
+
+    static Map<String, Object> of(Object... pairs) {
+        var all = new LinkedHashMap<String, Object>();
+        for (var at = 0; at < pairs.length; at += 2) all.put((String) pairs[at], pairs[at + 1]);
+        return all;
+    }
+
+    static List<Object> told(Stream<RunEvent> events, Long most) {
+        try (var all = most == null ? events : events.limit(most)) {
+            return all.map(one -> (Object) of("name", one.name(), "runId", one.runId(), "number", one.number(), "id", one.id(), "data", one.data())).toList();
+        }
+    }
+
+    static Object taskOf(Task task) {
+        return of("id", task.id(), "contextId", task.contextId(), "state", task.state(), "text", task.text(), "data", task.data(), "question", task.question(), "approval", task.approval(),
+            "files", task.files().stream().map(one -> of("name", one.name(), "type", one.type(), "url", one.url())).toList());
+    }
+
+    static final Map<String, Does> DOES = new HashMap<>();
+    static {
+        DOES.put("open", w -> {
+            var builder = NexgileRuntime.with();
+            if (w.has("address")) builder.address(w.text("address"));
+            if (w.all().get("keys") instanceof List<?> keys) {
+                var left = new ArrayDeque<Object>(keys);
+                builder.accessKey(() -> (String) (left.size() > 1 ? left.poll() : left.peek()));
+            } else if (w.has("accessKey")) builder.accessKey(() -> w.text("accessKey"));
+            if (w.has("patienceMs")) builder.patience(Duration.ofMillis(w.whole("patienceMs")));
+            if (w.has("proxy")) builder.proxy(w.text("proxy"));
+            var file = w.has("ca") ? Files.writeString(Files.createTempFile("ca", ".pem"), w.text("ca")) : null;
+            if (file != null) builder.certificates(file);
+            w.keeps(builder.build().area(w.text("area")));
+            if (file != null) Files.delete(file);
+            return null;
+        });
+        DOES.put("start", w -> {
+            Area area = w.kept("on");
+            var input = Json.object(nativeOf(w.map("input")));
+            var run = w.keeps(w.has("webhook") || w.has("headers") || w.has("package") ? area.start(w.text("workflow"), input, new Area.Start(w.text("key"), w.text("package"), w.text("trigger"), null, w.texts("headers")))
+                : w.has("key") ? area.start(w.text("workflow"), input, w.text("key")) : area.start(w.text("workflow"), input));
+            return of("run", run.id(), "isNew", run.isNew());
+        });
+        DOES.put("run", w -> { w.keeps(w.<Area>kept("on").run(w.text("id"))); return null; });
+        DOES.put("info", w -> {
+            var info = w.<Run>kept("of").info();
+            return of("id", info.id(), "state", info.state(), "workflow", info.workflow(), "endedAt", info.endedAt());
+        });
+        DOES.put("result", w -> {
+            var result = w.<Run>kept("of").result(w.limit());
+            return of("runId", result.runId(), "output", result.output(), "costUsd", result.costUsd(), "values", result.values());
+        });
+        DOES.put("events", w -> told(w.has("after") || w.has("limitMs") ? w.<Run>kept("of").events(w.has("after") ? w.text("after") : "0", w.limit()) : w.<Run>kept("of").events(), w.whole("most")));
+        DOES.put("files", w -> w.<Run>kept("of").files().stream().map(one -> of("id", one.id(), "name", one.name())).toList());
+        DOES.put("follow", w -> told(w.<Area>kept("on").follow(new Area.Follow(new Area.Follow().events(), w.text("after"), w.text("workflow"), null, false, w.limit())), w.whole("most")));
+        DOES.put("tell", w -> w.<Area>kept("on").tell(w.text("event"), w.text("key"), w.map("value")));
+        DOES.put("runs", w -> w.<Area>kept("on").runs(w.map("filters")).limit(w.whole("most")).map(one -> of("id", one.id(), "state", one.state())).toList());
+        DOES.put("starts", w -> of("starts", w.<Area>kept("on").starts().starts().stream().map(one -> of("workflow", one.workflow())).toList()));
+        DOES.put("call", w -> w.has("body") ? w.<Area>kept("on").call(w.text("operation"), w.map("values"), nativeOf(w.map("body")), w.texts("headers")) : w.<Area>kept("on").call(w.text("operation"), w.map("values")));
+        DOES.put("sendFile", w -> {
+            var sent = w.keeps(w.<Area>kept("on").sendFile(w.text("name"), madeUp(w), Duration.ofMinutes(10)));
+            return of("id", sent.id(), "name", sent.info().name(), "state", sent.info().state());
+        });
+        DOES.put("fetchFile", w -> {
+            var bytes = w.<Area>kept("on").fetchFile(w.has("id") ? w.text("id") : w.<SentFile>kept("file").id());
+            return of("size", bytes.length, "digest", digest(bytes));
+        });
+        DOES.put("digest", w -> digest(madeUp(w)));
+        DOES.put("send", w -> {
+            var files = w.map("files").entrySet().stream().map(one -> new Agent.InputFile(one.getKey(), (String) Json.object(one.getValue()).get("name"), madeUp(new Values(Json.object(one.getValue()))))).toList();
+            var agent = w.<Area>kept("on").agent(w.text("agent"));
+            return taskOf(w.keeps(w.has("text") ? agent.send(w.text("text")) : agent.send(Json.object(nativeOf(w.map("data"))), new Agent.Send(w.text("messageId"), w.text("contextId"), files, w.limit()))));
+        });
+        DOES.put("task", w -> taskOf(w.keeps(w.<Area>kept("on").agent(w.text("agent")).task(w.text("id")))));
+        DOES.put("answer", w -> taskOf(w.keeps(w.<Task>kept("of").answer(w.map("data")))));
+        DOES.put("approve", w -> taskOf(w.keeps(w.<Task>kept("of").approve())));
+        DOES.put("refuse", w -> taskOf(w.keeps(w.<Task>kept("of").refuse(w.text("reason")))));
+        DOES.put("cancel", w -> taskOf(w.keeps(w.<Task>kept("of").cancel())));
+        DOES.put("wait", w -> taskOf(w.keeps(w.<Task>kept("of").await(w.limit()))));
+        DOES.put("taskFile", w -> new String(w.<Area>kept("on").agent(w.text("agent")).fetchFile(w.has("url") ? new Task.File("x", null, w.text("url")) : w.<Task>kept("of").files().get(0)), StandardCharsets.UTF_8));
+        DOES.put("talk", w -> { w.keeps(w.<Area>kept("on").agent(w.text("agent")).talk(w.text("contextId"))); return null; });
+        DOES.put("say", w -> taskOf(w.keeps(w.<Agent.Talk>kept("of").say(w.text("text"), w.limit()))));
+        DOES.put("webhook", w -> {
+            var headers = new TreeMap<String, String>(String.CASE_INSENSITIVE_ORDER);
+            headers.putAll(w.texts("headers"));
+            return Webhook.check(w.text("body").getBytes(StandardCharsets.UTF_8), headers::get, ((List<?>) w.all().get("secrets")).stream().map(String.class::cast).toList(), Instant.ofEpochSecond(w.whole("now")));
+        });
+        // everything that somebody could write into a log
+        DOES.put("show", w -> ((List<?>) w.all().get("of")).stream().map(name -> KEPT.get((String) name).toString()).collect(Collectors.joining("\n")));
+        DOES.put("stop", w -> { THREADS.get(w.whole("number")).interrupt(); return null; });
+    }
+
+    static Object failed(Throwable error) {
+        var trace = new StringWriter();
+        error.printStackTrace(new PrintWriter(trace));
+        var all = of("kind", error instanceof NexgileException ? error.getClass().getSimpleName().replace("NexgileException", "NexgileError") : error instanceof IllegalArgumentException || error instanceof IllegalStateException ? "WrongUse" : "Unknown", "message", String.valueOf(error.getMessage()), "text", trace.toString());
+        if (error instanceof NexgileException ours) all.put("code", ours.code());
+        if (error instanceof NexgileException.Refused no) {
+            all.putAll(of("status", no.status(), "reason", no.reason(), "say", no.say(), "retryAfterMs", no.retryAfter() == null ? null : no.retryAfter().toMillis(),
+                "fields", no.fields().stream().map(one -> of("field", one.field(), "message", one.message(), "code", one.code())).toList()));
+        }
+        if (error instanceof NexgileException.RunFailed no) all.putAll(of("state", no.state(), "runId", no.runId()));
+        return all;
+    }
+
+    public static void main(String[] args) throws IOException {
+        var in = new BufferedReader(new InputStreamReader(System.in, StandardCharsets.UTF_8));
+        for (String line; (line = in.readLine()) != null; ) {
+            var step = Json.object(Json.read(line));
+            var number = (Long) step.get("n");
+            var thread = new Thread(() -> {
+                Map<String, Object> answer;
+                try {
+                    answer = of("n", number, "gives", DOES.get((String) step.get("do")).with(new Values(Json.object(step.get("with")))));
+                } catch (Throwable error) {
+                    answer = of("n", number, "fails", failed(error));
+                }
+                OUT.println(Json.write(answer));
+            });
+            thread.setDaemon(true);
+            THREADS.put(number, thread);
+            thread.start();
+        }
+    }
+}

@@ -1,0 +1,94 @@
+package com.nexgile.runtime;
+
+import java.net.URI;
+import java.time.Duration;
+import java.util.*;
+
+/**
+ * What stands under "They ask ours" in the Console, over the open protocol A2A: for questions, approvals and conversations. It wants the key of a platform
+ * that asks our agents, or a token of the sign-in service. In the name of a person, the access key is their token.
+ */
+public final class Agent {
+    final Area area;
+    private final String name;
+
+    Agent(Area area, String name) {
+        this.area = area;
+        this.name = name;
+    }
+
+    /** A file for a field of the input. */
+    public record InputFile(String field, String name, byte[] bytes) {}
+
+    /** How something is sent, when what is said does not say it all: the same {@code messageId} is the same request, {@code contextId} goes on with a conversation. */
+    public record Send(String messageId, String contextId, List<InputFile> files, Duration limit) {
+        public Send() { this(null, null, List.of(), null); }
+    }
+
+    /** Hands the fields of the input to the agent, and waits until it is done or asks something. */
+    public Task send(Map<String, ?> data) { return send(data, new Send(), null); }
+
+    /** The same with words, for an agent that takes them. */
+    public Task send(String text) { return send(text, new Send(), null); }
+
+    public Task send(Map<String, ?> data, Send how) { return send(data, how, null); }
+
+    Task send(Object said, Send how, Task task) {
+        var time = new Line.Time(how.limit());
+        var parts = new ArrayList<Object>(List.of(said instanceof String ? Map.of("text", said) : Map.of("data", said)));
+        for (var file : how.files()) parts.add(Map.of("raw", Base64.getEncoder().encodeToString(file.bytes()), "filename", file.name(), "metadata", Map.of("field", file.field())));
+        var message = new LinkedHashMap<String, Object>();
+        message.put("messageId", how.messageId() == null ? UUID.randomUUID().toString() : how.messageId());
+        message.put("role", "ROLE_USER");
+        message.put("parts", parts);
+        if (task != null) message.put("taskId", task.id());
+        if (how.contextId() != null) message.put("contextId", how.contextId());
+        var sent = Json.object(ask("POST", "/message:send", Map.of("message", message, "configuration", Map.of("returnImmediately", true)), time));
+        var now = new Task(this, Json.object(sent.get("task")));
+        return now.isSettled() ? now : now.await(time);
+    }
+
+    /** A task that was begun before. */
+    public Task task(String id) { return new Task(this, Json.object(ask("GET", "/tasks/" + Line.escaped(id), null, new Line.Time((Duration) null)))); }
+
+    /** A conversation. The agent knows what was said in it. */
+    public Talk talk() { return talk(null); }
+
+    public Talk talk(String contextId) { return new Talk(contextId); }
+
+    /** The bytes of one of the {@code files} of a task. */
+    public byte[] fetchFile(Task.File file) {
+        var address = URI.create(file.url());
+        var path = address.getRawPath() + (address.getRawQuery() == null ? "" : "?" + address.getRawQuery());
+        var below = path.indexOf("/a2a/" + Line.escaped(area.name) + "/");
+        if (below < 0 || !String.valueOf(address.getHost()).equals(URI.create(area.line.address).getHost())) throw new IllegalArgumentException("This file does not lie at the Runtime that is asked here, so nobody shows it the key.");
+        return area.bytes(path.substring(below), null);
+    }
+
+    static Map<String, String> headers(String wanted) { return Map.of("A2A-Version", "1.0", "Accept", wanted, "Idempotency-Key", UUID.randomUUID().toString()); }
+
+    String path(String below) { return "/a2a/" + Line.escaped(area.name) + "/" + Line.escaped(name) + below; }
+
+    Object ask(String method, String below, Object body, Line.Time time) { return area.line.open(method, path(below), new Line.Asked(Map.of(), body, headers("application/json")), time, Line.Answer::json); }
+
+    @Override public String toString() { return "Agent[" + name + "]"; }
+
+    /** A conversation with an agent, in the name of a person. */
+    public final class Talk {
+        private String contextId;
+
+        private Talk(String contextId) { this.contextId = contextId; }
+
+        /** The number of the conversation, with which it can go on later. */
+        public String contextId() { return contextId; }
+
+        /** What the agent answers: {@code talk.say("Where is my parcel?").text()}. */
+        public Task say(String text) { return say(text, null); }
+
+        public Task say(String text, Duration limit) {
+            var answered = send(text, new Send(null, contextId, List.of(), limit), null);
+            contextId = answered.contextId();
+            return answered;
+        }
+    }
+}

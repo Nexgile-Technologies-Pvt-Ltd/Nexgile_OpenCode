@@ -1,0 +1,13 @@
+{
+  "me.get": { "answer": "Me" },
+  "starts.list": { "answer": "Starts", "names": { "starts": "StartInfo" } },
+  "starts.form": { "answer": "StartForm" },
+  "runs.start": { "body": "StartRequest", "answer": "Started" },
+  "runs.list": { "answer": "RunPage", "names": { "runs": "RunRow" } },
+  "runs.get": { "answer": "RunInfo" },
+  "runs.files": { "answer": "RunFiles", "names": { "files": "RunFile" } },
+  "events.tell": { "body": "TellRequest", "answer": "Told" },
+  "files.get": { "answer": "FileInfo" },
+  "webhooks.list": { "answer": "Webhooks", "names": { "webhooks": "WebhookInfo" } },
+  "webhook_calls.list": { "answer": "WebhookCalls", "names": { "calls": "WebhookCall" } }
+}

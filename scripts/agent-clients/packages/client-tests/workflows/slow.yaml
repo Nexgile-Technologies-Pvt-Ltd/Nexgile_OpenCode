@@ -1,0 +1,14 @@
+# Two rests of some seconds, so that there is something to follow.
+id: slow
+title: Work for some seconds
+time_zone: Europe/Berlin
+case: { key: "${run.id}" }
+triggers:
+  - { id: by-program, title: By a program, kind: api }
+input: { type: object, properties: { order: { type: string, maxLength: 200 } }, required: [order] }
+output: { order: "${input.order}" }
+steps:
+  - { id: first, title: A rest, kind: wait, for: 2s }
+  - { id: second, title: Another rest, kind: wait, for: 2s }
+  - { id: over, title: Over, kind: end, result: rested }
+deadline: 1d
