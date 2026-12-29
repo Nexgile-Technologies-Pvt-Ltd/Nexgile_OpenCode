@@ -289,9 +289,13 @@ export function losesForm(slice: Slice): boolean {
   return found
 }
 
-/** Line breaks go into paragraphs and into an API contract, which is text of many lines; a heading or a task title keeps one line. */
+/**
+ * Line breaks go into paragraphs, into an API contract, which is text of many lines, and into an item of a list with tasks or quality
+ * targets, where the new line is an item once it is accepted; a heading, a task title or a line without a bullet keeps one line.
+ */
 export function lineBreakIn(state: EditorState): string | null {
-  return ([N.paragraph, N.specSource] as string[]).includes(state.selection.$from.parent.type.name) ? '\n' : null
+  const { type, attrs } = state.selection.$from.parent
+  return type.name === N.paragraph || type.name === N.specSource || (type.name === N.specListLine && attrs.marker) ? '\n' : null
 }
 
 /** What Enter writes: in an API contract the next line starts where this one starts, as in Editing. `drafted` stands behind the text before the caret. */

@@ -16,7 +16,11 @@ its API are the "Suggestions" section of [`apps/platform-api/README.md`](../../a
   deletion. Enter inside a paragraph or an API contract suggests a line break.
 - To suggest a new criterion, or a new item of another list, press Enter at the end of the one above it and write. The line begins with the
   number or bullet that it gets, and is an item of its own once it is accepted; every other criterion keeps its number. A line that begins
-  with AND, OR, BUT or THEN, or with a space, goes on with the criterion above it.
+  with AND, OR, BUT or THEN, or with a space, goes on with the criterion above it. The steps of a task work the same.
+- To suggest that a criterion, a step or a task goes, delete all of its text. Once that is accepted the line goes, with its quality target or
+  its requirements; one that still has other lines below it stays, without words.
+- Text is all that a suggestion holds. Bold, a tick, a heading, a task, a row of a table or code cannot be suggested: the page says so, and
+  what to do instead (switch to Editing, or say it in a comment where you have no Editing).
 - To correct a suggestion of yours, change its words: they are other words then, and nobody has to decide a second suggestion. That works
   as long as nobody has decided it, also on another day. Deleting text you suggested yourself removes it instead of striking it through;
   without any text left the suggestion is gone. What you write behind it more than 30 seconds later is a suggestion of its own.
@@ -230,8 +234,8 @@ A document's link from the chat opens it with the Suggestions panel showing only
 ## Notifications
 
 - When someone accepts or rejects your suggestion, you get a notification (in the inbox, and by email unless you turned
-  it off). A bulk decision is one notification with the number of your suggestions it decided. Deciding your own
-  suggestion tells nobody.
+  it off) that says who did which of the two. A bulk decision is one notification with the number of your suggestions it
+  decided. Deciding your own suggestion tells nobody.
 - When the spec agent or an automation suggests changes, the people who may accept them are told, at most once per
   document every 10 minutes. The email goes out ten minutes later, and not at all when every one of them was decided by then.
 - Notifications and emails name the document and who decided, never the suggested text.

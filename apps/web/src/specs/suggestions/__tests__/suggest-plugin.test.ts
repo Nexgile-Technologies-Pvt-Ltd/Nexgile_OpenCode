@@ -8,7 +8,7 @@ import { Slice } from '@tiptap/pm/model'
 import { ySyncPluginKey } from '@tiptap/y-tiptap'
 import { decideSuggestion, N, parseSpecMarkdown, serializeSpecDoc, specSchema, suggestionMark, suggestionsIn, type SpecDocumentKind } from '@nexgile/spec-editor'
 import { fakeEditor } from './fake-editor'
-import { flattenSlice, installSuggestWriter, isPersonEdit, losesForm, pickSuggestionId, quoteOf, SUGGEST_TRACKED_META, SUGGESTION_MERGE_MS, trackTransaction, type NewSuggestion, type SuggestRefusal } from '../suggest-plugin'
+import { flattenSlice, installSuggestWriter, isPersonEdit, lineBreakIn, losesForm, pickSuggestionId, quoteOf, SUGGEST_TRACKED_META, SUGGESTION_MERGE_MS, trackTransaction, type NewSuggestion, type SuggestRefusal } from '../suggest-plugin'
 
 const KIND: SpecDocumentKind = 'design'
 const MD = `# Design
@@ -338,5 +338,18 @@ describe('installSuggestWriter', () => {
     view.composing = true
     expect(plugin.props.handleTextInput(view, pos, pos, 'k')).toBe(false)
     off()
+  })
+
+  test.each([
+    ['a criterion with a quality target below it', 'requirements', ['1. WHEN it rings THE SYSTEM SHALL open', '   - _Quality target: 95 percent within 2 seconds_'], 'SHALL open', '\n'],
+    ['a step of a task', 'tasks', ['- [ ] 1. Build it', '  - Take the plan'], 'the plan', '\n'],
+    ['a line of a task without a bullet', 'tasks', ['- [ ] 1. Build it', '  Take the plan'], 'the plan', null],
+    ['the title of a task', 'tasks', ['- [ ] 1. Build it'], 'Build it', null],
+    ['a cell', 'requirements', ['| Field | Rule |', '| --- | --- |', '| Amount | more than 0 |'], 'more than 0', null],
+  ] as const)('Enter at the end of %s', (_what, kind, lines, words, written) => {
+    const { doc } = parseSpecMarkdown(`# A document\n\n${lines.join('\n')}\n`, kind)
+    const own = specSchema(kind)
+    const state = EditorState.create({ schema: own, doc: own.nodeFromJSON(doc) })
+    expect(lineBreakIn(stateAt(state, at(state, words) + words.length))).toBe(written)
   })
 })

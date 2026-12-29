@@ -388,6 +388,38 @@ const AI_STOP_KEYS: ReadonlyMap<unknown, string> = new Map([
   ['policy', 'web.settings.ai.lastErrorDataPolicy'],
 ])
 
+const SUGGESTION_KEYS: ReadonlyMap<unknown, string> = new Map([
+  ['accepted', 'web.notifications.email.specs.suggestion.decided.accepted'],
+  ['rejected', 'web.notifications.email.specs.suggestion.decided.rejected'],
+])
+
+const OPEN_POINT_KEYS: ReadonlyMap<unknown, string> = new Map([
+  ['decided', 'web.notifications.email.specs.open_point.decided.subject'],
+  ['confirmed', 'web.notifications.email.specs.open_point.confirmed.subject'],
+  ['wrong', 'web.notifications.email.specs.open_point.wrong.subject'],
+  ['dismissed', 'web.notifications.email.specs.open_point.dismissed.subject'],
+])
+
+/** SGN-5: what became of a request between two projects, and whether the sentence names the day that is promised. */
+const PROJECT_REQUEST_KEYS: ReadonlyMap<unknown, { key: string; dated?: true }> = new Map([
+  ['received', { key: 'web.notifications.email.specs.project_request.received.subject' }],
+  ['edited', { key: 'web.notifications.email.specs.project_request.edited.subject' }],
+  ['withdrawn', { key: 'web.notifications.email.specs.project_request.withdrawn.subject' }],
+  ['asking_canceled', { key: 'web.notifications.email.specs.project_request.asking_canceled.subject' }],
+  ['accepted', { key: 'web.notifications.email.specs.project_request.accepted.subject', dated: true }],
+  ['refused', { key: 'web.notifications.email.specs.project_request.refused.subject' }],
+  ['done', { key: 'web.notifications.email.specs.project_request.done.subject' }],
+  ['late', { key: 'web.notifications.email.specs.project_request.late.subject', dated: true }],
+  ['moved', { key: 'web.notifications.email.specs.project_request.moved.subject', dated: true }],
+  ['reopened', { key: 'web.notifications.email.specs.project_request.reopened.subject' }],
+  ['unanswered', { key: 'web.notifications.email.specs.project_request.unanswered.subject' }],
+  ['item_canceled', { key: 'web.notifications.email.specs.project_request.item_canceled.subject' }],
+])
+const projectRequestDetail = (kind: unknown, payload: Record<string, unknown>, locale: string): NotificationDetail | null => {
+  const [found, request, neededBy, date] = [PROJECT_REQUEST_KEYS.get(kind), textOf(payload, 'requestKey'), day(payload.neededBy, locale), day(payload.date, locale)]
+  return found && request && neededBy && (date || !found.dated) ? { key: found.key, values: { request, neededBy, date } } : null
+}
+
 const COUNTED: Readonly<Record<string, (payload: Record<string, unknown>, words: { somebody: string; locale: string }) => NotificationDetail | null>> = {
   // The last notice names the time when running workspaces stop: whoever reads it here may never open the email
   'quota.warning': ({ limitKey, percent, stopsAt }, { locale }) => {
@@ -433,6 +465,20 @@ const COUNTED: Readonly<Record<string, (payload: Record<string, unknown>, words:
   // SGN-8: what the person's deputy did in their name; the document is the item's subject
   'specs.phase.done_for_you': ({ act, actorName }, { somebody }) => typeof act === 'string' && Object.hasOwn(DONE_FOR_YOU_KEYS, act) ? { key: DONE_FOR_YOU_KEYS[act]!, values: { actorName: personName(actorName, somebody) } } : null,
   'specs.change_request.decided': (payload, { somebody }) => ofRequest(payload, somebody, 'decided'),
+  // the document is the item's subject; which words they were stands there, never here
+  'specs.suggestion.decided': ({ decision, count, deciderName }, { somebody }) => {
+    const key = SUGGESTION_KEYS.get(decision)
+    return key && typeof count === 'number' ? { key, values: { count, deciderName: personName(deciderName, somebody) } } : null
+  },
+  'specs.suggestion.proposed': ({ reason }) => (reason === 'paused' ? { key: 'web.notifications.inbox.suggestionsPaused', values: {} } : null),
+  'specs.open_point.decided': (payload, { somebody }) => {
+    const [key, pointKey] = [OPEN_POINT_KEYS.get(payload.outcome), textOf(payload, 'pointKey')]
+    return key && pointKey ? { key, values: { pointKey, actorName: personName(payload.actorName, somebody) } } : null
+  },
+  'specs.project_request.received': (payload, { locale }) => projectRequestDetail('received', payload, locale),
+  'specs.project_request.changed': (payload, { locale }) => projectRequestDetail(payload.kind, payload, locale),
+  'specs.project_request.answered': (payload, { locale }) => projectRequestDetail(payload.kind, payload, locale),
+  'specs.project_request.warning': (payload, { locale }) => projectRequestDetail(payload.kind, payload, locale),
   'specs.change_request.done_for_you': (payload, { somebody }) => ofRequest(payload, somebody, 'forYou'),
   'specs.work_item.unassigned': noLongerYours,
   'specs.open_point.unassigned': noLongerYours,

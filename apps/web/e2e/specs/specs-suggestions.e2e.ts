@@ -373,6 +373,44 @@ test('a Commenter suggests a criterion with Enter below the last one: it shows t
   await expectNoSeriousViolations(owner)
 })
 
+test('in a list whose criteria carry quality targets a Commenter suggests a further criterion, and one that goes takes its target with it; a heading says where to ask for more', async ({ browser, specsTeam }) => {
+  const team = await specsTeam(browser, [{ email: COMMENTER, orgRole: 'editor' }])
+  const { target, documentId } = await setUp(team, { [COMMENTER]: 'commenter' })
+  const [first, second, third] = ['WHEN a link is sent THEN the system SHALL say so', 'WHEN a link is lost THEN the system SHALL send another one', 'WHEN a link is used twice THEN the system SHALL refuse it']
+  const document = (...criteria: string[]) => ['# Requirements Document', '', '## Requirements', '', '### Requirement 1: Sign in', '', '#### Acceptance Criteria', '', ...criteria, ''].join('\n')
+  const targetLine = (seconds: number) => `   - _Quality target: 95 percent within ${seconds} seconds_`
+  await seedDocument(team, documentId, document(`1. ${first}`, targetLine(2), `2. ${second}`, targetLine(5)))
+  const owner = team.owner.page
+  const commenter = team.people[COMMENTER]!.page
+  await openDocument(owner, team, target, 'requirements')
+  await openDocument(commenter, team, target, 'requirements')
+
+  await caretAtEndOf(commenter, 'Acceptance Criteria')
+  await commenter.keyboard.press('Enter')
+  await expect(commenter.locator('[data-paste-refused]')).toHaveText(en('specs.suggestions.refused.structureHere'))
+
+  await caretAtEndOf(commenter, 'SHALL say so')
+  await commenter.keyboard.press('Enter')
+  await commenter.keyboard.type(third)
+  await expect(editorContent(owner).locator('[data-new-item]')).toHaveAttribute('data-new-item', '3.', { timeout: 15_000 })
+  await selectText(commenter, second)
+  await commenter.keyboard.press('Delete')
+  await openPanel(owner, 'suggestions')
+  const items = pendingItems(owner.locator('[data-suggestions-panel]'))
+  await expect(items).toHaveCount(2, { timeout: 15_000 })
+  for (const left of [1, 0]) {
+    await items.first().locator('[data-suggestion-accept]').click()
+    await expect(items).toHaveCount(left, { timeout: 10_000 })
+  }
+  await expect.poll(() => storedMarkdown(team, documentId), { timeout: 15_000 }).toBe(document(`1. ${first}`, targetLine(2), `3. ${third}`))
+  await expect(editorContent(commenter).locator('li', { hasText: second })).toHaveCount(0)
+
+  // Undo brings the criterion back with its target
+  await owner.locator('[data-dock-undo]').click()
+  await expect.poll(() => storedMarkdown(team, documentId), { timeout: 15_000 }).toBe(document(`1. ${first}`, targetLine(2), `3. ${third}`, `2. ${second}`, targetLine(5)))
+  await expect(items).toHaveCount(1)
+})
+
 test('a draft that found no connection says that it is sent later, with Retry; Retry sends it once the request goes through', async ({ browser, specsTeam }) => {
   const team = await specsTeam(browser, [{ email: COMMENTER, orgRole: 'editor' }])
   const { target, documentId } = await setUp(team, { [COMMENTER]: 'commenter' })

@@ -13,7 +13,7 @@ import { ReplaceStep } from '@tiptap/pm/transform'
 import { criterionLanguage } from '@nexgile/spec-model/ears-languages'
 import { parseInline } from './inline.ts'
 import { isSafeHref } from './links.ts'
-import { toItems } from './new-items.ts'
+import { lastBelow, toItems } from './new-items.ts'
 import { BLOCK_SUGGESTION_NODES, N } from './nodes.ts'
 
 export const SUGGESTION_KINDS = ['insert', 'delete', 'replace'] as const
@@ -392,7 +392,15 @@ export function numbersOf(list: ProseMirrorNode): number[] {
   return out
 }
 
-/** Deletes the paragraph, heading or row at `at` when it holds nothing, with the list item, list and quote that then hold nothing. */
+/** The lines of a task list that go with the line at `$at.index()`: what says something about it (`_Quality target: …_`); null when others stand below it. */
+function goingLines($at: ResolvedPos): { from: number; to: number } | null {
+  const list = $at.parent
+  const [index, last] = [$at.index(), lastBelow(list, $at.index(), (line) => line.type.name === N.specMetaLine)]
+  if (lastBelow(list, index) > last) return null
+  return { from: $at.pos, to: $at.pos + list.children.slice(index, last + 1).reduce((size, line) => size + line.nodeSize, 0) }
+}
+
+/** Deletes the paragraph, heading, line or row at `at` when it holds nothing, with the list item, list and quote that then hold nothing. */
 function deleteEmptyLine(tr: Transaction, at: number): void {
   const line = tr.doc.nodeAt(at)
   // the first row names the columns, so it stays
@@ -400,9 +408,18 @@ function deleteEmptyLine(tr: Transaction, at: number): void {
     tr.delete(at, at + line.nodeSize)
     return
   }
-  if (!line || line.content.size > 0 || (line.type.name !== N.paragraph && line.type.name !== N.heading)) return
+  if (!line || line.content.size > 0) return
   const $at = tr.doc.resolve(at)
   let depth = $at.depth
+  if (line.type.name === N.specListLine || line.type.name === N.specTaskItem) {
+    const going = goingLines($at)
+    if (!going) return
+    if (going.to - going.from < $at.parent.content.size) {
+      tr.delete(going.from, going.to)
+      return
+    }
+    depth--
+  } else if (line.type.name !== N.paragraph && line.type.name !== N.heading) return
   while (depth > 0 && $at.node(depth).childCount === 1 && GOES_WHEN_EMPTY.has($at.node(depth).type.name)) depth--
   const index = $at.index(depth)
   // an item whose sub-list stays keeps its empty line, and so does a cell

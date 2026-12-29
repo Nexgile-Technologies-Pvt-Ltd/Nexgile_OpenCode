@@ -307,6 +307,37 @@ describe('detailOf (SGN-8)', () => {
     }
   })
 
+  test('what became of a suggestion, an open point and a request between projects: the title alone does not say it', () => {
+    const sentence = (type: string, payload: Record<string, unknown>) => {
+      const detail = said(type, payload)
+      if (!detail) return null
+      const { count } = detail.values
+      const text = en[detail.key] ?? en[`${detail.key}_${count === 1 ? 'one' : 'other'}`]!
+      return text.replace(/\{\{\s*(\w+)\s*\}\}/g, (_, name: string) => String(detail.values[name]))
+    }
+    const decided = (more: object) => sentence('specs.suggestion.decided', { decision: 'accepted', count: 1, deciderName: 'Olivia', ...more })
+    expect(decided({})).toBe('Olivia accepted your suggestion')
+    expect(decided({ decision: 'rejected' })).toBe('Olivia rejected your suggestion')
+    expect(decided({ count: 3, deciderName: null })).toBe('somebody accepted 3 of your suggestions')
+    expect(decided({ decision: 'later' })).toBeNull()
+    expect(sentence('specs.suggestion.proposed', { reason: 'proposed', source: 'agent' })).toBeNull()
+    expect(sentence('specs.suggestion.proposed', { reason: 'paused', source: 'agent' })).toContain('200')
+
+    const settled = (outcome: string) => sentence('specs.open_point.decided', { projectKey: 'PAY', pointKey: 'OP-3', actorName: 'Olivia', outcome })
+    expect(['decided', 'confirmed', 'wrong', 'dismissed'].map(settled)).toEqual(['Olivia decided OP-3', 'Olivia confirmed OP-3', 'OP-3 was wrong', 'Olivia dismissed OP-3'])
+    expect(settled('toString')).toBeNull()
+
+    const request = { projectKey: 'PAY', requestKey: 'REQ-4', neededBy: '2027-01-05', date: '2027-01-08' }
+    expect(sentence('specs.project_request.received', request)).toBe('REQ-4: something is needed by Jan 5, 2027')
+    expect(sentence('specs.project_request.changed', { ...request, kind: 'withdrawn' })).toBe('REQ-4: the request is withdrawn')
+    expect(sentence('specs.project_request.answered', { ...request, kind: 'accepted' })).toBe('REQ-4: accepted for Jan 8, 2027')
+    expect(sentence('specs.project_request.answered', { ...request, kind: 'refused', date: null })).toBe('REQ-4: refused')
+    expect(sentence('specs.project_request.warning', { ...request, kind: 'late' })).toBe('REQ-4: promised for Jan 8, 2027, needed by Jan 5, 2027')
+    for (const kind of ['edited', 'asking_canceled', 'done', 'moved', 'reopened', 'unanswered', 'item_canceled']) expect(sentence('specs.project_request.warning', { ...request, kind })).toStartWith('REQ-4: ')
+    // a day that is not known is not left out of a sentence that names it
+    expect(sentence('specs.project_request.warning', { ...request, kind: 'moved', date: null })).toBeNull()
+  })
+
   test('the title of a notice about several items says so', () => {
     for (const type of ['specs.work_item.assigned', 'specs.work_item.unassigned', 'specs.work_item.blocked']) {
       expect(en[titleKeyOf(type, { more: 1 })]).toStartWith('Work items ')

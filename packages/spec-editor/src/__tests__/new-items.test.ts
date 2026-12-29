@@ -8,8 +8,10 @@ import { newItemsOf } from '../new-items.ts'
 import { specSchema } from '../schema.ts'
 import { decideSuggestion, proposeSuggestion, suggestionsIn, type SuggestionDecision } from '../suggestions.ts'
 
-const schema = specSchema('requirements')
-const open = (lines: readonly string[]) => EditorState.create({ schema, doc: schema.nodeFromJSON(parseSpecMarkdown(['# Requirements Document', '', ...lines, ''].join('\n'), 'requirements').doc) })
+function open(lines: readonly string[], kind: 'requirements' | 'tasks' = 'requirements'): EditorState {
+  const schema = specSchema(kind)
+  return EditorState.create({ schema, doc: schema.nodeFromJSON(parseSpecMarkdown(['# A document', '', ...lines, ''].join('\n'), kind).doc) })
+}
 const CRITERIA = ['1. WHEN a guest rings THE SYSTEM SHALL open', '2. WHEN nobody rings THE SYSTEM SHALL wait', '3. WHEN it is late THE SYSTEM SHALL ring softly']
 
 /** Where `words` stand, over the borders of marked text. */
@@ -38,7 +40,7 @@ function decide(state: EditorState, id: string, decision: SuggestionDecision = '
   tr.doc.check()
   return state.apply(tr)
 }
-const linesOf = (state: EditorState) => serializeSpecDoc(state.doc).trimEnd().split('\n').slice(2)
+const linesOf = (state: EditorState) => serializeSpecDoc(state.doc).replace(/\n+$/, '').split('\n').slice(2)
 /** The list after `text` was suggested behind `words` and accepted. */
 const after = (lines: readonly string[], words: string, text: string) => linesOf(decide(suggest(open(lines), 's', words, words + text), 's'))
 /** The marks and first letters of the items that `id` adds. */
@@ -80,6 +82,97 @@ expect(after([CRITERIA[0]!, '   - ring twice', CRITERIA[1]!], 'SHALL open', '\nW
   test('with a correction of the last words it is both', () => {
     const state = decide(suggest(open(CRITERIA), 's', 'softly', 'once\nWHEN x THE SYSTEM SHALL y'), 's')
     expect(linesOf(state)).toEqual([CRITERIA[0]!, CRITERIA[1]!, '3. WHEN it is late THE SYSTEM SHALL ring once', '4. WHEN x THE SYSTEM SHALL y'])
+  })
+})
+
+describe('in a list whose criteria carry quality targets, and in the steps of a task', () => {
+  const TARGET = '   - _Quality target: 95 percent within 2 seconds_'
+  const MIXED = [CRITERIA[0]!, TARGET, CRITERIA[1]!, CRITERIA[2]!, TARGET]
+  const added = 'WHEN x THE SYSTEM SHALL y'
+
+  test('a new criterion stands below the one above it and its target, and every criterion keeps its number', () => {
+    expect(after(MIXED, 'SHALL open', `\n${added}`)).toEqual([...MIXED.slice(0, 2), `4. ${added}`, ...MIXED.slice(2)])
+    expect(after(MIXED, 'SHALL wait', ` long\n\n2. ${added}\nWHEN v THE SYSTEM SHALL w`)).toEqual([...MIXED.slice(0, 2), `${MIXED[2]} long`, `4. ${added}`, '5. WHEN v THE SYSTEM SHALL w', ...MIXED.slice(3)])
+    expect(after(MIXED, 'ring softly', `\n${added}`)).toEqual([...MIXED, `4. ${added}`])
+    expect(itemsOf(suggest(open(MIXED), 's', 'ring softly', `ring softly\n${added}`), 's')).toEqual(['4. WHEN x'])
+  })
+
+  test('a line that goes on with the criterion stays in it', () => {
+    expect(after(MIXED, 'SHALL open', '\nAND THE SYSTEM SHALL log it')).toEqual([`${MIXED[0]} AND THE SYSTEM SHALL log it`, ...MIXED.slice(1)])
+  })
+
+  test('blank lines between the criteria are between the new ones too', () => {
+    const loose = MIXED.slice(0, 3).flatMap((line, i) => (i === 0 ? [line] : [line, ''])).slice(0, -1)
+    expect(after(loose, 'SHALL open', `\n${added}`)).toEqual([...loose.slice(0, 3), `3. ${added}`, '', loose[3]!])
+    expect(after(loose, 'SHALL wait', `\n${added}\nmore`)).toEqual([...loose, '', `3. ${added}`, '', '4. more'])
+  })
+
+  test('steps of a task get their bullet, or the next number, below what is indented under them; another task is left alone', () => {
+    const PLAN = ['- [ ] 1. Build the bell', '  - Take the plan', '    - The blue one', '  - Order the parts', '  - _Requirements: 1.1_', '- [ ] 2. Test it', '  1. Ring once', '     - _Quality target: loud_', '  2. Ring twice', '- [ ] 3. Sell it', '  1. Ask Ana', '  2. Ask Ben']
+    const change = (words: string, more: string) => linesOf(decide(suggest(open(PLAN, 'tasks'), 's', words, words + more), 's'))
+    expect(change('Take the plan', '\nCheck it')).toEqual([...PLAN.slice(0, 3), '  - Check it', ...PLAN.slice(3)])
+    expect(change('Ring once', '\nListen\nWrite it down')).toEqual([...PLAN.slice(0, 8), '  2. Listen', '  3. Write it down', '  4. Ring twice', ...PLAN.slice(9)])
+  })
+
+  test('undone, the document is as before, and only what was added is put back', () => {
+    for (const words of ['SHALL open', 'SHALL wait', 'ring softly']) {
+      const waiting = suggest(open(MIXED), 's', words, `${words}\n${added}`)
+      const accepted = decide(waiting, 's')
+      const tr = accepted.tr
+      applyUndo(tr, undoPlaces(waiting.doc, 's', ['s'], new Set(['s']))!)
+      expect(linesOf(accepted.apply(tr))).toEqual(MIXED)
+      const decided = waiting.tr
+      decideSuggestion(decided, 's', 'accept', true)
+      const again = accepted.tr
+      applyUndo(again, reopenPlaces(decided, ['s'])!)
+      expect(again.doc.eq(waiting.doc)).toBe(true)
+    }
+  })
+})
+
+describe('a whole line that is suggested to go', () => {
+  const TARGET = '   - _Quality target: 95 percent within 2 seconds_'
+  const MIXED = [CRITERIA[0]!, TARGET, CRITERIA[1]!, CRITERIA[2]!]
+  const gone = (lines: readonly string[], words: string, kind: 'requirements' | 'tasks' = 'requirements') => {
+    const state = open(lines, kind)
+    const tr = state.tr
+    proposeSuggestion(tr, { id: 's', kind: 'delete', ...place(state.doc, words) })
+    return state.apply(tr)
+  }
+  const PLAN = ['- [ ] 1. Build the bell', '  - Take the plan', '    - The blue one', '  - Order the parts', '  - _Requirements: 1.1_', '- [ ] 2. Test it', '  - _Requirements: 1.2_']
+
+  test.each([
+    ['a criterion, and its target with it', MIXED, 'WHEN a guest rings THE SYSTEM SHALL open', 'requirements', MIXED.slice(2)],
+    ['a criterion between others', MIXED, 'WHEN nobody rings THE SYSTEM SHALL wait', 'requirements', [MIXED[0]!, MIXED[1]!, MIXED[3]!]],
+    ['a step of a task', PLAN, 'Order the parts', 'tasks', PLAN.filter((line) => !line.includes('Order'))],
+    ['a task without steps', PLAN, 'Test it', 'tasks', PLAN.slice(0, 5)],
+  ] as const)('goes when it is accepted: %s', (_what, lines, words, kind, left) => {
+    const waiting = gone(lines, words, kind)
+    expect(linesOf(decide(waiting, 's', 'reject'))).toEqual([...lines])
+    const accepted = decide(waiting, 's')
+    expect(linesOf(accepted)).toEqual([...left])
+    // and undone it is there again, with what went along
+    const tr = accepted.tr
+    const places = undoPlaces(waiting.doc, 's')!
+    applyUndo(tr, places)
+    expect(linesOf(accepted.apply(tr))).toEqual([...lines])
+    expect(places[0]!.before.childCount).toBe(lines.length - left.length)
+    const decided = waiting.tr
+    decideSuggestion(decided, 's', 'accept', true)
+    const again = accepted.tr
+    const reopened = reopenPlaces(decided, ['s'])!
+    applyUndo(again, reopened)
+    expect(again.doc.eq(waiting.doc)).toBe(true)
+    expect(reopened[0]!.before.childCount).toBe(lines.length - left.length)
+  })
+
+  test('a step with others below it, and a task with steps, keep their line: what stands below would belong to somebody else', () => {
+    expect(linesOf(decide(gone(PLAN, 'Take the plan', 'tasks'), 's'))).toEqual(PLAN.map((line) => (line.includes('Take') ? '  -' : line)))
+    expect(linesOf(decide(gone(PLAN, 'Build the bell', 'tasks'), 's'))).toEqual(PLAN.map((line) => (line.includes('Build') ? '- [ ] 1. ' : line)))
+  })
+
+  test('the only criterion goes with its list', () => {
+    expect(linesOf(decide(gone(['Text', '', MIXED[0]!, TARGET, '', 'More'], 'WHEN a guest rings THE SYSTEM SHALL open'), 's'))).toEqual(['Text', '', 'More'])
   })
 })
 
@@ -153,8 +246,17 @@ describe('other suggestions at the same place', () => {
   })
 })
 
-test('any lines at the ends of any items, decided in any order: each accepted one is an item with a number of its own, the others leave nothing (300 lists)', () => {
-  for (let seed = 1; seed <= 300; seed++) {
+test('any lines at the ends of any items, with and without targets, decided in any order: each accepted one is an item with a number of its own, the others leave nothing (400 lists)', () => {
+  /** The lines without the targets, each of which must stand below its criterion. */
+  const criteriaOf = (state: EditorState, seed: number) => {
+    const all = linesOf(state)
+    all.forEach((line, i) => {
+      const target = /^ +- _Quality target: t(\d+)_$/.exec(line)
+      if (target) expect([seed, all[i - 1]]).toEqual([seed, expect.stringMatching(new RegExp(`^\\d+\\. WHEN e${target[1]} `))])
+    })
+    return all.filter((line) => !line.includes('_Quality target'))
+  }
+  for (let seed = 1; seed <= 400; seed++) {
     let a = seed
     const pick = (n: number) => {
       a = (a * 48271) % 2147483647
@@ -162,7 +264,8 @@ test('any lines at the ends of any items, decided in any order: each accepted on
     }
     const count = 1 + pick(4)
     const lines = Array.from({ length: count }, (_, i) => `${i + 1}. WHEN e${i} THE SYSTEM SHALL r${i}`)
-    let state = open(lines)
+    const targets = seed > 200 ? lines.filter(() => pick(2) > 0) : []
+    let state = open(lines.flatMap((line, i) => (targets.includes(line) ? [line, `   - _Quality target: t${i}_`] : [line])))
     const texts = new Map<string, string[]>()
     for (let n = 0; n < 1 + pick(4); n++) {
       const words = Array.from({ length: 1 + pick(3) }, (_, k) => `WHEN s${n}k${k} THE SYSTEM SHALL t${n}k${k}`)
@@ -184,7 +287,7 @@ test('any lines at the ends of any items, decided in any order: each accepted on
     const together = state.tr
     for (const id of all) decideSuggestion(together, id, 'accept', true)
     applyUndo(together, undoPlaces(state.doc, one, all, new Set(all))!)
-    const left = linesOf(state.apply(together)).map((line) => line.replace(/^\d+\. /, ''))
+    const left = criteriaOf(state.apply(together), seed).map((line) => line.replace(/^\d+\. /, ''))
     expect([seed, left.sort()]).toEqual([seed, [...lines.map((line) => line.replace(/^\d+\. /, '')), ...all.filter((id) => id !== one).flatMap((id) => texts.get(id)!)].sort()])
     const accepted = new Set<string>()
     const kept: string[] = []
@@ -201,9 +304,10 @@ test('any lines at the ends of any items, decided in any order: each accepted on
       decideSuggestion(rejected, id, 'reject')
       expect([seed, undone.doc.eq(rejected.doc)]).toEqual([seed, true])
     }
-    const items = linesOf(state).map((line) => /^(\d+)\. (.*)$/.exec(line)!)
+    const items = criteriaOf(state, seed).map((line) => /^(\d+)\. (.*)$/.exec(line)!)
     expect([seed, items.map((item) => item[2]!).sort()]).toEqual([seed, [...lines.map((line) => line.replace(/^\d+\. /, '')), ...kept].sort()])
     expect([seed, new Set(items.map((item) => item[1])).size]).toEqual([seed, items.length])
     for (const line of lines) expect(linesOf(state)).toContain(line)
+    expect([seed, linesOf(state).filter((line) => line.includes('_Quality target')).length]).toEqual([seed, targets.length])
   }
 })
