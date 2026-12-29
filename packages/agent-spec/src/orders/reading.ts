@@ -185,32 +185,37 @@ export function* read(text: string): Generator<void, Reading> {
   return { read: words.read, startOf: (index) => signs.startOf(words.startOf(index)), endOf: (index) => signs.endOf(words.endOf(index)) }
 }
 
-/** Wide spaces, and the end of a line beside a number. `> `: the mail is quoted. */
-const WIDE = String.raw`(?<=\S) {2,6}(?=\S|$)`
-const BREAK = String.raw` {0,2}\r?\n(?:> {0,2}){0,4}`
-const CLOSER = new RegExp(String.raw`${WIDE}|(?<=\p{N}[^\s\p{L}\p{N}]{0,2})${BREAK}(?=[\p{L}\p{N}]|$)|(?<=\S)${BREAK}(?=\p{N})`, 'gu')
-const MAYBE_CLOSER = / {2}|\d[^\n]{0,4}\n|\n[> ]{0,12}\d/
-/** A shorter line ends where whoever wrote it wanted it: an address, a list. */
-const LINES_FROM = 30
+/** Wide spaces, and the end of a line. `> `: the mail is quoted. */
+const CLOSER = /(?<=\S) {2,6}(?=\S|$)|(?<=\S) {0,2}\r?\n(?:> {0,2}){0,4}(?=\S|$)/g
+/** A shorter line ends where whoever wrote it wanted it. In the columns of a leaflet some have ten signs. */
+const LINES_FROM = 6
+/** An "i" takes less room than an "m", so a line of fewer signs can be full, too. */
+const AS_WIDE = 0.85
+/** A longer word is none. */
+const NEXT_WORD = /^\S{1,40}(?=\s)/
+/** The row of a table, or a program's line. */
+const OF_ITS_OWN = /^\S*[;|<>{}="\\]/
+/** `Born: 4 May 1980` and `Created: …` below it are two fields, and `The number of the` with `customer: 4711` is one. */
+const FIELD = /: +\S/
+const BEGINS_FIELD = /^\S*: +\S/
 
 /**
- * `born  on  4   May`: what was read, with one space where there are some, as in a text that was set to the width of a page, or where a mail program
- * broke a line in the middle of a number, because the next part had no room. Null: there is no such place. It is a second way to read a text and
- * not the only one: such spaces also stand between the columns of a table.
+ * `born  on  4   May`: what was read, with one space where there are some, as in a text that was set to the width of a page, or where a line ends
+ * because the next word had no room. Null: there is no such place. It is a second way to read a text and not the only one: such spaces also stand
+ * between the columns of a table, and lines also end where something ends.
  */
 export function* closer(read: string): Generator<void, Reading | null> {
-  if (!MAYBE_CLOSER.test(read)) return null
-  // only what stands before a line says how wide lines are: an answer is read while it is written
+  // only the lines of its paragraph that stand before a line say how wide lines are: an answer is read while it is written
   let [lineAt, widest] = [0, 0]
   return yield* readAs(read, CLOSER, ({ 0: written, index }, put) => {
     const to = index + written.length
-    if (written.includes('\n')) {
-      for (let end = read.indexOf('\n', lineAt); end !== -1 && end < index; end = read.indexOf('\n', lineAt)) [lineAt, widest] = [end + 1, Math.max(widest, end - lineAt)]
-      const length = index - lineAt
-      const next = read.slice(to, to + 80).search(/\s|$/)
-      if (length < LINES_FROM || (next > 0 && length + 1 + next <= widest)) return
-    }
-    put(index, to, ' ')
+    if (!written.includes('\n')) return put(index, to, ' ')
+    for (let end = read.indexOf('\n', lineAt); end !== -1 && end < index; end = read.indexOf('\n', lineAt)) [lineAt, widest] = [end + 1, end - lineAt < 3 ? 0 : Math.max(widest, end - lineAt)]
+    const next = read.slice(to, to + 80)
+    const word = NEXT_WORD.exec(next)?.[0]
+    // no word: it may still go on
+    if (index - lineAt < LINES_FROM || OF_ITS_OWN.test(next) || (BEGINS_FIELD.test(next) && FIELD.test(read.slice(lineAt, index))) || (word && index - lineAt + 1 + word.length <= widest * AS_WIDE)) return
+    put(index, to, /[\p{L}\p{N}]-$/u.test(read.slice(Math.max(0, index - 2), index)) ? '' : ' ')
   })
 }
 

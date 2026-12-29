@@ -85,9 +85,11 @@ Such a text often has other spaces than the ones somebody typed. A value is foun
 | Two to six spaces between words, as in a text that was set to the width of a page | `born  on  4   May  1980` |
 | Letters that stand apart | `D E 8 9  3 7 0 4`, `P e t r a  K l e i n` |
 | Letters in circles, wide letters, fixed spaces | `Ⓟⓔⓣⓡⓐ`, `Ｐｅｔｒａ` |
-| A number that a mail program broke at the end of a line, also in a mail that is quoted | `… my tax number is 12 345`, and in the next line `> 678 901` |
+| Lines that end because the next word had no room, as in a mail (also a quoted one), a letter and the narrow columns of a leaflet | `Unsere Steuernummer` and in the next line `lautet 38/879/76655`; `WJ-973-` and `FS` |
 
-`bun test ./packages/agent-runtime/src/content-checks/__tests__/spaces.test.ts` writes 664 made-up values in eight such ways, and prints how many stay readable.
+What stands in one line of a table, a file with rows or a form is not read together with the next one: a figure that is whole at the end of its line stays alone, and digits in the cells of a row are no card number unless their word stands before them.
+
+`bun test ./packages/agent-runtime/src/content-checks/__tests__/spaces.test.ts` writes 664 made-up values in nine such ways, and prints how many stay readable. The same values were printed by two programs into PDF files with wide, narrow, justified and spaced text: every number is found, and 3 to 13 names, addresses and keys stay readable in each file.
 
 ## The small model
 
@@ -213,7 +215,7 @@ TEST_DATABASE_URL=postgres://… bun apps/agent-runtime/src/__tests__/signs/real
 
 - Some names, as the numbers above say. More often one that stands alone in a short sentence, is a word too, or is written small.
 - Names in Arabic, Chinese, Japanese and other scripts.
-- Some names, user names and addresses whose parts stand in two lines of a quoted mail with short lines (18 of 664 values stay readable at 40 signs a line, 4 in the plain text).
+- Some names, user names and addresses whose parts stand in two short lines (17 of 664 values stay readable in a quoted mail with 40 signs a line, 4 in the plain text).
 - Who somebody is without a name: "the mayor of Hallstatt", "my neighbour with the red boat".
 - Text in pictures and scans that no program [has read](files.md#scans-and-photos), and a name in which a word was read wrongly.
 - A number of a country that the table does not name, and one without its word: "0431 1234567" alone is not known as a phone number, nor "the year 1980" as a year of birth.

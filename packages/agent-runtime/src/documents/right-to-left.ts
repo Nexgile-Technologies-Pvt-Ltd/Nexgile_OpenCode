@@ -53,8 +53,7 @@ export const hasRightToLeft = (text: string): boolean => RIGHT_TO_LEFT.test(text
 /** `text`: the page as PDFium writes it. A line that has nothing from right to left stays as it is there. */
 export function readRightToLeft(pdfium: LettersOfPage, page: number, text: string): string {
   const lines = text.split('\r\n')
-  // no page of a book has so many letters, and only a file that was made to do harm
-  const letters = text.length > MOST_LETTERS ? [] : lettersOf(pdfium, page)
+  const letters = lettersOf(pdfium, page, text)
   if (letters.length !== lines.length) return text
   const counts = lines.map(countOf)
   const whole = counts.reduce((sum, one) => ({ right: sum.right + one.right, all: sum.all + one.all }), { right: 0, all: 0 })
@@ -92,7 +91,7 @@ function sideOf(signs: readonly Sign[]): boolean | null {
 const isStrong = ({ kind }: Sign): boolean => kind === 'r' || kind === 'l'
 
 /** One letter as PDFium tells it. `base`: how high the line is on which it stands. `isTurned`: it is drawn upwards, or upside down. */
-interface Letter {
+export interface Letter {
   letter: string
   left: number
   right: number
@@ -102,8 +101,10 @@ interface Letter {
 }
 const END: Letter = { letter: ' ', left: 0, right: 0, height: 0, base: 0, isTurned: false }
 
-/** The letters of each line, as PDFium has put them. */
-function lettersOf(pdfium: LettersOfPage, page: number): Letter[][] {
+/** The letters of each line, as PDFium has put them. `written`: the page as PDFium writes it. */
+export function lettersOf(pdfium: LettersOfPage, page: number, written: string): Letter[][] {
+  // no page of a book has so many letters, and only a file that was made to do harm
+  if (written.length > MOST_LETTERS) return []
   const text = pdfium._FPDFText_LoadPage(page)
   const at = pdfium.wasmExports.malloc(32)
   try {

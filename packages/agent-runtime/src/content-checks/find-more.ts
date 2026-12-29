@@ -170,7 +170,8 @@ const THREE_WORDS = /(?<![\p{L}\p{N}/:])\/\/\/\p{Ll}{2,20}\.\p{Ll}{2,20}\.\p{Ll}
 const IN_LINK = /(?:geo:|[@=]|[?&](?:q|ll|query|center|destination|daddr)=(?:loc:)?)([+-]?\d{1,2}\.\d{2,10}(?:,|%2C)[+-]?\d{1,3}\.\d{2,10})(?!\d)/giu
 const PLACE_WORDS = /(?<![\p{L}])(?:gps|koordinat\w*|coordinat\w*|coordonn[ée]\w*|coordenada\w*|standort|position|posici[óo]n|ubicaci[óo]n|location|lat(?:itude)?|breite\w*|geo|lage|współrzędne)(?![\p{Ll}])/giu
 const ONE_DEGREE = /(?<![\p{L}\p{N}.,+-])[+-]?\d{1,3}[.,]\d{2,12}(?![\p{L}\p{N}]|[.,]\p{N})/gu
-const ONE_WORDS = /(?<![\p{L}])(?:lat|latitude|latitud|lng|lon|long|longitude|longitud|l[äa]ngengrad|breitengrad|geogr\w*)(?![\p{Ll}])/giu
+/** `long` is a word of its own, so it counts only right before a number, or alone in the head of a column. */
+const ONE_WORDS = /(?<![\p{L}])(?:lat|latitude|latitud|lng|lon|long(?=["'.:=(\s]{0,4}(?:[+-]?\d|$))|longitude|longitud|l[äa]ngengrad|breitengrad|geogr\w*)(?![\p{Ll}])/giu
 
 function* findPlaces(text: string, beside: Beside, out: Found): Generator<void, void> {
   const add = (match: RegExpMatchArray, start = match.index!, value = match[0]) => out('location', start, start + value.length, value)

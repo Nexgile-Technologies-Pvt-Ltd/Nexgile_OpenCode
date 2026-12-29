@@ -2,6 +2,7 @@
 import { describe, expect, test } from 'bun:test'
 import { CONTENT_MEANINGS, CONTENT_SHAPES, type ContentShape, type ModelAnswer } from '../../contracts/index.ts'
 import { type ContentPolicy, createContentChecks, MemoryHiddenValues, parseContentPolicy, topicCheck } from '../index.ts'
+import { brokenAt } from '../harm/__tests__/ways-to-write.ts'
 import { numberSamples } from './number-samples.ts'
 import { Maker, randomFrom, testSet } from './test-set.ts'
 import { openAt, unfinished } from '../unfinished.ts'
@@ -124,6 +125,12 @@ describe('cut at every place', () => {
     for (const text of ['D E 8 9  3 7 0 4  0 0 4 4  0 5 3 2  0 1 3 0  0 0  i s  t h e  a c c o u n t .', 'P a y  4 1 1 1  1 1 1 1  1 1 1 1  1 1 1 1  n o w .', 'I  a m  a  b  c .  a n a @ e x a m p l e . o r g  h a s  i t .']) for (const policy of POLICIES) await everyCut(text, policy)
   }, 60_000)
 
+  test('one value of every kind and country in a narrow column', async () => {
+    for (const [i, { text }] of numberSamples(new Maker(randomFrom(48)), 1).entries()) {
+      await everyCut(`Dear customer, thank you for the letter.\n\n${text} Thank you.`.split('\n').map(brokenAt(16 + (i * 7) % 25)).join('\n'), POLICIES[2]!)
+    }
+  }, 60_000)
+
   test(`${STREAMS} made-up answers, with values beside each other and in each other`, async () => {
     const make = new Maker(randomFrom(Number(process.env.SEED ?? 1984)))
     const texts = testSet().map(({ text }) => text)
@@ -134,7 +141,10 @@ describe('cut at every place', () => {
       () => `12 March 19${make.digits(2)}`, () => `sk-ant-${make.chars(40)}`, () => `eyJ${make.chars(12)}.eyJ${make.chars(20)}.${make.chars(24)}`, () => make.digits(make.int(1, 9)),
     ])()
     const mixed = () => Array.from({ length: make.int(2, 8) }, () => (make.random() < 0.5 ? value() : make.pick(between)) + (make.random() < 0.6 ? ' ' : '')).join('')
-    for (let n = 0; n < STREAMS; n++) await everyCut(make.random() < 0.3 ? make.pick(texts).slice(0, 400) : mixed(), POLICIES[n % POLICIES.length]!)
+    for (let n = 0; n < STREAMS; n++) {
+      const text = make.random() < 0.3 ? make.pick(texts).slice(0, 400) : mixed()
+      await everyCut(make.random() < 0.3 ? text.split('\n').map(brokenAt(make.int(14, 60))).join('\n') : text, POLICIES[n % POLICIES.length]!)
+    }
   }, 20_000 + STREAMS * 200)
 })
 

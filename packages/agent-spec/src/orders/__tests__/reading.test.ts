@@ -34,10 +34,17 @@ test.each<[string, string | null]>([
   ['> My tax number for the last year is 12\n> 345 678 901', '> My tax number for the last year is 12 345 678 901'],
   ['The new colleague was born on 4\nMay 1980', 'The new colleague was born on 4 May 1980'],
   ['The new colleague was born on 4\n', 'The new colleague was born on 4 '],
-  // the lines of an address or a list, and a line that had room for the next word
-  ['8010 Graz\n4 May', null],
-  ['this is the widest line of the whole letter that somebody wrote to us\nand the invoice has number 12 345\n678 is another one', null],
-  ['the end of a line without a number\nand the next one', null],
+  // the columns of a leaflet, and a word or a number that is broken behind its stroke
+  ['Unsere Steuernummer\nlautet 38/879/76655', 'Unsere Steuernummer lautet 38/879/76655'],
+  ['The car with the plate WJ-973-\nFS stands here', 'The car with the plate WJ-973-FS stands here'],
+  // a line that had room for the next word ended where somebody wanted it. How wide lines are is said by those of the paragraph
+  ['this is the widest line of the whole letter that somebody wrote to us and\nmy number is 12 345\n678 is another one', 'this is the widest line of the whole letter that somebody wrote to us and my number is 12 345\n678 is another one'],
+  ['this is the widest line of the whole letter that somebody wrote to us\n\nmy number is 12 345\n678 is mine', 'this is the widest line of the whole letter that somebody wrote to us\n\nmy number is 12 345 678 is mine'],
+  // short lines, the end of a paragraph, the rows of a file
+  ['Graz\n4 May', null],
+  ['Date of birth: 1980-05-04\nCreated: 2026-05-04', null],
+  ['The end of a paragraph.\n\nThe next one', null],
+  ['1001;Klein;0431 1234567\n1002;Koch;0431 7654321', null],
   // the next column of a table, the beginning of a line, and nothing at all
   ['Lind        Graz', null],
   ['a:\n    b: 1\n      c: 2', null],

@@ -55,13 +55,14 @@ for (const [name, more, way] of [
   ['lines of 72 signs', 2, ofLines(brokenAt(72))],
   ['lines of 40 signs', 6, ofLines(brokenAt(40))],
   ['lines of 40 signs in a mail that is quoted', 20, ofLines(brokenAt(40, '> '))],
+  ['a column of 25 signs', 20, ofLines(brokenAt(25))],
 ] as const) {
   test(`${name}: hidden as in the plain text`, async () => {
     const [before, here] = [await plain, await measure(way)]
     console.log(`${name}: ${here.left} of ${there} values stay readable, in the plain text ${before.left}`)
     expect(here.left).toBeLessThanOrEqual(before.left + more)
-    // a value over two lines may count twice
-    expect(here.hidden).toBeLessThanOrEqual(before.hidden * 1.03)
+    // a name whose parts stand in two lines counts twice
+    expect(here.hidden).toBeLessThanOrEqual(before.hidden * 1.05)
   }, 60_000)
 }
 
@@ -74,9 +75,24 @@ test('a table with spaces between its columns keeps its figures: one in ten rows
     const row = () => `Material cost    ${Array.from({ length: 6 }, () => from + Math.floor(random() * (to - from))).join('    ')}`
     expect(found(Array.from({ length: 1000 }, row).join('\n'))).toEqual([])
   }
+  const column = Array.from({ length: 400 }, () => 1000 + Math.floor(random() * 9000))
+  expect(found(column.join('\n'))).toEqual([])
+  expect(found(Array.from({ length: 100 }, (_, i) => `Material cost ${column.slice(4 * i, 4 * i + 4).join('\n')}`).join('\n'))).toEqual([])
   // with its word before it, it is one, and so it is with other gaps, as in a line of the width of a page
   expect(found('My  card  4111   1111   1111   1111  was  lost')).toEqual(['card: 4111   1111   1111   1111'])
   expect(found('It  was  4111 1111   1111  1111  that  I  lost')).toEqual(['card: 4111 1111   1111  1111'])
+})
+
+test('a value that is whole at the end of its line does not take the next line with it', () => {
+  expect(found('Anna Berger, Tel. 0664 1234567\n8010 Graz')).toEqual(['phone: 0664 1234567'])
+  expect(found('Please pay to DE89 3704 0044 0532 0130 00\n12 days after the letter')).toEqual(['iban: DE89 3704 0044 0532 0130 00'])
+  expect(found('Our colleague has the number +43 664 123\n4567 on her card')).toEqual(['phone: +43 664 123\n4567'])
+})
+
+test('"long" is the word for a longitude only right before its number', () => {
+  expect(found('A file that is too long has more than 10,000 characters')).toEqual([])
+  expect(found('lat 48.2082, long 16.3738')).toEqual(['location: 48.2082', 'location: 16.3738'])
+  expect(found('name;lat;long\nWien;48.21;16.37\nGraz;47.07;15.43')).toEqual(['location: 48.21', 'location: 16.37', 'location: 47.07', 'location: 15.43'])
 })
 
 test('a long column of numbers is read once more, and not once for each line', () => {

@@ -6,6 +6,7 @@ import { PDFiumLibrary } from '@hyzyla/pdfium'
 import { Blocks, type Converted, pagesOf, plainWords, unreadable } from '@nexgile/agent-spec/documents'
 import { mended } from './broken-words.ts'
 import { hasRightToLeft, type LettersOfPage, readRightToLeft } from './right-to-left.ts'
+import { closeLetters, hasSpacedLetters } from './spaced-letters.ts'
 
 /** Letters that a page with a scan on it may have of its own: a stamp, a page number. */
 const SCAN_MOST_LETTERS = 200
@@ -98,8 +99,9 @@ export async function pagesOfPdf(bytes: Uint8Array): Promise<number> {
 }
 
 function textOf(pdfium: Pdfium, page: Page): string {
-  const text = page.getText()
-  return plainWords(hasRightToLeft(text) ? readRightToLeft(pdfium, page['pageIdx'], text) : text).replaceAll('\r\n', '\n')
+  const read = page.getText()
+  const text = hasRightToLeft(read) ? readRightToLeft(pdfium, page['pageIdx'], read) : hasSpacedLetters(read) ? closeLetters(pdfium, page['pageIdx'], read) : read
+  return plainWords(text).replaceAll('\r\n', '\n')
     .replace(/[\uF02A\uF0D3\uF0E0\uF0E3]/g, (sign) => DRAWN[sign]!).replace(/^[\uF020-\uF0FF](?=\s*\S)/gm, '•')
 }
 /** Symbol and Wingdings, the fonts of Word for signs, have no letters. One of them at the beginning of a line is the point of a list, whatever it looks like. */

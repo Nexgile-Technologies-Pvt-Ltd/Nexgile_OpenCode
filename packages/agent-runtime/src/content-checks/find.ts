@@ -406,22 +406,30 @@ export const findInReading = (text: string, reading: Reading, asked?: ReadonlySe
  * In a long text it rests between two kinds, and after many places of one.
  */
 export function* findAll(text: string, { read, startOf, endOf }: Reading, asked: ReadonlySet<ContentShape> = NOTHING_MORE): Generator<void, ContentHit[]> {
-  let all = yield* findIn(read, asked)
+  const first = yield* findIn(read, asked)
+  let all = first
   // `born  on  4   May` in a text of the width of a page. With its wide spaces it was a line of a table above. Once, and not again in what came
   // out of it: in a long column of numbers each look would join one line more
   const near = yield* closer(read)
-  if (near) all = withMore(read, all, inText(near, (yield* findIn(near.read, asked)).filter((hit) => !isRowOfFigures(read, near, hit))), asked)
+  if (near) all = withMore(read, all, inText(near, (yield* findIn(near.read, asked)).filter((hit) => !isByChance(read, near, hit, first))), asked)
   return read === text ? all : inText({ startOf, endOf }, all)
 }
 
-/** `4120  4350  4410  4530`: one in ten such rows has the check digit of a card by chance. Like a card in four cells it needs its word before it. */
-function isRowOfFigures(read: string, near: Reading, { kind, start, end }: ContentHit): boolean {
-  if (!/^\d+(?:(?: {2,}| *\r?\n[> ]*)\d+)+$/.test(read.slice(near.startOf(start), near.endOf(end)))) return false
+/** Whether a find is there only because two cells of a table or two lines were read as one. */
+function isByChance(read: string, near: Reading, { kind, start, end }: ContentHit, first: readonly ContentHit[]): boolean {
+  const from = near.startOf(start)
+  const written = read.slice(from, near.endOf(end))
+  const line = written.search(/\r?\n/)
+  // whole already at the end of its line: `Tel. 0664 1234567`, and `8010 Graz` below it
+  if (line !== -1 && first.some((hit) => hit.kind === kind && hit.end > from && hit.end <= from + line && (kind !== 'phone' || (hit.value.match(/\d/g)?.length ?? 0) >= WHOLE_PHONE))) return true
+  // `4120  4350  4410  4530`: one in ten such rows has the check digit of a card. Like a card in four cells it needs its word before it
+  if (!/^\d+(?: {2,}\d+)+$/.test(written) && !(line !== -1 && /^[\d\s>./-]+$/.test(written))) return false
   const before = near.read.slice(Math.max(0, start - 300), start)
   if (kind === 'card') return !CARD_WORDS.test(before)
   const shapes = NUMBER_SHAPES.filter((shape) => shape.kind === kind)
   return shapes.length > 0 && shapes.every(({ words }) => before.search(words) === -1)
 }
+const WHOLE_PHONE = 10
 
 const inText = ({ startOf, endOf }: Pick<Reading, 'startOf' | 'endOf'>, hits: readonly ContentHit[]): ContentHit[] =>
   hits.map((hit) => ({ ...hit, start: startOf(hit.start), end: endOf(hit.end) }))
