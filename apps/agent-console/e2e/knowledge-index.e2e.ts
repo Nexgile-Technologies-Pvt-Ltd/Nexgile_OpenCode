@@ -394,6 +394,23 @@ test('a base with documents gets an index of its own there: it fills while peopl
   await expect(main(page).locator('[data-part]').first()).toContainText('An order that comes late')
 })
 
+test('a store of AWS begins with the name of its service, and one that nobody has tried with an account says so', async ({ context, bench }) => {
+  const base = await madeBase(bench, { area: INDEX_AREA, title: 'Help desk' })
+  const page = await open(bench, context, `knowledge-bases/${base}/index?store=opensearch`, { area: INDEX_AREA })
+  const sentence = main(page).getByText('So far this was tried with a made-up service')
+  await expect(main(page).getByLabel('Service', { exact: true })).toHaveValue('es')
+  await expect(main(page)).toContainText('For OpenSearch Serverless it is aoss.')
+  await expect(sentence).toHaveCount(0)
+  for (const [store, service] of [['neptune', 'neptune-db'], ['neptune-analytics', 'neptune-graph']] as const) {
+    await page.goto(`${bench.address}/areas/${INDEX_AREA}/knowledge-bases/${base}/index?store=${store}`)
+    await expect(main(page).getByLabel('Service', { exact: true })).toHaveValue(service)
+    await expect(sentence).toBeVisible()
+  }
+  await page.goto(`${bench.address}/areas/${INDEX_AREA}/knowledge-bases/${base}/index?store=azure-ai-search`)
+  await expect(sentence).toBeVisible()
+  await expectAccessible(page)
+})
+
 test('a base with documents and a system into which the Runtime cannot write: the page says so and offers no form', async ({ context, bench }) => {
   const base = await madeBase(bench, { area: OWN_INDEX_AREA, title: 'Help desk', changes: [[rule('late')]] })
   const page = await open(bench, context, `knowledge-bases/${base}/index?store=neptune`, { area: OWN_INDEX_AREA })

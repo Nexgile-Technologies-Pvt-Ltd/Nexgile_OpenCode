@@ -137,6 +137,7 @@ function TheForm({ area, me, base, data, store, settings, proposals, at, refresh
         <p id={`${id}-use`} className="max-w-prose text-label text-secondary">
           {t(hasDocuments && held === null ? 'bases.index.use.documents' : about.use === 'write' ? 'bases.index.use.write.more' : 'bases.index.use.read.more', { count: data.documents })}
         </p>
+        {store.isOnlyMadeUp && <p className="max-w-prose text-label text-secondary">{t('bases.index.madeUp')}</p>}
         <FormGrid>
           {form.fields.filter(isFirst).map((field) => (
             <OneField key={field.name} field={field} place="" isHalf {...shared} />

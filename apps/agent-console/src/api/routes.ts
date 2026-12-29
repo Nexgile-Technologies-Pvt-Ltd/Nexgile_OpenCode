@@ -6708,6 +6708,7 @@ export interface ApiRoutes {
         title: string
         example: string
         signsAs: string | null
+        isOnlyMadeUp: boolean
         writes: boolean
         fields: Array<{
           name: string

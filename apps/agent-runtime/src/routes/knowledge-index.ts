@@ -160,6 +160,8 @@ export const knowledgeIndexRoutes = [
           example: z.string(),
           /** The name with which AWS signs for it, as nearly everybody has it. Null: it is not one of AWS. */
           signsAs: z.string().nullable(),
+          /** It was tried with a made-up service, and by nobody with an account yet. */
+          isOnlyMadeUp: z.boolean(),
           /** The Runtime can make an index of its own there. */
           writes: z.boolean(),
           fields: Fields,

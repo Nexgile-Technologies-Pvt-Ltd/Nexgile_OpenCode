@@ -91,6 +91,8 @@ areas:
 | `model` | The model that made the vectors, when it is not the one of the area: `{ connection, model, dimensions }`, as [models.md](models.md) names one |
 | `tls`, `ca`, `at_once`, `per_second` | As for other [connections](http.md): the certificate of a company, and how many questions the store gets at the same time and within a second |
 
+**A large table in PostgreSQL** needs three indexes: over the vectors (`hnsw` or `ivfflat`), over the words (`gin (to_tsvector('english', content))`, in the language of the texts) and over the field with the rights (`gin`). Tried on 29 December 2026 with 10 million parts: the three that a person might see were found in 31 ms, and a question whose words stand in every part took 1.4 seconds. Without an index for words, a table of more than 20,000 parts is searched by meaning only. A word that stands in more than 20,000 parts is left out while the question has a rarer one. A table in partitions and a view can be searched, too. A view has no index of its own, so a large one is searched by meaning only.
+
 An agent searches in it like in every other base, and its answer names the title and the address of the part. The address opens the page of the source in the browser, because the Runtime has no copy of the document.
 
 ### Who may see a part
@@ -192,17 +194,22 @@ With `use: read` the Runtime sends no request that could change something, and r
 
 ## Try it against the programs
 
-The list of tests that every store passes runs against the programs, too. Start those that you want to try as containers, and name them:
+The list of tests that every store passes runs against the programs, too. With Docker, one command starts each as a container, runs the list and removes the container again:
 
 ```sh
-docker run -d -p 127.0.0.1:16333:6333 -e QDRANT__SERVICE__API_KEY=local-key qdrant/qdrant
-docker run -d -p 127.0.0.1:15432:5432 -e POSTGRES_PASSWORD=local pgvector/pgvector:pg18
+bun run test:indexes                    # all eight, one after the other
+bun run test:indexes qdrant pgvector    # some of them
+```
+
+`scripts/test-agent-indexes.ts` says which image each one is. Run it after a change of a connector for a store: the jobs of a pull request try only the made-up services. Azure AI Search and Neptune exist only in the cloud, so for them there is only the made-up service.
+
+A program that runs already is asked without the script. `packages/agent-runtime/src/connectors/company-index/__tests__/programs.integration.ts` names the sign-in that it expects of each:
+
+```sh
 cd packages/agent-runtime
 NEXGILE_INDEX_PROGRAMS="qdrant=http://127.0.0.1:16333 pgvector=postgres://postgres:local@127.0.0.1:15432/postgres" \
   bun test ./src/connectors/company-index/__tests__/programs.integration.ts
 ```
-
-`src/connectors/company-index/__tests__/programs.integration.ts` names the sign-in that it expects of each program. Without the variable, only the made-up services are asked.
 
 ## For whoever adds a store
 

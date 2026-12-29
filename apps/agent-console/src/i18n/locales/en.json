@@ -2074,6 +2074,7 @@
   "bases.index.kind.unknown": "Not said by the system",
   "bases.index.kind.vector": "Vector",
   "bases.index.kind.yes": "Yes or no",
+  "bases.index.madeUp": "So far this was tried with a made-up service that follows the documents of the maker, and not with a real account.",
   "bases.index.model": "Model that made the vectors",
   "bases.index.model.connection": "Connection to the model",
   "bases.index.model.knownAs": "Its name in the price list",

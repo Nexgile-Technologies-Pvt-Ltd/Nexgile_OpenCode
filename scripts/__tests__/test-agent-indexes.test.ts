@@ -1,0 +1,19 @@
+/** The programs of `bun run test:indexes` and the stores that their tests know are the same ones (KBS-7, #2000). */
+import { describe, expect, test } from 'bun:test'
+import { join } from 'node:path'
+import { PROGRAMS } from '../test-agent-indexes.ts'
+
+const root = join(import.meta.dir, '../..')
+const read = (path: string): Promise<string> => Bun.file(join(root, path)).text()
+const names = Object.keys(PROGRAMS).sort()
+
+describe('the programs in which a company keeps an index', () => {
+  test('each one is known to the tests that it has to pass', async () => {
+    const tests = await read('packages/agent-runtime/src/connectors/company-index/__tests__/programs.integration.ts')
+    const known = [...tests.slice(tests.indexOf('const ABOUT'), tests.indexOf('const PROGRAMS')).matchAll(/^ {2}(?:\{|  )\s*store: '([a-z-]+)'/gm)].map(([, store]) => store!)
+    expect(known.sort()).toEqual(names)
+  })
+  test('each image is the one that was tried, and not whatever has its name today', () => {
+    for (const [name, { image }] of Object.entries(PROGRAMS)) expect([name, image]).toEqual([name, expect.stringMatching(/@sha256:[0-9a-f]{64}$/)])
+  })
+})

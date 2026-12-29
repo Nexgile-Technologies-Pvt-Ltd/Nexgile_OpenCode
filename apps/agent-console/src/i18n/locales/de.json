@@ -2074,6 +2074,7 @@
   "bases.index.kind.unknown": "Vom System nicht gesagt",
   "bases.index.kind.vector": "Vektor",
   "bases.index.kind.yes": "Ja oder nein",
+  "bases.index.madeUp": "Bisher wurde das mit einem nachgebauten Dienst erprobt, der den Dokumenten des Herstellers folgt, und nicht mit einem echten Konto.",
   "bases.index.model": "Modell, das die Vektoren gemacht hat",
   "bases.index.model.connection": "Verbindung zum Modell",
   "bases.index.model.knownAs": "Sein Name in der Preisliste",

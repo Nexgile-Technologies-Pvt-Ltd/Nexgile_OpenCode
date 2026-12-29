@@ -54559,6 +54559,9 @@
                               "null"
                             ]
                           },
+                          "isOnlyMadeUp": {
+                            "type": "boolean"
+                          },
                           "writes": {
                             "type": "boolean"
                           },
@@ -54841,6 +54844,7 @@
                           "title",
                           "example",
                           "signsAs",
+                          "isOnlyMadeUp",
                           "writes",
                           "fields",
                           "signIn"

@@ -14,9 +14,9 @@ const [en, de] = [textsOf('en'), textsOf('de')]
 const ENTRA: IndexNow['entra'] = { token_url: 'https://login.microsoftonline.com/{tenant}/oauth2/v2.0/token', signed: { as: 'private_key_jwt', algorithm: 'PS256', certificate_as: 'x5c' } }
 const text = (name: string, isRequired = false) => ({ name, type: 'text' as const, isRequired, longest: 200 })
 const wayIn = (way: Store['signIn'][number]['way'], fields: Store['signIn'][number]['fields'] = [], hasUser = false) => ({ way, hasUser, fields, parts: [] })
-const QDRANT: Store = { store: 'qdrant', title: 'Qdrant', example: 'https://vectors.example.com', signsAs: null, writes: true, fields: [text('url', true)], signIn: [wayIn('key'), wayIn('none')] }
-const PGVECTOR: Store = { store: 'pgvector', title: 'PostgreSQL', example: 'db.example.com', signsAs: null, writes: true, fields: [text('host', true), text('database', true)], signIn: [wayIn('password', [], true), wayIn('machine', [text('audience')], true)] }
-const AZURE: Store = { store: 'azure-ai-search', title: 'Azure AI Search', example: '', signsAs: null, writes: true, fields: [text('url', true)], signIn: [wayIn('machine', [text('identity')]), wayIn('oauth', [text('token_url', true), text('client_id', true), { name: 'signed', type: 'group', isRequired: false, fields: [text('as', true)] }]), wayIn('key')] }
+const QDRANT: Store = { store: 'qdrant', title: 'Qdrant', example: 'https://vectors.example.com', signsAs: null, isOnlyMadeUp: false, writes: true, fields: [text('url', true)], signIn: [wayIn('key'), wayIn('none')] }
+const PGVECTOR: Store = { store: 'pgvector', title: 'PostgreSQL', example: 'db.example.com', signsAs: null, isOnlyMadeUp: false, writes: true, fields: [text('host', true), text('database', true)], signIn: [wayIn('password', [], true), wayIn('machine', [text('audience')], true)] }
+const AZURE: Store = { store: 'azure-ai-search', title: 'Azure AI Search', example: '', signsAs: null, isOnlyMadeUp: false, writes: true, fields: [text('url', true)], signIn: [wayIn('machine', [text('identity')]), wayIn('oauth', [text('token_url', true), text('client_id', true), { name: 'signed', type: 'group', isRequired: false, fields: [text('as', true)] }]), wayIn('key')] }
 
 const form = formOfStore(QDRANT, ENTRA)
 const typed = (about: Parameters<typeof withAbout>[1] = {}, url = 'https://vectors.example.com') => withAbout({ ...beginning(form, 'read'), values: { url } }, { index: 'help-desk', ...about })

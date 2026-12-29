@@ -72,6 +72,7 @@
     "admin": "bun run --cwd apps/platform-api admin",
     "test:platform": "bun scripts/run-platform-integration-tests.ts",
     "test:databases": "bun scripts/test-agent-databases.ts",
+    "test:indexes": "bun scripts/test-agent-indexes.ts",
     "test:sqlserver": "bun scripts/test-agent-databases.ts sqlserver",
     "test:db-export": "bun test ./scripts/db-export/__tests__/db-export.container.ts",
     "validate:dev": "bun run typecheck:all && bun run test:shared:all && bun run test:doc-tools",

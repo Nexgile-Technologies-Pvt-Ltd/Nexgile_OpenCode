@@ -44,6 +44,8 @@ export interface IndexLook {
   isWhole: boolean
   /** The field by which the store knows a part, where each index has a name of its own for it. */
   key?: string
+  /** Without such a field, what else tells its parts from each other: `partitions`, a place in one of several tables; `look`, only what stands in them. */
+  knownBy?: 'partitions' | 'look'
 }
 
 /** Which field of the index is which of ours. Only the text has to be there. */

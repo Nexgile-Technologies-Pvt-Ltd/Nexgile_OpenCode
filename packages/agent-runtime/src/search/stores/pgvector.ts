@@ -68,10 +68,30 @@ const wordsField = ({ look, fields }: IndexPlace): IndexField | null => look.fie
 const MOST_WITHOUT_INDEX = 20_000
 /** So many that fit are compared one by one, which is exact. An index over vectors looks at the nearest ones first, and can end before it met three that fit. */
 const ONE_BY_ONE = 10_000
+/** So many parts with a word of the question are put in order. The order is worked out from the whole text of each one, so a word that stands in millions of them takes minutes. */
+const MOST_RANKED = 20_000
 
-const keyOf = (look: IndexLook): string => (look.key === undefined ? 'ctid::text' : `${quoted(look.key)}::text`)
+const namedIn = ({ look }: IndexPlace, name: string): IndexField => {
+  const field = look.fields.find((one) => one.name === name)
+  if (!field) throw new StoreProblem('no_field', `The table has no column "${name}" any more.`)
+  return field
+}
+/** What tells a row from the others: its key, or its place in the table. A view has neither, so there it is all that we read of a row. */
+function keyOf(place: IndexPlace): string {
+  const { key, knownBy } = place.look
+  if (key !== undefined) return `${quoted(key)}::text`
+  if (knownBy === 'partitions') return '(tableoid::int8::text || ctid::text)'
+  if (knownBy !== 'look') return 'ctid::text'
+  const columns = new Set(wanted({ ...place, also: [] }).map((name) => placeIn(namedIn(place, name), () => '').column))
+  return `md5(jsonb_build_array(${[...columns].join(', ')})::text)`
+}
+/** Where a row has its place, for a question around this one. */
+const placeNames = ({ key, knownBy }: IndexLook): string => (key !== undefined || knownBy === 'look' ? '' : knownBy === 'partitions' ? 'tableoid, ctid, ' : 'ctid, ')
 /** Which row has this id, in the words of its column, so that the index over the ids finds it. Null: no row can have an id like this. */
-function rowOf(look: IndexLook, id: string): string | null {
+function rowOf(place: IndexPlace, id: string): string | null {
+  const { look } = place
+  if (look.key === undefined && look.knownBy === 'look') return /^[0-9a-f]{32}$/.test(id) ? `${keyOf(place)} = $1::text` : null
+  if (look.key === undefined && look.knownBy === 'partitions') return /^\d{1,10}\(\d{1,9},\d{1,5}\)$/.test(id) ? "tableoid = split_part($1::text, '(', 1)::oid and ctid = ('(' || split_part($1::text, '(', 2))::tid" : null
   if (look.key === undefined) return /^\(\d{1,9},\d{1,5}\)$/.test(id) ? 'ctid = $1::tid' : null
   const column = quoted(look.key)
   const type = look.fields.find(({ name }) => name === look.key)?.type
@@ -83,14 +103,13 @@ function rowOf(look: IndexLook, id: string): string | null {
 const back = (place: IndexPlace, values: unknown[]): { text: string; names: string[] } => {
   const names = wanted(place)
   const written = names.map((name, at) => {
-    const field = place.look.fields.find((one) => one.name === name)
-    if (!field) throw new StoreProblem('no_field', `The table has no column "${name}" any more.`)
+    const field = namedIn(place, name)
     const { column, path } = placeIn(field, () => '')
     // days as the text that is the same everywhere
     const text = path.length > 0 ? `${column} #> $${values.push(path)}::text[]` : field.kind === 'day' ? `to_json(${column})` : column
     return `${text} as f${at}`
   })
-  return { text: [`${keyOf(place.look)} as id`, ...written].join(', '), names }
+  return { text: [`${keyOf(place)} as id`, ...written].join(', '), names }
 }
 const hits = (rows: Array<Record<string, unknown>>, names: readonly string[]): IndexHit[] =>
   rows.map((row) => ({ id: textOf(row.id) ?? '', likeness: numberOf(row.likeness) === null ? null : inRange(numberOf(row.likeness)!), values: flat(Object.fromEntries(names.map((name, at) => [name, row[`f${at}`]]))) }))
@@ -106,6 +125,24 @@ const WORDS = `select pg_get_indexdef(i.indexrelid) as made_by from pg_index i w
 /** \`to_tsvector('english'::regconfig, document)\`, of one column alone. */
 const BY = /to_tsvector\('([a-z_]+)'::regconfig, (?:COALESCE\()?\(?("(?:[^"]|"")+"|[a-z_][a-z0-9_$]*)/
 
+/**
+ * The words as one question. Of a large table only those that stand in few parts, which say the most: whoever has a common one beside them comes first
+ * all the same, because the order is made once more from the text. With common words alone, all of them have to be there. Empty: no part has any.
+ */
+function tellingOf(counts: ReadonlyArray<{ word: string; fitting: number }>): string {
+  const there = counts.filter(({ fitting }) => fitting > 0).sort((a, b) => a.fitting - b.fitting)
+  let all = 0
+  const few = there.filter(({ fitting }) => (all += fitting) <= MOST_RANKED)
+  return (few.length > 0 ? few : there).map(({ word }) => word).join(few.length > 0 ? ' | ' : ' & ')
+}
+
+/** Of a view, and of a table in partitions, only the plan for reading all of it says about how many rows it has. */
+async function plannedRows(line: SqlLine, table: string, signal: AbortSignal): Promise<number | null> {
+  const [row] = await line.rows(`explain (format json) select from ${table}`, [], signal)
+  const plan = row?.['QUERY PLAN'] as Array<{ Plan?: Record<string, unknown> }> | undefined
+  return numberOf(plan?.[0]?.Plan?.['Plan Rows'])
+}
+
 export const pgvector: IndexStore<SqlLine> = {
   title: TITLE,
   can: (place) => ({ words: wordsField(place) ? 'ranked' : null, meaning: vectorField(place) !== null, write: true }),
@@ -113,8 +150,9 @@ export const pgvector: IndexStore<SqlLine> = {
     const table = tableOf(index)
     const columns = await line.rows(COLUMNS, [table], signal)
     if (columns.length === 0) throw new StoreProblem('no_index', `${TITLE} has no table "${index}", or this account may not see it.`)
-    const [size] = await line.rows('select reltuples::bigint::text as about from pg_class where oid = to_regclass($1)', [table], signal)
-    const about = numberOf(size?.about) ?? -1
+    const [size] = await line.rows('select reltuples::bigint::text as about, relkind::text as sort from pg_class where oid = to_regclass($1)', [table], signal)
+    const isTable = size?.sort === 'r' || size?.sort === 'm'
+    const about = (isTable ? numberOf(size?.about) : await plannedRows(line, table, signal)) ?? -1
     // what the database counted for itself is near enough for a large table, and a small one is counted
     const parts = about > 100_000 ? about : numberOf((await line.rows(`select count(*)::text as parts from ${table}`, [], signal))[0]?.parts)
     const byWords = new Map<string, { by: string; type: string }>()
@@ -151,7 +189,7 @@ export const pgvector: IndexStore<SqlLine> = {
         ...[...inJson].map(([name, kind]): IndexField => ({ name, kind, type: 'jsonb', filters: true, words: false, shows: true })),
       ],
       isWhole: json.length === 0,
-      ...(key && { key: String(key.name) }),
+      ...(key ? { key: String(key.name) } : size?.sort === 'p' ? { knownBy: 'partitions' as const } : size?.sort === 'v' || size?.sort === 'f' ? { knownBy: 'look' as const } : {}),
     }
   },
   async some(line, place, most, signal) {
@@ -162,11 +200,21 @@ export const pgvector: IndexStore<SqlLine> = {
   async byWords(line, place, { words, most, filter, signal }) {
     const by = wordsField(place)!.by!
     const cut = by.indexOf(':')
-    const values: unknown[] = [words.map((word) => `'${word}'`).join(' | '), by.slice(0, cut)]
-    const { text, names } = back(place, values)
     const document = by.slice(cut + 1)
-    const query = `select ${text} from ${tableOf(place.index)}, to_tsquery($2::text::regconfig, $1) as asked where ${document} @@ asked and ${sqlFor(filter, values)} order by ts_rank_cd(${document}, asked) desc limit ${most}`
-    return hits(await line.rows(query, values, signal), names)
+    const table = tableOf(place.index)
+    const quotedWords = words.map((word) => `'${word}'`)
+    let asked = quotedWords.join(' | ')
+    if ((place.look.parts ?? 0) > MOST_RANKED) {
+      const counting: unknown[] = [quotedWords, by.slice(0, cut)]
+      const counts = await line.rows(`select word, (select count(*)::int from (select from ${table} where ${document} @@ to_tsquery($2::text::regconfig, word) and ${sqlFor(filter, counting)} limit ${MOST_RANKED + 1}) as those) as fitting from unnest($1::text[]) as word`, counting, signal)
+      asked = tellingOf(counts.map(({ word, fitting }) => ({ word: String(word), fitting: numberOf(fitting) ?? 0 })))
+      if (asked === '') return []
+    }
+    const values: unknown[] = [asked, by.slice(0, cut)]
+    const { text, names } = back(place, values)
+    const query = 'to_tsquery($2::text::regconfig, $1)'
+    const those = `select ${placeNames(place.look)}* from ${table} where ${document} @@ ${query} and ${sqlFor(filter, values)} limit ${MOST_RANKED}`
+    return hits(await line.rows(`select ${text} from (${those}) as those order by ts_rank_cd(${document}, ${query}) desc limit ${most}`, values, signal), names)
   },
   async byMeaning(line, place, { vector, most, filter, signal }) {
     const { name, type, by } = vectorField(place)!
@@ -187,7 +235,7 @@ export const pgvector: IndexStore<SqlLine> = {
     return hits(await line.rows(`select ${text}, ${likeness} from ${table} where ${where} order by ${column} ${by} $1::${type} limit ${most}`, values, signal), names)
   },
   async one(line, place, id, signal) {
-    const row = rowOf(place.look, id)
+    const row = rowOf(place, id)
     if (row === null) return null
     const values: unknown[] = [id]
     const { text, names } = back(place, values)
