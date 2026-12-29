@@ -520,7 +520,7 @@ function AutomationScreen({ org, project, automationId, client }: { org: Current
           params: { orgId: org.orgId, projectId: project.id },
           body: { ...checked.body, enabled: true, ...(draft.runAsUserId && draft.runAsUserId !== me ? { runAsUserId: draft.runAsUserId } : {}) },
         }, { idempotencyKey: createIdempotencyKey() })
-        navigateShell(automationPath(org.slug, project.key, answer.automation.id))
+        navigateShell(automationPath(org.slug, project.key, answer.automation.id), { replace: true })
         return
       }
       const from = form?.from ?? automation
@@ -564,7 +564,7 @@ function AutomationScreen({ org, project, automationId, client }: { org: Current
     })
   const remove = async (a: Automation) => {
     await client.call('specs.automations.delete', { params: { orgId: org.orgId, automationId: a.id } })
-    navigateShell(automationsPath(org.slug, project.key))
+    navigateShell(automationsPath(org.slug, project.key), { isGone: true })
   }
 
   const locale = i18n.language || 'en'

@@ -130,7 +130,7 @@ function ImportView({ org, project, item, asked, client, onChanged }: { org: Cur
           item={item}
           client={client}
           onClose={() => setDeleting(false)}
-          onDeleted={() => navigateShell(designTextPath(org.slug, project.key), { replace: true })}
+          onDeleted={() => navigateShell(designTextPath(org.slug, project.key), { isGone: true })}
         />
       )}
     </div>

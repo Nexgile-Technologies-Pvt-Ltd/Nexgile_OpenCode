@@ -10,6 +10,7 @@ import { useEffect } from 'react'
 import NotFoundPage from '../shell/NotFoundPage'
 import { useCurrentOrg } from '../shell/OrgRoute'
 import { documentPage } from '../shell/read-ahead'
+import { useKeptPlaces } from '../shell/kept-place'
 import { navigateShell } from '../shell/router'
 import type { ShellPageProps } from '../shell/routes'
 import { ScrollDialogBodyContext } from '../settings/components/SettingsDialog'
@@ -160,6 +161,7 @@ export { matchSpecsRoute, type SpecsRoute } from './paths'
  * 1280 px and wider the page narrows beside it).
  */
 export function SpecsArea({ params }: ShellPageProps) {
+  useKeptPlaces()
   const route = matchSpecsRoute(params['*'] ?? '')
   const hasOwnSearch = route.page === 'home' || route.page === 'start' || route.page === 'search' || route.page === 'knowledgeNote' || route.page === 'newProject' || route.page === 'newProgramme' || route.page === 'myWork'
     || route.page === 'connectAgent' || route.page === 'skillsLibrary' || route.page === 'standards' || route.page === 'qualityQuestions' || route.page === 'orgTopics' || route.page === 'orgControls' || route.page === 'compareSystems' || route.page === 'comparison' || route.page === 'orgResults' || 'key' in route

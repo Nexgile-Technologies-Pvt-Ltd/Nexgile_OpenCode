@@ -116,7 +116,8 @@ export default function NewProjectPage({ client = platform, kind = 'project' }: 
       else projectsStore(org.orgId, client).update(items => [{ ...project, specsCount: 0, featuresCount: 0, lastActivityAt: project.updatedAt }, ...items.filter(p => p.id !== project.id)])
       // HLP-1: whoever makes a project meets the steps to its first change, open and with the focus
       const path = programme ? programmePath : newScreens ? getStartedPath : projectPath
-      navigateShell(path(org.slug, project.key))
+      // Back leads to where they came from, and not to an empty form that would make a second one
+      navigateShell(path(org.slug, project.key), { replace: true })
     } else if (outcome.kind === 'failed') {
       const found = programme ? programmeProblem(outcome.error) : specsProblem(outcome.error)
       setProblem(found)

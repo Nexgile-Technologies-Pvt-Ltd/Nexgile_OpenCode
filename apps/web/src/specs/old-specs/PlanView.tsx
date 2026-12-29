@@ -351,7 +351,7 @@ export function PlanView({ org, project, client, planId }: { org: CurrentOrg; pr
               deleting.current = false
               throw error
             }
-            navigateShell(oldSpecsPath(org.slug, project.key), { replace: true })
+            navigateShell(oldSpecsPath(org.slug, project.key), { isGone: true })
           }}
           onClose={() => {
             setDialog(null)

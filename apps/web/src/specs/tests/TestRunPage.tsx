@@ -1253,7 +1253,7 @@ function RunController({ org, project, runId, client }: { org: CurrentOrg; proje
           onClose={() => setDialog(null)}
           onConfirm={async () => {
             await client.call('specs.testRuns.delete', { params: { orgId: org.orgId, runId } })
-            navigateShell(testRunsPath(org.slug, project.key))
+            navigateShell(testRunsPath(org.slug, project.key), { isGone: true })
           }}
         />
       )}

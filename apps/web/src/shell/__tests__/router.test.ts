@@ -177,17 +177,29 @@ describe('normalisePath and matchPattern', () => {
 class FakeWindow extends EventTarget {
   location = { pathname: '/', search: '', hash: '' }
   entries: string[] = ['/']
+  private states: unknown[] = [null]
+  /** Which of them is shown. */
+  private at = 0
   history = {
     state: null as unknown,
     pushState: (state: unknown, _title: string, url: string) => {
       this.history.state = state
-      this.entries.push(url)
+      this.at += 1
+      this.entries.splice(this.at, Infinity, url)
+      this.states.splice(this.at, Infinity, state)
       this.go(url)
     },
     replaceState: (state: unknown, _title: string, url: string) => {
       this.history.state = state
-      this.entries[this.entries.length - 1] = url
+      this.entries[this.at] = url
+      this.states[this.at] = state
       this.go(url)
+    },
+    back: () => {
+      this.at -= 1
+      this.history.state = this.states[this.at]
+      this.go(this.entries[this.at]!)
+      this.dispatchEvent(new Event('popstate'))
     },
   }
   private go(url: string) {
@@ -256,11 +268,58 @@ describe('navigateShell', () => {
 
   test('an entry can keep something of its own, which a change of its address leaves alone (UIK-2)', () => {
     navigateShell('/o/acme/specs/SHOP/items?sheet=item:SHOP-2', { state: { sheetSteps: 1 } })
-    expect(fake.history.state).toEqual({ sheetSteps: 1 })
+    expect(fake.history.state).toEqual({ sheetSteps: 1, cameFrom: '/' })
     navigateShell('/o/acme/specs/SHOP/items?sheet=item:SHOP-3', { replace: true })
-    expect(fake.history.state).toEqual({ sheetSteps: 1 })
+    expect(fake.history.state).toEqual({ sheetSteps: 1, cameFrom: '/' })
     navigateShell('/o/acme/specs')
-    expect(fake.history.state).toBeNull()
+    expect(fake.history.state).toEqual({ cameFrom: '/o/acme/specs/SHOP/items?sheet=item:SHOP-3' })
+  })
+
+  describe('what the page showed was deleted', () => {
+    const LIST = '/o/acme/specs/SHOP/tests'
+    const CASE = `${LIST}/cases/1`
+
+    test('from its list: back to the list as it was, and Forward finds no page of what is gone', async () => {
+      navigateShell(LIST)
+      // the list keeps its choices in its address
+      fake.history.replaceState(fake.history.state, '', `${LIST}?state=failed`)
+      navigateShell(CASE)
+      navigateShell(LIST, { isGone: true })
+      expect(fake.location).toMatchObject({ pathname: LIST, search: '?state=failed' })
+      expect(fake.entries).toEqual(['/', `${LIST}?state=failed`, LIST])
+    })
+    test('from elsewhere: the list takes its place, and Back leads to where they came from', () => {
+      navigateShell('/o/acme/specs/SHOP/search?q=basket')
+      navigateShell(CASE)
+      navigateShell(LIST, { isGone: true })
+      expect(fake.entries).toEqual(['/', '/o/acme/specs/SHOP/search?q=basket', LIST])
+      expect(fake.location.pathname).toBe(LIST)
+    })
+    test('from the sheet of its list: not back to it, because the sheet shows what is gone', () => {
+      navigateShell(`${LIST}?sheet=case:1`)
+      navigateShell(CASE)
+      navigateShell(LIST, { isGone: true })
+      expect(fake.location).toMatchObject({ pathname: LIST, search: '' })
+    })
+    test('a choice in the query of the same page: back to the page without one, but not to another choice', () => {
+      navigateShell('/o/acme/specs/SHOP/parity')
+      navigateShell('/o/acme/specs/SHOP/parity?plan=a')
+      navigateShell('/o/acme/specs/SHOP/parity?plan=b')
+      navigateShell('/o/acme/specs/SHOP/parity', { isGone: true })
+      expect(fake.entries).toEqual(['/', '/o/acme/specs/SHOP/parity', '/o/acme/specs/SHOP/parity?plan=a', '/o/acme/specs/SHOP/parity'])
+      expect(fake.location).toMatchObject({ pathname: '/o/acme/specs/SHOP/parity', search: '' })
+    })
+    test('a browser that has forgotten the entry before shows the list all the same', async () => {
+      navigateShell(LIST)
+      navigateShell(CASE)
+      fake.history.back = () => undefined
+      let told = 0
+      fake.addEventListener('nexgile:shell-path', () => { told += 1 })
+      navigateShell(LIST, { isGone: true })
+      expect(currentPath()).toBe(LIST)
+      await Bun.sleep(1_100)
+      expect(told).toBe(1)
+    })
   })
 
   test('with replace, changes the current entry instead', () => {

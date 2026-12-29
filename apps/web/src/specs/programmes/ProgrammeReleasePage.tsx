@@ -348,7 +348,7 @@ function Release({ org, project, releaseId, client, save }: ProgrammePlace & { r
               // somebody else deleted it meanwhile, which is what was wanted
               if (!programmeProblem(error).gone) throw error
             }
-            navigateShell(back)
+            navigateShell(back, { isGone: true })
           }}
         />
       )}

@@ -124,7 +124,7 @@ function Cutover({ org, project, client }: { org: CurrentOrg; project: SpecProje
           onDeleted={() => {
             round.current += 1
             setData({ ...data, items: plans.filter((p) => p.id !== plan.id) })
-            navigateShell(hrefOf({}), { replace: true })
+            navigateShell(hrefOf({}), { isGone: true })
             void read()
           }}
         />

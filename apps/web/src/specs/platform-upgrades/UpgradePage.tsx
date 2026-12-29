@@ -250,7 +250,7 @@ function UpgradeOf({ org, project, client, upgradeId }: { org: CurrentOrg; proje
           onClose={() => setDialog(null)}
           onConfirm={async () => {
             await client.call('specs.platform.upgrades.delete', { params: { ...params, upgradeId } })
-            navigateShell(platformUpgradesPath(org.slug, project.key))
+            navigateShell(platformUpgradesPath(org.slug, project.key), { isGone: true })
           }}
         />
       )}

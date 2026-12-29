@@ -647,8 +647,9 @@ test.describe('the map of a system', () => {
       expect(await outOfSight(page)).toEqual([])
       // the Arabic name begins at the right of its box; the map can still move while both are looked at
       await expect.poll(async () => {
-        const [r, name] = [(await named(page, 'خدمة سلة التسوق').locator('[data-map-outline]').boundingBox())!, (await named(page, 'خدمة سلة التسوق').locator('.map-name').boundingBox())!]
-        return Math.abs(r.x + r.width - (name.x + name.width))
+        // not "boundingBox", which takes a text of a drawing for elsewhere in Safari's engine
+        const right = (part: string) => named(page, 'خدمة سلة التسوق').locator(part).evaluate((one) => one.getBoundingClientRect().right)
+        return Math.abs(await right('[data-map-outline]') - await right('.map-name'))
       }).toBeLessThan(20)
       await named(page, 'خدمة سلة التسوق').click()
       await expect(sheet(page)).toContainText('تحفظ السلة والأسعار والطلبات')

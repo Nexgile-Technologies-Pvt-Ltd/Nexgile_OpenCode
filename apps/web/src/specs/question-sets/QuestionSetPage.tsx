@@ -124,7 +124,7 @@ function Screen({ org, project, setId, client }: { org: CurrentOrg; project: Spe
               void load(false).then(() => focusSoon(() => document.querySelector<HTMLElement>('[data-sent-set] [data-set-heading]')))
             }}
             onAgain={() => void load(false)}
-            onDeleted={() => navigateShell(questionSetsPath(org.slug, project.key), { replace: true })}
+            onDeleted={() => navigateShell(questionSetsPath(org.slug, project.key), { isGone: true })}
           />
         ))}
       </div>

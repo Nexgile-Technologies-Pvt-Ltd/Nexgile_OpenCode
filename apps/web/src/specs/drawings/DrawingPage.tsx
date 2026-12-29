@@ -379,7 +379,7 @@ function OpenDrawing(p: DrawingPageProps & { drawing: DrawingDetail; reload(quie
       {isPrinting && html !== null && <PrintDrawing title={t('specs.drawings.frame', { title: drawing.title })} kind={drawing.kind} html={html} onDone={() => setPrinting(false)} />}
       {open === 'rename' && <RenameDrawingDialog client={client} params={params} title={drawing.title} onClose={() => setOpen(null)} onDone={async () => { await reload(true); onChanged?.() }} />}
       {open === 'version' && <NewVersionDialog client={client} params={params} drawing={drawing} onClose={() => setOpen(null)} onDone={async () => { if (view.version !== null) onView({ ...view, version: null }); await reload(true); onChanged?.() }} />}
-      {open === 'delete' && <DeleteDrawingDialog client={client} params={params} drawing={drawing} onClose={() => setOpen(null)} onDone={() => { onChanged?.(); navigateShell(p.back.href, { replace: true }) }} />}
+      {open === 'delete' && <DeleteDrawingDialog client={client} params={params} drawing={drawing} onClose={() => setOpen(null)} onDone={() => { onChanged?.(); navigateShell(p.back.href, { isGone: true }) }} />}
     </>
   )
 }

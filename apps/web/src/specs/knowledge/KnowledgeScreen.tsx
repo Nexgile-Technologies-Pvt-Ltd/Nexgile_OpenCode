@@ -212,7 +212,7 @@ function ProjectFiles({ org, project, fileId, drawingId, client }: { org: Curren
     if (isWindowOpen.current) after.current = go
     else go()
   }
-  const goAfterWindow = (path: string, options: { replace: boolean }) =>
+  const goAfterWindow = (path: string, options: { isGone?: boolean } = {}) =>
     afterWindow(() => {
       focusNext()
       navigateShell(path, options)
@@ -230,7 +230,7 @@ function ProjectFiles({ org, project, fileId, drawingId, client }: { org: Curren
     if (isFocusLost()) focusHere()
   }, [open, isMine, focusHere])
   const folderHref = ({ isPrivate, folderId: id }: NewPlace) => (id === null ? start : (isPrivate ? privateFolderPath : knowledgeFolderPath)(orgSlug, projectKey, id))
-  const leave = (from: NewPlace) => goAfterWindow(folderHref(from), { replace: true })
+  const leave = (from: NewPlace) => goAfterWindow(folderHref(from), { isGone: true })
   /** What stands around the open file. */
   const around = (shown: KnowledgeFile): NewPlace => ({ isPrivate: isMine, folderId: standsIn(foldersOf(isMine), shown) })
   const dropFiles = (fileIds: readonly string[]) => {
@@ -289,7 +289,7 @@ function ProjectFiles({ org, project, fileId, drawingId, client }: { org: Curren
       added.drop([id])
       refresh()
       if (path === null) leave(here)
-      else goAfterWindow(path, { replace: true })
+      else goAfterWindow(path, { isGone: true })
     },
   })
 
@@ -390,7 +390,7 @@ function ProjectFiles({ org, project, fileId, drawingId, client }: { org: Curren
     const { item, movedToTop, renamed } = await client.call('specs.knowledge.tree.restore', { params: { ...(await treePlace(isPrivate)), deletionId: deletion.id }, body: { openToAll } })
     tell({ words: [t('specs.knowledge.pages.restored', { name: item.name }), ...(movedToTop ? [t('specs.knowledge.pages.restoredToTop')] : []), ...(renamed > 0 ? [t('specs.knowledge.pages.restoredNames', { count: renamed })] : [])].join(' ') })
     refresh()
-    goAfterWindow(pathOf(item, isPrivate), { replace: false })
+    goAfterWindow(pathOf(item, isPrivate))
   }
   const restore = (deletion: KnowledgeDeletion, isPrivate: boolean) =>
     work({ words: t('specs.knowledge.pages.bringingBack', { name: deletion.name }), id: deletion.id }, async () => {
@@ -758,7 +758,7 @@ function ProjectFiles({ org, project, fileId, drawingId, client }: { org: Curren
           onSay={setAnnouncement}
           onFile={putFile}
           onChanged={readAgain}
-          onMade={(path, take) => (take ? afterWindow(take) : goAfterWindow(path, { replace: false }))}
+          onMade={(path, take) => (take ? afterWindow(take) : goAfterWindow(path))}
           onCopyGone={({ id }) => dropFiles([id])}
           onDeleted={onDeleted}
           onPublished={privately.published}

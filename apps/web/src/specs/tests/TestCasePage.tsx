@@ -1090,7 +1090,7 @@ function CaseController({ org, project, number, client }: { org: CurrentOrg; pro
           onClose={() => setDeleting(false)}
           onConfirm={async () => {
             await client.call('specs.testCases.delete', { params: { orgId: org.orgId, caseId: tc.id } })
-            navigateShell(testsPath(org.slug, project.key))
+            navigateShell(testsPath(org.slug, project.key), { isGone: true })
           }}
         />
       )}

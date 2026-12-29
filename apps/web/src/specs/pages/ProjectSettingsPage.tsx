@@ -531,7 +531,7 @@ function ArchiveDialog({ org, project, client, controls, onClose }: { org: Curre
         projectsStore(org.orgId, client).update(items => items.filter(item => item.id !== project.id))
         void archivedProjectsStore(org.orgId, client).refresh()
         setHomeNotice(org.orgId, t('specs.project.archive.done', { name: project.name, date: formatDate(archived.purgeAfter, locale) ?? archived.purgeAfter }))
-        navigateShell(specsHomePath(org.slug))
+        navigateShell(specsHomePath(org.slug), { isGone: true })
       }}
     />
   )

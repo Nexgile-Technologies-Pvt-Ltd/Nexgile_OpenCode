@@ -115,7 +115,7 @@ test('DFT-6: all that is out of step in one list, with the same number everywher
   await expect(page.locator('[data-differences-link="home"]')).toHaveText(`Code and documents say different things in ${PLACES} places`)
   await wellMade(page)
   await openShown(page, team, `${project}/requirements`, page.locator('nav a[href$="/differences"]').first())
-  await expect(page.locator('main nav a[href$="/differences"]')).toHaveText(new RegExp(`^Code and documents\\s*${PLACES}.*wait for a decision$`))
+  await expect(page.locator('[data-requirements-nav-link="differences"]')).toHaveText(new RegExp(`^Code and documents\\s*${PLACES}.*wait for a decision$`))
   const tree = page.locator('[data-differences-link="tree"]')
   for (const place of ['design', `s/${shop.spec.slug}/requirements`]) {
     await openShown(page, team, `${project}/${place}`, tree)

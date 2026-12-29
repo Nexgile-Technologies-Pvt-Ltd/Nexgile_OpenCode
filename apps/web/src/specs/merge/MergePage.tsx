@@ -60,7 +60,7 @@ function Merges({ org, project, client }: { org: CurrentOrg; project: SpecProjec
   const named = query.merge ? merges.find((m) => m.id === query.merge) : undefined
   const merge = named ?? merges[0]
   const gone = query.merge !== null && !named
-  const open = (id: string | null, replace = false) => navigateShell(`${window.location.pathname}${mergeSearch({ merge: id })}`, { replace })
+  const open = (id: string | null, isGone = false) => navigateShell(`${window.location.pathname}${mergeSearch({ merge: id })}`, { isGone })
   const put = (saved: ProductMerge) => {
     // a read that started before this answer is older than it
     round.current += 1

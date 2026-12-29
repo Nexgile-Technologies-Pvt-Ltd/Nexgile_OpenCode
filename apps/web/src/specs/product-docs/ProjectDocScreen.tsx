@@ -88,7 +88,7 @@ export function ProjectDocScreen({ org, project, client, tab, doc, onReload, onR
   const afterRename = (name: string | null) => (ready && name !== null && name !== ready.name ? goTo(name) : void onReload(true))
   const afterDelete = () => {
     if (session) forgetRecentHref({ userId: session.user.id, orgId: org.orgId, projectId: project.id }, window.location.pathname)
-    navigateShell(LIST_PATH[tab](org.slug, project.key), { replace: true })
+    navigateShell(LIST_PATH[tab](org.slug, project.key), { isGone: true })
   }
   const place = { client, orgId: org.orgId, orgSlug: org.slug, project }
 

@@ -1058,7 +1058,7 @@ function BugController({ org, project, number, client }: { org: CurrentOrg; proj
           onClose={() => setDeleting(false)}
           onConfirm={async () => {
             await client.call('specs.testBugs.delete', { params: { orgId: org.orgId, bugId: bug.id } })
-            navigateShell(testBugsPath(org.slug, project.key))
+            navigateShell(testBugsPath(org.slug, project.key), { isGone: true })
           }}
         />
       )}

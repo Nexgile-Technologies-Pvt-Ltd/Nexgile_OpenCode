@@ -518,7 +518,7 @@ function SpecView({ org, project, specSlug, documentKind, contractId, impact, pl
               onDeleted={() => {
                 if (userId) forgetRecentHref({ userId, orgId: org.orgId, projectId: project.id }, specPath(org.slug, project.key, specSlug))
                 // to the list that has it under "Deleted specs" now, from where it can be restored
-                navigateShell((isNew ? requirementsPath : projectPath)(org.slug, project.key), { replace: true })
+                navigateShell((isNew ? requirementsPath : projectPath)(org.slug, project.key), { isGone: true })
               }}
             />
             <SpecDownload orgId={org.orgId} projectId={project.id} specId={ready.id} />
@@ -599,7 +599,7 @@ function SpecView({ org, project, specSlug, documentKind, contractId, impact, pl
                   }}
                   onChanged={keepContract}
                   onDeleted={() => {
-                    navigateShell(specPath(org.slug, project.key, ready.slug), { replace: true })
+                    navigateShell(specPath(org.slug, project.key, ready.slug), { isGone: true })
                     void loadContracts()
                   }}
                 />

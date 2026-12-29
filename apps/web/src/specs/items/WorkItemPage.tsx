@@ -66,7 +66,7 @@ function ItemPage({ org, project, itemKey, client }: { org: CurrentOrg; project:
   const [memory] = useState(() => new ItemMemory())
   const isNew = useNewScreens()
   return (
-    <WorkItemContent org={org} project={project} itemKey={itemKey} client={client} lookups={lookups} memory={memory} {...(isNew ? { heading: 1 as const } : {})} onProjectChanged={reload} onDeleted={() => navigateShell(list(org, project))}>
+    <WorkItemContent org={org} project={project} itemKey={itemKey} client={client} lookups={lookups} memory={memory} {...(isNew ? { heading: 1 as const } : {})} onProjectChanged={reload} onDeleted={() => navigateShell(list(org, project), { isGone: true })}>
       {({ item, is, buttons, body, state, menu }) =>
         is === 'missing' ? (
           <NotFoundPage />

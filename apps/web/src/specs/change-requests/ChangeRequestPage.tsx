@@ -621,7 +621,7 @@ function Request({ org, project, number, client }: { org: CurrentOrg; project: S
           onClose={close}
           onConfirm={async () => {
             await client.call('specs.changeRequests.delete', { params })
-            navigateShell(changesPath(org.slug, project.key), { replace: true })
+            navigateShell(changesPath(org.slug, project.key), { isGone: true })
           }}
         />
       )}

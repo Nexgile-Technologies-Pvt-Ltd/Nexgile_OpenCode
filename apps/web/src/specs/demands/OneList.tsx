@@ -522,7 +522,7 @@ export function OneList({ org, at, client, list, me, mayEdit, mayManage, mayLimi
           onSaved={(saved) => {
             if (saved) return changed(t(saved.people === null ? 'specs.demands.people.savedOpen' : 'specs.demands.people.saved'))
             // the person took themself off
-            navigateShell(at.path, { replace: true })
+            navigateShell(at.path, { isGone: true })
             void reload()
           }}
         />
@@ -533,7 +533,7 @@ export function OneList({ org, at, client, list, me, mayEdit, mayManage, mayLimi
           list={list}
           isOrganisations={isOrgPage}
           onDeleted={() => {
-            navigateShell(at.path, { replace: true })
+            navigateShell(at.path, { isGone: true })
             void reload()
           }}
         />
@@ -543,7 +543,7 @@ export function OneList({ org, at, client, list, me, mayEdit, mayManage, mayLimi
           {...common}
           list={list}
           onLeft={() => {
-            navigateShell(at.path, { replace: true })
+            navigateShell(at.path, { isGone: true })
             void reload()
           }}
         />

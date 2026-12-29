@@ -320,7 +320,7 @@ function TestDataSetController({ org, project, setId, client }: { org: CurrentOr
           }}
         />
       )}
-      {dialog === 'delete' && set && <DeleteSetDialog set={set} orgId={org.orgId} client={client} onClose={() => setDialog(null)} onDeleted={() => navigateShell(testDataPath(org.slug, project.key), { replace: true })} />}
+      {dialog === 'delete' && set && <DeleteSetDialog set={set} orgId={org.orgId} client={client} onClose={() => setDialog(null)} onDeleted={() => navigateShell(testDataPath(org.slug, project.key), { isGone: true })} />}
     </ProjectFrame>
   )
 }

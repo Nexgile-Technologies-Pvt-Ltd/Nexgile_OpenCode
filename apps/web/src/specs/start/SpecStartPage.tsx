@@ -190,15 +190,16 @@ export default function SpecStartPage({ client = platform }: { client?: SpecsCli
         // whoever went away meanwhile finds their words, for the project that has the code and the documents now
         if (!here.current) return keepStart(userId, org.orgId, { text, already: [], repository: undefined, chosen: id, name: null, places: [], asked: [], files: [] })
         sent()
-        if (reads) return navigateShell(oldSystemPath(org.slug, key))
+        // Back leads to where they came from: this form would make a second project
+        if (reads) return navigateShell(oldSystemPath(org.slug, key), { replace: true })
         handOverChange(id, { text, files: documents.files.map(file => ({ id: file.id, name: file.name })) })
-        return navigateShell(startChangePath(org.slug, key))
+        return navigateShell(startChangePath(org.slug, key), { replace: true })
       }
       const started = await starter.start({ ...there, text, number }, onStep)
       sayMissing(started.missing)
       sent()
       if (!here.current) return
-      navigateShell(newSpecPath(org.slug, started.projectKey, started.spec.slug))
+      navigateShell(newSpecPath(org.slug, started.projectKey, started.spec.slug), { replace: true })
     } catch (error) {
       // a project that was made before it failed is there now, and is taken from now on
       const made = 'name' in target ? starter.madeAs(target.name) : null

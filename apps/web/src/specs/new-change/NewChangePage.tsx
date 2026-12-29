@@ -281,7 +281,8 @@ function NewChange({ org, project, client }: OfProject) {
       const spec = await makePage(isAnother)
       if (!spec) return
       forget()
-      navigateShell(specPath(org.slug, project.key, spec.slug))
+      // an empty form is no place to come back to; a chat with the agent is
+      navigateShell(specPath(org.slug, project.key, spec.slug), { replace: !state.chatId })
     } catch (error) {
       setProblem(specsProblem(error))
     } finally {

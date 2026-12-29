@@ -80,7 +80,7 @@ function Parity({ org, project, client, exportClient }: { org: CurrentOrg; proje
   const plans = data?.items ?? []
   const named = query.plan ? plans.find((p) => p.id === query.plan) : undefined
   const plan = named ?? plans[0]
-  const open = (id: string | null, replace = false) => navigateShell(`${window.location.pathname}${paritySearch({ plan: id, view: query.view }, window.location.search)}`, { replace })
+  const open = (id: string | null, isGone = false) => navigateShell(`${window.location.pathname}${paritySearch({ plan: id, view: query.view }, window.location.search)}`, { isGone })
   const view = query.item ? null : query.view
   const put = (saved: ParityPlan) => {
     // a read that started before this answer is older than it

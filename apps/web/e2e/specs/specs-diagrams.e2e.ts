@@ -354,7 +354,12 @@ test('nothing of a diagram runs or loads: the twelve attacks, in the item and la
   for (const at of [0, 4, 6]) {
     await diagrams(purpose(page)).nth(at).locator('[data-diagram-open]').click()
     expect(await bad(large(page).locator('svg'))).toEqual([])
-    await large(page).locator('svg text').first().click()
+    // where the text is drawn: "click" looks for it elsewhere in Safari's engine
+    const { x, y } = await large(page).locator('svg text').first().evaluate((one) => {
+      const { left, top, width, height } = one.getBoundingClientRect()
+      return { x: left + width / 2, y: top + height / 2 }
+    })
+    await page.mouse.click(x, y)
     await page.keyboard.press('Escape')
   }
   expect(await page.evaluate(() => (window as unknown as { ran?: number }).ran)).toBeUndefined()

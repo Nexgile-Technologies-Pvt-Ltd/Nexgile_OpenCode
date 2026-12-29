@@ -131,7 +131,7 @@ function CodeView({ org, project, item, asked, client, onChanged }: { org: Curre
           <VersionDetails key={shown.number} orgId={org.orgId} projectId={project.id} importId={item.id} number={shown.number} link={link} client={client} />
         </section>
       )}
-      {deleting && <DeleteUploadDialog orgId={org.orgId} item={item} client={client} onClose={() => setDeleting(false)} onDeleted={() => navigateShell(designTextPath(org.slug, project.key), { replace: true })} />}
+      {deleting && <DeleteUploadDialog orgId={org.orgId} item={item} client={client} onClose={() => setDeleting(false)} onDeleted={() => navigateShell(designTextPath(org.slug, project.key), { isGone: true })} />}
     </div>
   )
 }

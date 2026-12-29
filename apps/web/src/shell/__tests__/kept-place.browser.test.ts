@@ -1,0 +1,103 @@
+/** In Chromium: a page stands where the person left it after Back and Forward (`kept-place.ts`, #1635 and #1865). */
+import { afterAll, beforeAll, describe, expect, test } from 'bun:test'
+import type { Page } from '@playwright/test'
+import { join } from 'node:path'
+import { browserPage } from './fixtures/browser-page'
+
+const fixture = await browserPage(join(import.meta.dir, 'fixtures/kept-place-entry.tsx'))
+const LIST = '/o/acme/specs/SHOP/items'
+const down = (page: Page, of = 'main') => page.locator(of).evaluate((one) => Math.round(one.scrollTop))
+const wait = (page: Page, ms = 500) => page.evaluate((for_) => new Promise((done) => setTimeout(() => done(null), for_)), ms)
+/** At the list with all of its rows, and `to` pixels down. */
+const atList = (work: (page: Page) => Promise<void>, to = 1200) => fixture.open(async (page) => {
+  await page.evaluate((path) => (window as unknown as { go(path: string): void }).go(path), LIST)
+  await page.locator('#row-59').waitFor()
+  await page.locator('main').evaluate((main, top) => { main.scrollTop = top }, to)
+  await work(page)
+})
+const follow = async (page: Page, row: number) => {
+  await page.locator(`#row-${row} a`).press('Enter')
+  await page.locator('h1', { hasText: `SHOP-${row}` }).waitFor()
+}
+const back = async (page: Page) => {
+  await page.goBack()
+  await page.locator('#row-59').waitFor()
+  await wait(page)
+}
+
+describe.skipIf(fixture.isMissing)('the place of a page', () => {
+  beforeAll(() => fixture.start(), 60_000)
+  afterAll(() => fixture.stop(), 30_000)
+
+  test('Back: as far down as before, though the rows come late, with the keyboard at the link of the list and not at the one of the menu', async () => {
+    await atList(async (page) => {
+      await follow(page, 30)
+      expect(await down(page)).toBe(0)
+      await back(page)
+      expect(await down(page)).toBe(1200)
+      expect(await page.evaluate(() => document.activeElement?.closest('[id^="row-"]')?.id)).toBe('row-30')
+      await page.goForward()
+      await page.locator('h1', { hasText: 'SHOP-30' }).waitFor()
+      expect(await down(page)).toBe(0)
+    })
+  }, 60_000)
+
+  test('something new stands above: the same row is at the edge; where that row is another one, the same number of pixels', async () => {
+    await atList(async (page) => {
+      const seen = await page.locator('#row-30').evaluate((row) => Math.round(row.getBoundingClientRect().top))
+      await follow(page, 30)
+      await page.goBack()
+      await page.evaluate(() => (window as unknown as { setNotes(count: number): void }).setNotes(3))
+      await page.locator('#row-59').waitFor()
+      await wait(page)
+      const now = await page.locator('#row-30').evaluate((row) => Math.round(row.getBoundingClientRect().top))
+      // the place is counted in children: the third one before is another row, so only the pixels count
+      expect(now - seen).toBe(120)
+      expect(await down(page)).toBe(1200)
+    })
+  }, 60_000)
+
+  test('a sheet that opens and closes beside the list moves nothing, wherever the list was meanwhile', async () => {
+    await atList(async (page) => {
+      await page.locator('#row-30 button').click()
+      await page.locator('#close').waitFor()
+      await page.locator('main').evaluate((main) => { main.scrollTop = 700 })
+      await page.locator('#close').click()
+      await page.locator('#close').waitFor({ state: 'detached' })
+      await wait(page)
+      expect(await down(page)).toBe(700)
+      await page.goForward()
+      await page.locator('#close').waitFor()
+      await wait(page)
+      expect(await down(page)).toBe(700)
+      // from the sheet to a page and back: the list and its sheet
+      await page.locator('main').evaluate((main) => { main.scrollTop = 900 })
+      await follow(page, 25)
+      await back(page)
+      await page.locator('#close').waitFor()
+      expect(await down(page)).toBe(900)
+    })
+  }, 60_000)
+
+  test('what was unfolded is unfolded again, a menu is not', async () => {
+    await atList(async (page) => {
+      await page.locator('#more summary').click()
+      await page.locator('#menu').evaluate((menu: HTMLDetailsElement) => { menu.open = true })
+      await follow(page, 2)
+      await back(page)
+      expect(await page.locator('#more').getAttribute('open')).toBe('')
+      expect(await page.locator('#menu').getAttribute('open')).toBeNull()
+    }, 0)
+  }, 60_000)
+
+  test('whoever scrolls before the rows are there stays where they are', async () => {
+    await atList(async (page) => {
+      await follow(page, 30)
+      await page.goBack()
+      await page.locator('main').dispatchEvent('wheel')
+      await page.locator('#row-59').waitFor()
+      await wait(page)
+      expect(await down(page)).toBe(0)
+    })
+  }, 60_000)
+})

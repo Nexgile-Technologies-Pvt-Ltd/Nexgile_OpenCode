@@ -248,7 +248,7 @@ function Week({ org, project, weekId, client }: ProgrammePlace & { weekId: strin
             } catch (error) {
               if (codeOf(error) !== 'not_found') throw error
             }
-            navigateShell(all)
+            navigateShell(all, { isGone: true })
           }}
         />
       )}

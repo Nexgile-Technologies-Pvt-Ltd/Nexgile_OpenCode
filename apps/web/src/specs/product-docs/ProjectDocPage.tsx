@@ -167,7 +167,7 @@ function ProjectDocView({ org, project, name, client, tab, onRightsChanged }: { 
                     if (renamed && renamed !== ready.name) navigateShell(TAB_PATH[tab](org.slug, project.key, renamed), { replace: true })
                     else void load(true)
                   }}
-                  onDeleted={() => navigateShell((tab === 'design' ? designPath : productPath)(org.slug, project.key), { replace: true })}
+                  onDeleted={() => navigateShell((tab === 'design' ? designPath : productPath)(org.slug, project.key), { isGone: true })}
                 />
               </div>
             )}

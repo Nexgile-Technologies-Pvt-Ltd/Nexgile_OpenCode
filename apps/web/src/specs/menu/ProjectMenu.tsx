@@ -160,7 +160,7 @@ function MenuBody({ org, project, current, places, counts, userId, firstSteps, o
   return (
     <>
       <ProjectSwitcher org={org} project={project} isFolded={isFolded} onShowKeys={onShowKeys} onFollow={onFollow} />
-      <div ref={list} className="project-menu-places">
+      <div ref={list} className="project-menu-places" data-keeps-place="menu">
         <ul>
           {row(byId('home'))}
           {row(byId('programme'))}

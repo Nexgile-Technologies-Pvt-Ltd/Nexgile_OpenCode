@@ -211,8 +211,8 @@ test.describe('the side sheet', () => {
     await page.goBack()
     await expect(shows(page, 'SHOP-39')).toBeVisible()
     await expect(text(page)).toContainText('Task 39 of the shop')
-    // A page that opens gives the focus to its heading, and Escape there closes the sheet too
-    await expect(page.locator('main h1')).toBeFocused()
+    // Whoever comes back goes on at the link that led away, and Escape there closes the sheet too
+    await expect(page.locator('[data-sheet-open-full]')).toBeFocused()
     // The list is read again and brings the row into sight: the focus can go there
     await expect(cell(page, 'SHOP-39', 'key')).toBeInViewport()
     await page.keyboard.press('Escape')
