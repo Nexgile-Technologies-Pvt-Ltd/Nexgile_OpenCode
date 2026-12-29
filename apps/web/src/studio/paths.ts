@@ -39,7 +39,7 @@
 export const PROJECT_VIEWS = ['picture', 'code', 'map', 'documents', 'tables', 'assistant', 'try', 'tests', 'versions', 'releases', 'git', 'members'] as const
 export type ProjectView = (typeof PROJECT_VIEWS)[number]
 
-export type StudioRoute = { page: 'home' } | { page: 'start' } | { page: 'runtimes' } | { page: 'trial' } | { page: 'allRuntimes' } | { page: 'programs' } | { page: 'contentRules' } | { page: 'contentRulesTry' } | { page: 'agents' } | { page: 'agent'; projectId: string; agent: string } | { page: 'newOutsideAgent' } | { page: 'outsideAgent'; outsideId: string } | { page: 'store' } | { page: 'ready'; readyId: string } | { page: 'storeEntry'; entryId: string } | { page: 'texts' } | { page: 'newText' } | { page: 'text'; textId: string } | { page: 'skills'; textId: string | null } | { page: 'newSkill' } | { page: 'changeSkill'; textId: string } | { page: 'compareSkill'; textId: string } | { page: 'access' } | { page: 'group'; groupId: string } | { page: 'units'; unitId: string | null } | { page: 'project'; projectId: string; view: ProjectView } | { page: 'notFound' }
+export type StudioRoute = { page: 'home' } | { page: 'start' } | { page: 'runtimes' } | { page: 'trial' } | { page: 'allRuntimes' } | { page: 'programs' } | { page: 'contentRules' } | { page: 'contentRulesTry' } | { page: 'agents' } | { page: 'agent'; projectId: string; agent: string } | { page: 'newOutsideAgent' } | { page: 'outsideAgent'; outsideId: string } | { page: 'store' } | { page: 'ready'; readyId: string } | { page: 'storeEntry'; entryId: string } | { page: 'texts' } | { page: 'newText' } | { page: 'text'; textId: string } | { page: 'skills'; textId: string | null } | { page: 'newSkill' } | { page: 'changeSkill'; textId: string } | { page: 'compareSkill'; textId: string } | { page: 'access' } | { page: 'group'; groupId: string } | { page: 'person'; userId: string } | { page: 'units'; unitId: string | null } | { page: 'project'; projectId: string; view: ProjectView } | { page: 'notFound' }
 
 const UUID = /^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i
 export const isId = (text: string): boolean => UUID.test(text)
@@ -89,6 +89,7 @@ export function matchStudioRoute(rest: string): StudioRoute {
   if (parts[0] === 'access') {
     if (parts.length === 1) return { page: 'access' }
     if (parts.length === 3 && parts[1] === 'groups' && isId(parts[2]!)) return { page: 'group', groupId: parts[2]!.toLowerCase() }
+    if (parts.length === 3 && parts[1] === 'people' && isId(parts[2]!)) return { page: 'person', userId: parts[2]!.toLowerCase() }
     return { page: 'notFound' }
   }
   if (parts[0] === 'units') {
@@ -106,6 +107,7 @@ export const studioPath = (orgSlug: string): string => `/o/${encodeURIComponent(
 export const studioSearchPath = (orgSlug: string, search: string, unitId: string | null = null): string => `${studioPath(orgSlug)}${queryOf({ search: search.trim(), unit: unitId })}`
 export const studioStartPath = (orgSlug: string): string => `${studioPath(orgSlug)}/start`
 export const studioAccessPath = (orgSlug: string): string => `${studioPath(orgSlug)}/access`
+export const studioPersonPath = (orgSlug: string, userId: string): string => `${studioAccessPath(orgSlug)}/people/${userId}`
 export const studioGroupPath = (orgSlug: string, groupId: string): string => `${studioAccessPath(orgSlug)}/groups/${groupId}`
 /** Null: the whole organisation. */
 export const studioUnitsPath = (orgSlug: string, unitId: string | null = null): string => `${studioPath(orgSlug)}/units${unitId ? `/${unitId}` : ''}`

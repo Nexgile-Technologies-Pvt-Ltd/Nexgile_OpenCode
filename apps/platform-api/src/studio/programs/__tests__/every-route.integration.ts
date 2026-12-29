@@ -25,7 +25,7 @@ const PEOPLE: Record<(typeof STUDIO_PEOPLE_ONLY)[number], string> = {
   approve_rule: 'map.settings map.decide map.approve',
   signing_key: 'signing.setKey signing.update',
   members: `
-    access.get access.open access.find access.add access.change access.remove access.settings access.updateSettings access.shut access.letIn
+    access.get access.open access.find access.add access.change access.remove access.settings access.updateSettings access.shut access.letIn access.people access.person access.personProjects
     groups.list groups.create groups.get groups.find groups.update groups.delete groups.add groups.remove notes.people
     units.create units.sight units.get units.rename units.lookAtMove units.move units.lookAtClose units.close units.people units.find units.addPerson units.changePerson units.removePerson
     units.rules units.setRules units.placeProject units.placeRuntime units.placeText units.placeEntry`,

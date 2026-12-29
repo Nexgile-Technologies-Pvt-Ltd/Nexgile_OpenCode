@@ -1674,6 +1674,9 @@ The rules each route declares (PLT-13; the binder refuses a route without one). 
 | `studio.access.get` (GET /api/v1/orgs/:orgId/studio/projects/:projectId/access) | person | 600 | 1 min | 429 `rate_limited` with `Retry-After` | ORG-1 |
 | `studio.access.letIn` (POST /api/v1/orgs/:orgId/studio/access/shut/:projectId) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | ORG-1 |
 | `studio.access.open` (PUT /api/v1/orgs/:orgId/studio/projects/:projectId/access) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | ORG-1 |
+| `studio.access.people` (GET /api/v1/orgs/:orgId/studio/access/people) | person | 600 | 1 min | 429 `rate_limited` with `Retry-After` | FIN-3 |
+| `studio.access.person` (GET /api/v1/orgs/:orgId/studio/access/people/:userId) | person | 600 | 1 min | 429 `rate_limited` with `Retry-After` | FIN-3 |
+| `studio.access.personProjects` (GET /api/v1/orgs/:orgId/studio/access/people/:userId/projects) | person | 600 | 1 min | 429 `rate_limited` with `Retry-After` | FIN-3 |
 | `studio.access.remove` (DELETE /api/v1/orgs/:orgId/studio/projects/:projectId/access/people/:entryId) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | ORG-1 |
 | `studio.access.settings` (GET /api/v1/orgs/:orgId/studio/access) | person | 600 | 1 min | 429 `rate_limited` with `Retry-After` | ORG-1 |
 | `studio.access.shut` (GET /api/v1/orgs/:orgId/studio/access/shut) | person | 600 | 1 min | 429 `rate_limited` with `Retry-After` | ORG-1 |
