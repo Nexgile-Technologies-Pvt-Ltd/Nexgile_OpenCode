@@ -20,6 +20,6 @@ const MESSAGES: ReadonlyArray<readonly [RegExp, TextKey]> = [
   [/^would be more than/, 'addresses.wrong.tooMany'],
   [/^No active release of this area has/, 'addresses.wrong.gone'],
   [/^This workflow works in the name of a person/, 'schedules.form.whyNot.needs_person'],
-  [/^is missing/, 'starts.field.missing'],
+  [/^(is missing|The field ".*" is missing)/, 'starts.field.missing'],
 ]
 export const messageKey = (message: string): TextKey | null => MESSAGES.find(([words]) => words.test(message))?.[1] ?? null

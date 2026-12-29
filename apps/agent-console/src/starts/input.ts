@@ -99,6 +99,14 @@ export function inputOf(schema: ObjectData, draft: Draft | undefined, numberOf: 
   return { input: readGroup(schema, draft, ''), unclear, files }
 }
 
+/** The places in a value that have to be filled in and hold nothing: `order`, `letters.0.customer`. The Runtime finds them too, but only when somebody has sent it. */
+export function missingIn(schema: FieldSchema, value: unknown, place: string): string[] {
+  if (value === undefined || value === null) return value === null && schema.nullable === true ? [] : [place]
+  if (schema.type === 'object') return Object.entries(schema.properties).flatMap(([name, one]) => (Object.hasOwn(value, name) ? missingIn(one, (value as Record<string, unknown>)[name], `${place}.${name}`) : needs(schema, name) ? [`${place}.${name}`] : []))
+  const list = listOf(schema)
+  return list && Array.isArray(value) ? value.flatMap((row, index) => missingIn(list.items, row, `${place}.${index}`)) : []
+}
+
 /** What a person would have written for this input, so that `inputOf` gives it again. Files are no text, and stay out. */
 export function draftOf(schema: FieldSchema, value: unknown): Draft | undefined {
   if (value === undefined || value === null) return undefined

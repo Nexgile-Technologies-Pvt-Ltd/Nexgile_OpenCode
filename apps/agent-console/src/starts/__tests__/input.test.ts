@@ -5,12 +5,22 @@ import { checkData, type DataSchema, type ObjectData } from '@nexgile/agent-spec
 import { groupOf, isValid, randomFrom, valueOf } from '@nexgile/agent-spec/testing'
 import { examplesOf } from '@nexgile/agent-spec/trial'
 import { describe, expect, test } from 'bun:test'
-import { draftOf, exampleOf, fieldOf, filesIn, inputOf, keysBelow, listOf, ownOf, placeFor, placesOf, rowsOf, takesFiles, type Draft } from '../input.ts'
+import { draftOf, exampleOf, fieldOf, filesIn, inputOf, keysBelow, listOf, missingIn, ownOf, placeFor, placesOf, rowsOf, takesFiles, type Draft } from '../input.ts'
 
 const TEXT = { type: 'string' } as const
 const CUSTOMER: ObjectData = { type: 'object', title: 'Customer', properties: { id: TEXT, mail: { type: 'string', format: 'email' } }, required: ['id'] }
 const form = (properties: ObjectData['properties'], ...required: string[]): ObjectData => ({ type: 'object', properties, required })
 const given = (schema: ObjectData, draft?: Draft) => inputOf(schema, draft).input
+
+test('what is missing is found at the places that the Runtime would name', () => {
+  const letter = form({ id: TEXT, customer: CUSTOMER, more: { type: 'array', items: TEXT }, note: { type: 'string', nullable: true } }, 'id', 'customer', 'note')
+  const schema = form({ day: { type: 'string', format: 'date' }, letters: { type: 'array', items: letter, minItems: 1 } }, 'day', 'letters')
+  for (const draft of [undefined, { letters: [{ id: 'l-1' }, {}] }, { day: '2027-03-26', letters: [{ id: 'l-1', customer: { id: 'C-1' }, more: ['one', ''] }] }, { day: '2027-03-26', letters: [{ id: 'l-1', customer: { id: 'C-1' } }] }] as (Draft | undefined)[]) {
+    const input = given(schema, draft)
+    const missing = Object.entries(schema.properties).flatMap(([name, one]) => missingIn(one, input[name], name))
+    expect(missing.toSorted()).toEqual(checkData(schema, input).map(({ path }) => path.join('.')).toSorted())
+  }
+})
 
 describe('the input', () => {
   test('has each value as its kind, and leaves out what is empty', () => {
