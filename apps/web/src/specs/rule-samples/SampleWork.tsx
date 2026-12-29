@@ -48,11 +48,11 @@ function LastAnswer({ last, place, onChange }: { last: LastGrade; place: UsesPla
 /** An answer that could not be sent: it is kept, and goes by itself. */
 function KeptNotice({ grading }: { grading: Grading }) {
   const { t } = useTranslation()
-  const { kept, status, tryAgain } = grading
+  const { kept, isStored, status, tryAgain } = grading
   if (!kept) return null
   return (
     <div role="status" className="flex min-w-0 flex-col items-start gap-2 rounded-lg border border-info/40 bg-info-tint p-3 text-label-sm" data-grade-kept={kept.body.answer}>
-      <p className="font-medium">{t('specs.ruleSamples.kept.title')}</p>
+      <p className="font-medium">{t(isStored ? 'specs.ruleSamples.kept.title' : 'specs.ruleSamples.kept.titleHere')}</p>
       <p className="min-w-0 wrap-anywhere">{t(GRADED_KEYS[kept.body.answer])}: <span dir="auto">{kept.text}</span></p>
       <SecondaryButton disabled={status === 'sending'} onClick={tryAgain} data-grade-send-now="">{t(status === 'sending' ? 'specs.ruleSamples.card.sending' : 'specs.ruleSamples.kept.send')}</SecondaryButton>
     </div>

@@ -148,17 +148,17 @@ export interface KeptBuild {
   idempotencyKey: string
 }
 
-export const keepBuild = (storage: Pick<Storage, 'setItem'>, build: KeptBuild, now: number): void => keepStart(storage, KEPT, build, now)
+export const keepBuild = (storage: Pick<Storage, 'setItem'> | null, build: KeptBuild, now: number): void => keepStart(storage, KEPT, build, now)
 
 /** What was kept for this spec and workspace; null when it is somebody else's address, or an old one. */
-export function keptBuild(storage: Pick<Storage, 'getItem'>, specId: string, workspaceId: string, now: number): KeptBuild | null {
+export function keptBuild(storage: Pick<Storage, 'getItem'> | null, specId: string, workspaceId: string, now: number): KeptBuild | null {
   const kept = keptStart(storage, KEPT, now) as Partial<KeptBuild> | null
   if (!kept?.idempotencyKey || kept.specId !== specId || kept.body?.workspaceId !== workspaceId || !Array.isArray(kept.body.stories)) return null
   return { specId, body: kept.body, idempotencyKey: kept.idempotencyKey }
 }
 
 /** It is asked for once: whoever loads the page again starts nothing a second time. */
-export const forgetBuild = (storage: Pick<Storage, 'removeItem'>): void => storage.removeItem(KEPT)
+export const forgetBuild = (storage: Pick<Storage, 'removeItem'> | null): void => storage?.removeItem(KEPT)
 
 /** Where the person goes on after they confirmed the repository of `workspaceId`. */
 export const planWithWorkspace = (orgSlug: string, projectKey: string, specSlug: string, workspaceId: string): string =>

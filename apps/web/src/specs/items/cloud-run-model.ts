@@ -329,17 +329,17 @@ export interface KeptRun {
   body: CreateCloudRunBody
 }
 
-export const keepRun = (storage: Pick<Storage, 'setItem'>, run: KeptRun, now: number): void => keepStart(storage, KEPT_RUN, run, now)
+export const keepRun = (storage: Pick<Storage, 'setItem'> | null, run: KeptRun, now: number): void => keepStart(storage, KEPT_RUN, run, now)
 
 /** What the person pressed the button for, for this item and workspace; null when it is somebody else's address, or an old one. */
-export function keptRun(storage: Pick<Storage, 'getItem'>, itemKey: string, workspaceId: string, now: number): KeptRun | null {
+export function keptRun(storage: Pick<Storage, 'getItem'> | null, itemKey: string, workspaceId: string, now: number): KeptRun | null {
   const kept = keptStart(storage, KEPT_RUN, now) as Partial<KeptRun> | null
   if (!kept || kept.itemKey !== itemKey || kept.body?.workspaceId !== workspaceId || typeof kept.body.repositoryId !== 'string') return null
   return { itemKey, body: kept.body }
 }
 
 /** It is asked for once: whoever loads the page again starts nothing a second time. */
-export const forgetRun = (storage: Pick<Storage, 'removeItem'>): void => storage.removeItem(KEPT_RUN)
+export const forgetRun = (storage: Pick<Storage, 'removeItem'> | null): void => storage?.removeItem(KEPT_RUN)
 
 /** The item's page, with the dialog open on the workspace that was made for it. */
 export const runInWorkspaceHref = (orgSlug: string, projectKey: string, itemKey: string, workspaceId: string): string =>

@@ -11,6 +11,7 @@ import { COMMENT_LIMITS, COMMENT_MENTION, commentMention, type SpecComment, type
 import { COMMENT_DRAFT_PREFIX } from '../../security/clear-browser-data'
 import { codeOf, detailString, reasonOf, statusOf } from '../../shell/errors'
 import { folded } from '../../shell/find-words'
+import { steadyStorage } from '../../shell/steady-storage'
 import { byName } from '../by-name'
 import { limitWords, planWords } from '../refusal-words'
 import { documentAddress, threadHref } from '../paths'
@@ -294,7 +295,7 @@ export interface DraftStore {
 }
 
 /** Drafts in `sessionStorage`, or in memory where it cannot be used (a private window that refuses it). */
-export function sessionDrafts(storage: Pick<Storage, 'getItem' | 'setItem' | 'removeItem'> | null = safeSessionStorage()): DraftStore {
+export function sessionDrafts(storage: Pick<Storage, 'getItem' | 'setItem' | 'removeItem'> | null = steadyStorage('session')): DraftStore {
   const memory = new Map<string, string>()
   return {
     get(key) {
@@ -313,13 +314,5 @@ export function sessionDrafts(storage: Pick<Storage, 'getItem' | 'setItem' | 're
         // kept in memory only
       }
     },
-  }
-}
-
-function safeSessionStorage(): Storage | null {
-  try {
-    return typeof sessionStorage === 'undefined' ? null : sessionStorage
-  } catch {
-    return null
   }
 }

@@ -33,7 +33,7 @@ import { createProblem, workspacesFor } from '../items/cloud-run-model'
 import { workItemProblem } from '../items/errors'
 import { mustConnectFirst, RunNeedsModel, useRunModel } from '../items/run-model'
 import { RunHasNoLimit } from '../items/RunLimitField'
-import { confirmIn, workspaceMaker } from '../new-workspace'
+import { confirmIn, tabStorage, workspaceMaker } from '../new-workspace'
 import { personLabel, type Pickable } from '../org-people'
 import { connectAgentPath, projectSettingsPath, workItemPath } from '../paths'
 import { loadPeopleOfProject } from '../project-people'
@@ -399,7 +399,7 @@ export function BuildCard({ place, plan, chosen, waiting = null, onDone, onPlanC
     try {
       const workspaceId = await newWorkspace({ id: cloud.repositoryId, fullName: repository })
       if (!live.current) return
-      keepBuild(window.sessionStorage, { specId, body: storyRunsBody(chosen, { ...cloud, workspaceId }, takeOver), idempotencyKey: createIdempotencyKey() }, serverNow())
+      keepBuild(tabStorage(), { specId, body: storyRunsBody(chosen, { ...cloud, workspaceId }, takeOver), idempotencyKey: createIdempotencyKey() }, serverNow())
       navigateShell(confirmIn(orgSlug, workspaceId, planWithWorkspace(orgSlug, projectKey, plan.spec.slug, workspaceId)))
     } catch (error) {
       if (!live.current) return

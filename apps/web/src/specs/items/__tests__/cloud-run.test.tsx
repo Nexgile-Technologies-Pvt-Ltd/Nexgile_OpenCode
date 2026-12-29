@@ -44,7 +44,7 @@ import { RunInCloudButton } from '../RunInCloudButton'
 import { runSentences, runWords } from '../model'
 import { createBody, fieldsOf, initialFields, type RunFields } from '../RunInCloudDialog'
 import { RunInCloudFields } from '../RunInCloudFields'
-import { confirmIn, KEPT_FOR_MS, workspaceMaker } from '../../new-workspace'
+import { confirmIn, KEPT_FOR_MS, tabStorage, workspaceMaker } from '../../new-workspace'
 import type { SpecsClient } from '../../hooks/useSpecsProject'
 import { ME, OTHER } from './fixtures'
 
@@ -506,6 +506,16 @@ describe('the dialog', () => {
       storage.setItem('nexgile.run-in-cloud', broken)
       expect(keptRun(storage, 'NEX-3', WS_A, 2000)).toBeNull()
     }
+  })
+
+  test('a browser that keeps nothing, or has no room left, does not stop the start halfway: the person presses once more', () => {
+    const run = { itemKey: 'NEX-3', body: { repositoryId: REPO_1, workspaceId: WS_A } } as Parameters<typeof keepRun>[1]
+    expect(() => keepRun(null, run, 1000)).not.toThrow()
+    expect(() => keepRun({ setItem: () => { throw new DOMException('no room', 'QuotaExceededError') } }, run, 1000)).not.toThrow()
+    expect(keptRun(null, 'NEX-3', WS_A, 1000)).toBeNull()
+    expect(() => forgetRun(null)).not.toThrow()
+    // no window here, as in a browser whose storage is blocked: asking for it throws
+    expect(tabStorage()).toBeNull()
   })
 
   test('the page of the new workspace leads back to the item, whose dialog goes on', () => {

@@ -29,7 +29,7 @@ import { navigateShell } from '../../shell/router'
 import { SpecsProblemNotice } from '../components/parts'
 import type { SpecsClient } from '../hooks/useSpecsProject'
 import { useModelWords } from '../model-words/use-model-words'
-import { confirmIn, workspaceMaker } from '../new-workspace'
+import { confirmIn, tabStorage, workspaceMaker } from '../new-workspace'
 import { specsProblem, type SpecsProblem } from '../specs-errors'
 import { Submitter } from '../submission'
 import { choiceFor, createProblem, forgetRun, isAboutFolded, keepRun, keptRun, parseBudget, runInWorkspaceHref, type CreateProblem } from './cloud-run-model'
@@ -140,7 +140,7 @@ export function RunInCloudDialog({ client, orgId, orgSlug, projectId, projectKey
   // what the person agreed to after a refusal (taking the item over, starting although it waits), kept for the next try
   const flags = useRef<{ takeOver?: boolean; force?: boolean }>({})
   /** Back from the page of the workspace that was made for this: what the button was pressed for, once. */
-  const [kept] = useState(() => (preferWorkspaceId && typeof window !== 'undefined' ? keptRun(window.sessionStorage, itemKey, preferWorkspaceId, serverNow())?.body ?? null : null))
+  const [kept] = useState(() => (preferWorkspaceId && typeof window !== 'undefined' ? keptRun(tabStorage(), itemKey, preferWorkspaceId, serverNow())?.body ?? null : null))
   const [newWorkspace] = useState(() => workspaceMaker(client, orgId))
   const open = useRef(true)
   const params = useMemo(() => ({ orgId, key: itemKey }), [orgId, itemKey])
@@ -194,7 +194,7 @@ export function RunInCloudDialog({ client, orgId, orgSlug, projectId, projectKey
     if (!open.current || outcome.kind === 'busy') return
     setBusy(false)
     if (outcome.kind === 'done') {
-      forgetRun(window.sessionStorage) // one that waits for a workspace of an earlier press is done with
+      forgetRun(tabStorage()) // one that waits for a workspace of an earlier press is done with
       onStarted(outcome.value.run)
       return
     }
@@ -207,7 +207,7 @@ export function RunInCloudDialog({ client, orgId, orgSlug, projectId, projectKey
     try {
       const workspaceId = await newWorkspace({ id: chosen.repositoryId, fullName: repositories.find(r => r.id === chosen.repositoryId)?.fullName ?? '' })
       if (!open.current) return
-      keepRun(window.sessionStorage, { itemKey, body: createBody({ ...chosen, workspaceId }, budgetUsd, flags.current) }, serverNow())
+      keepRun(tabStorage(), { itemKey, body: createBody({ ...chosen, workspaceId }, budgetUsd, flags.current) }, serverNow())
       navigateShell(confirmIn(orgSlug, workspaceId, runInWorkspaceHref(orgSlug, projectKey, itemKey, workspaceId)))
     } catch (error) {
       if (!open.current) return
@@ -221,7 +221,7 @@ export function RunInCloudDialog({ client, orgId, orgSlug, projectId, projectKey
   const goesOn = !!kept && ready && values.workspaceId === kept.workspaceId && (!waits || kept.force === true)
   const wentOn = useRef(false)
   useEffect(() => {
-    if (kept) forgetRun(window.sessionStorage)
+    if (kept) forgetRun(tabStorage())
   }, [kept])
   useEffect(() => {
     if (!goesOn || wentOn.current) return
