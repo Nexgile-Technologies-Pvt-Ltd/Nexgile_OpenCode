@@ -102,6 +102,7 @@ import { studioClassHandlers } from './studio/classes/routes.ts'
 import { studioJudgeHandlers } from './studio/judges/routes.ts'
 import { trialOperatorHandlers } from './studio/hosted/operators.ts'
 import { studioTrialHandlers } from './studio/hosted/routes.ts'
+import { studioImproveHandlers } from './studio/improve/routes.ts'
 import { studioRoundHandlers } from './studio/rounds/routes.ts'
 import { studioSystemsHandlers } from './studio/systems/routes.ts'
 import { studioTablesHandlers } from './studio/tables/routes.ts'
@@ -223,6 +224,7 @@ export function createHandlers(deps: AppDeps): Handlers<typeof ROUTES> {
       ...studioTrendHandlers(deps),
       ...studioJudgeHandlers(deps),
       ...studioRoundHandlers(deps),
+      ...studioImproveHandlers(deps),
       ...studioClassHandlers(deps),
       ...studioTrialHandlers(deps),
       ...trialOperatorHandlers(deps),

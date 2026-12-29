@@ -31,9 +31,10 @@ const JudgesPage = lazy(() => import('../judges/JudgesPage').then((module) => ({
 const ProposedPage = lazy(() => import('../proposed/ProposedPage').then((module) => ({ default: module.ProposedPage })))
 const ReportPage = lazy(() => import('../trend/ReportPage').then((module) => ({ default: module.ReportPage })))
 const SimulatePage = lazy(() => import('../simulate/SimulatePage').then((module) => ({ default: module.SimulatePage })))
+const ImprovePage = lazy(() => import('../improve/ImprovePage').then((module) => ({ default: module.ImprovePage })))
 const ScoresPage = lazy(() => import('../classes/ScoresPage').then((module) => ({ default: module.ScoresPage })))
 /** They read something else than the page with all tests, and say themselves when they are there. Each group stands behind its own switch: `studio.gaps.qua` and `studio.gaps.flw`. */
-const OF_QUALITY: ReadonlySet<string | null> = new Set(['judges', 'proposed', 'report', 'simulate'])
+const OF_QUALITY: ReadonlySet<string | null> = new Set(['judges', 'proposed', 'report', 'simulate', 'improve'])
 const OF_FLOW: ReadonlySet<string | null> = new Set(['scores'])
 
 export default function TestsView({ project, version, files, read, findings, mayEdit, onReload, history, client = platform }: ProjectViewProps & { client?: StudioClient }) {
@@ -58,7 +59,7 @@ export default function TestsView({ project, version, files, read, findings, may
   const heading = useRef<HTMLHeadingElement>(null)
   const moving = useRef<TakeFocus | null>(null)
   // The person may have gone on by the time of the answer, and its words are not about what they see now
-  const isStillThere = useStillAt(`${place.set} ${place.page} ${place.list} ${place.proposal} ${place.report} ${place.round} ${place.talk} ${place.workflow} ${place.step}`)
+  const isStillThere = useStillAt(`${place.set} ${place.page} ${place.list} ${place.proposal} ${place.report} ${place.round} ${place.talk} ${place.group} ${place.workflow} ${place.step}`)
   const go = (to: Partial<TestsPlace>, words: string, focus: TakeFocus) => {
     if (!isStillThere()) return
     moving.current = focus
@@ -122,6 +123,11 @@ export default function TestsView({ project, version, files, read, findings, may
         {place.page === 'simulate' && (
           <Suspense fallback={<LoadingRows label={t('studio.rounds.reading')} />}>
             <SimulatePage {...shared} onShown={settle} onSay={onSay} onGo={go} place={place} model={read.package.model} version={version} mayEdit={mayEdit} onReload={onReload} />
+          </Suspense>
+        )}
+        {place.page === 'improve' && (
+          <Suspense fallback={<LoadingRows label={t('studio.improve.reading')} />}>
+            <ImprovePage {...shared} onShown={settle} onSay={onSay} place={place} model={read.package.model} mayEdit={mayEdit} onReload={onReload} />
           </Suspense>
         )}
         {tests && place.page === 'new' && (mayEdit

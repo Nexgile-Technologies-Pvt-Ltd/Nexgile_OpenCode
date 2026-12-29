@@ -88,7 +88,7 @@ const FROM_REPORTED = [
 ]
 
 /** Names and answers that go by themselves within days (removed-files.md names them). */
-const SHORT_LIVED = ['approval_signing_requests', 'idempotency_keys', 'jobs', 'notifications', 'email_outbox', 'webhook_deliveries', 'runner_events', 'automation_runs', 'relay_orders', 'relay_parts', 'studio_runtime_orders', 'studio_tries', 'studio_try_steps', 'studio_try_said', 'studio_rounds', 'studio_round_talks', 'spec_decision_undos', 'feedback_tests']
+const SHORT_LIVED = ['approval_signing_requests', 'idempotency_keys', 'jobs', 'notifications', 'email_outbox', 'webhook_deliveries', 'runner_events', 'automation_runs', 'relay_orders', 'relay_parts', 'studio_runtime_orders', 'studio_tries', 'studio_try_steps', 'studio_try_said', 'studio_rounds', 'studio_round_talks', 'studio_wrong_looks', 'studio_improvements', 'spec_decision_undos', 'feedback_tests']
 
 /** Tables that hold no sentence of a file, by what they hold instead. */
 const HOLDS_NONE: Record<string, string> = {
@@ -122,6 +122,7 @@ const HOLDS_NONE: Record<string, string> = {
   'answers of a try of a draft that a person keeps for the next tries, encrypted, and no knowledge file': `studio_try_pins`,
   'settled cases that a person takes out of a business system to test an agent with, without personal data, and no knowledge file': `studio_test_sets studio_test_cases`,
   'tests that a Runtime makes out of its own cases, with made-up data, and no knowledge file': `studio_case_tests`,
+  'changes of an agent that a model writes after what went wrong in its work, and what people said to them, encrypted, and no knowledge file': `studio_improve_decisions`,
   'numbers of tests, with their titles': `studio_test_numbers`,
   'the releases of agent packages, with the reports of their tests, what people wrote when they approved them, and the keys that sign them': `studio_releases studio_release_files studio_signing_keys studio_test_reports`,
   'code that is probably never used, by the names in the repositories, and names of what production called, from a file that a person sends to the project': `usage_lists unused_code_looks unused_code_kept`,

@@ -1488,6 +1488,9 @@
   "studio_versions": {
     "optional": true
   },
+  "studio_wrong_looks": {
+    "optional": true
+  },
   "subprocessor_notices": {
     "optional": true
   },
@@ -1778,6 +1781,12 @@
     "optional": true
   },
   "studio_class_measurements": {
+    "optional": true
+  },
+  "studio_improve_decisions": {
+    "optional": true
+  },
+  "studio_improvements": {
     "optional": true
   },
   "studio_judge_versions": {

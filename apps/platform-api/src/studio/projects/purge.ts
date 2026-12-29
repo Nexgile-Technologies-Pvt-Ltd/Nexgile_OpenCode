@@ -106,6 +106,24 @@ export const PARTS: readonly Part[] = [
         select ctid from studio_rounds where org_id = ${tx.orgId} and project_id = ${id} limit ${rows})) returning 1`,
   },
   {
+    table: 'studio_wrong_looks', rows: 500,
+    go: (tx, id, rows) => tx.named('studio.projects.purge_wrong_looks')`
+      delete from studio_wrong_looks where org_id = ${tx.orgId} and ctid = any(array(
+        select ctid from studio_wrong_looks where org_id = ${tx.orgId} and project_id = ${id} limit ${rows})) returning 1`,
+  },
+  {
+    table: 'studio_improvements', rows: 20,
+    go: (tx, id, rows) => tx.named('studio.projects.purge_improvements')`
+      delete from studio_improvements where org_id = ${tx.orgId} and ctid = any(array(
+        select ctid from studio_improvements where org_id = ${tx.orgId} and project_id = ${id} limit ${rows})) returning 1`,
+  },
+  {
+    table: 'studio_improve_decisions', rows: 500,
+    go: (tx, id, rows) => tx.named('studio.projects.purge_improve_decisions')`
+      delete from studio_improve_decisions where org_id = ${tx.orgId} and ctid = any(array(
+        select ctid from studio_improve_decisions where org_id = ${tx.orgId} and project_id = ${id} limit ${rows})) returning 1`,
+  },
+  {
     table: 'studio_runtime_orders', rows: 20,
     go: (tx, id, rows) => tx.named('studio.projects.purge_orders')`
       delete from studio_runtime_orders where org_id = ${tx.orgId} and ctid = any(array(

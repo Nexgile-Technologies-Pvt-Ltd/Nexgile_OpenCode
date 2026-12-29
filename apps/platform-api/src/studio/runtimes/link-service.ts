@@ -41,6 +41,7 @@ import { packageReading } from '../reading/index.ts'
 import type { PackagePlaces } from '../reading/places.ts'
 import { isKept } from '../tries/files.ts'
 import { isFileOfTry } from '../tries/service.ts'
+import { improvingGoesOn, storeGroupsProgress, storeImproveProgress } from '../improve/told.ts'
 import { goingOn, storeRoundProgress } from '../rounds/told.ts'
 import { endTry, saidTo, storeProgress } from '../tries/told.ts'
 import { NO_RULES, type RulesForRuntimes } from '../units/for-runtimes.ts'
@@ -327,6 +328,7 @@ export class StudioLinkService {
     const text = new TextDecoder().decode(await this.deps.decryptForOrg(tx, { label: ORDER_LABEL, id: row.id }, unpackEncrypted(new Uint8Array(row.order))))
     const order = StudioLinkOrder.parse(JSON.parse(text))
     // a program that had it before has done a part of it, perhaps
+    if (order.do === 'groups' || order.do === 'improve') return improvingGoesOn(this.deps, tx, order)
     return order.do === 'simulate' ? goingOn(this.deps, tx, order) : order
   }
 
@@ -507,8 +509,8 @@ export class StudioLinkService {
   async progress(me: SignedIn, orderId: string, progress: OrderProgress): Promise<void> {
     await this.withOrderOf(me, orderId, 'studio.link.progress', async (tx, runtimeId) => {
       if ('talks' in progress) return storeRoundProgress(this.deps, tx, runtimeId, orderId, progress)
-      // no page asks for these yet, so no Runtime has such an order
-      if ('groups' in progress || 'improve' in progress) return
+      if ('groups' in progress) return storeGroupsProgress(tx, runtimeId, orderId, progress)
+      if ('improve' in progress) return storeImproveProgress(this.deps, tx, runtimeId, orderId, progress)
       return storeProgress(this.deps, tx, runtimeId, orderId, progress, new Date(this.deps.now()))
     })
   }

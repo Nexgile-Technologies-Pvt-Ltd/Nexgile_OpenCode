@@ -51,6 +51,7 @@ No right opens these routes, not even for the token of an Owner. They answer 401
 | Approve or refuse a version of a [skill](skills.md) | Every project can take it, and somebody has to have looked at it |
 | Connect a Runtime or a repository, and choose a side when both were changed | It opens a way to another system |
 | Talk with the assistant, and take what it proposes | It proposes, and a person decides |
+| Take over or refuse a change that a Runtime wrote after [what went wrong](improve.md). A program can let one be tried | The same |
 | Say what holds for all agents of the organisation, such as its content rules, and take the file with them | It holds for everybody |
 
 ## Files that are no text

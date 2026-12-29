@@ -212,6 +212,29 @@ export const STUDIO_TABLE_FILES: Record<string, TableFile> = {
       from studio_round_talks where org_id = ${tx.orgId} and (${id(after, 'round_id')}::uuid is null or (round_id, place) > (${id(after, 'round_id')}::uuid, ${id(after, 'place')}::int))
       order by round_id, place limit ${limit}`,
   },
+  // QUA-5: a look at what goes wrong, and a change that was tried for it. What was tried is encrypted, and is in no export, as that of a round
+  studio_wrong_looks: {
+    columns: ['id', 'org_id', 'project_id', 'area', 'days', 'usd', 'cost_usd', 'looked', 'cases'],
+    page: (tx, after, limit) => tx.named('privacy.export_t_studio_wrong_looks')<Row>`
+      select id, org_id, project_id, area, days, trim_scale(usd)::text as usd, trim_scale(cost_usd)::text as cost_usd, looked, cases
+      from studio_wrong_looks where org_id = ${tx.orgId} and (${id(after, 'id')}::uuid is null or id > ${id(after, 'id')}::uuid)
+      order by id limit ${limit}`,
+  },
+  studio_improvements: {
+    columns: ['id', 'org_id', 'project_id', 'area', 'group_id', 'is_own', 'ways', 'usd', 'cost_usd', 'ended', 'verdict'],
+    page: (tx, after, limit) => tx.named('privacy.export_t_studio_improvements')<Row>`
+      select id, org_id, project_id, area, group_id, is_own, ways, trim_scale(usd)::text as usd, trim_scale(cost_usd)::text as cost_usd, ended, verdict
+      from studio_improvements where org_id = ${tx.orgId} and (${id(after, 'id')}::uuid is null or id > ${id(after, 'id')}::uuid)
+      order by id limit ${limit}`,
+  },
+  // the change and the reason are encrypted: studio-improve-decisions.jsonl has them (studio/improve/privacy.ts)
+  studio_improve_decisions: {
+    columns: ['id', 'org_id', 'project_id', 'improvement_id', 'area', 'group_id', 'decision', 'version', 'decided_by', 'decided_at'],
+    page: (tx, after, limit) => tx.named('privacy.export_t_studio_improve_decisions')<Row>`
+      select id, org_id, project_id, improvement_id, area, group_id, decision, version, decided_by, decided_at
+      from studio_improve_decisions where org_id = ${tx.orgId} and (${id(after, 'id')}::uuid is null or id > ${id(after, 'id')}::uuid)
+      order by id limit ${limit}`,
+  },
   // EVL-4: without the secret that the ids of the cases are made with
   studio_test_sets: {
     columns: ['id', 'org_id', 'project_id', 'title', 'tests_kind', 'tests_id', 'owner_id', 'reading', 'created_by', 'created_at', 'updated_at'],

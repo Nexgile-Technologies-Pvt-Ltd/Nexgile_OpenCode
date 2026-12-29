@@ -212,6 +212,7 @@ import {
   STUDIO_TREND_LIMITS,
   STUDIO_CLASS_LIMITS,
   STUDIO_JUDGE_LIMITS,
+  STUDIO_IMPROVE_LIMITS,
   STUDIO_ROUND_LIMITS,
   STUDIO_TABLES_LIMITS,
   STUDIO_SKILL_LIMITS,
@@ -302,6 +303,7 @@ import { TRIAL_MODEL_BYTES, TRIAL_MODEL_CALLS } from '../../apps/platform-api/sr
 import { TRIAL_USUAL } from '../../apps/platform-api/src/studio/hosted/settings.ts'
 import { LINK_REQUESTS_PER_ADDRESS_MINUTE, LINK_REQUESTS_PER_MINUTE } from '../../apps/platform-api/src/studio/runtimes/link-routes.ts'
 import { OPEN_ORDERS, ORDER_DAYS } from '../../apps/platform-api/src/studio/runtimes/orders.ts'
+import { IMPROVE_LIMITS } from '../../packages/agent-spec/src/improve/index.ts'
 import { STUDIO_LINK_LIMITS, TRY_LIMITS } from '../../packages/agent-spec/src/studio-link/index.ts'
 import { GIT_RELAY_API_BODY_BYTES, GIT_RELAY_PER_ADDRESS_MINUTE, GIT_RELAY_PER_WORKSPACE_MINUTE } from '../../apps/platform-api/src/relay/workspace-git.ts'
 import { NOTION_CALLS_AT_ONCE } from '../../apps/platform-api/src/knowledge/connectors/notion.ts'
@@ -580,6 +582,7 @@ export const ROUTE_OWNERS: ReadonlyArray<readonly [pattern: string, owner: strin
   ['studio.testReports.*', 'QUA-6'],
   ['studio.judges.*', 'QUA-1'],
   ['studio.rounds.*', 'QUA-4'],
+  ['studio.improve.*', 'QUA-5'],
   ['studio.classes.*', 'FLW-6'],
   ['studio.systems.*', 'CNX-8'],
   ['studio.tables.*', 'DAT-4'],
@@ -2100,6 +2103,9 @@ function studioArea(): LimitArea {
       { what: 'Messages of a simulated user in one conversation, and what a round may cost at most', key: 'conversation; round', limit: `${num(STUDIO_ROUND_LIMITS.turns)}; US$${num(STUDIO_ROUND_LIMITS.usd)}`, window: '—', over: '400 `validation_failed`', owner: 'QUA-4' },
       { what: 'What the conversations of a round take in the database, and how long they are kept', key: 'round', limit: `${bytes(STUDIO_ROUND_LIMITS.storedBytes)}; ${num(STUDIO_ROUND_LIMITS.days)} days`, window: '—', over: 'the page says which conversations are there without their messages', owner: 'QUA-4' },
       { what: 'Characters with which a person says why a conversation is good or not', key: 'request', limit: num(STUDIO_ROUND_LIMITS.note), window: '—', over: '400 `validation_failed`', owner: 'QUA-4' },
+      { what: 'Days of real work that a look at what goes wrong goes back, ways that are tried for one change, and what a look or a change may cost at most', key: 'request', limit: `${num(STUDIO_IMPROVE_LIMITS.days)}; ${num(STUDIO_IMPROVE_LIMITS.ways)}; US$${num(STUDIO_IMPROVE_LIMITS.usd)}`, window: '—', over: '400 `validation_failed`', owner: 'QUA-5' },
+      { what: 'Looks at what goes wrong, and changes for one group of it, that are under way at the same time', key: 'project; group', limit: '1; 1', window: '—', over: '409 `conflict` (`under_way`)', owner: 'QUA-5' },
+      { what: 'Decisions about proposed changes that are kept, those that go with the next order, and characters with which a person says why not', key: 'project; order; request', limit: `${num(STUDIO_IMPROVE_LIMITS.decided)}; ${num(IMPROVE_LIMITS.refused)}; ${num(STUDIO_IMPROVE_LIMITS.why)}`, window: '—', over: 'the oldest one goes; those of the same group come first; 400 `validation_failed`', owner: 'QUA-5' },
       { what: 'Tables that Studio asks a Runtime to draft at once, entries that one check in a database is about, and how long the last draft is offered again', key: 'request; request; person and project', limit: `${num(STUDIO_TABLES_LIMITS.drafted)}; ${num(STUDIO_TABLES_LIMITS.checked)}; ${num(STUDIO_TABLES_LIMITS.lastHours)} h`, window: '—', over: '400 `validation_failed`; 422 `limit_reached` (`studio_tables_checked`); the draft is made again', owner: 'DAT-4' },
       { what: 'Locks that hold at the same time in a project of Studio, and those that ended and are kept', key: 'project', limit: `${num(STUDIO_LOCK_LIMITS.open)} and ${num(STUDIO_LOCK_LIMITS.ended)}`, window: '—', over: '422 `limit_reached` (`details.limit`: `studio_locks`); of those that ended the oldest go', owner: 'ORG-4' },
       { what: 'Characters of the reason of a lock, and of the words of whoever asks to unlock', key: 'request', limit: `${num(STUDIO_LOCK_LIMITS.reason)} each`, window: '—', over: '400 `validation_failed`', owner: 'ORG-4' },

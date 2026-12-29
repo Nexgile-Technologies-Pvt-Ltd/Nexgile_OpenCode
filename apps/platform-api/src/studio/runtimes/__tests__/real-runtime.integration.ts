@@ -5,7 +5,8 @@
  * It works a day with Studio, and a day without, on releases that people of Studio asked for, approved and signed (STU-8). Its settings have
  * nothing of Studio but the public half of the key that signs there. Everything that arrives here from it is kept and searched for what must
  * not leave the company. It also runs the tests of a draft that somebody starts in Studio (#1470), holds the rules of a unit (ORG-3) and the content rules of
- * the organisation (SAF-1), looks at a text that somebody tries with them (SAF-2), and gives a case of the company as a test (QUA-3).
+ * the organisation (SAF-1), looks at a text that somebody tries with them (SAF-2), gives a case of the company as a test (QUA-3), and
+ * makes the project better out of what went wrong in the company (QUA-5).
  *
  * Run by `bun run test:platform studio/runtimes/__tests__/real` with TEST_DATABASE_URL; it needs openssl.
  */
@@ -13,6 +14,7 @@ import { SQL } from 'bun'
 import { afterAll, beforeAll, expect, setDefaultTimeout, test } from 'bun:test'
 import { copyFileSync, writeFileSync } from 'node:fs'
 import { join, resolve } from 'node:path'
+import type { JsonObject } from '@nexgile/agent-runtime/contracts'
 import { refundFiles } from '@nexgile/agent-runtime/releases/testing'
 import { openStore, type Store } from '@nexgile/agent-runtime/store'
 import { COMPANY_SECRET, companyServer } from '@nexgile/agent-runtime/testing'
@@ -35,6 +37,7 @@ import { releasesWorld, textOf, type ReleasesWorld } from '../../releases/__test
 import { RELEASES } from '../../releases/list.ts'
 import { CLASSES, DIGEST, mailbox } from '../../classes/__tests__/classes-world.ts'
 import { classesKeeper } from '../../classes/measure.ts'
+import { groupsKeeper, improveKeeper } from '../../improve/told.ts'
 import { measurementKeeper } from '../../judges/measure.ts'
 import { roundKeeper } from '../../rounds/told.ts'
 import { reportKeeper } from '../../releases/test-runs.ts'
@@ -347,7 +350,7 @@ beforeAll(async () => {
   }
   link = new StudioLinkService({
     db: w.t.db, auditSink: w.deps.auditSink, places: w.deps.packagePlaces, objects: () => w.deps.objects, logger: createCapturingLogger({ env: 'test', version: 'test' }).logger, now: () => w.clock.now, enabled: () => true,
-    takesCases: (orgId) => w.deps.flags.isEnabled('studio.gaps.qua', { orgId }), releases: RELEASES, rules: rulesForRuntimes(orgRulesHold(w.deps.flags)), contentRules: contentRulesForRuntimes({ decryptForOrg: keys.decryptForOrg, isOn: () => true }), keepers: { tests: reportKeeper(keeping), judge: measurementKeeper({ ...keeping, ...keys }), simulate: roundKeeper, classify: classesKeeper({ ...keeping, ...keys }) }, ...keys,
+    takesCases: (orgId) => w.deps.flags.isEnabled('studio.gaps.qua', { orgId }), releases: RELEASES, rules: rulesForRuntimes(orgRulesHold(w.deps.flags)), contentRules: contentRulesForRuntimes({ decryptForOrg: keys.decryptForOrg, isOn: () => true }), keepers: { tests: reportKeeper(keeping), judge: measurementKeeper({ ...keeping, ...keys }), simulate: roundKeeper, classify: classesKeeper({ ...keeping, ...keys }), groups: groupsKeeper, improve: improveKeeper }, ...keys,
   })
   app = w.app({ deps: { studioLink: link } })
   openStudio()
@@ -1170,4 +1173,103 @@ test.skipIf(!hasOpenssl)('a case of the company becomes a test of the project: t
   expect([after.notPassed, after.result]).toEqual([[], 'passed'])
   expect(there.log.filter(({ level }) => level === 'error')).toEqual([])
   expect(await there.stop()).toBe(0)
+})
+
+const LETTER = `id: letter
+title: Answer a letter
+time_zone: Europe/Berlin
+case: { key: "\${input.number}" }
+triggers: [{ id: by-hand, kind: manual }]
+input: { type: object, properties: { number: { type: string, maxLength: 40 }, letter: { type: string, maxLength: 1000 } }, required: [number, letter] }
+steps:
+  - { id: write, title: Write the answer, kind: agent, agent: helper, with: { text: "\${input.letter}" } }
+  - { id: done, title: Done, kind: end, result: answered }
+output: { answer: "\${steps.write.output.text}" }
+deadline: 1d
+`
+test.skipIf(!hasOpenssl)('what went wrong in the company becomes a better version of the project: tried also when the program is killed, no word of a letter leaves, and nothing changes by itself', async () => {
+  if (!settings.includes('testDatabase:')) letTestsRun()
+  const before = settings
+  const made = (name: string) => `{ connection: own, model: ${name}, prices: { input: "1.00", output: "2.00" } }`
+  settings = settings.replace(/( {2}address: https:.*\n)(?: {2}orders: .*\n)?/, '$1  orders: [releases, tests]\n').replace(/features: \[[^\]]*\]/, 'features: [quality, signs]\n    improvesIn: try-out')
+    .replaceAll(/^ {4}(finance|try-out): \{ main: \{.*\}$/gm, (_, area: string) => `    ${area}: { main: ${made('made-up')}, judge: ${made('careful-3')} }`)
+  writeFileSync(settingsFile, settings)
+  await command('studio', 'leave')
+  const [NAME, FIX] = ['Does not say by which day to pay', 'Always say by which day an invoice has to be paid.']
+  model.script = ({ system, asked: [said = ''] }): { says: JsonObject } => {
+    if (system.startsWith('You make an agent better')) return { says: { ways: [{ why: 'It was never told to.', edits: [{ do: 'say', agent: 'helper', text: FIX }] }, { why: 'It is shorter.', edits: [{ do: 'say', agent: 'helper', text: 'Be exact.' }] }] } }
+    if (system.startsWith('Somebody wants to add a text')) return { says: { allows_more: false } }
+    if (system.startsWith('You read the names of groups')) return { says: { same: [] } }
+    if (system.startsWith('You read what was written')) return { says: { groups: [{ cases: [1, 2, 3], ...(said.slice(0, said.indexOf('The cases:')).includes(NAME) ? { group: 1 } : { name: NAME, cause: 'instructions' }) }] } }
+    if (system.startsWith('You check the work of another program')) return { says: { reason: 'It was looked at.', yes: said.includes('by the 14th') } }
+    return { says: { text: system.includes(FIX) ? 'Please pay by the 14th.' : 'We take care of all refunds.' } }
+  }
+  const { id, code, shown } = await makeRuntime('Nordstern III')
+  let there = await startRuntime()
+  expect(await pairWith(code)).toMatchObject({ code: 0, err: '' })
+  await untilShown('Studio hears of the areas', async () => (await shown()).areas.length === 3)
+
+  // ── three letters, and a person who is not content with the answers
+  const editor = await r.fresh(c.members.A.editor)
+  await r.m.save(project, [{ path: 'workflows/letter.yaml', content: LETTER }], [], editor)
+  const { digest } = await release('5.0.0')
+  const week = { endsAt: new Date(w.clock.now + 8 * DAY) }
+  const olga = await addPerson(there.program, 'Olga Personenname', { finance: ['operator', 'auditor'] }, week)
+  const administrator = await addPerson(there.program, 'Adele Personenname', { finance: ['administrator'] }, week)
+  const ask = async (who: TestCaller, method: string, path: string, body?: unknown) => {
+    const answer = await call(there.program, who, method, `/api/v1/areas/finance${path}`, body)
+    expect([path, answer.status < 300, answer.status < 300 || answer.body?.error]).toEqual([path, true, true])
+    return answer.body
+  }
+  await until('the Runtime has the list', async () => (await ask(olga, 'GET', '/studio/releases')).releases.some((one: { digest: string }) => one.digest === digest))
+  const { release: installed } = await ask(olga, 'POST', `/studio/releases/${digest}/install`)
+  await ask(administrator, 'PUT', '/identities/workflow/refund/refund', { sponsor: olga.id, until: new Date(w.clock.now + 90 * DAY).toISOString().slice(0, 10), connections: { ledgerly: 'ledgerly' } })
+  await ask(olga, 'POST', `/releases/${installed.id}/activate`, { reason: 'Geprüft von Olga' })
+  arrived.length = 0
+  for (const [number, letter] of ['Bis wann muss ich zahlen? Hans Kundenname', 'Wann ist die Rechnung fällig? hans.kundenname@kundenname.example', 'Nennen Sie mir den Tag. 0170 5551234'].entries()) {
+    const { runId } = await ask(olga, 'POST', '/workflows/letter/runs', { input: { number: `Brief-${number}`, letter } })
+    await until('the run is done', async () => (await ask(olga, 'GET', `/runs/${runId}`)).state === 'done')
+    await ask(olga, 'PUT', `/runs/${runId}/mark`, { good: false, why: `Hans Kundenname fragt nach dem Tag, und da steht keiner. (${number})` })
+  }
+
+  // ── an editor asks for the groups, and for a change
+  const improve = async (method: string, rest: string, status: number, body?: unknown) => {
+    const answer = await r.call(editor, method, project, `/improve${rest}`, body)
+    expect([rest, answer.status, answer.body.error]).toEqual([rest, status, undefined])
+    return answer.body
+  }
+  await untilShown('Studio hears where', async () => (await improve('GET', '', 200)).places.some((one: Record<string, any>) => one.runtimeId === id && one.area === 'finance' && one.isThere && one.hasPackage))
+  await improve('POST', '/looks', 201, { runtimeId: id, area: 'finance', days: 14, usd: '1' })
+  await untilShown('the groups', async () => (await improve('GET', '', 200)).look !== null)
+  const { look, newestVersion } = await improve('GET', '', 200)
+  expect(look.report).toMatchObject({ end: 'all', looked: { mark: 3 }, groups: [{ name: NAME, cause: 'instructions', cases: 3, agent: 'helper' }] })
+  const { id: changeId } = await improve('POST', '/changes', 201, { lookId: look.id, group: look.report.groups[0].id, version: newestVersion, ways: 2, usd: '2' })
+  // the program is killed while it tries them, and another one goes on where it was
+  await untilShown('it is being tried', async () => (await improve('GET', `/changes/${changeId}`, 200)).tried !== null)
+  await there.stop('SIGKILL')
+  await pass(2 * MINUTE)
+  there = await startRuntime()
+  await untilShown('it is over', async () => ['done', 'failed'].includes((await improve('GET', `/changes/${changeId}`, 200)).change.state), 90_000)
+  const over = await improve('GET', `/changes/${changeId}`, 200)
+  expect(over).toMatchObject({ change: { state: 'done', ended: 'all', verdict: 'better', message: null }, isOutdated: false, files: [{ path: 'agents/helper.yaml' }], tried: { best: 0, ways: [{ why: 'It was never told to.' }, {}] } })
+  expect(over.tried.before.map(({ result }: { result: string }) => result)).toEqual(['not_good', 'not_good', 'not_good'])
+  expect(over.tried.ways[0].runs.map(({ result }: { result: string }) => result)).toEqual(['good', 'good', 'good'])
+
+  // ── nothing changed by itself. A person takes it over, and it is a version like any other, whose tests run in the same Runtime
+  expect((await r.files(project)).version).toBe(newestVersion)
+  expect(await improve('POST', `/changes/${changeId}/take`, 200, { newestVersion })).toMatchObject({ decision: 'taken', version: newestVersion + 1 })
+  expect(textOf((await r.files(project)).files, 'agents/helper.yaml')).toContain(FIX)
+  const { status } = await r.call(editor, 'POST', project, '/test-runs', { version: newestVersion + 1, runtimeId: id, area: 'try-out' })
+  expect(status).toBe(201)
+  await untilShown('the report came', async () => ['done', 'failed'].includes((await r.page(project)).tests.last!.state), 90_000)
+  expect((await r.page(project)).tests.last).toMatchObject({ state: 'done', message: null })
+
+  // ── only names of groups, numbers and the change have left the company
+  const all = arrived.map(({ text }) => text).join('\n')
+  expect(all).toContain(NAME)
+  for (const word of ['Hans', 'Kundenname', 'kundenname', '5551234', 'Rechnung', 'Bis wann', 'keiner', 'Brief-', 'Olga', 'Adele', 'Personenname', 'nordstern.test']) expect([word, all.includes(word)]).toEqual([word, false])
+  expect(there.log.filter(({ level }) => level === 'error')).toEqual([])
+  expect(await there.stop()).toBe(0)
+  settings = before
+  writeFileSync(settingsFile, settings)
 })

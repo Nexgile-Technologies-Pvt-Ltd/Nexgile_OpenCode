@@ -32,9 +32,20 @@ export async function wordsOfCase({ content, ...options }: CaseWordsOptions, are
   if (!run) return null
   const lines = (await linesOf(options, areaId, { ...row, runId, caseId: run.caseId })).map(oneLine).filter((line) => line !== '')
   if (lines.length === 0) return null
-  const found = await content.check<JsonObject>({ areaId, caseId: run.caseId, about: { run: runId }, place: 'to_model', value: { text: shorten(lines.join('\n'), '', MOST_CHARS, false).text } }, signal)
+  const { text } = shorten(lines.join('\n'), '', MOST_CHARS, false)
+  const where = { areaId, caseId: run.caseId }
+  const found = await content.check<JsonObject>({ ...where, about: { run: runId }, place: 'to_model', value: { text } }, signal)
   if (found.verdict !== 'pass') return null
-  return { text: (found.value as unknown as { text: string }).text, hasOrder: found.marks.some(({ kind }) => ORDER_MARKS.includes(kind as OrderMark)) }
+  return { text: (found.value as unknown as { text: string }).text, hasOrder: await speaksToModel({ content }, where, text, signal) }
+}
+
+/**
+ * Whether somebody speaks to a model in a text of a case, such as in the letter with which it began, whatever the area does with such a text. It is
+ * looked for only in what comes from outside, and nothing else is looked for here.
+ */
+export async function speaksToModel({ content }: Pick<CaseWordsOptions, 'content'>, where: { areaId: string; caseId: string }, text: string, signal: AbortSignal): Promise<boolean> {
+  const { marks } = await content.check<JsonObject>({ ...where, place: 'from_outside', hides: [], onlyHere: true, value: { text } }, signal)
+  return marks.some(({ kind }) => ORDER_MARKS.includes(kind as OrderMark))
 }
 
 type OfRun = WrongCaseRow & { runId: string; caseId: string }
