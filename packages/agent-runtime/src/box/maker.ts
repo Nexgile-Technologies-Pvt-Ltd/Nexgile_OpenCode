@@ -11,6 +11,8 @@ export interface OpenBox {
   readonly name: string
   /** What the first program of the box says. It ends when the box does. */
   readonly output: AsyncIterable<Uint8Array>
+  /** It has a network, which only a rule outside of it closes. Then it gets nothing before it has said that the network is closed. */
+  readonly hasNetwork?: boolean
   /** Resolves when the box has taken it. It never rejects: what a dead box did not take is seen at its output. */
   write(bytes: Uint8Array): Promise<void>
   /** Ends it, whatever it does, and takes away everything of it. `outOfMemory`: the machine had ended it for its memory. */

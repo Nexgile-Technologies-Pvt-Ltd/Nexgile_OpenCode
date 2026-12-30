@@ -30,6 +30,15 @@ MOST_DEPTH = 8
 PIECE = 64 * 1024
 LOOK_SECONDS = 0.05
 PROXY_PORT = 8118
+# where every pod reaches its cluster for as long as its network is open: Kubernetes writes it into the environment of each one
+CLUSTER = ("KUBERNETES_SERVICE_HOST", "KUBERNETES_SERVICE_PORT")
+# and two of the places of the daily trial (packages/agent-runtime/src/box/probe.ts), should the cluster itself answer nobody
+PLACES = (("1.1.1.1", 443), ("169.254.169.254", 80))
+# so long nothing may have come through before the network counts as closed. The slowest network that we know closes a new pod after one second
+CLOSED_SECONDS = 2.0
+OPEN_SECONDS = 30.0
+TRY_SECONDS = 1.0
+TRY_EVERY_SECONDS = 0.1
 # where the image of a box with a browser has the program that drives it (infra/agent-runtime/browser)
 DRIVER = "/box/drive.ts"
 # the same for a browser that stays open (infra/agent-runtime/browser/computer.ts): it gets its acts line by line, for as long as the box lives
@@ -69,6 +78,48 @@ class Frames:
             body = bytes(self.kept[4 + size:end])
             del self.kept[:end]
             yield head, body
+
+
+def network():
+    """What this box says of its network before any program is in it. None: it has none, as in Docker. Else "closed" or "open".
+
+    In a cluster a box has a network, and a rule of the cluster closes it. Some clusters begin to keep that rule only when the box is already
+    there, and let everything through until then. So it is tried out, and not believed. A refusal counts as closed: some networks answer like
+    that for what they do not let through.
+    """
+    host, port = (os.environ.get(name) for name in CLUSTER)
+    if not host or not port:
+        return None
+    places = [(host, int(port)), *PLACES]
+    began = last_open = time.monotonic()
+    tries = []
+    try:
+        while True:
+            now = time.monotonic()
+            if now - last_open >= CLOSED_SECONDS:
+                return "closed"
+            if now - began >= OPEN_SECONDS:
+                return "open"
+            for place in places:
+                line = socket.socket(socket.AF_INET6 if ":" in place[0] else socket.AF_INET, socket.SOCK_STREAM)
+                tries.append((now, line))
+                line.setblocking(False)
+                line.connect_ex(place)
+            time.sleep(TRY_EVERY_SECONDS)
+            for one in list(tries):
+                since, line = one
+                try:
+                    line.getpeername()
+                    last_open = time.monotonic()
+                except OSError:
+                    # not there yet, or refused
+                    if time.monotonic() - since < TRY_SECONDS:
+                        continue
+                line.close()
+                tries.remove(one)
+    finally:
+        for _, line in tries:
+            line.close()
 
 
 def pids():
@@ -488,8 +539,10 @@ def answer(code, broke, before, limits):
 def main():
     # nobody of the same user may look into this program or write to its output
     ctypes.CDLL(None).prctl(4, 0, 0, 0, 0)
-    # the first program of a box gets no signal that it does not ask for, and Python asks for this one
-    signal.signal(signal.SIGINT, lambda *_: None)
+    # What runs in the box may send signals to this program. The kernel of a machine keeps those from its first program that it does not ask for, and
+    # that of gVisor passes them on. A program that is started later has none of these answers
+    for number in (signal.SIGHUP, signal.SIGINT, signal.SIGQUIT, signal.SIGALRM, signal.SIGTERM, signal.SIGUSR1, signal.SIGUSR2):
+        signal.signal(number, lambda *_: None)
     os.makedirs(RUN, mode=0o700, exist_ok=True)
     frames = Frames()
     failed = None
@@ -499,7 +552,8 @@ def main():
             return
         for head, body in frames.add(piece):
             if head["do"] == "hello":
-                say({"is": "ready"})
+                found = network()
+                say({"is": "ready", **({"network": found} if found else {})})
             elif head["do"] == "file":
                 try:
                     put_file(head["name"], body)

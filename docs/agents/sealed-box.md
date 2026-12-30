@@ -87,7 +87,9 @@ The service is the program of the Runtime with another command, `boxes serve`, a
 The [chart of the Runtime](install.md) brings the service. A box is a pod in a name space for boxes alone, in which the network is closed and Kubernetes takes no pod with rights. The service may make and delete pods there and has no right anywhere else.
 
 1. The cluster needs **gVisor** on some of its nodes, and a RuntimeClass that leads to it. Google GKE has it as "GKE Sandbox". On other clusters, [put it on a group of nodes](https://gvisor.dev/docs/user_guide/containerd/quick_start/). `kubectl get runtimeclass` then names `gvisor`.
-2. The **network** of the cluster has to keep the rules of pods (NetworkPolicy). Calico and Cilium do, others only when that is turned on. You need not take our word for it: when the network does not, the trial at the start finds the hole, and no code runs.
+2. The **network** of the cluster has to keep the rules of pods (NetworkPolicy). Calico and Cilium do, others only when that is turned on. You need not take our word for it: when the network does not, no code runs, and the service says so.
+
+   Some networks close a new pod only a moment after it has started, and let everything through until then. So each box looks for itself: it tries to reach the cluster, the internet and the address where a cloud machine asks for its rights, and says that it is ready only when nothing has come through for two seconds. No program and no file of a case is in it before. On Amazon EKS, let new pods [start closed](https://docs.aws.amazon.com/eks/latest/userguide/cni-network-policy-configure.html) all the same (`NETWORK_POLICY_ENFORCING_MODE: strict`), because the other pods of the cluster do not look for themselves. In that mode each pod of the cluster needs a rule for what it may reach.
 3. Make a key, and put it into the Secret with the files of the Runtime:
 
    ```sh
@@ -225,7 +227,7 @@ Measured on 28 December 2026 on a machine with 4 processors, with Docker and not
 | A new box for each | 0.18 s | 0.13 s |
 | 50 programs at the same moment (`most: 50`), each at work for some seconds | 5.7 s | 3.1 s |
 
-While these 50 programs took all processors, the Runtime on the same machine answered each request within 10 ms. In a cluster a new box is a new pod, which takes a second or two. So let some wait there: `warm: 5`.
+While these 50 programs took all processors, the Runtime on the same machine answered each request within 10 ms. In a cluster a new box is a new pod, and it looks at its network for two seconds before it takes a program, so it is there after about three seconds. So let some wait there: `warm: 5`.
 
 ## When something is wrong
 
@@ -235,7 +237,8 @@ While these 50 programs took all processors, the Runtime on the same machine ans
 | `Docker has no runtime "runsc"` | Install gVisor, or name its runtime in `docker.gvisor` |
 | `The image of the box is not there and cannot be loaded` | Load it by hand with `docker pull`, and look at what that says. A registry of your own may need a login |
 | `The disk of Docker is full` | Make room, for example with `docker system prune`. The service looks again every 15 seconds and goes on by itself |
-| `The walls of the box have a hole` | It names what could be reached. In a cluster, the network does not keep the rules of pods: take a network that does |
+| `The walls of the box have a hole` | It names what could be reached, or says that the network of a new box stayed open. In a cluster, the network does not keep the rules of pods: take a network that does |
+| `The box does not say whether its network is closed` | The image of the box is older than the service. Take both from the same release |
 | `The boxes are said to run in gVisor, and they do not` | The runtime of that name is another program |
 | `All boxes are at work, and none became free in time` | More boxes (`most`) or a longer wait |
 

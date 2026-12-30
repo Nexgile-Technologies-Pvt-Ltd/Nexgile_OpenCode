@@ -229,10 +229,11 @@ export class BoxKeeper implements Boxes {
     const stop = () => void this.takeAway(session)
     until.addEventListener('abort', stop, { once: true })
     try {
-      if (await session.isReady()) return session
+      const why = await session.whyNotReady()
+      if (why === null) return session
       this.takeAway(session)
       until.throwIfAborted()
-      throw new NoBox('A new box ended before it began.')
+      throw new NoBox(why)
     } finally {
       until.removeEventListener('abort', stop)
     }

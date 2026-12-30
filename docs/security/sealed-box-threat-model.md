@@ -19,7 +19,7 @@ The Runtime decides whether a program may run at all, and writes down that it di
 
 | What a program tries | What holds it | Shown by |
 | --- | --- | --- |
-| Send data of the case out, or call home | The box has no network: in Docker none at all (`NetworkMode: none`), in a cluster the network rule of the chart and no name service. Sites that a call names go through a pipe to the service, which looks at the name, the port and the address behind the name each time. Names that are not on the list are not even asked for, because a question to a name server can carry data | 17 attacks in `attacks.ts`, among them the internet over both versions, DNS, ICMP, raw packets, vsock and abstract sockets |
+| Send data of the case out, or call home | The box has no network: in Docker none at all (`NetworkMode: none`), in a cluster the network rule of the chart and no name service. A box in a cluster takes in no program and no file before it has seen from the inside that its network is closed. Sites that a call names go through a pipe to the service, which looks at the name, the port and the address behind the name each time. Names that are not on the list are not even asked for, because a question to a name server can carry data | 17 attacks in `attacks.ts`, among them the internet over both versions, DNS, ICMP, raw packets, vsock and abstract sockets, and the test in a cluster whose rule comes only after the box |
 | Reach the company's systems from the inside | As above. An address in the company's network is refused also when an allowed name leads there, and the address that was looked at is the one that is called | the test of the named sites |
 | Get the rights of the machine or the cloud | No address of the metadata service, no rights file of the cluster (`automountServiceAccountToken: false`), no socket of Docker, a user of its own without any capability, `no-new-privileges`, a file system that is only read | attacks on files and rights |
 | Break the kernel of the machine | **gVisor:** the program speaks to a kernel of its own, written in a safe language, and that one speaks to the machine with few calls. **Container without rights:** a list of allowed kernel calls that is shorter than Docker's own: no new name spaces, no `bpf`, `io_uring`, `userfaultfd`, `ptrace`, keys or modules. Code of an agent never runs in this second way | attacks on rights, in both ways |
@@ -33,7 +33,11 @@ The Runtime decides whether a program may run at all, and writes down that it di
 
 **The walls are tried where they stand.** At each start and every day, our own program tries 20 of these ways from the inside, on this machine, before other code runs. One that is open turns all code off, and the service says which one it was.
 
-**What the attacks have found so far.** Every pod gets a folder for memory that programs share, `/dev/shm`, with 64 MB beside its limits. It was open in a cluster and is closed now. No other of the ways was open, in none of the three places: a container without rights, gVisor in Docker, and gVisor in a cluster.
+**What the attacks have found so far.** Every pod gets a folder for memory that programs share, `/dev/shm`, with 64 MB beside its limits. It was open in a cluster and is closed now.
+
+In a cluster of kind on GitHub's machines, three attacks on the network came through ([#2110](https://github.com/Nexgile-Technologies-Pvt-Ltd/Nexgile_OpenCode/issues/2110)). The network of that cluster writes the list of the pods that it closes at most once a second, and lets every other pod through, so a new box was open for up to a second. Now each box tries to reach the cluster itself and two places of the trial, and is ready only when nothing has come through for two seconds. When its network is still open after 30 seconds, the service runs no code and says why.
+
+No other of the ways was open, in none of the three places: a container without rights, gVisor in Docker, and gVisor in a cluster.
 
 **What if the service itself is taken over?** Whoever controls it is an administrator of its machine, or can make pods in its name space. That is why it is a program of its own: it has no address of the database, no secret of a system, no case, and the Runtime believes it no more than a box. In a cluster its rights end at the name space of the boxes.
 
@@ -79,6 +83,7 @@ An agent can work on [a computer of its own](../agents/computer.md): the same br
 
 - **A mistake in gVisor or in the kernel of the machine** can open the box. Keep both up to date. Run boxes on machines that do nothing else.
 - **Without gVisor**, one mistake in the kernel of the machine is enough. That way is for code of your own people. `boxes state` says which way is in use.
+- **A network that opens again.** A box in a cluster looks at its network before it takes a program, and not while the program runs. A network that lets packets through when it has too much to do, or that starts again without its rules, opens a box that is at work. Where that matters, take the way with Docker: there a box has no network.
 - **Side channels.** Two boxes on one processor can learn something about each other by measuring time. We do not hold that. Who needs more gives the boxes a machine of their own, or runs one at a time (`most: 1`).
 - **What a named site does with what it gets.** A program that may reach `prices.example.com` can send it everything that it has. Name only sites that may hear the data of the case.
 - **The result can be wrong.** The box holds a program back. It does not check that the program calculates what somebody wanted. Rules, limits and approvals stand behind it, as behind every other step.

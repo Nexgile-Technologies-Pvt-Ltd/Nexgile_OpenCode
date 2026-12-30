@@ -38,7 +38,8 @@ function whyRefused({ spec }: MadeUpPod): string | null {
 const open: Array<() => unknown> = []
 afterEach(() => Promise.all(open.splice(0).map((close) => close())))
 
-function clusterOf(maker: MadeUpMaker) {
+function clusterOf(maker: MadeUpMaker, network: MadeUpMaker['network'] = 'closed') {
+  maker.network = network
   const pods = new Map<string, MadeUpPod>()
   const cluster = { pods, seen: [] as MadeUpPod[], phase: 'Running', waiting: null as null | { reason: string; message: string }, unschedulable: null as string | null, rights: true, token: TOKEN, asked: [] as string[], oom: false }
   const refuse = (status: number, message: string) => Response.json({ kind: 'Status', status: 'Failure', message }, { status })
@@ -152,6 +153,26 @@ test.each<[string, (cluster: ReturnType<typeof clusterOf>['cluster']) => void, R
   expect(await second.run(callOf('x'))).toMatchObject({ kind: 'refused', code: 'no_box' })
   await second.stop()
   expect(own.pods.size).toBe(0)
+})
+
+test.each([
+  ['open', /^The walls of the box have a hole\. Its network was still open after 30 seconds/],
+  [null, /^The box does not say whether its network is closed\. Its image is older than this service/],
+] as const)('a pod that says of its network: %p. No program comes into it, and the reason is said', async (network, why) => {
+  const ran: string[] = []
+  const maker = new MadeUpMaker((call, box) => (ran.push(call.program), prints(call, box)))
+  const { cluster, keeper } = keeperOf(maker)
+  await until(() => keeper.state.way === 'gvisor')
+  // the first trial is over, and its pod was closed. Those that come after it are not
+  maker.network = network
+  expect(await keeper.run(callOf('secret'))).toMatchObject({ kind: 'refused', code: 'no_box', message: expect.stringMatching(why) })
+  expect(keeper.state).toMatchObject({ way: null, why: expect.stringMatching(why) })
+  expect(ran).toEqual([])
+  // and it goes on by itself when the network keeps its rules again
+  maker.network = 'closed'
+  await until(() => keeper.state.way === 'gvisor')
+  expect(await keeper.run(callOf('hello'))).toMatchObject({ kind: 'ended', output: 'hello' })
+  await until(() => cluster.pods.size === 0)
 })
 
 test('a program that needs too much memory, and a pod that goes away in the middle', async () => {
