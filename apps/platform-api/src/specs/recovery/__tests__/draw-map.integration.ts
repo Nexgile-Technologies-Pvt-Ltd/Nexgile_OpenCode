@@ -456,6 +456,42 @@ describe('when something goes wrong', () => {
     expect(await overviews(p)).toHaveLength(1)
   })
 
+  test('one that is stopped, or taken over because it was slow, while it is drawn writes nothing any more', async () => {
+    const real = runMapEnv(x.w.deps)
+    /** Draws, and does this after it claimed the map and before it reads the code. */
+    const drawnWith = async (id: string, between: () => Promise<unknown>) => {
+      let isBetween = true
+      const personScope: RunMapEnv['personScope'] = async (...args) => {
+        if (isBetween) {
+          isBetween = false
+          await between()
+        }
+        return real.personScope(...args)
+      }
+      return drawRunMap({ ...real, personScope }, x.A, id)
+    }
+    const answered = async () => {
+      const p = await x.project()
+      await x.connect(p, 'shop')
+      const id = await started(p)
+      await x.w.t.admin`update recovery_runs set map = ${{ ...(await mapRow(id)), state: 'answered' }}::jsonb where id = ${id}`
+      return { p, id }
+    }
+    const stopped = await answered()
+    expect(await drawnWith(stopped.id, () => x.ok(P.editor, 'POST', `${at(stopped.p)}/${stopped.id}/stop`))).toBe(false)
+    expect([await overviews(stopped.p), (await mapRow(stopped.id)).state]).toEqual([[], 'answered'])
+
+    const slow = await answered()
+    let second: unknown
+    expect(await drawnWith(slow.id, async () => {
+      x.w.clock.now += DRAW_LEASE_MS + 1
+      expect(await drawRunMap(real, x.A, slow.id)).toBe(true)
+      second = await mapRow(slow.id)
+    })).toBe(false)
+    expect(await overviews(slow.p)).toHaveLength(1)
+    expect(await mapRow(slow.id)).toEqual(second as never)
+  })
+
   test('an overview that somebody makes in this moment gets suggestions, and stays as they wrote it', async () => {
     const p = await x.project()
     await x.connect(p, 'shop')
