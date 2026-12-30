@@ -31,6 +31,7 @@ import { SettingsError, type AreaSettings, type Settings } from '../settings.ts'
 import { SharedTime, TestClock } from './clock.ts'
 import { basesOf, furnishBase, type TestBase } from './bases.ts'
 import { type Shelf, TestDocuments } from './documents.ts'
+import { OneWait } from './one-wait.ts'
 import { TestPages } from './pages.ts'
 import { type Tested, TestReleases, throwawayKey, type TestKey } from './release.ts'
 import { openRunsOf, ProgramRoom } from './room.ts'
@@ -179,7 +180,7 @@ export class ProgramBench implements Bench {
   /** The models of the area, for whoever judges or plays beside the agents. A request names no area. */
   readonly asked: Pick<ModelClient, 'call'> = {
     call: async (request, signal, watch) => {
-      if (!this.running) await this.inTurn(async () => this.running ?? (await this.begin(null)))
+      if (!this.running) await this.inTurn(async (turn) => this.running ?? (await this.begin(null, turn)))
       const { program, judgeArea } = this.running!
       return await program.runtime.models.call({ ...request, areaId: judgeArea }, signal, watch)
     },
@@ -208,6 +209,9 @@ export class ProgramBench implements Bench {
   /** What the vendors called their models, by the role that asked, and by its level where it has some: `main easy`. */
   private readonly versions = new Map<string, string>()
   private last: Promise<unknown> = Promise.resolve()
+  /** How many have asked for a turn until now. */
+  private turns = 0
+  private readonly wait: OneWait
   /** The areas of an earlier bench stay in the database, with everything that happened in them. */
   private readonly prefix = `${AREAS}${crypto.randomUUID().slice(0, 8)}-`
   private areas = 0
@@ -220,6 +224,7 @@ export class ProgramBench implements Bench {
     private readonly options: ProgramBenchOptions = {},
   ) {
     this.area = areaIn(settings)
+    this.wait = new OneWait(options.waitForDatabaseMs)
     this.connections = this.area.connections.filter(({ kind, test }) => test !== undefined && !IN_TEST.has(kind))
   }
 
@@ -299,7 +304,7 @@ export class ProgramBench implements Bench {
     // whoever takes the turn hears of it
     prepared.catch(() => {})
     // in the order in which the tests come: one with a time of its own must not overtake those for which it is now
-    const { archive, inTest, workflow, outputOf, functions, others, before, areaId, program: { runtime }, time, inbox, people, leave } = await this.inTurn(async () => ({ ...(await prepared), ...(await this.place(test.at === undefined ? null : new Date(test.at))) }))
+    const { archive, inTest, workflow, outputOf, functions, others, before, areaId, program: { runtime }, time, inbox, people, leave } = await this.inTurn(async (turn) => ({ ...(await prepared), ...(await this.place(test.at === undefined ? null : new Date(test.at), turn)) }))
     try {
       const own = recordedConnections(pkg, test)
       const answered = [...own, ...(others.releases.length > 0 ? [ANSWERS_OF_THE_TEST] : [])]
@@ -426,7 +431,7 @@ export class ProgramBench implements Bench {
   // --- The program ----------------------------------------------------------------------------------------------------------------------------
 
   /** An area at the right time. Only in turn, so that nobody comes in while the program starts anew. */
-  private async place(at: Date | null): Promise<Running & { areaId: string; leave(): void }> {
+  private async place(at: Date | null, turn: number): Promise<Running & { areaId: string; leave(): void }> {
     for (;;) {
       const wanted = at ?? new Date()
       const now = this.running?.time.clock.now().getTime() ?? 0
@@ -436,7 +441,7 @@ export class ProgramBench implements Bench {
       // nobody's time is set while they are at work
       if (this.inside > 0) await this.empty.promise
       else if (this.running && this.running.free.length > 0 && isEarly) this.running.time.set(wanted)
-      else await this.begin(at)
+      else await this.begin(at, turn)
     }
     const running = this.running!
     const leaveTime = running.time.enter()
@@ -456,8 +461,12 @@ export class ProgramBench implements Bench {
     }
   }
 
-  private async begin(at: Date | null): Promise<void> {
+  private async begin(at: Date | null, turn: number): Promise<void> {
     await this.stop()
+    this.running = await this.wait.start(turn, () => this.turns, (waitForDatabaseMs) => this.programAt(at, waitForDatabaseMs))
+  }
+
+  private async programAt(at: Date | null, waitForDatabaseMs: number): Promise<Running> {
     const { rooms = ROOMS, workers, around: _, ...options } = this.options
     const { settings, area } = this
     const areas = Array.from({ length: rooms + 1 }, () => `${this.prefix}${++this.areas}`)
@@ -478,9 +487,9 @@ export class ProgramBench implements Bench {
       models: { ...settings.models, areas: Object.fromEntries(areas.map((id) => [id, settings.models.areas[area.id] ?? {}])), areaConnections: Object.fromEntries(areas.map((id) => [id, settings.models.areaConnections?.[area.id] ?? {}])) },
       areas: areas.map((id) => ({ ...area, id, name: id, features, connections: this.connections, files: { ...area.files, linkMinutes: area.files.linkMinutes ?? LINK_MINUTES }, events: [], releasesFolder: null, documentsFolder: null, roles: {} })),
     }
-    const program = await startProgram(own, { ...options, pictureModels: new MadeUpPictures(), computers: this.pages.computers, connectionsIn: 'database', clock, insteadOf: (id, name, connector) => this.shelves.get(id)?.get(name)?.around?.(connector) ?? connector, aroundCalls: this.aroundCalls, addressNow: () => `${this.running!.program.url}${settings.address.path}`, aroundFunctions: this.aroundFunctions, aroundRuns: this.aroundRuns, aroundModels: this.aroundModels, workerTimes: TIMES_IN_TESTS, followTimes: TASKS_IN_TESTS, documentsFetch: this.documents.fetch, web: this.pages.web, inTest: (area, installed) => this.started.get(area)?.(installed) ?? installed, parts: partsOf })
+    const program = await startProgram(own, { ...options, waitForDatabaseMs, pictureModels: new MadeUpPictures(), computers: this.pages.computers, connectionsIn: 'database', clock, insteadOf: (id, name, connector) => this.shelves.get(id)?.get(name)?.around?.(connector) ?? connector, aroundCalls: this.aroundCalls, addressNow: () => `${this.running!.program.url}${settings.address.path}`, aroundFunctions: this.aroundFunctions, aroundRuns: this.aroundRuns, aroundModels: this.aroundModels, workerTimes: TIMES_IN_TESTS, followTimes: TASKS_IN_TESTS, documentsFetch: this.documents.fetch, web: this.pages.web, inTest: (area, installed) => this.started.get(area)?.(installed) ?? installed, parts: partsOf })
     const { store, record, engine, content, log, outside } = program.runtime
-    this.running = { program, judgeArea, free, startMs: clock.now().getTime() - began, people: new Map(), inbox: new InboxClockwork({ store, record, engine, content, clock, log, outside: outside.parts }, { mail: null }), time: new SharedTime(clock, () => (engine.clockWasSet(), workers?.timeWentOn())) }
+    return { program, judgeArea, free, startMs: clock.now().getTime() - began, people: new Map(), inbox: new InboxClockwork({ store, record, engine, content, clock, log, outside: outside.parts }, { mail: null }), time: new SharedTime(clock, () => (engine.clockWasSet(), workers?.timeWentOn())) }
   }
 
   /** Around each call of the program: what a write changes belongs to its attempt. */
@@ -544,8 +553,9 @@ export class ProgramBench implements Bench {
     this.shelves.clear()
   }
 
-  private inTurn<T>(work: () => Promise<T>): Promise<T> {
-    const mine = this.last.then(work)
+  private inTurn<T>(work: (turn: number) => Promise<T>): Promise<T> {
+    const turn = ++this.turns
+    const mine = this.last.then(() => work(turn))
     this.last = mine.catch(() => {})
     return mine
   }

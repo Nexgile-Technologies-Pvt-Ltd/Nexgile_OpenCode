@@ -84,7 +84,8 @@ test(`${RUNS} runs are judged once each, while ${PROGRAMS} programs are killed $
       await aQuarterLater()
     }
     return (await count('judged')) === RUNS
-  }, 30_000).catch(async (error: Error) => {
+    // a program looks every 30 seconds: when none has taken the sample before the database goes away, as on a busy machine, all of it comes only then
+  }, 90_000).catch(async (error: Error) => {
     const stood = await t.owner`select state, problem, tries, count(*)::int as n, sum(held_usd)::text as held, max(next_at) as next from quality_runs group by 1, 2, 3`
     throw new Error(`${error.message}: ${JSON.stringify([stood, await spent(), [...running].map(({ child, lines }) => [child.exitCode, lines.filter(({ level }) => level !== 'info').slice(-4)])])}`)
   })

@@ -10,15 +10,20 @@
  * Run by `bun run test:platform` with TEST_DATABASE_URL.
  */
 import { afterAll, beforeAll, beforeEach, describe, expect, setDefaultTimeout, test } from 'bun:test'
+import type { OrgTx } from '@nexgile/db'
 import { FlagService, staticFlagSource } from '../../flags/flags.ts'
-import { readableKnowledgeFiles } from '../authz.ts'
+import type { ApiError } from '../../http/errors.ts'
+import { knowledgeFileScope, readableKnowledgeFiles } from '../authz.ts'
 import { ConnectorError } from '../connectors/connector.ts'
 import { READERS_JOB } from '../queue.ts'
 import { startDueReadings } from '../readers/daily.ts'
 import { CHECKED_FILES_MAX } from '../readers/fresh.ts'
+import { createPgKnowledgeRetriever } from '../retrieve.ts'
+import { find } from '../tree/place.ts'
+import { placeTree } from '../tree/store.ts'
 import { app, asked, by, closed, convert, copied, doc, dueIn, finds, groupsRead, jobs, kept, later, listed, m, makeDue, newSourceSystem, only, opens, org, readersDeps, reads, run, says, switches, team, them } from './source-readers-world.ts'
 import { MemoryConnector } from './memory-connector.ts'
-import { A, B, clearSources, connected, connection, depsWith, files, items, log, now, openSyncWorld, P, start, sync, w } from './sync-world.ts'
+import { A, B, clearSources, connected, connection, depsWith, files, items, log, now, openSyncWorld, P, project, start, sync, w } from './sync-world.ts'
 
 setDefaultTimeout(60_000)
 
@@ -30,6 +35,16 @@ afterAll(async () => {
 })
 
 beforeEach(() => newSourceSystem())
+
+/** This transaction, in which somebody else's answer has asked the source by the time that it looks how old a file's readers are. */
+function meanwhile(tx: OrgTx, other: () => Promise<unknown>): OrgTx {
+  let once: Promise<unknown> | null = null
+  const named = ((name: string) => {
+    const query = tx.named(name)
+    return name === 'knowledge.readers.to_check' ? async (...args: Parameters<typeof query>) => (await (once ??= other()), query(...args)) : query
+  }) as OrgTx['named']
+  return Object.create(tx, { named: { value: named } }) as OrgTx
+}
 
 // ── with the copy ────────────────────────────────────────────────────────────
 
@@ -285,6 +300,33 @@ describe('before an answer', () => {
     says({ pay: only(them('editor')), plan: only(them('editor'), them('viewer')) })
     const [a, b, c] = await Promise.all([finds(P.editor), finds(P.viewer), finds(P.viewer)])
     expect([a!.names, b!.names, c!.names]).toEqual([['pay.md', 'plan.md'], ['plan.md'], ['plan.md']])
+  })
+
+  test('a file that the source takes away between the look at its readers and the look at their age: by no way is it shown once more', async () => {
+    m.put(doc('pay'), doc('plan'))
+    const both = only(them('editor'), them('viewer'))
+    says({ pay: both, plan: both })
+    const { sourceId, ids } = await copied()
+    const files = Object.entries(ids)
+    const ways: Record<string, (tx: OrgTx) => Promise<string[]>> = {
+      search: async (tx) => (await createPgKnowledgeRetriever().answer(tx, { viewerId: P.viewer.userId, projectId: project, query: 'kingfisher', limit: 20 })).hits.map(({ name }) => name),
+      'a list that names files': async (tx) => [...(await readableKnowledgeFiles(tx, P.viewer.userId, Object.values(ids))).values()].map(({ name }) => name),
+      'the file itself': async (tx) => (await Array.fromAsync(files, async ([name, id]) => ((await knowledgeFileScope(tx, P.viewer.userId, id)) ? [`${name}.md`] : []))).flat(),
+      'its place in the tree': async (tx) => {
+        const tree = await placeTree(tx, project)
+        return (await Array.fromAsync(files, ([name, id]) => find(tx, project, tree, { fileId: id }, { lock: false }).then(() => [`${name}.md`], (err: ApiError) => (expect(err.code).toBe('not_found'), [])))).flat()
+      },
+    }
+    for (const [way, look] of Object.entries(ways)) {
+      says({ pay: both, plan: both })
+      await later(sourceId, 61)
+      await finds(P.editor)
+      expect((await finds(P.viewer)).names).toEqual(['pay.md', 'plan.md'])
+      await later(sourceId, 61)
+      says({ pay: only(them('editor')), plan: both })
+      const names = await w.t.db.withOrg(A, (tx) => look(meanwhile(tx, () => finds(P.editor))), { files: by(P.viewer) })
+      expect({ way, names: names.sort() }).toEqual({ way, names: ['plan.md'] })
+    }
   })
 
   test('the connection of who asks is free while the source is asked', async () => {

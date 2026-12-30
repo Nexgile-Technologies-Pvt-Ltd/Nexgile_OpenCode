@@ -62,8 +62,11 @@ function asked(page: Page): string[] {
   page.on('request', (request) => addresses.push(request.url()))
   return addresses
 }
-/** What only drawing needs: the worker and its code, the renderer, the cleaning. */
-const forDrawing = (addresses: string[]) => addresses.filter((address) => /mermaid-raw|beautiful|diagram-worker|elk|dagre|sanitize-inline-svg|purify/i.test(address))
+/**
+ * What only drawing needs: the worker and its code, the renderer, the cleaning. The eight signs that a build adds to a
+ * name are not read: they come by chance, and once they were "DaaC3eLk".
+ */
+const forDrawing = (addresses: string[]) => addresses.filter((address) => /mermaid-raw|beautiful|diagram-worker|elk|dagre|sanitize-inline-svg|purify/i.test(address.replace(/-[\w-]{8}\.js$/, '')))
 
 test('a flow is written with the keyboard alone, shown, opened large, copied and saved; Undo takes the example back', async ({ browser, specsTeam }) => {
   const team = await specsTeam(browser, [{ email: EDITOR, orgRole: 'editor' }])

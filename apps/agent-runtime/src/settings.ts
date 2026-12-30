@@ -287,8 +287,9 @@ export interface SettingsProblem {
 
 export class SettingsError extends Error {
   override readonly name = 'SettingsError'
-  constructor(readonly problems: SettingsProblem[]) {
-    super(problems.map(sayProblem).join('\n'))
+  /** `cause`: what the program met when it tried them, such as a database that is away. */
+  constructor(readonly problems: SettingsProblem[], options?: { cause: unknown }) {
+    super(problems.map(sayProblem).join('\n'), options)
   }
 }
 

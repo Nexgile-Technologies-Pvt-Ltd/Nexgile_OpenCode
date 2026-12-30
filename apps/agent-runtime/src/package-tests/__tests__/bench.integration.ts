@@ -239,6 +239,29 @@ describe('could not run is no result', () => {
     expect(saysOf(await runTests(bench!, withTests(small)))).toEqual([['small-refund', 'passed', null, []]])
   }, 60_000)
 
+  test.each([['all at once', 20], ['one after the other', 1]])('a database that lets nobody in: all tests wait for it once, and not each of them (%s)', async (_, atOnce) => {
+    const { owner, env, lines } = world.installation
+    const mayHave = (connections: number) => owner.unsafe(`alter role ${new URL(env.DB_URL!).username} connection limit ${connections}`)
+    // nobody answers for days, so the next test needs another program: it is now for it
+    const days: PackageTest = { ...REFUND.tests['large-refund']!, id: 'days', answers: [{ step: 'book', answer: 'none' }, { step: 'ask-finance', answer: 'none' }], expect: { state: 'failed', actions: [{ action: 'book-refund', times: 0 }] } }
+    const others = ['one', 'two', 'three', 'four', 'five', 'six'].map((id) => ({ ...small, id }))
+    const bench = world.bench({ waitForDatabaseMs: 3_000 })
+    expect(saysOf(await run(bench, withTests(days)))).toEqual([['days', 'passed', null, []]])
+    const before = lines.length
+    await mayHave(0)
+    try {
+      const report = await run(bench, withTests(...others), { atOnce })
+      expect(saysOf(report)).toEqual(others.map(({ id }) => [id, 'could_not_run', 'no_database', []]))
+      expect(report.results.at(-1)!.problem!.message).toBe('The database server takes no more connections (a test of a package). This says nothing about the case. Run the tests again.')
+      // it says so once a second. Six waits of three seconds would say it 18 times
+      expect(lines.slice(before).filter(({ event }) => event === 'database_does_not_answer').length).toBeWithin(1, 5)
+    } finally {
+      await mayHave(-1)
+    }
+    // it is back: nobody has to start the command anew
+    expect(saysOf(await run(bench, withTests(...others.slice(0, 2)), { atOnce }))).toEqual([['one', 'passed', null, []], ['two', 'passed', null, []]])
+  }, 60_000)
+
   test('a start that the system cannot have, and a mistake in the package', async () => {
     const wrong: PackageTest = { ...small, start: { ledgerly: { invoices: [{ id: 'inv-1', customerId: 'nobody', total: '1.00', description: 'Lamp' }] } } }
     expect(saysOf(await run(world.bench(), withTests(wrong)))).toEqual([['small-refund', 'could_not_run', 'refused_by_systems', []]])

@@ -47,7 +47,7 @@ export async function find(tx: OrgTx, projectId: string | null, tree: Tree, ref:
   const file = await requireFile(tx, ref.fileId, { lock })
   if (file.projectId !== projectId) throw new ApiError('not_found')
   // as for every answer about one file: whether the reader may still open it is asked for again first (readers/fresh.ts)
-  await unchecked(tx, [file.id], 'refuse')
+  if ((await unchecked(tx, tx.fileReader, [file.id], 'refuse')).size > 0) throw new ApiError('not_found')
   const own = await folderOfPage(tx, file.id)
   return own ? folderOf(own.id) : { kind: 'file', file }
 }

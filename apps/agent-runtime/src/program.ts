@@ -140,6 +140,7 @@ import { createWorkers } from './workers-part.ts'
 
 /** The line in the log about work that asks for a second connection to the database while it holds one. */
 export const CALL_INSIDE = 'store_call_inside_another'
+export const WAIT_FOR_DATABASE_MS = 60_000
 
 export interface ProgramOptions {
   log?: Log
@@ -147,7 +148,7 @@ export interface ProgramOptions {
   clock?: Clock
   /** The time that all Runtimes of this database share: that of the database. */
   sharedTime?: () => Promise<Date>
-  /** How long the start waits for a database that does not answer yet: with containers, everything starts at once. */
+  /** How long the start waits for a database that does not answer yet: with containers, everything starts at once. `WAIT_FOR_DATABASE_MS` without it. */
   waitForDatabaseMs?: number
   /** How the sign-in service is reached: the way of all other calls, with the proxy of the settings. */
   fetch?: Fetch
@@ -278,7 +279,7 @@ export interface Program {
 
 /** Which field of the settings a problem of the store belongs to. */
 function asSettingsProblem(err: unknown, field: string): unknown {
-  return isDown(err) || (err instanceof StoreError && ['wrong_login', 'wrong_encryption', 'shared_connections', 'wrong_letters'].includes(err.code)) ? new SettingsError([{ field, message: err.message }]) : err
+  return isDown(err) || (err instanceof StoreError && ['wrong_login', 'wrong_encryption', 'shared_connections', 'wrong_letters'].includes(err.code)) ? new SettingsError([{ field, message: err.message }], { cause: err }) : err
 }
 
 /** How often `migrateDatabase` says that it is not done yet. */
@@ -417,7 +418,7 @@ async function sayMeaningsAway(asking: readonly string[], meanings: MeaningFinde
 }
 
 export async function startProgram(settings: Settings, options: ProgramOptions = {}): Promise<Program> {
-  const { log: ownLog = jsonLog(), clock: ownClock = systemClock, waitForDatabaseMs = 60_000, stopMs = STOP_MS, goodbyeMs = 0, env = process.env } = options
+  const { log: ownLog = jsonLog(), clock: ownClock = systemClock, waitForDatabaseMs = WAIT_FOR_DATABASE_MS, stopMs = STOP_MS, goodbyeMs = 0, env = process.env } = options
   const recording = settings.development?.recording ?? null
   const play = recording?.play ? readRecording(recording.play) : null
   const replayClock = play && new ReplayClock(new Date(play.runs[0]!.at), ownClock)

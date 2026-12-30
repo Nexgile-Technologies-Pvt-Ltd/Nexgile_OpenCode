@@ -300,6 +300,7 @@ A tool may need something that the call did not say, such as the floor of a room
 - Whoever takes something back is not asked: the undo ends with `asks_back`, and the page says why.
 - A look right before a write (the check of the data) sends the answers of the read again and asks nobody.
 - A form that has a field which we cannot show, more than five questions at once, and a question that wants the person to open an address end the call with `asks_back`. Nobody is ever sent to an address that a server names.
+- A question for a password, a key, a code of a sign-in or a card ends the call with `asks_back` too, and nobody is asked: the protocol forbids it to the servers, and an answer would stand in the record. The Runtime knows it by the words of the question and of its fields, so a server that hides what it wants is not found. The page says for that never to write a password into a form.
 - Without the switch, each question ends the call with `asks_back`.
 
 An older server (`2025-11-25`) keeps the call open while it asks. We answer that nobody can say it now, the call ends, and it is made again with the answer when the server asks the same. When such a server does the work anyway, the check of the action shows it, and nothing is done twice.

@@ -20,7 +20,7 @@
  *
  * Names, folders and numbers in lists are no words of a file: they follow the daily reading (daily.ts). now.ts asks the sources.
  */
-import type { Db, OrgTx } from '@nexgile/db'
+import type { Db, FileReader, OrgTx } from '@nexgile/db'
 import { ApiError } from '../../http/errors.ts'
 import { textArray } from '../../modules/oauth/clients.ts'
 import { keepsReaders } from '../connections/access.ts'
@@ -62,14 +62,21 @@ async function toCheck(tx: OrgTx, fileIds: readonly string[]): Promise<Map<strin
 }
 
 /**
- * Which of these files, all of which the reader may read as far as is known, are not shown now, with the names of their
+ * Which of these files, all of which `reader` may read as far as is known, are not shown now, with the names of their
  * sources. Stops when they can still be asked about, and with `refuse` also when they were: 503 for who can try again.
+ * Null: a file that is somebody else's now. The caller found it before this looked, and an answer to another person may have
+ * asked the source in between: then the file is fresh, and what the caller knows of its readers is old.
  */
-export async function unchecked(tx: OrgTx, fileIds: readonly string[], whenUnchecked: 'refuse' | 'leave_out' = 'leave_out'): Promise<ReadonlyMap<string, string>> {
+export async function unchecked(tx: OrgTx, reader: FileReader, fileIds: readonly string[], whenUnchecked: 'refuse' | 'leave_out' = 'leave_out'): Promise<ReadonlyMap<string, string | null>> {
   const files = await toCheck(tx, fileIds)
   const asked = ASKED.get(tx)
   if (files.size > 0 && (whenUnchecked === 'refuse' || (asked && [...files.keys()].some((id) => !asked.has(id))))) throw new ReadersToCheck(files)
-  return files
+  const fresh = fileIds.filter((id) => !files.has(id))
+  if (fresh.length === 0) return files
+  const rows = await tx.readFilesAs(reader, () => tx.named('knowledge.readers.still')<{ id: string }>`
+    select id from knowledge_files where org_id = ${tx.orgId} and id = any(${textArray([...new Set(fresh)])}::uuid[])`)
+  const still = new Set(rows.map((r) => r.id))
+  return new Map<string, string | null>([...files, ...fresh.filter((id) => !still.has(id)).map((id) => [id, null] as const)])
 }
 
 /** Asks the sources of an organisation about files, for no longer than `ms`; those of `later` are read soon, for the next answer. */
