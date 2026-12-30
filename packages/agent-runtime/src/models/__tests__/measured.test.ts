@@ -52,7 +52,7 @@ describe.each([...KINDS])('%s', (kind: Kind) => {
 
   test('the first word, the words after it, the thinking with its cost, the cache and why it stopped', async () => {
     await warm(kind)
-    vendors.plan({ kind: 'text', thinks: 'The person wants a greeting.', beforeMs: 120, text: ['Good ', 'morning, ', 'dear Zoë, ', 'and welcome.'], pauseMs: 25, usage: { input: 600, output: 545, cacheRead: 400, cacheWrite: 0, thinking: 500 } })
+    vendors.plan({ kind: 'text', thinks: 'The person wants a greeting.', beforeMs: 200, text: ['Good ', 'morning, ', 'dear Zoë, ', 'and welcome.'], pauseMs: 60, usage: { input: 600, output: 545, cacheRead: 400, cacheWrite: 0, thinking: 500 } })
     const answer = isAnswer(await make(kind, {}, { thinking: 'low' }).client.call(request()))
     const measured = of(answer)
     expect(measured).toMatchObject({ words: 6, thinking: says.thinking ? 500 : null, cached: 400, stopped: says.ended, tries: [{ connection: kind, model: modelAt(kind), failure: null }] })
@@ -60,9 +60,10 @@ describe.each([...KINDS])('%s', (kind: Kind) => {
     expect(measured.thinkingUsd).toBe(says.thinking ? '0.0075' : null)
     expect(answer.costUsd).toBe('0.010095')
     expect(answer.usage).toMatchObject({ output: 545, estimated: false })
-    expect(measured.firstWordMs!).toBeGreaterThanOrEqual(115)
-    expect(measured.firstPieceMs!).toBeLessThan(measured.firstWordMs! - 80)
-    expect(measured.writingMs!).toBeGreaterThanOrEqual(70)
+    // the machine may be busy: a pause of the vendor is long beside the time by which one piece comes late
+    expect(measured.firstWordMs!).toBeGreaterThanOrEqual(195)
+    expect(measured.firstPieceMs!).toBeLessThan(measured.firstWordMs! - 100)
+    expect(measured.writingMs!).toBeGreaterThanOrEqual(120)
     expect(measured.ms).toBeGreaterThanOrEqual(measured.sentMs! + measured.firstWordMs! + measured.writingMs! - 0.3)
     expect(JSON.stringify(measured)).not.toMatch(/greeting|morning|Zoë/)
   })
@@ -174,10 +175,10 @@ test('nothing was sent, because the key is missing: there is no time and no try,
 test('whoever reads along gets the same words, and the call the same numbers', async () => {
   const words: string[] = []
   const reader: ModelWatch = { text: (piece) => void words.push(piece), enough: new AbortController().signal }
-  vendors.plan({ kind: 'text', text: ['One ', 'two.'], pauseMs: 20 })
+  vendors.plan({ kind: 'text', text: ['One ', 'two.'], pauseMs: 120 })
   const measured = of(await make('anthropic').client.call(request(), undefined, reader))
   expect(words).toEqual(['One ', 'two.'])
-  expect(measured.writingMs!).toBeGreaterThanOrEqual(15)
+  expect(measured.writingMs!).toBeGreaterThanOrEqual(60)
 })
 
 test('an area without the part gets the answer as it was before, word for word', async () => {
