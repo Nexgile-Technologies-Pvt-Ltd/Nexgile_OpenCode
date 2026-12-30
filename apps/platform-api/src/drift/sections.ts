@@ -4,7 +4,7 @@
  * top-level blocks (`splitSpecBlocks`, so a `#` line inside a code fence is no heading), no database.
  */
 import { splitSpecBlocks, type SpecDocumentKind } from '@nexgile/spec-editor'
-import { driftHeadingKey } from '@nexgile/spec-model'
+import { driftHeadingKey } from '@nexgile/spec-model/agent-jobs-drift'
 import { blockKey, headingLevel } from '../specs/agent-jobs/block-diff.ts'
 
 /** The headings a spec update may name: level 2 or deeper, once in the document (as `driftHeadingKey` compares them). */

@@ -4,7 +4,7 @@
  * `drift.integration.ts` and the suites of the other hosts.
  */
 import { afterAll, beforeAll, beforeEach, describe, expect, setDefaultTimeout, test } from 'bun:test'
-import type { DriftDifference, DriftDocument } from '@nexgile/spec-model'
+import type { DriftDifference, DriftDocument } from '@nexgile/spec-model/agent-jobs-drift'
 import type { GitEvent } from '../../modules/git/event-bus.ts'
 import { connectRepository } from '../../specs/store.ts'
 import { differencesEnv } from '../differences/index.ts'
