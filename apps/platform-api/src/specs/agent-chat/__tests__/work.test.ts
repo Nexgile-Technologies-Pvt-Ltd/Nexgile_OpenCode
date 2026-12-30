@@ -188,6 +188,20 @@ describe('the titles of a page', () => {
     expect(withPiece([], { ...change, text: text('Refund') })[0]).toMatchObject({ documentId: 'd1', unit: 'requirements', written: ['Refund'] })
   })
 
+  test('requirements for the page of a feature count, though the words come without their heading "Requirements"', () => {
+    const change = { page: { documentId: 'd2' }, title: 'Filters', kind: 'feature', whole: false }
+    const one = '### REQ-FLT-019: Pots that fit\n\n**User Story:** As a shopper, I want it.\n\n#### Acceptance Criteria\n\n1. WHEN a THEN THE shop SHALL b.'
+    let pages = withPiece([], { ...change, text: one })
+    expect(pages).toMatchObject([{ documentId: 'd2', unit: 'requirements', written: ['Pots that fit'] }])
+    // the same one with a new number is no second one, with its heading or without
+    pages = withPiece(pages, { ...change, text: `## Requirements\n\n${one.replace('019', '024')}` })
+    pages = withPiece(pages, { ...change, text: one.replace('019: Pots that fit', '020: On sale') })
+    expect(pagesJson(pages, [])).toMatchObject([{ written: 2, planned: 2, left: [] }])
+    // other words in the page are no page that it writes
+    for (const text of ['- **Pot size:** the width in centimetres.', '## Words\n\n- **On sale:** cheaper than usual.', '7. WHEN c THEN THE shop SHALL d.', '## Open questions\n\n- Which pets?'])
+      expect(withPiece([], { ...change, text })).toEqual([])
+  })
+
   test('thirty pages with two hundred long titles each stay below what the column holds', () => {
     let pages: StoredPage[] = []
     const long = (p: number) => Array.from({ length: 200 }, (_, i) => `${p} ${i} ${'ü'.repeat(190)}`)
