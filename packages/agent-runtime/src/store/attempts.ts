@@ -260,9 +260,17 @@ export async function wentOutBefore(tx: AreaTx, { action, keys, id }: { action: 
   return yes
 }
 
-/** The failures with the key are not looked at any more: a look could not tell which of them it sees. The new attempt is looked at instead (`wentOutBefore`). */
-export async function endLooksAtFailures(tx: AreaTx, action: string, key: string): Promise<void> {
-  await sqlOf(tx)`update action_attempts set look_at = null where area_id = ${tx.area} and action = ${action} and key = ${key} and state = 'failed' and look_at is not null`
+/**
+ * The failures with the key are not looked at any more: a look could not tell which of them it sees. The new attempt is looked at instead
+ * (`wentOutBefore`). It answers whether one of them has left something that `takeMemoryOver` could take: mostly there is nothing, and then nobody asks.
+ */
+export async function endLooksAtFailures(tx: AreaTx, action: string, key: string): Promise<boolean> {
+  const [{ yes }] = (await sqlOf(tx)`
+    with ended as (update action_attempts set look_at = null where area_id = ${tx.area} and action = ${action} and key = ${key} and state = 'failed' and look_at is not null)
+    select exists (
+      select 1 from action_attempts where area_id = ${tx.area} and action = ${action} and key = ${key} and state = 'failed' and sends > 0 and settled_by <> 'answer' and note ? 'memory'
+    ) as yes`) as [{ yes: boolean }]
+  return yes
 }
 
 /**
