@@ -391,7 +391,12 @@ test.describe('large files through object storage (WEB-14)', () => {
     } else {
       await expect(cancelNotice.filter({ hasText: /Uploading… \d+%/ })).toBeVisible({ timeout: 60_000 })
     }
-    await cancelNotice.getByRole('button', { name: en('web.files.upload.cancel') }).click()
+    // A notice about something else can come on top meanwhile, such as "A new member joined". Under the pointer the stack lies open, for a person too
+    if (cdp) await cdp.send('Network.emulateNetworkConditions', { offline: false, latency: 0, downloadThroughput: -1, uploadThroughput: 5 * MB })
+    await expect(async () => {
+      await cancelNotice.hover({ force: true, timeout: 1_000 })
+      await cancelNotice.getByRole('button', { name: en('web.files.upload.cancel') }).click({ timeout: 1_000 })
+    }).toPass({ timeout: 10_000 })
     await expect(toastOf(page, en('web.files.upload.cancelled', { name: 'cancel-me-90mb.bin' }))).toBeVisible({ timeout: 30_000 })
     release()
     if (cdp) await cdp.send('Network.emulateNetworkConditions', { offline: false, latency: 0, downloadThroughput: -1, uploadThroughput: -1 })
