@@ -9,14 +9,14 @@ import { Button } from '../../ui/Button.tsx'
 import { FIELD } from '../../ui/field.ts'
 import { visible } from '../../ui/outside.ts'
 import { dayIn } from '../../ui/time.ts'
-import { ANY_MODEL, ENDED, type Field, type Filter, isMore, LAST, PROOFS, withFields, withPart, withTime } from '../filter.ts'
+import { ANY_MODEL, ENDED, type Field, type Filter, type HAS, isMore, LAST, PROOFS, withFields, withPart, withTime } from '../filter.ts'
 import { centreWords, type Choices, errorWords, fieldWords, STATE_CHOICES, timeWords } from '../find-words.ts'
 import { amountIn, lengthIn } from '../lengths.ts'
 
 type Part = Exclude<Field, 'last' | 'from' | 'to' | 'search'>
 /** These stand there always, in this order; the others when they are asked for, or after a person has added them. */
 const ALWAYS = ['agent', 'state', 'longerThanMs', 'model', 'tool'] as const satisfies readonly Part[]
-const MORE = ['workflow', 'package', 'release', 'who', 'startedBy', 'dearerThanUsd', 'error', 'proof', 'costCentre', 'tag', 'endedWithinHours'] as const satisfies readonly Part[]
+const MORE = ['workflow', 'package', 'release', 'who', 'startedBy', 'dearerThanUsd', 'error', 'proof', 'has', 'costCentre', 'tag', 'endedWithinHours'] as const satisfies readonly Part[]
 const LENGTHS = [1_000, 5_000, 10_000, 30_000, 60_000, 300_000, 3_600_000]
 const AMOUNTS = ['0.01', '0.05', '0.1', '0.5', '1', '10']
 /** In a list of choices: the person writes it. */
@@ -26,13 +26,15 @@ const SEPARATOR = '\n'
 export interface RunFilterProps {
   filter: Filter
   choices: Choices | undefined
+  /** What there is to choose from in `has`. */
+  has: ReadonlyArray<(typeof HAS)[number]>
   timeZone: string
   onFilter(filter: Filter): void
 }
 
 type Written = 'time' | 'longerThanMs' | 'dearerThanUsd'
 
-export function RunFilter({ filter, choices, timeZone, onFilter }: RunFilterProps) {
+export function RunFilter({ filter, choices, has, timeZone, onFilter }: RunFilterProps) {
   const texts = useTexts()
   const { t } = texts
   /** What the person has added, and has not chosen anything for yet. */
@@ -70,7 +72,7 @@ export function RunFilter({ filter, choices, timeZone, onFilter }: RunFilterProp
           {(filter.from ?? filter.to) && <option value={`${OTHER} `}>{t('runs.find.days.others')}</option>}
         </Chip>
         {shown.map((field) => (
-          <PartChip key={field} field={field} filter={filter} choices={choices} onFilter={onFilter} onWrite={() => setWrites(field as Written)} />
+          <PartChip key={field} field={field} filter={filter} choices={choices} has={has} onFilter={onFilter} onWrite={() => setWrites(field as Written)} />
         ))}
         {missing.length > 0 && <Adding fields={missing} onAdd={(field) => setAdded([...added, field])} />}
         {isMore(filter) && (
@@ -123,12 +125,12 @@ function Chip({ field, label, words, isSet, value, onChoose, children }: ChipPro
   )
 }
 
-interface PartChipProps extends Pick<RunFilterProps, 'filter' | 'choices' | 'onFilter'> {
+interface PartChipProps extends Pick<RunFilterProps, 'filter' | 'choices' | 'has' | 'onFilter'> {
   field: Part
   onWrite(): void
 }
 
-function PartChip({ field, filter, choices, onFilter, onWrite }: PartChipProps) {
+function PartChip({ field, filter, choices, has, onFilter, onWrite }: PartChipProps) {
   const texts = useTexts()
   const { t } = texts
   const label = t(`runs.find.${field}` as TextKey)
@@ -142,7 +144,7 @@ function PartChip({ field, filter, choices, onFilter, onWrite }: PartChipProps) 
     const [name = '', id = ''] = next.split(SEPARATOR)
     onFilter(withPart(filter, field, next === '' ? null : { package: name, id }))
   }
-  const groups = optionsOf(texts, field, choices)
+  const groups = optionsOf(texts, field, choices, has)
   const isKnown = own === undefined || groups.some(({ options }) => options.some((option) => option.value === value))
   const isWritten = field === 'longerThanMs' || field === 'dearerThanUsd'
   return (
@@ -168,7 +170,7 @@ interface Group {
   options: Array<{ value: string; words: string }>
 }
 
-function optionsOf(texts: ReturnType<typeof useTexts>, field: Part, choices: Choices | undefined): Group[] {
+function optionsOf(texts: ReturnType<typeof useTexts>, field: Part, choices: Choices | undefined, has: RunFilterProps['has']): Group[] {
   const { t, language } = texts
   const flat = (options: Group['options']): Group[] => [{ name: null, options }]
   const packages = choices?.packages ?? []
@@ -188,6 +190,7 @@ function optionsOf(texts: ReturnType<typeof useTexts>, field: Part, choices: Cho
     case 'dearerThanUsd': return flat(AMOUNTS.map((usd) => ({ value: usd, words: amountIn(language, usd) })))
     case 'error': return flat((choices?.errors ?? []).map((code) => ({ value: code, words: errorWords(texts, code) })))
     case 'proof': return flat(PROOFS.map((proof) => ({ value: proof, words: t(`runs.find.proof.${proof}`) })))
+    case 'has': return flat(has.map((one) => ({ value: one, words: t(`runs.find.has.${one}`) })))
     case 'costCentre': return flat((choices?.costCentres ?? []).map((one) => ({ value: one.id, words: centreWords(texts, one) })))
     case 'tag': return flat((choices?.tags ?? []).map((tag) => ({ value: tag, words: visible(tag) })))
     case 'endedWithinHours': return flat(ENDED.map((hours) => ({ value: hours, words: t(hours === '24' ? 'runs.list.ended.day' : 'runs.list.ended.week') })))

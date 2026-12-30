@@ -102,6 +102,7 @@ An area with the [new part](runtime.md#new-parts-of-an-area) `runs` has more on 
 | Part | What it does |
 | --- | --- |
 | Filter | Time, agent, state, slower than, model and tool stand there always. **+ Filter** has the others: workflow, package, release, who, what kind of start, dearer than, error, what stands in its record (a text in which something was found, a yes or a no of a person, an answer, a decision of a rule, a stop, a fault), [cost centre](usage.md#cost-centres), tag, and when it ended. Each lists only what the runs of this time have. The words at the right say how many runs fit, and of how many. The days are those of the area, also when its clocks change |
+| Six numbers above it | [Each beside the time before](#six-numbers-above-the-runs) |
 | How long a run takes | Half of the runs, 95% and 99% of them are over within this time. It is the time in which a run works, without the times at which it waits for a person, an event or a day. Runs that are not over do not count here |
 | Runs with an error | Those that failed or became overdue |
 | Cost | What the models of these runs cost |
@@ -114,6 +115,36 @@ An area with the [new part](runtime.md#new-parts-of-an-area) `runs` has more on 
 - **The numbers are those of the list**: one short row for each run is written in the same moment as the run itself ([database.md](database.md)). So they are never behind, nothing counts twice after a program was killed, and a filter over a million runs answers within a second. After the update that brought it, the Runtime counts the runs of before beside its other work, the newest first, in areas that have this part. Until all are counted, the page says from when on its numbers are complete.
 - The page asks again every five seconds, for the charts of an area with more than 50,000 runs every 30.
 - Programs read the same with an access key: `GET /api/v1/areas/<area>/runs?with=facts`, `/runs/numbers`, `/runs/uses` and `/runs/choices` ([the description of all routes](runtime-openapi.json)).
+
+### Six numbers above the runs
+
+In an area with the part `runs`, six numbers stand above the runs, each beside the same number of the time before (`src/runs/cards.ts`, `src/runs/pages/RunCards.tsx`). They stand on the page of an agent and on the overview of the area too, there with a time of their own.
+
+| Card | What it counts | What is worse |
+| --- | --- | --- |
+| Runs | How many there are | Neither: more runs are not better and not worse |
+| Failed | Which part of the runs failed or was not ready in time, and how many these are. Whoever asks only for failed runs reads how many there are | More |
+| Middle time | Half of the runs worked no longer than this, and 95% no longer than the number below it. Without the times at which they waited | Longer |
+| First word | The same for the time until a person could read the first word | Longer |
+| Tokens | What the models read and wrote | Neither |
+| Cost | What the models cost, in US dollars | Neither |
+| Conversations | How many there were. Each of them has one or more runs | Neither |
+| People | Who started a run, or in whose name one works. Each counts once | Neither |
+| Scores | The mean of what [judges](quality.md) gave the runs that the lot chose, from 1 to 5. For whoever sees all runs, in an area with the part `quality` | Lower |
+| Waited for a person | How long half of the runs that asked somebody had to wait. Two questions at the same time count once | Longer |
+| Calls of tools | What the runs read with tools, and did with them, also what was refused | Neither |
+| Saved by the cache | What the models would have cost more without the cache of their vendor, by the prices of the day of the call. It can be below 0, because writing into a cache costs | Neither |
+
+- **Choose six of twelve**: everybody chooses their own, for each area, and finds them in each browser. The first six are the usual ones.
+- **The time before is as long as this one, and ends at the same hour of the clock**: at 10:14, the last 7 days are the six days before today and today until 10:14. Beside them stand the seven days before, also until 10:14. A month stands beside the month before, the last 24 hours beside the 24 before, and days that somebody chose beside as many days before them. **Same days a year ago** compares with those. The hours are those of the area, so on the day on which its clocks change, "until 10:14" is until 10:14 on both days.
+- **Good and bad are words and a sign**, never a colour alone. A screen reader hears one sentence for each card: "Failed: 12, 4 more than in the 7 days before, worse". When there are more failures because there are more runs, the card goes by their part of the runs, and the sentence says both.
+- **Too few before**: with fewer than ten runs to count from in the time before, a card shows its number and no change. Three in place of one are no 200%. For a part of the runs and for a middle time, the same holds for now. **Nothing to count** stands where no run has the number, for example without a price for the model.
+- **A press on a card** opens the runs that it counts, with the same filter: "First word" those in which somebody read an answer, "People" those with a person. The list then has as many runs as the card has counted. The same choice stands under **+ Filter** as **Runs with**.
+- **Show the time before as a pale line** puts it into the charts, day beside day, and its numbers into the table below them. It stands in the address, as everything that is asked for.
+- The numbers of the time before are asked for on their own. When they come late or not at all, those of now stand there all the same, and **Try again** asks once more.
+- Everybody sees the numbers of the runs that they may see. Who sees a run sees its cost, and so the change of the cost comes from no other run.
+- After the update that brought them, the Runtime counts the waits, the calls of tools and the caches of older runs beside its other work. Until it is done, the cards say "still being counted". What a cache saved is known only of calls since this update.
+- A program reads the same with `GET /api/v1/areas/<area>/runs/numbers?with=tokens,firstWord&against=before` (or `against=year_ago`), and what a person chose stands at `/run-look`.
 
 ### A run on its picture
 

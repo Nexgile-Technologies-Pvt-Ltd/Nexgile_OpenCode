@@ -99,6 +99,7 @@ export const LATE = [
   'rules',
   'runs.again',
   'runs.ask',
+  'runs.cards',
   'runs.code',
   'runs.content',
   'runs.fact',

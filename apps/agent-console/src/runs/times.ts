@@ -4,6 +4,7 @@
  */
 import type { Language } from '../i18n/index.ts'
 import { dayIn, isOnlyDay } from '../ui/time.ts'
+import { tagOf } from './lengths.ts'
 
 export interface Times {
   timeZone: string
@@ -18,6 +19,14 @@ export interface Times {
 }
 
 const DAY_MS = 86_400_000
+
+export const isDay = (text: string): boolean => text.length === 10
+
+/** `25–31 Dec 2026`, or `24 Dec 2026, 09:00 – 10:00` for a part of a day, in the time zone of the area. */
+export function spanIn(language: Language, timeZone: string, from: string, to: string): string {
+  if (isDay(from) && isDay(to)) return new Intl.DateTimeFormat(tagOf(language), { dateStyle: 'medium', timeZone: 'UTC' }).formatRange(Date.parse(from), Date.parse(to))
+  return new Intl.DateTimeFormat(tagOf(language), { day: 'numeric', month: 'short', year: 'numeric', hour: '2-digit', minute: '2-digit', timeZone }).formatRange(Date.parse(from), Date.parse(to))
+}
 
 /** `first` and `last` are the ends of what is shown together. */
 export function timesIn(language: Language, timeZone: string, first: string, last: string): Times {

@@ -1,6 +1,6 @@
 /**
- * The runs of an area, found by everything that is known of them: the filter in the address, three charts of what it finds, the list itself,
- * and the views that people keep. It stands in areas that have the part `runs`; the others have `RunList`.
+ * The runs of an area, found by everything that is known of them: six numbers beside those of the time before, the filter in the address, three charts of
+ * what it finds, the list itself, and the views that people keep. It stands in areas that have the part `runs`; the others have `RunList`.
  */
 import { type ReactNode, useEffect, useState } from 'react'
 import { withLateTexts } from '../../i18n/index.ts'
@@ -18,8 +18,11 @@ import { KnownPart, Page } from '../../ui/Page.tsx'
 import { useIsWide } from '../../ui/use-is-wide.ts'
 import { useKeptBar } from '../../ui/use-kept-bar.ts'
 import { Said, useHeard } from '../../ui/Voice.tsx'
-import { addressOf, BAD, type Beside, type Filter, filterOf, isMore, queryOf, withFields, withTime } from '../filter.ts'
+import { besideTime } from '../cards.ts'
+import { addressOf, BAD, type Beside, besideOf, type Filter, filterOf, HAS, isMore, queryOf, withFields, withTime } from '../filter.ts'
+import { timeWords } from '../find-words.ts'
 import { timesIn } from '../times.ts'
+import { cardsFor, RunCards, useRunNumbers } from './RunCards.tsx'
 import { NumbersTable, type Pressed, RunCharts } from './RunCharts.tsx'
 import { RunFilter } from './RunFilter.tsx'
 import { type ListedRun, RunRows } from './RunRows.tsx'
@@ -36,27 +39,28 @@ const BESIDE = 1280
 const ASK = { path: 'runs/ask', load: async () => (await withLateTexts(import('../ask/AskRuns.tsx'), 'runs.ask', 'runs.fact', 'runs.find', 'runs.problem', 'usage')).AskRuns }
 
 export function FindRuns({ area }: Pick<ConsolePageProps, 'area'>) {
-  const { t, language } = useTexts()
+  const texts = useTexts()
+  const { t, language } = texts
   const { address } = useConsole()
   usePlace()
   const asked = address.query()
   const filter = filterOf(asked)
   const [isList, before, viewId] = [asked.get('show') === 'list', asked.get('before') ?? '', asked.get('view') ?? '']
+  const { against, isPale } = besideOf(asked)
   const [params, query] = [{ area: area.id }, queryOf(filter)]
   const list = useAnswer('runs.list', { params, query: { ...query, with: 'facts', ...(before && { before }) } }, { every: EVERY_MS })
-  const [isLarge, setLarge] = useState(false)
-  const numbers = useAnswer('runs.numbers', { params, query }, { every: isLarge ? MANY_EVERY_MS : EVERY_MS })
+  const shown = useRunNumbers(area, filter, against, (last) => ((last?.of ?? 0) > MANY_RUNS ? MANY_EVERY_MS : EVERY_MS))
+  const { numbers, before: old } = shown
   const { last, from, to } = filter
   const choices = useAnswer('runs.choices', { params, query: queryOf({ last, from, to }) }).data
   const views = useAnswer('run_views.list', { params })
   const chosen = views.data?.views.find(({ id }) => id === viewId)
-  useEffect(() => setLarge((numbers.data?.of ?? 0) > MANY_RUNS), [numbers.data?.of])
   /** What is open below the charts. */
   const [detail, setDetail] = useState<'table' | 'uses' | null>(null)
   /** The runs that somebody has chosen to compare, by their id. They stay while the list goes on. */
   const [compared, setCompared] = useState<ReadonlyMap<string, ListedRun>>(new Map())
 
-  const pathOf = (next: Filter, beside: Partial<Beside> = {}): string => areaPath(area.id, 'runs') + addressOf(next, { isList, view: viewId, ...beside })
+  const pathOf = (next: Filter, beside: Partial<Beside> = {}): string => areaPath(area.id, 'runs') + addressOf(next, { isList, view: viewId, against, isPale, ...beside })
   const go = (next: Filter, beside?: Partial<Beside>): void => address.go(pathOf(next, beside))
   // a link to a view alone, without what it asks for
   const isViewAlone = chosen !== undefined && !Object.keys(chosen.filter).some((field) => asked.has(field === 'endedWithinHours' ? 'ended' : field)) && !['last', 'from', 'to', 'time'].some((name) => asked.has(name)) && !isMore(filter)
@@ -74,6 +78,7 @@ export function FindRuns({ area }: Pick<ConsolePageProps, 'area'>) {
   useHeard(() => (list.data && count !== undefined ? (runs.length === 0 ? nothingOn(t, before, t('runs.find.nothing')) : count) : null), { when: JSON.stringify([filter, before]) })
   const pressedPath = ({ from: first, to: end, isBad }: Pressed): string => pathOf(withFields(withTime(filter, { from: first, to: end }), isBad ? { state: BAD } : {}))
   const isEmpty = found?.hasRuns === false
+  const pale = isPale && old.is === 'known' ? { numbers: old.numbers, name: besideTime(texts, old.time) } : null
   const isBeside = useIsWide(BESIDE)
   const ask = isHere({ feature: 'run_questions' }, area) && !isEmpty && <OpenPage page={ASK} area={area} filter={filter} choices={choices} isBeside={isBeside} pathOf={(next: Filter) => pathOf(next, { view: '' })} />
   return (
@@ -93,8 +98,9 @@ export function FindRuns({ area }: Pick<ConsolePageProps, 'area'>) {
       }
     >
       {!seesAll && <p className="mb-4 max-w-prose">{t('runs.list.own')}</p>}
+      {!isEmpty && <RunCards {...shown} area={area} filter={filter} against={against} time={timeWords(texts, filter, timeZone)} pathOf={(next) => pathOf(next)} onAgainst={(next) => go(filter, { against: next, before })} />}
       <div className="mb-4 flex flex-wrap items-center gap-x-4 gap-y-3">
-        <RunFilter filter={filter} choices={choices} timeZone={timeZone} onFilter={(next) => go(next)} />
+        <RunFilter filter={filter} choices={choices} has={HAS.filter((one) => one !== 'score' || cardsFor(area).includes('scores'))} timeZone={timeZone} onFilter={(next) => go(next)} />
         <Search key={filter.search ?? ''} search={filter.search ?? ''} onSearch={(search) => go(withFields(filter, { search }))} />
         <p className="ms-auto text-label whitespace-nowrap text-secondary tabular-nums">{count}</p>
       </div>
@@ -103,30 +109,30 @@ export function FindRuns({ area }: Pick<ConsolePageProps, 'area'>) {
           <Notice title={t(found.completeFrom === null ? 'runs.find.counting.none' : 'runs.find.counting', { at: found.completeFrom === null ? '' : timesIn(language, timeZone, found.completeFrom, found.completeFrom).moment(found.completeFrom) })}>{t('runs.find.counting.more')}</Notice>
         </div>
       )}
-      {!isList && !isEmpty && (
+      {!isList && !isEmpty && found && (
         <div className="mb-6">
-          <KnownPart known={numbers} isSecond>
-            {found && (
-              <>
-                <RunCharts numbers={found} onBar={(pressed) => address.go(pressedPath(pressed))} />
-                <div className="mt-2 flex flex-wrap gap-x-6 text-label">
-                  {(['table', 'uses'] as const).map((name) => (
-                    <button key={name} type="button" aria-expanded={detail === name} aria-controls={detail === name ? 'detail' : undefined} onClick={() => setDetail(detail === name ? null : name)} className="inline-flex min-h-8 items-center gap-1.5 pointer-coarse:min-h-11">
-                      <span aria-hidden className={`text-[0.65em] text-secondary ${detail === name ? 'rotate-90' : ''}`}>
-                        ▶
-                      </span>
-                      <span className="underline underline-offset-2">{t(`runs.find.${name}`)}</span>
-                    </button>
-                  ))}
-                </div>
-                {detail !== null && (
-                  <div id="detail" className="mt-2">
-                    {detail === 'table' ? <NumbersTable numbers={found} pathOf={pressedPath} /> : <RunUses area={area.id} filter={filter} pathOf={(next) => pathOf(next)} />}
-                  </div>
-                )}
-              </>
+          <RunCharts numbers={found} before={pale} onBar={(pressed) => address.go(pressedPath(pressed))} />
+          <div className="mt-2 flex flex-wrap items-center gap-x-6 text-label">
+            {old.is === 'known' && (
+              <label className="inline-flex min-h-8 items-center gap-2 pointer-coarse:min-h-11">
+                <input type="checkbox" className="size-4 shrink-0" checked={isPale} onChange={({ target: { checked } }) => address.go(pathOf(filter, { isPale: checked, before }), { replace: true })} />
+                {t('runs.cards.pale')}
+              </label>
             )}
-          </KnownPart>
+            {(['table', 'uses'] as const).map((name) => (
+              <button key={name} type="button" aria-expanded={detail === name} aria-controls={detail === name ? 'detail' : undefined} onClick={() => setDetail(detail === name ? null : name)} className="inline-flex min-h-8 items-center gap-1.5 pointer-coarse:min-h-11">
+                <span aria-hidden className={`text-[0.65em] text-secondary ${detail === name ? 'rotate-90' : ''}`}>
+                  ▶
+                </span>
+                <span className="underline underline-offset-2">{t(`runs.find.${name}`)}</span>
+              </button>
+            ))}
+          </div>
+          {detail !== null && (
+            <div id="detail" className="mt-2">
+              {detail === 'table' ? <NumbersTable numbers={found} before={pale} pathOf={pressedPath} /> : <RunUses area={area.id} filter={filter} pathOf={(next) => pathOf(next)} />}
+            </div>
+          )}
         </div>
       )}
       {ask && !isBeside && ask}

@@ -9,7 +9,7 @@ type Asked = NonNullable<CallInput<'runs.list'>['query']>
 /** Of a package, so another package has none of them. */
 export const IN_PACKAGE = ['package', 'workflow', 'agent', 'tool'] as const
 const TIMES = ['last', 'from', 'to'] as const
-const TEXTS = ['search', 'state', 'release', 'who', 'startedBy', 'model', 'longerThanMs', 'dearerThanUsd', 'error', 'proof', 'costCentre', 'tag'] as const
+const TEXTS = ['search', 'state', 'release', 'who', 'startedBy', 'model', 'longerThanMs', 'dearerThanUsd', 'error', 'proof', 'has', 'costCentre', 'tag'] as const
 export const FIELDS = [...TIMES, ...IN_PACKAGE, ...TEXTS, 'endedWithinHours'] as const
 export type Field = (typeof FIELDS)[number]
 export type Filter = Readonly<Partial<Record<Field, string>>>
@@ -23,6 +23,10 @@ export const ANY_MODEL = '*'
 export const NO_CENTRE = '-'
 /** What stands in the record of a run. */
 export const PROOFS = ['texts', 'approvals', 'answers', 'decisions', 'stops', 'faults'] as const satisfies ReadonlyArray<Asked['proof']>
+/** What a run has when one of the numbers above the list is counted from it. */
+export const HAS = ['time', 'first_word', 'tokens', 'cost', 'talk', 'person', 'score', 'wait', 'tool', 'cache'] as const satisfies ReadonlyArray<Asked['has']>
+/** The time beside which the numbers stand: the one right before, or the same days a year ago. */
+export type Against = NonNullable<NonNullable<CallInput<'runs.numbers'>['query']>['against']>
 export const ENDED = ['24', '168'] as const
 /** What somebody sees who has not asked for anything yet. */
 const USUAL: Filter = { last: '7d' }
@@ -35,6 +39,7 @@ const isRead: Partial<Record<Field, (value: string) => boolean>> = {
   state: (value) => value.split(',').every((one) => isOne(STATES, one)),
   endedWithinHours: (value) => isOne(ENDED, value),
   proof: (value) => isOne(PROOFS, value),
+  has: (value) => isOne(HAS, value),
 }
 
 /**
@@ -59,10 +64,14 @@ export interface Beside {
   view: string
   /** Where in the list the page begins. */
   before: string
+  /** The time beside which the numbers stand. */
+  against: Against
+  /** The charts show that time too, as a pale line. */
+  isPale: boolean
 }
 
 /** What stands behind the "?" of the address, or nothing. */
-export function addressOf(filter: Filter, { isList, view, before }: Partial<Beside> = {}): string {
+export function addressOf(filter: Filter, { isList, view, before, against, isPale }: Partial<Beside> = {}): string {
   const words = new URLSearchParams()
   const isUsual = isSame(filter, USUAL)
   if (Object.keys(filter).length === 0) words.set('time', ALL)
@@ -70,12 +79,17 @@ export function addressOf(filter: Filter, { isList, view, before }: Partial<Besi
   if (!isUsual || before || view) for (const field of FIELDS) if (filter[field] !== undefined) words.set(field === 'endedWithinHours' ? 'ended' : field, filter[field]!)
   if (view) words.set('view', view)
   if (isList) words.set('show', 'list')
+  if (against === 'year_ago') words.set('against', against)
+  if (isPale) words.set('lines', 'both')
   if (before) words.set('before', before)
   const text = words.toString()
   return text && `?${text}`
 }
 
 export const isSame = (one: Filter, other: Filter): boolean => FIELDS.every((field) => one[field] === other[field])
+
+/** What the address says beside the filter of the numbers above the list. */
+export const besideOf = (asked: URLSearchParams): Pick<Beside, 'against' | 'isPale'> => ({ against: asked.get('against') === 'year_ago' ? 'year_ago' : 'before', isPale: asked.get('lines') === 'both' })
 
 /** The filter as the route takes it. */
 export function queryOf({ longerThanMs, endedWithinHours, ...filter }: Filter): Asked {
@@ -126,6 +140,9 @@ const isMidnight = (timeZone: string, at: number): boolean => {
   const { hour, minute, second } = partsIn(timeZone, at)
   return `${hour}${minute}${second}` === '000000' && at % 1000 === 0
 }
+
+/** There is a time before the one that is asked for: it has a beginning, and has begun. */
+export const hasBefore = ({ last, from }: Filter, timeZone: string, now: number): boolean => last !== undefined || (from !== undefined && (from.length === 10 ? from <= dayAt(timeZone, now) : Date.parse(from) < now))
 
 /** The time of a bar for the filter: whole days as days, such as `2026-12-24`, and everything else to the moment. */
 export function timeOfBar({ from, to }: { from: string; to: string }, timeZone: string): { from: string; to: string } {

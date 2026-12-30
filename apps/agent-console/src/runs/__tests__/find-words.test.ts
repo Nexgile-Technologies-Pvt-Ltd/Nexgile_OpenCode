@@ -1,7 +1,8 @@
 import { expect, test } from 'bun:test'
 import { textsOf } from '../../i18n/all.ts'
 import type { Filter } from '../filter.ts'
-import { type Choices, edgeIn, filterWords, isUnchanged, linesOfCount, linesOfTime, spanIn, timeWords } from '../find-words.ts'
+import { type Choices, edgeIn, filterWords, isUnchanged, linesOfCount, linesOfTime, timeWords } from '../find-words.ts'
+import { spanIn } from '../times.ts'
 import { amountIn, lengthIn } from '../lengths.ts'
 
 const [en, de] = [textsOf('en'), textsOf('de')]

@@ -267,6 +267,8 @@ const NO_MODEL = 'siding'
 for (const id of TURNED_AREAS) BUDGET_AREAS[id] = { parts: [] }
 BUDGET_AREAS.junction = { parts: [], settings: '    twoPeople: [parts]\n' }
 BUDGET_AREAS.interlock = { parts: [], settings: '    twoPeople: [parts]\n' }
+// and those with the numbers above the runs (SEE-3): the normal way, a choice of cards, what goes wrong, few runs, and a page of an agent. The buttons are pressed in `odometer`
+for (const id of ['barometer', 'tachometer', 'manometer', 'altimeter', 'voltmeter', 'odometer']) BUDGET_AREAS[id] = { parts: ['quality', 'runs'] }
 BUDGET_AREAS[NO_MODEL] = { parts: ['files'], settings: '    locked: [parts.web]\n' }
 BOOKING_AREAS.push(...Object.keys(BUDGET_AREAS))
 /** Says no to a refund above 500 and asks a person above 100. */
@@ -1649,6 +1651,36 @@ const DEEDS: Record<string, (input: any) => Promise<unknown>> = {
         from made cross join (values ('read', 'get-invoice'), ('model', 'own/made-up'), ('action', 'book-refund')) used (kind, name) where kind <> 'action' or workflow = 'pay'`
     })
     await installation.owner`vacuum analyze`
+  },
+  /**
+   * Runs of the agent `refund-booker` with numbers of their own, for the cards above the runs. Each group lies evenly between `from` and `to`, in days
+   * before now, and its first runs have failed, belong to a conversation (each of them two runs) or were judged. `release`: of `bookings`. An area
+   * that has a group already keeps it.
+   */
+  async runsWithNumbers({ area, release, groups }) {
+    for (const { name, count, from, to, failed = 0, workedMs = 2_000, firstWordMs = null, tokens = 0, costUsd = '0', personMs = 0, calls = 0, savedUsd = null, talks = 0, scores = [], person = null } of groups) {
+      if ((await installation.owner`select 1 from runs where area_id = ${area} and id = ${`${area}-${name}-1`}`).length > 0) continue
+      await installation.owner.begin(async (sql) => {
+        await sql`set local session_replication_role = replica`
+        await sql`create temporary table made on commit drop as
+          select i, ${`${area}-${name}-`}::text || i as id, case when i <= ${talks * 2}::int then ${`${area}-${name}-talk-`}::text || (i + 1) / 2 else ${`${area}-${name}-`}::text || i end as case_id,
+            now() - ${to}::float8 * interval '1 day' - (i - 0.5) * ${from - to}::float8 * interval '1 day' / ${count}::int as at, case when i <= ${failed}::int then 'failed' else 'done' end as state, case when i <= ${talks * 2}::int then 'chat:refund-booker' else 'look' end as workflow
+          from generate_series(1, ${count}::int) i`
+        await sql`insert into cases (area_id, id, package, workflow, key, run_id, key_until, created_at) select distinct on (case_id) ${area}, case_id, 'bookings', workflow, upper(${name}) || '-' || i, id, at, at from made order by case_id, i`
+        await sql`insert into runs (area_id, id, case_id, release_id, package, workflow, state, started_by_kind, started_by, input, created_at, started_at, ended_at, cost_usd, error)
+          select ${area}, id, case_id, ${release}, 'bookings', workflow, state, 'event', '', '{}', at, at, at + ${workedMs}::int * interval '1 millisecond', ${costUsd}::numeric,
+            case when state = 'failed' then '{"code":"unavailable","message":"The system did not answer.","step":"read"}'::jsonb end from made`
+        await sql`insert into run_facts (area_id, run_id, case_id, at, package, workflow, release_id, state, started_by_kind, started_by, error, cost_usd, worked_ms, first_word_ms, tokens_in, tokens_out, person_ms, tool_calls, saved_usd, uses)
+          select ${area}, id, case_id, at, 'bookings', workflow, ${release}, state, 'event', '', case when state = 'failed' then 'unavailable' end, ${costUsd}::numeric, ${workedMs}, ${firstWordMs}, ${tokens}, 0, ${personMs}, ${calls}, ${savedUsd}::numeric,
+            array['agent:refund-booker', 'model:own/made-up'] from made`
+        if (person !== null) await sql`insert into starts (area_id, run_id, trigger_id, for_person, asked_at, begun_at, given_at) select ${area}, id, 'by-hand', ${person}, at, at, at from made`
+        for (const [i, score] of scores.entries()) {
+          await sql`insert into quality_runs (area_id, run_id, agent, package, day, version, why, place, state, score, chosen_at, ended_at)
+            select ${area}, id, 'refund-booker', 'bookings', at::date, '1.0.0', 'sample', id, 'judged', ${score}, at, at from made where i = ${i + 1}`
+        }
+      })
+    }
+    await installation.owner`vacuum analyze run_facts`
   },
   /**
    * So many people with the role `operator`, `Person 0001` and on, so many access keys that are newer than the first one, `Key 0001`, and so

@@ -2975,6 +2975,21 @@ export const BUTTONS: Record<string, PressedButton> = {
       return { page, button, shows: isGone(button), count: async () => (JSON.stringify(await get('troubles')).includes(message) ? 0 : 1) }
     },
   },
+  'a choice of the numbers above the runs': {
+    route: 'run_look.choose',
+    hears: /^Your choice is kept\./,
+    async open(bench, context) {
+      const { releaseId } = await bench.tell('bookings', { area: 'odometer', looks: true, pays: true })
+      await bench.tell('runsWithNumbers', { area: 'odometer', release: releaseId, groups: [{ name: 'few', count: 3, from: 3, to: 0.1 }] })
+      const { page, get } = await at(bench, context, 'odometer', 'runs', ['operator'])
+      const cards = main(page).locator('[data-card]')
+      await expect(cards).toHaveCount(6)
+      await settled(page)
+      await main(page).getByRole('button', { name: 'Choose six of twelve' }).click()
+      await dialog(page).getByRole('checkbox', { name: /^Tokens/ }).uncheck()
+      return { page, button: () => dialog(page).getByRole('button', { name: 'Show these' }), shows: () => expect(cards).toHaveCount(5), count: async () => ((await get('run-look')).cards.length === 5 ? 1 : 0) }
+    },
+  },
   'a view of the runs that is saved': {
     route: 'run_views.add',
     hears: /^The view “.+” is saved\./,

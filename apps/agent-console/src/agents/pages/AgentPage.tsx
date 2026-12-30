@@ -6,8 +6,9 @@ import { accessPath } from '../../identities/address.ts'
 import { mayGiveAccess } from '../../identities/draft.ts'
 import { Section } from '../../inbox/pages/parts.tsx'
 import { API_ROUTES } from '../../api/routes.ts'
-import type { AreaOfMe } from '../../pages/index.ts'
-import type { TextKey } from '../../i18n/index.ts'
+import { type AreaOfMe, isHere } from '../../pages/index.ts'
+import { type TextKey, withLateTexts } from '../../i18n/index.ts'
+import { OpenPage } from '../../shell/OpenPage.tsx'
 import { Dot } from '../../runs/pages/StateMark.tsx'
 import type { Tone } from '../../runs/sentence.ts'
 import { useTimes } from '../../runs/pages/useTimes.ts'
@@ -26,6 +27,8 @@ import { StopButton } from './StopButton.tsx'
 import { maySetStops, StopsThatHold, useStops } from './StopsThatHold.tsx'
 
 const EVERY_MS = 5000
+/** Six numbers of the runs in which this agent worked, only in areas that have the part `runs`. */
+const CARDS = { path: 'agents/runs', load: async () => (await withLateTexts(import('../../runs/pages/CardsOfRuns.tsx'), 'runs.cards', 'runs.find')).CardsOfRuns }
 
 export function AgentPage({ area, me, package: name, id }: { area: AreaOfMe; me: { id: string }; package: string; id: string }) {
   const texts = useTexts()
@@ -55,6 +58,7 @@ export function AgentPage({ area, me, package: name, id }: { area: AreaOfMe; me:
             </Section>
           )}
           <Head agent={agent} />
+          {isHere({ feature: 'runs' }, area) && <OpenPage page={CARDS} area={area} only={{ package: name, agent: id }} />}
           {agent.door && <Door door={agent.door} />}
           {agent.problems.length > 0 && <Problems area={area} agent={agent} />}
           <May agent={agent} />
