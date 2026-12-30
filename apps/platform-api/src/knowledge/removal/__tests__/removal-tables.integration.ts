@@ -120,6 +120,7 @@ const HOLDS_NONE: Record<string, string> = {
   'test sets for features that use AI and the results of their runs, files that a person imports and no knowledge file': `ai_test_sets ai_test_set_cases ai_test_results`,
   'answers that a person writes or takes over to compare a judge with people, encrypted, and no knowledge file': `studio_judge_answers studio_judge_measurements`,
   'what no agent of the organisation may take in or give out: rules and lists of words that a person writes, encrypted, and no knowledge file': `studio_content_rules`,
+  'how emails of the organisation look: colours, a logo and HTML that a person writes, and no knowledge file': `studio_mail_designs studio_mail_design_versions studio_mail_fronts`,
   'texts that a person keeps as examples for these rules, encrypted, and no knowledge file': `studio_rule_examples`,
   'cases that a person writes or takes over to set the scores of a step right, encrypted, and no knowledge file': `studio_class_cases studio_class_measurements`,
   'answers of a try of a draft that a person keeps for the next tries, encrypted, and no knowledge file': `studio_try_pins`,

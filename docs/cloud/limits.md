@@ -1901,6 +1901,22 @@ The rules each route declares (PLT-13; the binder refuses a route without one). 
 | `studio.locks.list` (GET /api/v1/orgs/:orgId/studio/projects/:projectId/locks) | person | 600 | 1 min | 429 `rate_limited` with `Retry-After` | ORG-4 |
 | `studio.locks.lock` (POST /api/v1/orgs/:orgId/studio/projects/:projectId/locks) | person | 60 | 1 min | 429 `rate_limited` with `Retry-After` | ORG-4 |
 | `studio.locks.unlock` (POST /api/v1/orgs/:orgId/studio/projects/:projectId/locks/:lockId/unlock) | person | 60 | 1 min | 429 `rate_limited` with `Retry-After` | ORG-4 |
+| `studio.mailDesigns.allowFront` (POST /api/v1/orgs/:orgId/studio/mail-design-fronts) | person | 60 | 1 min | 429 `rate_limited` with `Retry-After` | STP-3 |
+| `studio.mailDesigns.create` (POST /api/v1/orgs/:orgId/studio/mail-designs) | person | 60 | 1 min | 429 `rate_limited` with `Retry-After` | STP-3 |
+| `studio.mailDesigns.delete` (DELETE /api/v1/orgs/:orgId/studio/mail-designs/:designId) | person | 60 | 1 min | 429 `rate_limited` with `Retry-After` | STP-3 |
+| `studio.mailDesigns.discard` (POST /api/v1/orgs/:orgId/studio/mail-designs/:designId/draft/discard) | person | 60 | 1 min | 429 `rate_limited` with `Retry-After` | STP-3 |
+| `studio.mailDesigns.file` (GET /api/v1/orgs/:orgId/studio/mail-designs/:designId/versions/:number/file) | person | 240 | 1 min | 429 `rate_limited` with `Retry-After` | STP-3 |
+| `studio.mailDesigns.get` (GET /api/v1/orgs/:orgId/studio/mail-designs/:designId) | person | 240 | 1 min | 429 `rate_limited` with `Retry-After` | STP-3 |
+| `studio.mailDesigns.goBack` (POST /api/v1/orgs/:orgId/studio/mail-designs/:designId/draft/back) | person | 60 | 1 min | 429 `rate_limited` with `Retry-After` | STP-3 |
+| `studio.mailDesigns.list` (GET /api/v1/orgs/:orgId/studio/mail-designs) | person | 240 | 1 min | 429 `rate_limited` with `Retry-After` | STP-3 |
+| `studio.mailDesigns.removeFront` (POST /api/v1/orgs/:orgId/studio/mail-design-fronts/remove) | person | 60 | 1 min | 429 `rate_limited` with `Retry-After` | STP-3 |
+| `studio.mailDesigns.save` (PUT /api/v1/orgs/:orgId/studio/mail-designs/:designId/draft) | person | 60 | 1 min | 429 `rate_limited` with `Retry-After` | STP-3 |
+| `studio.mailDesigns.sign` (POST /api/v1/orgs/:orgId/studio/mail-designs/:designId/sign) | person | 60 | 1 min | 429 `rate_limited` with `Retry-After` | STP-3 |
+| `studio.mailDesigns.statement` (GET /api/v1/orgs/:orgId/studio/mail-designs/:designId/statement) | person | 240 | 1 min | 429 `rate_limited` with `Retry-After` | STP-3 |
+| `studio.mailDesigns.test` (POST /api/v1/orgs/:orgId/studio/mail-designs/:designId/draft/test) | person | 20 | 1 hour | 429 `rate_limited` with `Retry-After` | STP-3 |
+| `studio.mailDesigns.use` (POST /api/v1/orgs/:orgId/studio/mail-designs/:designId/draft/use) | person | 60 | 1 min | 429 `rate_limited` with `Retry-After` | STP-3 |
+| `studio.mailDesigns.version` (GET /api/v1/orgs/:orgId/studio/mail-designs/:designId/versions/:number) | person | 240 | 1 min | 429 `rate_limited` with `Retry-After` | STP-3 |
+| `studio.mailDesigns.withdraw` (POST /api/v1/orgs/:orgId/studio/mail-designs/:designId/withdraw) | person | 60 | 1 min | 429 `rate_limited` with `Retry-After` | STP-3 |
 | `studio.map.approve` (POST /api/v1/orgs/:orgId/studio/projects/:projectId/map/approvals) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | ONT-6 |
 | `studio.map.checks` (POST /api/v1/orgs/:orgId/studio/projects/:projectId/map/checks) | person | 10 | 1 min | 429 `rate_limited` with `Retry-After` | ONT-6 |
 | `studio.map.compare` (POST /api/v1/orgs/:orgId/studio/projects/:projectId/map/drafts/compare) | person | 30 | 1 min | 429 `rate_limited` with `Retry-After` | ONT-6 |
@@ -2110,6 +2126,7 @@ The rules each route declares (PLT-13; the binder refuses a route without one). 
 | `studioLink.cases` (POST /api/v1/studio-link/cases) | IP address | 6,000 | 1 min | 429 `rate_limited` with `Retry-After` | STU-12 |
 | `studioLink.contentRules` (GET /api/v1/studio-link/content-rules/:digest) | IP address | 6,000 | 1 min | 429 `rate_limited` with `Retry-After` | STU-12 |
 | `studioLink.file` (GET /api/v1/studio-link/orders/:orderId/files/:fileId) | IP address | 6,000 | 1 min | 429 `rate_limited` with `Retry-After` | STU-12 |
+| `studioLink.mailDesign` (GET /api/v1/studio-link/mail-designs/:digest) | IP address | 6,000 | 1 min | 429 `rate_limited` with `Retry-After` | STU-12 |
 | `studioLink.now` (POST /api/v1/studio-link/now) | IP address | 6,000 | 1 min | 429 `rate_limited` with `Retry-After` | STU-12 |
 | `studioLink.numbers` (POST /api/v1/studio-link/numbers) | IP address | 6,000 | 1 min | 429 `rate_limited` with `Retry-After` | STU-12 |
 | `studioLink.package` (GET /api/v1/studio-link/orders/:orderId/package) | IP address | 6,000 | 1 min | 429 `rate_limited` with `Retry-After` | STU-12 |
@@ -2381,6 +2398,7 @@ The load balancer or WAF in front of platform-api (OPS-02's `api-service` module
 | A request body of `studio.contentRules.tryInRuntime` | request | 5 MiB | — | 413 `payload_too_large` | SAF-1 |
 | A request body of `studio.documents.read` | request | 20 MiB | — | 413 `payload_too_large` | #1765 |
 | A request body of `studio.judges.addAnswers` | request | 8 MiB | — | 413 `payload_too_large` | QUA-1 |
+| A request body of `studio.mailDesigns.save` | request | 400,000 bytes | — | 413 `payload_too_large` | STP-3 |
 | A request body of `studio.map.checks` | request | 32 MiB | — | 413 `payload_too_large` | ONT-6 |
 | A request body of `studio.map.compare` | request | 32 MiB | — | 413 `payload_too_large` | ONT-6 |
 | A request body of `studio.map.decide` | request | 2 MiB | — | 413 `payload_too_large` | ONT-6 |
@@ -3415,6 +3433,9 @@ STU-2: projects, and the packages of agents in them. STU-3: the assistant that w
 | Measurements of the scores of a step that are kept | step | 20 | — | the oldest measurement goes | FLW-6 |
 | Decision tables in the library | organisation | 1,000 | — | 422 `limit_reached` (`details.limit`: `studio_decision_tables`) | FLW-4 |
 | Versions of a decision table that are kept | table | 50 | — | the oldest one goes, but not the one that projects can take, and none that a project has | FLW-4 |
+| Designs of emails | organisation | 100 | — | 422 `limit_reached` (`details.limit`: `studio_mail_designs`) | STP-3 |
+| Versions of a design of emails that are kept | design | 50 | — | the oldest one goes | STP-3 |
+| Pages that may stand in front of the page for people outside | organisation | 50 | — | 422 `limit_reached` (`details.limit`: `studio_mail_fronts`) | STP-3 |
 | Judges that an organisation writes | organisation | 1,000 | — | 422 `limit_reached` (`details.limit`: `studio_judges`) | QUA-1 |
 | Versions of a judge that are kept | judge | 50 | — | the oldest one goes, but none that a project has | QUA-1 |
 | Answers that people mark for a judge, and what they have together | judge | 200 and 5 MiB | — | 422 `limit_reached` (`details.limit`: `studio_judge_answers` or `studio_judge_answer_bytes`) | QUA-1 |

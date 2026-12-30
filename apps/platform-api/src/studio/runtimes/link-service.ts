@@ -39,6 +39,7 @@ import { LinkSignals } from '../../signed-link/signals.ts'
 import { keepCase, titleOf } from '../case-tests/service.ts'
 import { readFiles } from '../projects/store.ts'
 import type { ContentRulesForRuntimes } from '../content-rules/for-runtimes.ts'
+import type { MailDesignsForRuntimes } from '../mail-designs/for-runtimes.ts'
 import { packageReading } from '../reading/index.ts'
 import type { PackagePlaces } from '../reading/places.ts'
 import { isKept } from '../tries/files.ts'
@@ -99,6 +100,8 @@ export interface StudioLinkDeps {
   hosted?: HostedHeard
   /** The versions of the organisation's content rules. Left out: there are none. */
   contentRules?: ContentRulesForRuntimes
+  /** The designs for emails (STP-3). Without it no Runtime hears of one. */
+  mailDesigns?: MailDesignsForRuntimes
   /** Whether the organisation takes tests out of real cases (`studio.gaps.qua`). Left out: none does. */
   takesCases?(orgId: string): boolean
   /** Orders the tests that somebody at a Runtime wants again (`studio.gaps.cnx`). Left out, or null: this organisation does not let one do so. */
@@ -280,7 +283,7 @@ export class StudioLinkService {
         throw err
       })
       first ??= news
-      const isNew = news.orders.length + news.stopped.length + (news.said?.length ?? 0) > 0 || news.releases !== null || news.rules !== undefined || isShareNew(news, ask, first) || news.contentRules !== undefined
+      const isNew = news.orders.length + news.stopped.length + (news.said?.length ?? 0) > 0 || news.releases !== null || news.rules !== undefined || isShareNew(news, ask, first) || news.contentRules !== undefined || news.mailDesigns !== undefined
       if (isNew || signal.aborted || this.signals.isClosed || performance.now() >= until) {
         woken.cancel()
         this.deps.metrics?.asked(isNew ? 'news' : 'nothing')
@@ -325,7 +328,8 @@ export class StudioLinkService {
                 where not exists (select 1 from studio_runtime_orders o where o.org_id = ${tx.orgId} and o.runtime_id = ${me.runtimeId} and o.id = id.id and o.state = 'taken')`
         // the first programs do not say what they have heard, and would be told the same again and again
         const [rules, shares, contentRules] = [await this.newRules(tx, me, ask), ask.takes.includes('rules') ? await this.deps.limits?.news(tx, me.runtimeId, ask, this.deps.now()) : undefined, await this.deps.contentRules?.news(tx, ask)]
-        return { orders: await this.take(tx, me, ask), ...(ask.waiting && { waiting: L.waiting }), stopped: stopped.map(({ id }) => id), ...(ask.heard && { said: await saidTo(this.deps, tx, me.runtimeId, ask) }), releases: await this.newList(tx, me, ask), ...(rules && { rules }), ...(shares && { shares }), ...(contentRules !== undefined && { contentRules }) }
+        const mailDesigns = await this.deps.mailDesigns?.news(tx, ask)
+        return { orders: await this.take(tx, me, ask), ...(ask.waiting && { waiting: L.waiting }), stopped: stopped.map(({ id }) => id), ...(ask.heard && { said: await saidTo(this.deps, tx, me.runtimeId, ask) }), releases: await this.newList(tx, me, ask), ...(rules && { rules }), ...(shares && { shares }), ...(contentRules !== undefined && { contentRules }), ...(mailDesigns && { mailDesigns }) }
       },
       { name: 'studio.link.look' },
     )
@@ -566,6 +570,20 @@ export class StudioLinkService {
       { name: 'studio.link.release' },
     )
     if (!file) throw new ApiError('not_found', 'There is no such release.')
+    return file
+  }
+
+  /** A signed design for emails. Every Runtime of the organisation may take it. */
+  async mailDesign(me: SignedIn, digest: string): Promise<Uint8Array> {
+    const file = await this.deps.db.withOrg(
+      me.orgId,
+      async (tx) => {
+        await this.requireKey(tx, me)
+        return (await this.deps.mailDesigns?.file(tx, digest)) ?? null
+      },
+      { name: 'studio.link.mail_design' },
+    )
+    if (!file) throw new ApiError('not_found', 'There is no such design.')
     return file
   }
 

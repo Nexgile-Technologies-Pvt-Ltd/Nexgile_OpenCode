@@ -29,6 +29,8 @@ export const OF_THE_ORGANISATION = idsOf(`
   access.shut access.person access.personProjects access.people access.letIn access.settings access.updateSettings groups.list groups.create groups.get groups.find groups.update groups.delete groups.add groups.remove
   home.get projects.list projects.create agents.list progress.list texts.list texts.create texts.get texts.write texts.version texts.delete readySkills.list readySkills.get readySkills.take readySkills.try readySkills.newer readySkills.takeNewer
   decisionTables.list decisionTables.create decisionTables.get decisionTables.change decisionTables.delete decisionTables.write decisionTables.version decisionTables.decide
+  mailDesigns.list mailDesigns.create mailDesigns.get mailDesigns.delete mailDesigns.version mailDesigns.file mailDesigns.save mailDesigns.discard mailDesigns.goBack mailDesigns.test mailDesigns.use
+  mailDesigns.statement mailDesigns.sign mailDesigns.withdraw mailDesigns.allowFront mailDesigns.removeFront
   skills.list skills.create skills.look skills.get skills.change skills.write skills.file skills.decide
   skills.addresses skills.allow skills.take skills.decideAll skills.together skills.lookAgain skills.newer skills.takeNewer
   judges.severity judges.list judges.create judges.get judges.write judges.version judges.delete judges.answers judges.addAnswers judges.answer judges.mark judges.deleteAnswer

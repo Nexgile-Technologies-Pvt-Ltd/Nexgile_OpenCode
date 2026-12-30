@@ -18,9 +18,22 @@ function headerText(value: string): string {
   return /^[\x20-\x7e]*$/.test(clean) ? clean : `=?UTF-8?B?${Buffer.from(clean, 'utf8').toString('base64')}?=`
 }
 
+/** The HTML with the pictures that it shows. */
+function withPictures(html: readonly string[], pictures: NonNullable<EmailMessage['pictures']>, boundary: string): string[] {
+  return [
+    `Content-Type: multipart/related; type="text/html"; boundary="${boundary}"`,
+    '',
+    `--${boundary}`,
+    ...html,
+    ...pictures.flatMap(({ cid, type, data }) => [`--${boundary}`, `Content-Type: ${type}`, `Content-ID: <${cid}>`, 'Content-Disposition: inline', 'Content-Transfer-Encoding: base64', '', ...(data.match(/.{1,76}/g) ?? [])]),
+    `--${boundary}--`,
+  ]
+}
+
 /** The message as an RFC 5322 text with a text and an HTML part. */
 export function mimeText(msg: EmailMessage, messageId: string, date: Date): string {
   const boundary = `nexgile-${messageId.replace(/[^A-Za-z0-9]/g, '')}`
+  const html = ['Content-Type: text/html; charset=utf-8', 'Content-Transfer-Encoding: 8bit', '', msg.html]
   const lines = [
     `Message-ID: <${messageId}>`,
     `Date: ${date.toUTCString()}`,
@@ -38,10 +51,7 @@ export function mimeText(msg: EmailMessage, messageId: string, date: Date): stri
     '',
     msg.text,
     `--${boundary}`,
-    'Content-Type: text/html; charset=utf-8',
-    'Content-Transfer-Encoding: 8bit',
-    '',
-    msg.html,
+    ...(msg.pictures?.length ? withPictures(html, msg.pictures, `pictures-${boundary}`) : html),
     `--${boundary}--`,
     '',
   ]

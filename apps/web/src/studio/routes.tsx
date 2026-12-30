@@ -59,6 +59,7 @@ const ReadySkillsPage = lazy(() => import('./skills/ready/ReadyPage'))
 const NewerReadySkillPage = lazy(() => import('./skills/ready/ReadyNewerPage'))
 const SkillsTogetherPage = lazy(() => import('./skills/from/TogetherPage'))
 const NewerSkillPage = lazy(() => import('./skills/from/NewerPage'))
+const MailDesignPage = lazy(() => import('./mail-designs/DesignPage'))
 const TableLibraryPage = lazy(() => import('./table-library/LibraryPage'))
 const StudioTours = lazy(() => import('./tours/StudioTours'))
 const TextPage = lazy(() => import('./texts/TextPage').then(({ TextPage: page }) => ({ default: page })))
@@ -177,6 +178,8 @@ function StudioPage({ route }: { route: StudioRoute }) {
       return <WithGap group="lib" loading={t('studio.skills.from.next.loading')}><NewerSkillPage textId={route.textId} /></WithGap>
     case 'tableLibrary':
       return <WithGap group="flw" loading={t('studio.tableLibrary.loading')}><TableLibraryPage tableId={route.tableId} /></WithGap>
+    case 'mailDesign':
+      return <WithGap group="flw" loading={t('studio.mailDesigns.readingOne')}><MailDesignPage key={route.designId} designId={route.designId} /></WithGap>
     case 'project':
       return <Suspense fallback={<LoadingRows className="p-4 sm:p-6" label={t('studio.project.loading')} />}><ProjectPage key={route.projectId} projectId={route.projectId} view={route.view} /></Suspense>
     case 'notFound':

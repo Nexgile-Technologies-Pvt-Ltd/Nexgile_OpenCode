@@ -609,6 +609,8 @@ const MapDigest = z.string().max(71).regex(/^sha256:[0-9a-f]{64}$/)
 const SAMPLE_MAP_DIGEST = 'sha256:9f86d081884c7d659a2feaa0c55ad015a3bf4f1b2b0b822cd15d6c15b0f00a08'
 /** STU-8: the number of a package. */
 const ReleaseNumber = z.string().max(200).regex(/^\d+\.\d+\.\d+/)
+/** By which a package names a design for emails (STP-3). */
+const DesignName = z.string().max(64).regex(/^[a-z][a-z0-9-]*$/)
 const ReleaseDigest = z.string().max(64).regex(/^[0-9a-f]{64}$/)
 const SAMPLE_RELEASE_DIGEST = SAMPLE_MAP_DIGEST.slice('sha256:'.length)
 const MapEntryChanged = z.strictObject({ entry: MapEntryName, digest: MapDigest.nullable(), digestAfter: MapDigest.nullable(), version: Count.nullable() })
@@ -7796,6 +7798,67 @@ export const AUDIT_ACTIONS = {
     details: z.strictObject({ projects: Count }),
     description: 'A person took a decision table out of the library for good, with its versions. `projects`: those that have a copy, which keep it.',
     sample: { projects: 3 },
+  },
+  // STP-3: the designs of emails to people outside (their names, numbers and digests; never the HTML and never a picture)
+  'studio.mail_design.created': {
+    targetType: 'studio_mail_design',
+    details: z.strictObject({ design: DesignName, from: z.uuid().nullable() }),
+    description: 'A person began a design for the emails that people outside get. `from`: the design with whose content it began.',
+    sample: { design: 'suppliers', from: null },
+  },
+  'studio.mail_design.saved': {
+    targetType: 'studio_mail_design',
+    details: z.strictObject({ design: DesignName, revision: Count, backTo: Count.nullable() }),
+    description: 'A person changed the draft of a design for emails. No email goes out in it before somebody takes it into use. `backTo`: the older version with whose content the draft began.',
+    sample: { design: 'suppliers', revision: 4, backTo: null },
+  },
+  'studio.mail_design.discarded': {
+    targetType: 'studio_mail_design',
+    details: z.strictObject({ design: DesignName, revision: Count }),
+    description: 'A person threw the draft of a design for emails away. The version in use stays.',
+    sample: { design: 'suppliers', revision: 5 },
+  },
+  'studio.mail_design.tested': {
+    targetType: 'studio_mail_design',
+    details: z.strictObject({ design: DesignName, revision: Count, language: z.enum(['en', 'de']) }),
+    description: 'A person sent an email with made-up words in a design to themselves.',
+    sample: { design: 'suppliers', revision: 5, language: 'en' },
+  },
+  'studio.mail_design.taken': {
+    targetType: 'studio_mail_design',
+    details: z.strictObject({ design: DesignName, number: Count, isSigned: z.boolean() }),
+    description: 'A person took a version of a design for emails into use, after they signed in again. `isSigned`: false when it waits for the signature of a key that is not in Studio.',
+    sample: { design: 'suppliers', number: 3, isSigned: true },
+  },
+  'studio.mail_design.signed': {
+    targetType: 'studio_mail_design',
+    details: z.strictObject({ design: DesignName, number: Count, digest: ReleaseDigest, fingerprint: ReleaseDigest }),
+    description: 'A version of a design for emails was signed: every connected Runtime hears of it, and its file can be taken. `digest`: the SHA-256 of what was signed. `fingerprint`: the SHA-256 of the public key.',
+    sample: { design: 'suppliers', number: 3, digest: SAMPLE_RELEASE_DIGEST, fingerprint: SAMPLE_RELEASE_DIGEST },
+  },
+  'studio.mail_design.withdrawn': {
+    targetType: 'studio_mail_design',
+    details: z.strictObject({ design: DesignName, number: Count }),
+    description: 'A person took a version of a design for emails back that waited for its signature. It is a draft again, and its number is free.',
+    sample: { design: 'suppliers', number: 3 },
+  },
+  'studio.mail_design.deleted': {
+    targetType: 'studio_mail_design',
+    details: z.strictObject({ design: DesignName, number: Count.nullable() }),
+    description: 'A person deleted a design for emails with all its versions. Connected Runtimes stop using it. `number`: the version that was in use.',
+    sample: { design: 'suppliers', number: 3 },
+  },
+  'studio.mail_front.allowed': {
+    targetType: 'organization',
+    details: z.strictObject({ address: z.url().max(500), reason: z.string().max(200) }),
+    description: 'A person allowed a page of the organisation to stand in front of the page on which people outside answer, after they signed in again, and said why.',
+    sample: { address: 'https://ask.acme.test/', reason: 'Our own page for suppliers.' },
+  },
+  'studio.mail_front.removed': {
+    targetType: 'organization',
+    details: z.strictObject({ address: z.url().max(500) }),
+    description: 'A person took a page off the list of those that may stand in front of the page on which people outside answer.',
+    sample: { address: 'https://ask.acme.test/' },
   },
   // FLW-6: the marked cases of a step (names of the package, ids and numbers; never a word of a case, and never which class is right)
   'studio.classes.cases_added': {

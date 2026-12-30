@@ -34,6 +34,7 @@
  *   skills/:textId/newer           what would be different in the newer version at its source, with the file `?file=`
  *   decision-tables                the library of decision tables (FLW-4), of which `?search=` and `?waits=` find some
  *   decision-tables/:tableId       one of them, in the version that waits or that projects can take, or in `?version=`
+ *   mail-designs/:designId         a design for the emails in which people are asked (STP-3); the list of them is a page of the organisation's settings
  *   programs                       what a program may do with a token, and examples for a build server (OPN-1), of which `?rights=` and `?example=` name what is chosen
  *   access                         who sees new projects, the groups, and the projects that are shut to an Owner or Admin (ORG-1)
  *   access/groups/:groupId         the people of a group
@@ -52,7 +53,7 @@ export type ProjectView = (typeof PROJECT_VIEWS)[number]
 
 /** Where a copy of a ready skill stands. */
 export type ReadyCopyAt = { in: 'library'; textId: string } | { in: 'project'; projectId: string; name: string }
-export type StudioRoute = { page: 'home' } | { page: 'start' } | { page: 'runtimes' } | { page: 'trial' } | { page: 'hosted' } | { page: 'allRuntimes' } | { page: 'programs' } | { page: 'contentRules' } | { page: 'contentRulesTry' } | { page: 'agents' } | { page: 'agent'; projectId: string; agent: string } | { page: 'newOutsideAgent' } | { page: 'outsideAgent'; outsideId: string } | { page: 'store' } | { page: 'ready'; readyId: string } | { page: 'given'; givenId: string } | { page: 'giving' } | { page: 'storeEntry'; entryId: string } | { page: 'texts' } | { page: 'newText' } | { page: 'text'; textId: string } | { page: 'skills'; textId: string | null } | { page: 'newSkill' } | { page: 'changeSkill'; textId: string } | { page: 'compareSkill'; textId: string } | { page: 'skillsAddress' } | { page: 'readySkills'; readyId: string | null } | { page: 'newerReadySkill'; at: ReadyCopyAt } | { page: 'skillsTogether'; textId: string } | { page: 'newerSkill'; textId: string } | { page: 'tableLibrary'; tableId: string | null } | { page: 'access' } | { page: 'group'; groupId: string } | { page: 'person'; userId: string } | { page: 'units'; unitId: string | null } | { page: 'project'; projectId: string; view: ProjectView } | { page: 'notFound' }
+export type StudioRoute = { page: 'home' } | { page: 'start' } | { page: 'runtimes' } | { page: 'trial' } | { page: 'hosted' } | { page: 'allRuntimes' } | { page: 'programs' } | { page: 'mailDesign'; designId: string } | { page: 'contentRules' } | { page: 'contentRulesTry' } | { page: 'agents' } | { page: 'agent'; projectId: string; agent: string } | { page: 'newOutsideAgent' } | { page: 'outsideAgent'; outsideId: string } | { page: 'store' } | { page: 'ready'; readyId: string } | { page: 'given'; givenId: string } | { page: 'giving' } | { page: 'storeEntry'; entryId: string } | { page: 'texts' } | { page: 'newText' } | { page: 'text'; textId: string } | { page: 'skills'; textId: string | null } | { page: 'newSkill' } | { page: 'changeSkill'; textId: string } | { page: 'compareSkill'; textId: string } | { page: 'skillsAddress' } | { page: 'readySkills'; readyId: string | null } | { page: 'newerReadySkill'; at: ReadyCopyAt } | { page: 'skillsTogether'; textId: string } | { page: 'newerSkill'; textId: string } | { page: 'tableLibrary'; tableId: string | null } | { page: 'access' } | { page: 'group'; groupId: string } | { page: 'person'; userId: string } | { page: 'units'; unitId: string | null } | { page: 'project'; projectId: string; view: ProjectView } | { page: 'notFound' }
 
 const UUID = /^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i
 export const isId = (text: string): boolean => UUID.test(text)
@@ -114,6 +115,7 @@ export function matchStudioRoute(rest: string): StudioRoute {
     if (parts.length === 2 && isId(parts[1]!)) return { page: 'tableLibrary', tableId: parts[1]!.toLowerCase() }
     return { page: 'notFound' }
   }
+  if (parts[0] === 'mail-designs' && parts.length === 2 && isId(parts[1]!)) return { page: 'mailDesign', designId: parts[1]!.toLowerCase() }
   if (parts[0] === 'access') {
     if (parts.length === 1) return { page: 'access' }
     if (parts.length === 3 && parts[1] === 'groups' && isId(parts[2]!)) return { page: 'group', groupId: parts[2]!.toLowerCase() }
@@ -134,6 +136,9 @@ export const studioPath = (orgSlug: string): string => `/o/${encodeURIComponent(
 /** The start page with the projects that `search` finds, of one unit or of all. */
 export const studioSearchPath = (orgSlug: string, search: string, unitId: string | null = null): string => `${studioPath(orgSlug)}${queryOf({ search: search.trim(), unit: unitId })}`
 export const studioStartPath = (orgSlug: string): string => `${studioPath(orgSlug)}/start`
+/** The list of the designs for emails, in the settings of the organisation. */
+export const mailDesignsPath = (orgSlug: string): string => `/o/${encodeURIComponent(orgSlug)}/settings/mail-designs`
+export const mailDesignPath = (orgSlug: string, designId: string): string => `${studioPath(orgSlug)}/mail-designs/${designId}`
 export const studioAccessPath = (orgSlug: string): string => `${studioPath(orgSlug)}/access`
 export const studioPersonPath = (orgSlug: string, userId: string): string => `${studioAccessPath(orgSlug)}/people/${userId}`
 export const studioGroupPath = (orgSlug: string, groupId: string): string => `${studioAccessPath(orgSlug)}/groups/${groupId}`

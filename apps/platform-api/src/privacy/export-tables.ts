@@ -613,6 +613,9 @@ export const EXPORTED_COLUMNS: Record<ExportKind, Record<string, readonly string
     studio_text_versions: ['org_id', 'text_id', 'version', 'title', 'state', 'note', 'written_by', 'written_at', 'decided_by', 'decided_at', 'reason'],
     // studio-decision-tables.json (FLW-4): the versions of tables of the library that the person wrote, and those about which they decided
     studio_decision_table_versions: ['org_id', 'table_id', 'version', 'title', 'state', 'note', 'written_by', 'written_at', 'decided_by', 'decided_at', 'reason'],
+    // studio-mail-designs.json (STP-3): the versions of designs for emails that the person took into use or signed, and the pages before ours that they allowed
+    studio_mail_design_versions: ['org_id', 'design_id', 'number', 'title', 'taken_by', 'taken_at', 'signed_by', 'signed_at'],
+    studio_mail_fronts: ['org_id', 'address', 'reason', 'added_by', 'added_at'],
     // studio-judges.json (QUA-1): the versions of judges that the person wrote, and the answers that they marked
     studio_judge_versions: ['org_id', 'judge_id', 'version', 'title', 'note', 'written_by', 'written_at'],
     studio_judge_answers: ['org_id', 'id', 'judge_id', 'ready', 'mark', 'marked_by', 'marked_at'],

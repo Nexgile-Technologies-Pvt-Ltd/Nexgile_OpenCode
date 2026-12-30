@@ -2199,6 +2199,9 @@ The base tables:
   `value_change_looks`: the text of a page before somebody changed it, for the seconds until the service looks at it. `value_changes`: a value, a name or a
   rule that is another one now; one with the same old and new value is open in a project at a time (`value_changes_open_idx`). `value_change_places`: every
   other place that still has the old one, with what it would say and what became of it. All go with the project and the page; people are set to null. Expand only.
+- `0595_studio_mail_designs.sql` (STP-3, [Design of emails](../agents/mail-designs.md)) adds, on the tenant convention, `studio_mail_designs`,
+  `studio_mail_design_versions` and `studio_mail_fronts`: how the emails look in which an organisation asks people, each version with its signed file,
+  and the pages that may stand in front of ours. Expand only: the release before does not read them.
 
 `bun packages/db/src/migrate.ts verify` (also `bun run --cwd packages/db migrate:check`) migrates a scratch database
 from zero and fails when:

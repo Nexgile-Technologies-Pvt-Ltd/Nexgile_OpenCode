@@ -183,6 +183,10 @@ export const KEEPS_ORGANISATION_WORDING: Record<string, KeepReason> = {
   // How bad a finding is: a lower value waits for an Owner or Admin, which the person of a personal space is
   'studio.judges.refused.needsRulesRole': 'team',
   'studio.judges.severity.mayNotLower': 'team',
+  // The designs of emails: what somebody below admin is told
+  'studio.mailDesigns.list.noneOthers': 'team',
+  'studio.mailDesigns.note.read': 'team',
+  'studio.mailDesigns.waiting.others': 'team',
   // The releases of a project: what somebody below admin is told, and the second person that a personal space never has
   'studio.releases.again.dialogAbout': 'team',
   'studio.releases.ask.notForRole': 'team',

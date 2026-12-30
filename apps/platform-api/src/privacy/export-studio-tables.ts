@@ -555,6 +555,30 @@ export const STUDIO_TABLE_FILES: Record<string, TableFile> = {
       where org_id = ${tx.orgId} and (${id(after, 'table_id')}::uuid is null or (table_id, version) > (${id(after, 'table_id')}::uuid, ${number(after, 'version')}::int))
       order by table_id, version limit ${limit}`,
   },
+  studio_mail_designs: {
+    columns: ['org_id', 'id', 'name', 'title', 'header_colour', 'button_colour', 'front', 'draft', 'back_to', 'revision', 'changed_by', 'changed_at', 'created_by', 'created_at'],
+    exact: ['draft'],
+    pageRows: 20,
+    page: (tx, after, limit) => tx.named('privacy.export_t_studio_mail_designs')<Row>`
+      select org_id, id, name, title, header_colour, button_colour, front, draft, back_to, revision, changed_by, changed_at, created_by, created_at from studio_mail_designs
+      where org_id = ${tx.orgId} and (${id(after, 'id')}::uuid is null or id > ${id(after, 'id')}::uuid) order by id limit ${limit}`,
+  },
+  // the signed file says the same as `design` once more
+  studio_mail_design_versions: {
+    columns: ['org_id', 'design_id', 'number', 'revision', 'title', 'front', 'design', 'taken_by', 'taken_at', 'signed_by', 'signed_at', 'signed_with', 'digest'],
+    exact: ['design'],
+    pageRows: 20,
+    page: (tx, after, limit) => tx.named('privacy.export_t_studio_mail_design_versions')<Row>`
+      select org_id, design_id, number, revision, title, front, design, taken_by, taken_at, signed_by, signed_at, signed_with, digest from studio_mail_design_versions
+      where org_id = ${tx.orgId} and (${id(after, 'design_id')}::uuid is null or (design_id, number) > (${id(after, 'design_id')}::uuid, ${number(after, 'number')}::int))
+      order by design_id, number limit ${limit}`,
+  },
+  studio_mail_fronts: {
+    columns: ['org_id', 'address', 'reason', 'added_by', 'added_at'],
+    page: (tx, after, limit) => tx.named('privacy.export_t_studio_mail_fronts')<Row>`
+      select org_id, address, reason, added_by, added_at from studio_mail_fronts
+      where org_id = ${tx.orgId} and (${id(after, 'address')}::text is null or address > ${id(after, 'address')}::text) order by address limit ${limit}`,
+  },
   studio_judges: {
     columns: ['id', 'org_id', 'name', 'version', 'created_by', 'created_at'],
     page: (tx, after, limit) => tx.named('privacy.export_t_studio_judges')<Row>`

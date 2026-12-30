@@ -16,7 +16,7 @@ import { useTranslation } from 'react-i18next'
 import { lazyCode } from '@nexgile/ui/lazy-part'
 import {
   Activity, BookOpen, Boxes, Cable, ChartColumn, ClipboardList, CreditCard, Database, FileLock2, GitBranch,
-  Globe, KeyRound, ListChecks, LockKeyhole, PackageOpen, Settings2, ShieldCheck, Sparkles, UserRoundPlus, Users, Zap, type LucideIcon,
+  Globe, KeyRound, ListChecks, LockKeyhole, Mail, PackageOpen, Settings2, ShieldCheck, Sparkles, UserRoundPlus, Users, Zap, type LucideIcon,
 } from 'lucide-react'
 import { SettingsTableSkeleton } from './components/SettingsLoading'
 import NotFoundPage from '../shell/NotFoundPage'
@@ -30,6 +30,7 @@ import { spaceName } from '../shell/spaces'
 import { useShellTitle } from '../shell/titles'
 import { UsesNoAiPage } from '../shell/UsesNoAiPage'
 import { HandedStep } from '../setup-step/HandedStep'
+import { useGroupsOn } from '../studio/gaps'
 import { useHandedStep } from '../setup-step/use-handed-step'
 import { WayBack } from './components/WayBack'
 import { ScrollDialogBodyContext } from './components/SettingsDialog'
@@ -44,7 +45,7 @@ const pageIcons: Record<string, LucideIcon> = {
   git: GitBranch, secrets: LockKeyhole, ai: Sparkles, network: Globe,
   sso: ShieldCheck, 'api-tokens': KeyRound, usage: ChartColumn, billing: CreditCard,
   audit: ClipboardList, activity: Activity, knowledge: BookOpen, connections: Cable, 'unread-files': FileLock2, automations: Zap,
-  'new-parts': PackageOpen,
+  'new-parts': PackageOpen, 'mail-designs': Mail,
 }
 
 function PageIcon({ id }: { id: string }) {
@@ -77,7 +78,8 @@ export default function OrgSettingsPage({ params }: ShellPageProps) {
   const pageId = params.page ?? ''
   const usesAi = useFlag('cloud.ai', org.orgId)
   const hasStudio = useSetFlag('studio.enabled', org.orgId)
-  const pages = useMemo(() => orgSettingsRegistry.allowedPages(org, org.personal).filter(page => (usesAi || !page.aboutAgents) && (hasStudio || !page.ofStudio)), [org, usesAi, hasStudio])
+  const groupsOn = useGroupsOn(org.orgId)
+  const pages = useMemo(() => orgSettingsRegistry.allowedPages(org, org.personal).filter(page => (usesAi || !page.aboutAgents) && (hasStudio || !page.ofStudio) && (page.gap === undefined || groupsOn.has(page.gap))), [org, usesAi, hasStudio, groupsOn])
   const groups = useMemo(() => settingsGroups(pages), [pages])
   const id = useId()
   const def = orgSettingsRegistry.page(pageId)

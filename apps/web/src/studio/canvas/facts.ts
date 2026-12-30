@@ -5,7 +5,7 @@ import { lookAt, type PackageFiles, type PackageModel } from '@nexgile/agent-spe
 import { ApprovalSchema, COMPUTER_SIGN_INS, filePath, isScriptLanguage, LimitSchema, needsApproval, KEEPING_WAYS, nameOfHelper, QuestionOutsideSchema, QuestionMailSchema, kindToWrite, REMEMBER_WAYS, USUAL_PLANS, USUAL_WORKBENCH, wayOfWriting, WRITING_WAYS, WRITTEN_KINDS, type Action, type PartName, type StepKind } from '@nexgile/agent-spec/schema'
 import { factsOf, isError, isFields, textOf, type FactName, type Fields, type Picture, type PictureLane, type PictureStep } from '@nexgile/agent-picture'
 import { formatLanguageName, formatList, formatNumber } from '../../format'
-import { approvalWords, conditionWords, durationWords, expressionWords, fixedCondition, limitWords, mailWords, numberWords, outsideFiles, outsideWords, roleWords, scheduleWords, templateWords } from '../words'
+import { approvalWords, conditionWords, durationWords, expressionWords, fixedCondition, limitWords, mailWords, numberWords, outsideFiles, outsideRule, outsideWords, roleWords, scheduleWords, templateWords } from '../words'
 import { reshapeFact } from '../reshape/words'
 import { calculates, classOfStep, columnsOf, count as counted, megabytes, money, packagesOf, scoredBy, scriptLanguage, scriptLimits, setRight, sourcesOfAnswer, type Speaker, word, writes } from '../changes/values'
 import { formLine, limitLines, resultWords, shapeLines, speakerOf } from '../data-words'
@@ -320,7 +320,7 @@ export function rowsOf(context: Context, step: PictureStep): Row[] {
   const mail = QuestionMailSchema.safeParse(value.mail).data
   if (mail) say('mail', t('studio.canvas.row.mail'), mailWords(t, mail, titles))
   const outside = QuestionOutsideSchema.safeParse(value.outside).data
-  if (outside) say('outside', t('studio.canvas.row.outside'), [...outsideWords(t, outside, titles), ...outsideFiles(t, outside, titles)])
+  if (outside) say('outside', t('studio.canvas.row.outside'), [...outsideWords(t, outside, titles), ...outsideRule(t, outside), ...outsideFiles(t, outside, titles)])
   if (value.give_up) say('give_up', t('studio.canvas.row.giveUp'), durationWords(t, textOf(value.give_up)))
   say('when', t('studio.canvas.row.when'), step.when && whenWords(context, step.when))
   if (Array.isArray(value.after)) say('after', t('studio.canvas.row.after'), value.after.length > 0 ? value.after.map((id) => titles.get(textOf(id)) ?? textOf(id)) : t('studio.canvas.afterNothing'))

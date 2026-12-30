@@ -15,7 +15,7 @@ a wide screen the pages are listed on the left; on a phone, pick one from the li
 |---|---|
 | Organisation | Setup, General, Data |
 | People | Members, Guests, Single sign-on |
-| Code and agents | Workspaces, Git, AI, Automations, New parts of Studio |
+| Code and agents | Workspaces, Git, AI, Automations, New parts of Studio, Design of emails |
 | Documents | Knowledge, Connections, Files nobody can read |
 | Security | Secrets, Network access, API tokens, Audit log |
 | Usage | Usage and plan, Billing, Activity |
@@ -37,6 +37,7 @@ A group without a page that your role can see is not shown.
 | AI | shared AI connections, the rules for AI | as owner | read only | read only |
 | Automations | pause and resume every automation | as owner | read only | read only |
 | New parts of Studio | turn on what is open, turn it off, ask for the rest | as owner | read only | read only |
+| Design of emails | make, change, take into use, delete; the pages that may stand in front | as owner | read only | read only |
 | Knowledge | the organisation's knowledge files and the rules for files | as owner | read only | read only |
 | Connections | the document systems knowledge is read from | as owner | not shown | not shown |
 | Files nobody can read | the copies whose readers are not known, with the reason | as owner | not shown | not shown |

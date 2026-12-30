@@ -311,6 +311,12 @@ const PARTS_OF_ORG: ReadonlyArray<{ table: string; rows: number; go: (tx: OrgTx,
       delete from studio_decision_table_versions where org_id = ${tx.orgId} and ctid = any(array(select ctid from studio_decision_table_versions where org_id = ${tx.orgId} limit ${rows})) returning 1`,
   },
   {
+    // each up to one megabyte, with its signed file
+    table: 'studio_mail_design_versions', rows: 50,
+    go: (tx, rows) => tx.named('studio.org.purge_mail_designs')`
+      delete from studio_mail_design_versions where org_id = ${tx.orgId} and ctid = any(array(select ctid from studio_mail_design_versions where org_id = ${tx.orgId} limit ${rows})) returning 1`,
+  },
+  {
     table: 'studio_judge_versions', rows: 500,
     go: (tx, rows) => tx.named('studio.org.purge_judges')`
       delete from studio_judge_versions where org_id = ${tx.orgId} and ctid = any(array(select ctid from studio_judge_versions where org_id = ${tx.orgId} limit ${rows})) returning 1`,

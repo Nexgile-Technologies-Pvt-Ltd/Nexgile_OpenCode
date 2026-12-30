@@ -123,6 +123,14 @@ export function studioLinkHandlers(deps: AppDeps): Handlers<typeof STUDIO_LINK_R
         return { body: streamOf(await link.contentRules(me, params.digest)), contentType: FILE }
       },
     },
+    'studioLink.mailDesign': {
+      ...signed,
+      async handle(ctx, { params }) {
+        const me = await signedIn(ctx, 'GET', `/mail-designs/${params.digest}`)
+        ctx.responseHeaders.set('Cache-Control', 'no-store')
+        return { body: streamOf(await link.mailDesign(me, params.digest)), contentType: FILE }
+      },
+    },
     'studioLink.package': {
       ...signed,
       async handle(ctx, { params }) {

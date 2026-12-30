@@ -1938,5 +1938,14 @@
   },
   "connection_proofs": {
     "optional": true
+  },
+  "studio_mail_designs": {
+    "optional": true
+  },
+  "studio_mail_design_versions": {
+    "optional": true
+  },
+  "studio_mail_fronts": {
+    "optional": true
   }
 }

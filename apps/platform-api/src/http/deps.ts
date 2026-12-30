@@ -61,6 +61,7 @@ import { reportKeeper, runTestsFor } from '../studio/releases/test-runs.ts'
 import { STUDIO_FLAG, StudioLinkService } from '../studio/runtimes/link-service.ts'
 import { createStudioLinkMetrics } from '../studio/runtimes/metrics.ts'
 import { contentRulesForRuntimes } from '../studio/content-rules/for-runtimes.ts'
+import { mailDesignsForRuntimes } from '../studio/mail-designs/for-runtimes.ts'
 import { rulesForRuntimes } from '../studio/units/for-runtimes.ts'
 import { limitDesk } from '../studio/units/limit-desk.ts'
 import type { ConnectorRegistry } from '../knowledge/connectors/connector.ts'
@@ -393,6 +394,7 @@ export function createDeps(config: PlatformConfig, logger: Logger, overrides: Pa
       rules: rulesOfUnits, limits: limitDesk(rulesOfUnits),
       ...(config.hosted && { hosted: hostedHeard(createJobQueue(db)) }),
       contentRules: contentRulesForRuntimes({ decryptForOrg: (tx, c, value) => keys.decryptForOrg(tx, c, value), isOn: (orgId) => flags.isEnabled('studio.gaps.saf', { orgId }) }),
+      mailDesigns: mailDesignsForRuntimes({ isOn: (orgId) => flags.isEnabled('studio.gaps.flw', { orgId }) }),
       places: packagePlaces,
       objects: () => objects,
       keepers: {

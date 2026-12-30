@@ -35,7 +35,12 @@ const WORKS: Partial<Record<StudioGapsGroup, { stops?: Partial<Record<Stop, Coun
           select count(*) from studio_judges j join studio_judge_versions v on v.org_id = j.org_id and v.judge_id = j.id and v.version = j.version where j.org_id = ${tx.orgId} and strpos(v.file, E'\\nseverity:') > 0)::int as n`,
     },
   },
-  flw: { stops: { waiting_tables: (tx) => tx.named('studio.parts.waiting_tables')<{ n: number }>`select count(*)::int as n from studio_decision_table_versions where org_id = ${tx.orgId} and state = 'waits'` } },
+  flw: {
+    stops: {
+      waiting_tables: (tx) => tx.named('studio.parts.waiting_tables')<{ n: number }>`select count(*)::int as n from studio_decision_table_versions where org_id = ${tx.orgId} and state = 'waits'`,
+      mail_designs: (tx) => tx.named('studio.parts.mail_designs')<{ n: number }>`select count(*)::int as n from studio_mail_designs where org_id = ${tx.orgId}`,
+    },
+  },
   hst: {
     // one for real work goes on, and only its page is away
     holds: { hosted_runtime: (tx) => tx.named('studio.parts.hosted')<{ n: number }>`select count(*)::int as n from studio_hosted where org_id = ${tx.orgId} and state not in ('ending', 'ended')` },

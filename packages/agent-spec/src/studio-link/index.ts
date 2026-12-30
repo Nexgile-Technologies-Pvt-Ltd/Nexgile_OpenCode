@@ -17,6 +17,7 @@
  *                                                    are other ones now (CNX-2); an older Studio says 404
  * GET  /api/v1/studio-link/releases/:digest          the file of a release that stands in the list
  * GET  /api/v1/studio-link/content-rules/:digest     the signed file of the newest version of the organisation's content rules (SAF-1)
+ * GET  /api/v1/studio-link/mail-designs/:digest      the signed file of a design for emails that is in use (STP-3)
  * GET  /api/v1/studio-link/orders/:orderId/package   the draft that an order is about, as `packPackage` makes it, without a signature
  * GET  /api/v1/studio-link/orders/:orderId/files/:fileId   a file with which somebody tries it (FIL-1)
  * POST /api/v1/studio-link/orders/:orderId/progress  how far a try is (`tries.ts`), or a round of simulated users (`../simulate/round.ts`)
@@ -30,7 +31,7 @@
  * installed and activated, the operators of the Runtime decide. The rules can only take something away: a Runtime whose settings take them
  * holds them beside its own settings, and the stricter of the two counts. Beside them stands the newest version of the organisation's content
  * rules (`contentRules`): whether the Runtime takes such versions by itself, an administrator there or its settings decide, and it takes only one
- * with the signature of a key that it trusts. An order names a test area, and the Runtime's own settings decide whether it takes orders at all. While a
+ * with the signature of a key that it trusts. The same holds for the designs of emails (`mailDesigns`), and which of them an area uses is said there. An order names a test area, and the Runtime's own settings decide whether it takes orders at all. While a
  * try runs, the person who started it answers what it asks (`said`): that reaches the made-up people of this one try, and nobody else.
  *
  * **What a Runtime tells** is `StudioLinkAsk`, `StudioLinkNumbers`, `StudioLinkAgents`, `StudioLinkNow` and `StudioLinkProofDays`: its version, whether it is
@@ -52,6 +53,7 @@ import { FieldsWork, SystemWithFields } from './fields.ts'
 import { KeptBackOfDay, StudioLinkQuality, Usd } from './numbers.ts'
 import { TryPins } from './pins.ts'
 import { known } from './known.ts'
+import { StudioLinkMailDesigns, StudioLinkMailDesignsHeard } from './mail-designs.ts'
 import { STUDIO_LINK_RULE_LIMITS, StudioLinkLimitNow, StudioLinkRules, StudioLinkShare } from './rules.ts'
 import { TablesWork } from './tables.ts'
 import { LockedAnswer, LockedText, TextKey } from './texts.ts'
@@ -59,6 +61,7 @@ import { StudioLinkFile, TryChat, TRY_LIMITS, TryProgress } from './tries.ts'
 
 export { type FileAt, type PlaceOfFile, putFilesIn, takeFilesOut } from '../file-places/index.ts'
 export * from './fields.ts'
+export * from './mail-designs.ts'
 export * from './numbers.ts'
 export * from './proofs.ts'
 export * from './rules.ts'
@@ -258,6 +261,8 @@ export const StudioLinkAsk = z.object({
   heard: z.array(z.object({ order: Uuid, number: z.int().min(1) })).max(L.atOnce + L.waiting).optional(),
   /** Not there: the program is from before the content rules of the organisation. */
   contentRules: StudioLinkContentRules.optional(),
+  /** Not there: the program is from before the designs of emails, or its settings do not take them. */
+  mailDesigns: StudioLinkMailDesignsHeard.optional(),
   /** With which Studio locks a text that somebody tries here (`texts.ts`). Not there: the program is from before the order `text`. */
   textKey: TextKey.optional(),
   /** Whether the request stays open until there is something new. */
@@ -532,6 +537,8 @@ export const StudioLinkNews = z.object({
   shares: known(StudioLinkShare, STUDIO_LINK_RULE_LIMITS.limits).optional(),
   /** The newest signed version of the organisation's content rules, when the Runtime has heard of another one. */
   contentRules: z.object({ number: z.int().min(1), digest: Digest }).nullable().optional(),
+  /** The designs of emails that are in use, all of them each time, when the Runtime has heard of other ones. */
+  mailDesigns: StudioLinkMailDesigns.optional(),
 })
 export type StudioLinkNews = z.infer<typeof StudioLinkNews>
 

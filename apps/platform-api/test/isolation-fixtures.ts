@@ -4581,6 +4581,43 @@ function studioJudgeFixture(request: { of?: 'version' | 'answer' | 'project' | '
   }
 }
 
+/** STP-3: a fixture of a route of a design for emails of A. Version 1 is in use, and there is a draft, or a version that waits for its signature. */
+function studioMailDesignFixture(request: { of?: 'version'; waits?: true; body?: (of: { keyId: string }) => unknown } = {}): IsolationFixture {
+  return {
+    setup: async (ctx) => {
+      const [designId, keyId] = [Bun.randomUUIDv7(), Bun.randomUUIDv7()]
+      const [name, title, words, front] = [`a-secret-design-${++n}`, `A secret design ${n}`, `A secret line of A ${n}`, `https://a-secret-page-${n}.acme.test/`]
+      const digest = createHash('sha256').update(designId).digest('hex')
+      const [{ userId }, db] = [ctx.members.A.editor, ctx.world.t.admin]
+      const design = JSON.stringify({ colours: { header: '#0f3d66', button: '#0f3d66' }, texts: { en: { header: words, footer: words } }, front })
+      await db`delete from studio_mail_designs where org_id = ${A(ctx)}`
+      await db`delete from studio_mail_fronts where org_id = ${A(ctx)}`
+      await db`delete from studio_signing_keys where org_id = ${A(ctx)} and name = 'A secret key of A for designs'`
+      await db`
+        insert into studio_signing_keys (id, org_id, name, public_key, key_id, created_by, created_at, replaced_at)
+        values (${keyId}, ${A(ctx)}, 'A secret key of A for designs', 'a public key', ${digest}, ${userId}, now(), now())`
+      await db`insert into studio_mail_fronts (org_id, address, reason, added_by, added_at) values (${A(ctx)}, ${front}, ${words}, ${userId}, now())`
+      await db`
+        insert into studio_mail_designs (org_id, id, name, title, header_colour, button_colour, front, draft, revision, changed_by, changed_at, created_by, created_at)
+        values (${A(ctx)}, ${designId}, ${name}, ${title}, '#0f3d66', '#0f3d66', ${front}, ${request.waits ? null : design}::text::json, 1, ${userId}, now(), ${userId}, now())`
+      await db`
+        insert into studio_mail_design_versions (org_id, design_id, number, revision, title, front, design, file, taken_by, taken_at, signed_by, signed_at, signed_with, digest)
+        values (${A(ctx)}, ${designId}, 1, 1, ${title}, ${front}, ${design}::text::json, ${Buffer.from(words)}, ${userId}, now(), ${userId}, now(), ${keyId}, ${digest})`
+      if (request.waits) await db`
+        insert into studio_mail_design_versions (org_id, design_id, number, revision, title, front, design, file, taken_by, taken_at) values (${A(ctx)}, ${designId}, 2, 1, ${title}, ${front}, ${design}::text::json, ${Buffer.from(words)}, ${userId}, now())`
+      const make = (orgId: string): FixtureRequest => ({ params: { orgId, designId, ...(request.of === 'version' && { number: '1' }) }, ...(request.body && { body: request.body({ keyId }) }) })
+      return { input: make(A(ctx)), ids: [designId, keyId, name, title, words, front, digest, 'A secret key of A for designs'], mixed: make(B(ctx)) }
+    },
+  }
+}
+/** The same for a route without a design in its address. */
+const studioMailDesignsFixture = (body?: unknown): IsolationFixture => ({
+  setup: async (ctx) => {
+    const { ids } = await studioMailDesignFixture().setup!(ctx)
+    return { input: { params: { orgId: A(ctx) }, ...(body !== undefined && { body }) }, ids }
+  },
+})
+
 /** FLW-4: a fixture of a route of a decision table in the library of A, which a project of A has. */
 function studioDecisionTableFixture(request: { of?: 'version' | 'project' | 'effect'; body?: (of: { name: string; projectId: string; tableId: string }) => unknown } = {}): IsolationFixture {
   return {
@@ -5489,6 +5526,10 @@ export const ISOLATION_FIXTURES: Record<RouteId, IsolationFixture> = {
   },
   'studioLink.contentRules': {
     exempt: "signed with the key of one Runtime; the content rules of another organisation are a 404 (src/studio/content-rules/__tests__/link.integration.ts)",
+    signedOut: { request: { params: { digest: '0'.repeat(64) } }, status: 401, code: 'unauthenticated' },
+  },
+  'studioLink.mailDesign': {
+    exempt: "signed with the key of one Runtime; a design for emails of another organisation is a 404 (src/studio/mail-designs/__tests__/link.integration.ts)",
     signedOut: { request: { params: { digest: '0'.repeat(64) } }, status: 401, code: 'unauthenticated' },
   },
   'studioLink.package': {
@@ -7969,6 +8010,22 @@ export const ISOLATION_FIXTURES: Record<RouteId, IsolationFixture> = {
   'studio.contentRules.timeReport': studioContentRulesFixture({ query: today() }),
   'studio.contentRules.timeFile': studioContentRulesFixture({ query: { ...today(), format: 'json' } }),
   'studio.contentRules.begin': studioContentRulesFixture({ params: { beginning: 'bank' }, body: (draft) => ({ draft, newest: 1 }) }),
+  'studio.mailDesigns.list': studioMailDesignsFixture(),
+  'studio.mailDesigns.create': studioMailDesignsFixture({ name: 'written-by-b', title: 'By B' }),
+  'studio.mailDesigns.allowFront': studioMailDesignsFixture({ address: 'https://by-b.globex.test/', reason: 'By B' }),
+  'studio.mailDesigns.removeFront': studioMailDesignsFixture({ address: 'https://by-b.globex.test/' }),
+  'studio.mailDesigns.get': studioMailDesignFixture(),
+  'studio.mailDesigns.delete': studioMailDesignFixture(),
+  'studio.mailDesigns.version': studioMailDesignFixture({ of: 'version' }),
+  'studio.mailDesigns.file': studioMailDesignFixture({ of: 'version' }),
+  'studio.mailDesigns.save': studioMailDesignFixture({ body: () => ({ revision: 1, title: 'By B', design: { colours: { header: '#000000', button: '#000000' }, texts: { en: { header: 'By B', footer: '' } } } }) }),
+  'studio.mailDesigns.discard': studioMailDesignFixture({ body: () => ({ revision: 1 }) }),
+  'studio.mailDesigns.goBack': studioMailDesignFixture({ body: () => ({ revision: 1, to: 1 }) }),
+  'studio.mailDesigns.test': studioMailDesignFixture({ body: () => ({ revision: 1, language: 'en' }) }),
+  'studio.mailDesigns.use': studioMailDesignFixture({ body: () => ({ revision: 1 }) }),
+  'studio.mailDesigns.statement': studioMailDesignFixture({ waits: true }),
+  'studio.mailDesigns.sign': studioMailDesignFixture({ waits: true, body: ({ keyId }) => ({ revision: 1, keyId }) }),
+  'studio.mailDesigns.withdraw': studioMailDesignFixture({ waits: true, body: () => ({ revision: 1 }) }),
   'studio.decisionTables.list': {
     setup: async (ctx) => {
       const { ids } = await studioDecisionTableFixture().setup!(ctx)

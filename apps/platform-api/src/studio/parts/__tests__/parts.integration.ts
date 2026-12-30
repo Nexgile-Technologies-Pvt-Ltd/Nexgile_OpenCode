@@ -186,7 +186,7 @@ describe('what is refused', () => {
   test('one that Nexgile has not opened, one without a place, one that somebody turned meanwhile; nothing is written then', async () => {
     expect(refusal(await turn('cnx', { isOn: true }))).toMatchObject({ reason: 'closed', part: { part: 'cnx', standing: 'closed' } })
     await open('hst')
-    const bare = await copy({ config: { trials: null as never } })
+    const bare = await copy({ config: { trials: null as never, hosted: null as never } })
     expect((await parts(bare)).parts.find(({ part }) => part === 'hst')).toMatchObject({ standing: 'open', lacks: 'place', isOn: false })
     expect(refusal(await turn('hst', { isOn: true }, s.c.members.A.owner, bare)).reason).toBe('no_place')
     // a place for real work alone is one too, for the organisations that may order there (RDY-6)
@@ -337,7 +337,7 @@ describe('what stops, and which rules hold all the same', () => {
   test('what is counted is what is there: not what ended, was refused, or belongs to somebody else', async () => {
     const { admin } = s.w.t
     const { id } = (await ask(one, s.c.members.A.editor, 'POST', '/projects', { title: 'Counted', files: [{ path: 'workflows/pay.yaml', content: '# x\nid: pay\ntitle: Pay\n' }] })).body
-    for (const table of ['studio_project_locks', 'org_unit_rules', 'studio_text_versions', 'studio_texts', 'studio_release_settings', 'studio_decision_table_versions', 'studio_map_entries', 'api_tokens']) await admin`delete from ${admin(table)} where org_id = ${s.A}`
+    for (const table of ['studio_project_locks', 'org_unit_rules', 'studio_text_versions', 'studio_texts', 'studio_release_settings', 'studio_decision_table_versions', 'studio_mail_designs', 'studio_map_entries', 'api_tokens']) await admin`delete from ${admin(table)} where org_id = ${s.A}`
     const lock = (ended: Date | null, until: Date | null) => admin`insert into studio_project_locks (id, org_id, project_id, path, reason, version, locked_at, until, ended_at) values (${Bun.randomUUIDv7()}, ${s.A}, ${id}, ${`f${Math.random()}`}, 'x', 1, now() - interval '2 days', ${until}, ${ended})`
     await lock(null, null)
     await lock(null, new Date(Date.now() + 86_400_000))
@@ -355,6 +355,7 @@ describe('what stops, and which rules hold all the same', () => {
     for (const [version, state] of [[1, 'open'], [2, 'waits']] as const) {
       await admin`insert into studio_decision_table_versions (org_id, table_id, version, title, about, fits, rows, inputs, outputs, rule, state, written_at, decided_at) values (${s.A}, ${table}, ${version}, 'T', 'x', 'one', 1, 1, 1, '{}', ${state}, now(), ${state === 'waits' ? null : new Date()})`
     }
+    for (const name of ['suppliers', 'buyers']) await admin`insert into studio_mail_designs (id, org_id, name, title, header_colour, button_colour, changed_at, created_at) values (${Bun.randomUUIDv7()}, ${s.A}, ${name}, 'x', '#000000', '#000000', now(), now())`
     await admin`insert into studio_maps (org_id, project_id) values (${s.A}, ${id}) on conflict do nothing`
     for (const [entry, content, state] of [['one', { known: [{ is: 1 }] }, 'approved'], ['two', {}, 'approved'], ['three', { known: [{ is: 1 }] }, 'removed']] as const) {
       await admin`insert into studio_map_entries (org_id, project_id, kind, entry_id, in_package, state, revision, content, about, title, risk, rank) values (${s.A}, ${id}, 'number', ${entry}, true, ${state}, 1, ${content}, '{}', 'x', 'low', 1)`
@@ -375,7 +376,7 @@ describe('what stops, and which rules hold all the same', () => {
     }
     expect(await stopsOf('org')).toMatchObject({ locks: 2, unit_rules: 1 })
     expect(await stopsOf('lib')).toEqual({ waiting_skills: 1, skill_approval: 1, owners_needed: 1 })
-    expect(await stopsOf('flw')).toEqual({ waiting_tables: 1 })
+    expect(await stopsOf('flw')).toEqual({ waiting_tables: 1, mail_designs: 2 })
     expect(await stopsOf('dat')).toEqual({ known_answers: 1 })
     expect(await stopsOf('qua')).toMatchObject({ severities: 2 })
     expect(await stopsOf('opn')).toEqual({ tokens: 1 })
