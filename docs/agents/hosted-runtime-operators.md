@@ -4,7 +4,7 @@ This page is for whoever runs an installation of Nexgile and offers [Runtimes fo
 
 **It is built and tested, and switched on nowhere.** Three things must all be there: at least one region in the settings, `STUDIO_HOSTED_REAL` with the organisations that may order, and the switch `studio.gaps.hst` for these.
 
-What was tried: every step with a made-up place, with the made-up Machines API of Fly.io, and with the real program, the real gateway, a real PostgreSQL and a real S3 service on one computer. **Nobody has run one on Fly.io or on a cluster of
+What was tried: every step with a made-up place, with the made-up Machines API of Fly.io, and with the real image in a cluster of Kubernetes, the real gateway, a real PostgreSQL, a real S3 service and the test server of Let's Encrypt, all of it on one computer. **Nobody has run one on Fly.io or on a cluster of
 a customer yet.** Do the [first one](#the-first-one) for an organisation of your own.
 
 ## Before you begin

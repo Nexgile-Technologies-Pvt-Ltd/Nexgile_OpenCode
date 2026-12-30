@@ -4,7 +4,7 @@ The usual way is a [Runtime in your own network](install.md). This page is about
 choose. It is for companies that have nobody who looks after servers. It is not the [trial](trial-runtime.md): a trial is for made-up data and ends after some days, and no setting makes a hosted Runtime out of it.
 
 It is off. An installation of Nexgile offers it once its owner has done the steps of the [guide for operators](hosted-runtime-operators.md), and an organisation gets it with the switch `studio.gaps.hst`
-([new parts](new-parts.md)). **It was tried with a made-up place, a real database, a real gateway and a real S3 service on one computer. Nobody has run one on Fly.io or for a customer yet.**
+([new parts](new-parts.md)). **It was tried with a made-up place and in a cluster of Kubernetes, with a real database, a real gateway and a real S3 service, on one computer. Nobody has run one on Fly.io or for a customer yet.**
 
 ## Who does what
 
