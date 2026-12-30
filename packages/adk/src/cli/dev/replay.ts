@@ -12,7 +12,7 @@ import type { Person } from './people.ts'
 import { giveFile } from './input-files.ts'
 import type { Place } from './place.ts'
 import { startRun, type Event, type Hear, type Waiting } from './runs.ts'
-import { modelRoles, type DevFile } from './settings.ts'
+import { modelRoles, topicRoles, type DevFile } from './settings.ts'
 import { givenIn, innerNameIn, tapeOf, Traces, type Trace } from './traces.ts'
 
 /** Nothing listens there, and nobody goes there. */
@@ -63,7 +63,7 @@ export function settingsOfReplay({ settings: { time_zone, content, exchange_rate
     models: {
       ...(exchange_rates === undefined ? {} : { exchangeRates: exchange_rates }),
       connections: { recorded: { kind: 'openai-compatible', address: `${NOWHERE}/v1`, key: 'none' } },
-      roles: Object.fromEntries((pkg ? modelRoles(pkg) : []).map((role) => [role, { connection: 'recorded', model: 'recorded', prices: { input: '0', output: '0' } }])),
+      roles: Object.fromEntries((pkg ? [...modelRoles(pkg), ...topicRoles(pkg)] : []).map((role) => [role, { connection: 'recorded', model: 'recorded', prices: { input: '0', output: '0' } }])),
     },
   }
   return { name, value, findings: [], state: ordered(value), findingFor: () => null }

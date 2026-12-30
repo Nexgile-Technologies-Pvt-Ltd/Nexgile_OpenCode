@@ -13,7 +13,7 @@ import { inTheirFile, LAUNCH_OPTIONS, launchOf } from '../dev/launch.ts'
 import { hold } from '../dev/lock.ts'
 import { openPlace, type Place } from '../dev/place.ts'
 import { portFor } from '../dev/program.ts'
-import { DEV_FILE, modelRoles, ownModel, readDevFile, runtimeSettings, type OwnModel } from '../dev/settings.ts'
+import { DEV_FILE, modelRoles, ownModel, readDevFile, runtimeSettings, topicRoles, type OwnModel } from '../dev/settings.ts'
 import { besideOneAgent, changedIn, connectionsOf, countTests, readLine, sayBeside, sayChanged, sayComparing, sayCounts, sayGroups, sayJudges, sayJudging, sayRules, sayRun, sayTest, type RunOf, type TestRun } from '../dev/test-runs.ts'
 import { TestWorkers } from '../dev/test-workers.ts'
 import { CommandError, EXIT, wrongUse } from '../exit.ts'
@@ -297,7 +297,7 @@ class Tests {
   /** The roles of models that have to be there. */
   private roles(): string[] {
     const { packages, chosen } = this.work
-    return [...new Set([...packages.flatMap(modelRoles), ...(chosen.some(({ expect }) => expect.judge) ? [JUDGE] : []), ...this.judges()])]
+    return [...new Set([...packages.flatMap(modelRoles), ...packages.flatMap(topicRoles), ...(chosen.some(({ expect }) => expect.judge) ? [JUDGE] : []), ...this.judges()])]
   }
 
   /** Those that judge what an agent wrote. A role that an agent has too is no other model. */
