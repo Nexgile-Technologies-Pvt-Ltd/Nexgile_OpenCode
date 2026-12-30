@@ -2,6 +2,7 @@
  * `areas/<area>/connections`: the systems outside this Runtime with which agents work, in up to four lists.
  * - All connections of the area, and `connections/all/<name>`: one of them, whatever its kind. `connections/new-connection` adds one (docs/agents/connections.md).
  * - The catalogue of ready connections, in `connections?list=ready`, and `connections/ready/<system>`: all that one of them can do (docs/agents/ready-connections.md).
+ *   `connections/together/<project>`: what several of them do together in a ready project of the app store.
  * - The agents of other platforms, in `connections?list=agents`, `connections/new-a2a`: add one, and `connections/a2a/<name>`: one of them
  *   (docs/agents/other-agents.md).
  * - The MCP servers, in `connections?list=mcp`, `connections/new-mcp`: add one, and `connections/<name>`: one of them (docs/agents/mcp.md).
@@ -29,6 +30,7 @@ const CATALOGUE = {
   },
 }
 const SYSTEM = { path: 'connections/system', load: async () => (await import('../systems/pages/SystemPage.tsx')).SystemPage }
+const TOGETHER = { path: 'connections/together', load: async () => (await withLateTexts(import('../systems/pages/Together.tsx'), 'connect', 'connections', 'connections.actions', 'connections.together')).Together }
 const AGENTS = { path: 'connections/a2a', load: async () => (await import('../other-agents/pages/OtherAgents.tsx')).OtherAgents }
 const SERVERS = { path: 'connections/mcp', load: async () => (await import('../mcp/pages/Servers.tsx')).Servers }
 
@@ -43,6 +45,7 @@ export function Connections(props: ConsolePageProps) {
   const [hasAll, hasAgents, hasServers] = [isHere({ feature: 'connections' }, area), isHere({ feature: 'a2a' }, area), isHere({ feature: 'mcp' }, area)]
   const [part, name, tab = ''] = rest
   if (hasAll && part === 'ready' && name !== undefined) return <OpenPage key={name} page={SYSTEM} area={area} app={name} tab={tab} />
+  if (hasAll && part === 'together' && name !== undefined) return <OpenPage key={name} page={TOGETHER} area={area} project={name} />
   if (hasAll && part !== undefined && NEW.includes(part)) return <OpenPage key={part} page={ADD} {...props} />
   if (hasAgents && (part === 'new-a2a' || (part === 'a2a' && name !== undefined))) return <OpenPage key={rest.join('/')} page={AGENTS} {...props} />
   const isOne = hasAll && part !== undefined && ONE.includes(part) && name !== undefined

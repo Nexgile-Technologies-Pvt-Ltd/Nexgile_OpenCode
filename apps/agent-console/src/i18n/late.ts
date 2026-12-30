@@ -46,6 +46,7 @@ export const LATE = [
   'connections.ask',
   'connections.check',
   'connections.setUp',
+  'connections.together',
   'connections.try',
   'content.change',
   'content.checks',

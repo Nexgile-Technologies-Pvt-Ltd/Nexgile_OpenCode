@@ -5118,13 +5118,20 @@
                     },
                     "isForTests": {
                       "type": "boolean"
+                    },
+                    "studio": {
+                      "type": [
+                        "string",
+                        "null"
+                      ]
                     }
                   },
                   "required": [
                     "connections",
                     "unused",
                     "timeZone",
-                    "isForTests"
+                    "isForTests",
+                    "studio"
                   ],
                   "additionalProperties": false
                 }

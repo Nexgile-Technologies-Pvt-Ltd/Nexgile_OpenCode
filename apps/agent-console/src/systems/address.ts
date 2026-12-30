@@ -23,6 +23,9 @@ export const systemPath = (area: string, app: string, { tab = '', ...query }: Of
 /** The page that checks everything with the account of a connection. */
 export const checkPath = (area: string, app: string, connection: string): string => withQuery(areaPath(area, 'connections', 'ready', app, 'check'), { connection })
 
+/** What several systems do together, as a ready project shows it: `connections/together/prepare-visit`. */
+export const togetherPath = (area: string, project: string): string => areaPath(area, 'connections', 'together', project)
+
 /** The page of the Runtime on which somebody agrees at the system. It is a document of its own, and `to` is the page to come back to. */
 export const connectHref = (base: string, { area, connection, whose, to }: { area: string; connection: string; whose: 'area' | 'person'; to: string }): string =>
   `${base}connect?${new URLSearchParams({ area, connection, ...(whose === 'area' && { for: whose }), to })}`

@@ -76,6 +76,7 @@ import { addEvents, recordedRun, scopeOf } from './recorded-run.ts'
 import { createInstallation, RELEASE_KEY } from './test-program.ts'
 import { until } from './test-runs.ts'
 import { MAY_ASK, SALES_KEY, salesLine } from './salesforce-office.ts'
+import { VISIT_KEYS, visitLines } from '../package-tests/__tests__/visit-connections.ts'
 import { TICKET, ticketFiles } from './ticket-desk.ts'
 import { LEDGERLY_ENV, newInvoice, refundsIn, refundsOf, withLedgerly, type Refunds } from './undo-things.ts'
 import { longTalk, manyTalks } from './many-talks.ts'
@@ -323,8 +324,8 @@ const APP_AREAS = ['bakery', 'brewery', 'cannery', 'dyery', 'foundry', 'glasswor
 const TASK_AREAS = ['brewery', 'cannery', 'dyery', 'foundry']
 /** With Google Workspace (#2013): each person their own account, and a service account for two mailboxes. */
 const GOOGLE_AREA = 'chandlery'
-/** For tests: a person tries the actions of the made-up GitHub on its page (#2142), and in the last one those of the made-up Salesforce (#2140). In the second one the buttons are pressed. */
-const TRY_AREAS = ['workbench', 'toolroom', 'salesroom']
+/** For tests: a person tries the actions of the made-up GitHub on its page (#2142), in the third one those of the made-up Salesforce (#2140), and in the last one those of Google Maps, LinkedIn and Apollo (#2146). In the second one the buttons are pressed. */
+const TRY_AREAS = ['workbench', 'toolroom', 'salesroom', 'visits']
 BOOKING_AREAS.push(...APP_AREAS, GOOGLE_AREA, ...TRY_AREAS)
 // and those of the models (#2030): each has a list for `main`, with made-up vendors
 const models = await startVendors()
@@ -459,7 +460,7 @@ models.otherwise = ({ body, path, headers }) => {
   return troubles.get(`${connection}/${model}`) ?? troubles.get(connection) ?? goodAtTheTest({ body }) ?? { kind: 'text' }
 }
 const apps = await startFakeApps({ port: 0 })
-const APPS_ENV: Record<string, string> = { GITHUB_KEY: githubToken('eddie'), TODOIST_CLIENT: DEV_TODOIST.clientSecret, TODOIST_KEY: DEV_TODOIST.personalToken('eddie'), GOOGLE_CLIENT: DEV_GOOGLE.client.clientSecret, ...(await officeKey(apps)), TEAMS_BOT: DEV_ENTRA.bot.clientSecret, MICROSOFT_CLIENT: DEV_ENTRA.connections.clientSecret, ...SALES_KEY }
+const APPS_ENV: Record<string, string> = { ...VISIT_KEYS, GITHUB_KEY: githubToken('eddie'), TODOIST_CLIENT: DEV_TODOIST.clientSecret, TODOIST_KEY: DEV_TODOIST.personalToken('eddie'), GOOGLE_CLIENT: DEV_GOOGLE.client.clientSecret, ...(await officeKey(apps)), TEAMS_BOT: DEV_ENTRA.bot.clientSecret, MICROSOFT_CLIENT: DEV_ENTRA.connections.clientSecret, ...SALES_KEY }
 /** Every bot that a page or the settings set up works here, in Microsoft Teams or in Slack. */
 const chatPrograms = apps.openWorld()
 chatPrograms.limits(false)
@@ -487,6 +488,7 @@ const toTryIn = (): string => [
 ].join('')
 const appsIn = (area: string): string => {
   if (area === 'salesroom') return `${salesLine(apps, MAY_ASK)}\n`
+  if (area === 'visits') return visitLines(apps.url, () => true)
   if (TRY_AREAS.includes(area)) return toTryIn()
   if (area === GOOGLE_AREA) return `      office-of-each: { kind: app, settings: { app: google-workspace, sign_in: { person: { client_id: ${DEV_GOOGLE.client.clientId} } }, made_up: '${apps.url}' }, secret: { env: GOOGLE_CLIENT }, test: true }\n${officeLine(apps, ['service-desk@fabrikam.test', MIA])}\n${microsoftLine('mails-of-each', 'person', [INVOICES])}${microsoftLine('mails', 'program', [INVOICES, 'service-desk@fabrikam.test'])}`
   if (!APP_AREAS.slice(0, -1).includes(area)) return ''
@@ -904,7 +906,7 @@ const DEEDS: Record<string, (input: any) => Promise<unknown>> = {
         url: apps.url, atlassian: DEV_JIRA.cloud, jiraHost: DEV_JIRA.host, confluenceHost: DEV_CONFLUENCE.host, asana: DEV_ASANA.workspace, clickup: CLICKUP_WORKSPACE, trello: DEV_TRELLO.key,
         keys: {
           jira: jiraToken('mia', true), 'jira-data-center': jiraToken('mia', false), confluence: confluenceToken('mia', true), 'confluence-data-center': confluenceToken('mia', false), github: githubToken('mia'),
-          linear: linearKey('mia'), asana: asanaToken('mia'), trello: trelloToken('mia'), clickup: clickupToken('mia'), notion: notionToken('connection'),
+          linear: linearKey('mia'), asana: asanaToken('mia'), trello: trelloToken('mia'), clickup: clickupToken('mia'), notion: notionToken('connection'), 'google-maps': VISIT_KEYS.MAPS_KEY, apollo: VISIT_KEYS.APOLLO_KEY,
         },
       },
       microsoft: { url: apps.url, client: DEV_ENTRA.connections.clientId, key: DEV_ENTRA.connections.clientSecret, tenant: DEV_ENTRA.domain },

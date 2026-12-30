@@ -6,13 +6,21 @@ import { apolloKey, DEV_GOOGLE_MAPS, DEV_LINKEDIN, type FakeApps, googleMapsKey 
 
 export const VISIT_KEYS = { APOLLO_KEY: apolloKey('fabrikam'), MAPS_KEY: googleMapsKey(), LINKEDIN_SECRET: DEV_LINKEDIN.clientSecret }
 
-export const withVisits = ({ url }: Pick<FakeApps, 'url'>) => (settings: string): string => {
-  const line = (app: string, system: string, sign: object, env: keyof typeof VISIT_KEYS, more: object = {}) =>
-    `      ${app}: ${JSON.stringify({ kind: 'app', settings: { app, ...sign, made_up: url }, secret: { env }, test: { worlds: `${url}/_dev/worlds`, system, ...more } })}\n`
-  const lines = [
-    line('apollo', 'apollo', { sign_in: 'key' }, 'APOLLO_KEY'),
-    line('google-maps', 'google_maps', { sign_in: 'key', fields: { project: DEV_GOOGLE_MAPS.project } }, 'MAPS_KEY', { leaveOut: ['questions'] }),
-    line('linkedin', 'linkedin', { sign_in: { area: { client_id: DEV_LINKEDIN.clientId } } }, 'LINKEDIN_SECRET', { account: 'mia' }),
-  ].join('')
-  return settings.replace('    connections:\n', `    features: [connections, files, flows]\n    connections:\n${lines}`)
+interface World {
+  system: string
+  leaveOut?: readonly string[]
+  account?: string
 }
+/** The three lines of the settings. `testOf`: what the settings say of tests, and `true` for the one made-up service that everybody shares. */
+export function visitLines(url: string, testOf: (world: World) => object | true): string {
+  const line = (app: string, world: World, sign: object, env: keyof typeof VISIT_KEYS): string =>
+    `      ${app}: ${JSON.stringify({ kind: 'app', settings: { app, ...sign, made_up: url }, secret: { env }, test: testOf(world) })}\n`
+  return [
+    line('apollo', { system: 'apollo' }, { sign_in: 'key' }, 'APOLLO_KEY'),
+    line('google-maps', { system: 'google_maps', leaveOut: ['questions'] }, { sign_in: 'key', fields: { project: DEV_GOOGLE_MAPS.project } }, 'MAPS_KEY'),
+    line('linkedin', { system: 'linkedin', account: 'mia' }, { sign_in: { area: { client_id: DEV_LINKEDIN.clientId } } }, 'LINKEDIN_SECRET'),
+  ].join('')
+}
+
+export const withVisits = ({ url }: Pick<FakeApps, 'url'>) => (settings: string): string =>
+  settings.replace('    connections:\n', `    features: [connections, files, flows]\n    connections:\n${visitLines(url, (world) => ({ worlds: `${url}/_dev/worlds`, ...world }))}`)

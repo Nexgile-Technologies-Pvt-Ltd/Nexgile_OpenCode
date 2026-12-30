@@ -2,9 +2,12 @@
 import type { AppDescription } from '@nexgile/agent-connectors/schema'
 import { Fragment } from 'react'
 import { useTexts } from '../state/console.tsx'
+import { Link } from '../ui/Link.tsx'
 import { Pill } from '../ui/Pill.tsx'
 import { dayIn, longDateIn } from '../ui/time.ts'
+import { togetherPath } from './address.ts'
 import { type State, type SystemState, TONES } from './state.ts'
+import { togetherWith } from './together.ts'
 
 export function StatePill({ state }: { state: State | SystemState }) {
   const { t } = useTexts()
@@ -15,6 +18,24 @@ export function StatePill({ state }: { state: State | SystemState }) {
 export function Checked({ at, timeZone }: { at: string | null | undefined; timeZone: string | undefined }) {
   const { t, language } = useTexts()
   return at ? <Pill tone="good">{t('connections.checked', { day: longDateIn(language, Date.parse(at), timeZone) })}</Pill> : null
+}
+
+/** The ready projects in which this system works together with others. */
+export function WithOthers({ area, app }: { area: string; app: string }) {
+  const { t, language } = useTexts()
+  const projects = togetherWith(app)
+  if (projects.length === 0) return null
+  return (
+    <ul className="mb-2 text-label">
+      {projects.map(({ project, title, uses }) => (
+        <li key={project}>
+          <Link to={togetherPath(area, project)} className="inline-flex min-h-8 items-center break-words underline underline-offset-2 pointer-coarse:min-h-11">
+            {t('connections.with', { project: title, systems: new Intl.ListFormat(language).format(uses.filter((one) => one.app !== app).map((one) => one.name)) })}
+          </Link>
+        </li>
+      ))}
+    </ul>
+  )
 }
 
 /** The first letter of a system in a box, as a picture that costs nothing. The name stands beside it. */

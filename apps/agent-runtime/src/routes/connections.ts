@@ -321,6 +321,8 @@ export const connectionRoutes = [
       timeZone: z.string(),
       /** The area is for tests: an action of a ready connection that is for tests can be tried on its page (`connections.tries.start`). */
       isForTests: z.boolean(),
+      /** The address of Studio, whose app store has ready projects for some of these systems. Null: the settings file names none. */
+      studio: z.string().nullable(),
     }),
     async handle({ runtime, area }) {
       const { connections, unused } = await runtime.keptSecrets.list(area)
@@ -342,7 +344,7 @@ export const connectionRoutes = [
       const ready = new Map(standing.map((one) => [one.connection, readyOf(one, names)]))
       const kept = <T extends { changedBy: string }>(one: T) => ({ ...one, changedBy: { id: one.changedBy, name: names.get(one.changedBy) ?? null } })
       const secretOf = <T extends ShownSecret>(one: T) => ({ ...one, kept: one.kept && kept(one.kept) })
-      return { connections: connections.map(({ eventSecret, ...one }) => ({ ...one, secret: one.secret && secretOf(one.secret), ...(eventSecret && { eventSecret: secretOf(eventSecret) }), functionSecrets: one.functionSecrets.map(secretOf), ready: ready.get(one.name), ...(ready.has(one.name) && { checkedAt: checked.get(one.name) ?? null }), ...(isOn && { ...stateOf(one.name), ...all.get(one.name), usedBy: indexes.has(one.name) ? [indexes.get(one.name)!.title] : [...(users.get(one.name) ?? []), ...(bases.get(one.name) ?? [])] }) })), unused: unused.map(kept), timeZone: zoneOf(runtime, area), isForTests }
+      return { connections: connections.map(({ eventSecret, ...one }) => ({ ...one, secret: one.secret && secretOf(one.secret), ...(eventSecret && { eventSecret: secretOf(eventSecret) }), functionSecrets: one.functionSecrets.map(secretOf), ready: ready.get(one.name), ...(ready.has(one.name) && { checkedAt: checked.get(one.name) ?? null }), ...(isOn && { ...stateOf(one.name), ...all.get(one.name), usedBy: indexes.has(one.name) ? [indexes.get(one.name)!.title] : [...(users.get(one.name) ?? []), ...(bases.get(one.name) ?? [])] }) })), unused: unused.map(kept), timeZone: zoneOf(runtime, area), isForTests, studio: runtime.settings.studio?.address ?? null }
     },
   }),
   route({

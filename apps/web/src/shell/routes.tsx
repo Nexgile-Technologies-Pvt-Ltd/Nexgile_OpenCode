@@ -44,6 +44,7 @@ export type ShellRouteName =
   | 'connectionTries'
   | 'connectionTry'
   | 'tryLink'
+  | 'readyProject'
   | 'givenProjects'
   | 'hostedRuntimes'
   | 'setupStep'
@@ -202,6 +203,8 @@ export const SHELL_ROUTES: readonly ShellRouteDefinition[] = [
   { name: 'runLink', pattern: '/run/:runId', page: RunLinkPage, signIn: true, area: 'specs' },
   // MDL-4: from the models of a Runtime to a conversation with them, which names the package and not the project
   { name: 'tryLink', pattern: '/try-models', page: TryLinkPage, signIn: true, area: 'studio' },
+  // APP-1: from the Console of a Runtime to a ready project, for whoever is in one organisation or in several
+  { name: 'readyProject', pattern: '/ready-projects/:readyId', page: lazy(() => import('./ReadyProjectRedirect')), signIn: true, area: 'studio' },
   // LIB-4: what organisations sent for all others, for the people at Nexgile who check it. For everybody else there is no such page
   { name: 'givenProjects', pattern: '/given-projects', page: GivenProjectsPage, signIn: true, area: 'studio' },
   // RDY-8: the hosted Runtimes of all organisations, for the people of Nexgile who run and support them. For everybody else there is no such page

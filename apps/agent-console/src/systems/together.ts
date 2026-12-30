@@ -1,0 +1,26 @@
+/** Ready projects of the app store that need several systems of the catalogue at once: the page `connections/together/<project>` shows what they do together. */
+export interface Together {
+  /** Its id in the app store. */
+  project: string
+  /** The title that it has there. It is a name, so it stays as it is in every language. */
+  title: string
+  /** The systems, and the actions of each that the project works with. */
+  uses: ReadonlyArray<{ app: string; name: string; actions: readonly string[] }>
+}
+
+export const TOGETHER: readonly Together[] = [
+  {
+    project: 'prepare-visit',
+    title: 'Prepare a visit',
+    uses: [
+      { app: 'google-maps', name: 'Google Maps', actions: ['find-address', 'find-way', 'make-map-picture'] },
+      { app: 'linkedin', name: 'LinkedIn', actions: ['read-company'] },
+      { app: 'apollo', name: 'Apollo', actions: ['find-saved-companies', 'read-company', 'find-deals', 'find-saved-people', 'find-people', 'enrich-company', 'read-use'] },
+    ],
+  },
+]
+
+export const togetherWith = (app: string): readonly Together[] => TOGETHER.filter(({ uses }) => uses.some((one) => one.app === app))
+
+/** Where Studio shows a ready project. It finds the organisation of the person by itself. */
+export const projectAt = (studio: string, project: string): string => `${studio.replace(/\/+$/, '')}/ready-projects/${encodeURIComponent(project)}`

@@ -21,6 +21,7 @@ import { linesOf } from '../fields.ts'
 import { Right } from '../parts.tsx'
 import { askedBefore, isAllowed, type PackageUse } from '../state.ts'
 import type { TryItProps } from '../tries/TryIt.tsx'
+import { Leaves, LetIn } from './Facts.tsx'
 import { Lacks } from './Lacks.tsx'
 import type { OfSystemProps } from './SystemPage.tsx'
 
@@ -105,14 +106,7 @@ function Listed({ area, app, connections, chosen: connection, uses, known, timeZ
             )}
           </div>
         )}
-        {app.leaves_record && (
-          <p className="max-w-prose text-label break-words">
-            {app.leaves_record.about[language]}{' '}
-            <a href={app.leaves_record.docs} target="_blank" rel="noreferrer" className="underline underline-offset-2">
-              {t('connections.actions.leaves.terms', { system: app.name })}
-            </a>
-          </p>
-        )}
+        <Leaves app={app} />
         <LetIn app={app} />
         {isNothing && <p>{t('connections.actions.find.none')}</p>}
         {shown.length > 0 && (
@@ -350,26 +344,6 @@ function WhoseAccount({ app, one }: { app: AppDescription; one: Needing }) {
 }
 
 type Needing = Pick<ActionDescription, 'right' | 'right_with' | 'input'> & Partial<Pick<ActionDescription, 'person_only'>>
-/** Rights that the system gives an app only after it has looked at it, and where somebody asks for that. */
-function LetIn({ app }: { app: AppDescription }) {
-  const { t, language } = useTexts()
-  const pages = [...new Set(Object.values(app.rights).flatMap(({ by_vendor: page }) => page ?? []))]
-  if (pages.length === 0) return null
-  const all = Object.values(app.actions)
-  const needing = all.filter((one) => [one.right, ...Object.values(one.right_with ?? {})].flatMap((right) => rightsOf({ right })).some((name) => app.rights[name]?.by_vendor))
-  const titles = new Intl.ListFormat(language).format(needing.map(({ title }) => t('connections.actions.letIn.name', { action: title[language] })))
-  return (
-    <p className="max-w-prose text-label break-words">
-      {needing.length === all.length ? t('connections.actions.letIn.all', { system: app.name }) : t('connections.actions.letIn.some', { system: app.name, actions: titles })}{' '}
-      {pages.map((page) => (
-        <a key={page} href={page} target="_blank" rel="noreferrer" className="underline underline-offset-2">
-          {t('connections.actions.letIn.where', { system: app.name })}
-        </a>
-      ))}
-    </p>
-  )
-}
-
 /**
  * What it needs. `inFull` also says what it needs in place of it when a field says something, such as the address of a shared mailbox. The list
  * says of those only what is missing, so that a line of it stays short.

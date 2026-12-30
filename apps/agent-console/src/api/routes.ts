@@ -648,6 +648,7 @@ export interface ApiRoutes {
       }>
       timeZone: string
       isForTests: boolean
+      studio: string | null
     }
   }
   /** What a page asks for each kind of connection that it can save: the fields of its settings, and of each way to sign in. */
