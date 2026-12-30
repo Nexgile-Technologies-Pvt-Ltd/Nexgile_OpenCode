@@ -29,7 +29,8 @@ import { addProjectMember, clientOf, createProject, expect, openShown, reloadSho
 
 test.skip(!localStack(), NEEDS_LOCAL_STACK)
 
-const EDITOR = 'editor@acme.test'
+/** Nobody else's: they read what arrives while the page is open, and a sixth browser of one person gets no stream of notifications. */
+const EDITOR = 'eddie.live@specs.test'
 const SECOND = 'member@acme.test'
 const VIEWER = 'viewer@acme.test'
 /** Somebody of another organisation (globex-dev). */
