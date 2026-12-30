@@ -18,7 +18,7 @@
     "@earendil-works/pi-agent-core": "1.12.0",
     "@earendil-works/pi-ai": "1.12.0",
     "duck-duck-scrape": "^2.2.7",
-    "node-html-parser": "^6.1.0",
+    "node-html-parser": "^9.0.25",
     "pdfjs-dist": "^5.4.0",
     "turndown": "^7.2.5",
     "typebox": "1.4.12"
