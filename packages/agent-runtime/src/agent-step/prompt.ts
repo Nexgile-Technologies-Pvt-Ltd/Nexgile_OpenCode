@@ -6,10 +6,13 @@
 
 import type { Json } from '../contracts/index.ts'
 import { alwaysReadWords } from '@nexgile/agent-spec/always-read'
+import type { SheetKind } from '@nexgile/agent-spec/sheets'
+import type { TalkSheets } from '../sheets/types.ts'
 import { calculateRules } from './calculate-step.ts'
 import { type WritingTools, writingRules } from './write-step.ts'
 import { markAsData } from './data-text.ts'
 import type { RuleStanding } from './own-tools.ts'
+import { sheetRules, tellSheets } from './sheet-step.ts'
 import type { StepSkill } from './skills.ts'
 import type { Draft, MessageWriter, StepPart } from './types.ts'
 
@@ -76,6 +79,8 @@ export interface PromptParts {
   calculates?: string
   /** The names of the tools that write files. */
   writing?: WritingTools
+  /** The names of the tools for what stands beside the chat, and which kinds it may put there. */
+  beside?: { shows: string; reads: string; kinds: readonly SheetKind[] }
   /** Some of its tools are other agents. */
   hasHelpers?: boolean
   /** It answers a person in a conversation, in words. */
@@ -147,6 +152,7 @@ export function buildInstructions(parts: PromptParts): string {
   if (parts.remembers) sections.push(memoryRules(parts.remembers))
   if (parts.calculates !== undefined) sections.push(calculateRules(parts.calculates, parts.isChat ?? false))
   if (parts.writing) sections.push(writingRules(parts.writing, parts.isChat ?? false))
+  if (parts.beside) sections.push(sheetRules(parts.beside, parts.beside.kinds))
   if (parts.writtenNames.length > 0) {
     const names = parts.writtenNames.map(({ written, name }) => `- ${written} is the tool "${name}".`)
     sections.push(`# Names of your tools\n\n${names.join('\n')}`)
@@ -176,10 +182,11 @@ function draftWords({ number, most, best }: Draft): string {
 }
 
 /** What a person writes in a conversation, with the text of the files that came with it. The time is not in the instructions, which stay the same: a vendor reads what is the same as before for a part of the price. */
-export function chatMessage(text: string, { sentAt, timeZone, from, files = [], folder = null }: { sentAt: string; timeZone: string; from?: MessageWriter | undefined; files?: readonly SourceText[]; folder?: string | null }): string {
+export function chatMessage(text: string, { sentAt, timeZone, from, files = [], folder = null, sheets }: { sentAt: string; timeZone: string; from?: MessageWriter | undefined; files?: readonly SourceText[]; folder?: string | null; sheets?: TalkSheets | undefined }): string {
   const blocks = [text.trim() === '' ? '[The person has sent this without a word.]' : text]
   for (const file of files) blocks.push(markAsData(file.source, file.text))
   if (folder) blocks.push(folder)
+  if (sheets && sheets.there.length > 0) blocks.push(tellSheets(sheets))
   if (from) blocks.push(writerOf(from))
   const say = new Intl.DateTimeFormat('en-GB', { timeZone, dateStyle: 'full', timeStyle: 'short', hourCycle: 'h23' })
   return `${blocks.join('\n\n')}\n\n[Sent on ${say.format(new Date(sentAt))}, ${timeZone}]`

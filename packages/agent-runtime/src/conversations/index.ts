@@ -13,6 +13,6 @@ export { titleOf } from './title.ts'
 export { StoredChatTurns, type StoredChatTurnsOptions } from './turns.ts'
 export {
   type AnswerProblem, type AnswerState, type ApprovalPart, type AreaOfTalks, type BeginRequest, type ConversationsOptions, type ConversationView, LONGEST_TITLE, type MessagePart, type MessagesPage, type MessagesView, type MessageTaken, type MessageView,
-  MOST_CHARACTERS, type QuestionPart, type SendRequest, type SummaryView, type TalkAgentView, type Talker, type TalkRefusal, type TalkRefused, type TextReader, type UsedInTalk, type WholeSummaryView,
+  MOST_CHARACTERS, type QuestionPart, type SendRequest, type SheetChange, type SheetInTalk, type SheetSaved, type SheetVersionView, type SummaryView, type TalkAgentView, type Talker, type TalkRefusal, type TalkRefused, type TextReader, type UsedInTalk, type WholeSheetView, type WholeSummaryView,
 } from './types.ts'
 export type { HeldPart } from './held.ts'

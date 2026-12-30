@@ -97,9 +97,9 @@ export function whyNoChart(content: Extract<SheetContent, { kind: 'chart' }>): s
 const unitOf = ({ title, unit }: { title: string; unit?: string | undefined }): string => (unit === undefined ? title : `${title} (${unit})`)
 
 /** What a program can say of a table and of what the person sees of it, so that nobody has to add up a thousand lines. */
-export function aboutData(data: SheetData, view: SheetView | undefined): string {
+export function aboutData(data: SheetData, view: SheetView | undefined, seen?: readonly number[]): string {
   const { rows } = linesOf(data)
-  const shown = view && (isFiltered(view) || view.sort) ? viewOf(data, view) : rows.map((_, at) => at)
+  const shown = seen ?? (view && (isFiltered(view) || view.sort) ? viewOf(data, view) : rows.map((_, at) => at))
   const said = [`Its columns: ${data.columns.map(unitOf).join(', ')}. It has ${rows.length} ${rows.length === 1 ? 'line' : 'lines'}${data.leftOut ? `, and ${data.leftOut} more are not in it` : ''}.`]
   if (view && isFiltered(view)) {
     const filters = [...(view.search?.trim() ? [`"${view.search.trim()}" stands anywhere in the line`] : []), ...(view.where ?? []).map(({ column, has, from, to, is }) => `${column}: ${[has && `has "${has}" in it`, from && `from ${from}`, to && `up to ${to}`, is && `is ${is.map((one) => (one === '' ? 'empty' : `"${one}"`)).join(' or ')}`].filter(Boolean).join(', ')}`)]

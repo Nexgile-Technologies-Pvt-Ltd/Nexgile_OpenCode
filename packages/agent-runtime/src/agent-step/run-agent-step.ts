@@ -62,6 +62,9 @@ import { callTool, type HearsWaits, type ToolOutcome, type ToolStepInput } from 
 import { filledFile, fillTool, ownFile, type StepTemplate, type StepWrites, type Wanted, withWritten, writeFile, writeTool, type WritingTools, type WroteFile } from './write-step.ts'
 import type { AsksForPictures, PictureModel } from '../pictures/index.ts'
 import type { AskModel } from '../claims/index.ts'
+import type { TalkSheets } from '../sheets/types.ts'
+import type { SheetKind } from '@nexgile/agent-spec/sheets'
+import { READ_SHEET, READ_TOOL, readSheet, SHOW_SHEET, showSheet, showTool } from './sheet-step.ts'
 import type { AgentStepFailure, AgentStepRequest, AgentStepResult, AgentStepServices, ChatAnswer, HeldInAnswer, OwnTool, StepEnds, StepTool } from './types.ts'
 
 /** How often the model may repair an answer that does not fit the output schema. */
@@ -131,6 +134,8 @@ interface Offered {
   opensFiles?: true
   /** Its calls work in the folder of the programs, or write versions of a file, so they run one after the other. */
   inOrder?: true
+  /** It puts something beside the chat, or gives what stands there. */
+  beside?: 'shows' | 'reads'
   /** It is a tool of its memory. */
   remembers?: 'recall' | 'remember'
   /** What its answer is to whoever reads which source a sentence rests on. Left out: a read or an action. */
@@ -276,6 +281,11 @@ class AgentStep {
   /** How often in a row a query of a tool could not be asked. */
   private readonly wrongQueries = new Map<string, number>()
 
+  /** The newest version of each sheet that this answer has made. */
+  private readonly made = new Map<number, number>()
+  /** A diagram of this answer could not be drawn. */
+  private hasUndrawn = false
+
   /** What lies in the folder of its programs now. */
   private folder: FolderFile[] = []
   /** The answers of reads that lie there. */
@@ -320,6 +330,7 @@ class AgentStep {
     for (const tool of request.own ?? []) this.offer(this.ownTool(tool))
     if (agent.opensFiles) this.offer(this.fileTool(this.freeName('open-file', '-of-case')))
     const writing = agent.writes && (agent.writes.kinds.length > 0 || agent.writes.templates.length > 0) ? this.offerWriting(agent.writes) : undefined
+    const beside = agent.sheets && chat?.sheets ? this.offerSheets(chat.sheets, agent.sheets) : undefined
     const skillTool = this.freeName(SKILL_TOOLS.read, '-text')
     const programs = programInput(agent.skills)
     const programTool = programs && this.freeName(SKILL_TOOLS.programs, '-of-text')
@@ -327,7 +338,7 @@ class AgentStep {
     const opened = agent.skills.filter(({ isAlwaysRead, files }) => !isAlwaysRead || files.length > 0)
     if (opened.length > 0) this.offer(this.skillTool(skillTool, opened, programTool))
     if (programs && programTool) this.offer(this.programTool(programTool, programs))
-    this.parts = { ...agent, ...request, skillTool, programTool, hasHelpers: team !== undefined, isChat: chat !== undefined, ...(tables.length > 0 && { tables: tablesText(tables, { lookUp, isChat: chat !== undefined }) }), ...(calculates !== undefined && { calculates }), ...(writing && { writing }), ...(memoryNames && { remembers: { ...memoryNames, about: agent.memory!.about?.field ?? null, what: agent.memory!.what } }) }
+    this.parts = { ...agent, ...request, skillTool, programTool, hasHelpers: team !== undefined, isChat: chat !== undefined, ...(tables.length > 0 && { tables: tablesText(tables, { lookUp, isChat: chat !== undefined }) }), ...(calculates !== undefined && { calculates }), ...(writing && { writing }), ...(beside && { beside }), ...(memoryNames && { remembers: { ...memoryNames, about: agent.memory!.about?.field ?? null, what: agent.memory!.what } }) }
   }
 
   /** The first messages, with the text of the files that the input names. */
@@ -337,7 +348,7 @@ class AgentStep {
     const { folder = null } = parts
     if (!chat) return [{ role: 'user', text: buildFirstMessage({ ...parts, documents: [...parts.documents, ...files] }), ...seen }]
     const before = chat.history.map((one): ModelMessage => (one.by === 'person' ? { role: 'user', text: chatMessage(one.text, { sentAt: one.sentAt, timeZone, from: one.from }) } : { role: 'assistant', text: one.text, toolCalls: [], vendor: null }))
-    const messages: ModelMessage[] = [...before, { role: 'user', text: chatMessage(chat.text, { sentAt: chat.sentAt, timeZone, from: chat.from, files, folder }), ...seen }]
+    const messages: ModelMessage[] = [...before, { role: 'user', text: chatMessage(chat.text, { sentAt: chat.sentAt, timeZone, from: chat.from, files, folder, ...(parts.beside && { sheets: chat.sheets }) }), ...seen }]
     // the first message is always one of the person
     if (older !== '') messages[0] = { ...(messages[0] as Extract<ModelMessage, { role: 'user' }>), text: `${older}\n\n${messages[0]!.text}` }
     return messages
@@ -354,7 +365,7 @@ class AgentStep {
       this.collect(serverPrompts, files.texts, older)
       this.system = buildInstructions(parts)
       this.messages.push(...this.first(parts, files, older))
-      if (this.asksTables) this.toldFirst = [this.system, ...this.messages.map(({ text }) => text)]
+      if (this.hearsAll) this.toldFirst = [this.system, ...this.messages.map(({ text }) => text)]
       await this.findLevel()
       await this.work()
     }
@@ -397,17 +408,19 @@ class AgentStep {
   /** What a tool has said is a source. What a helper answers was written by a model: what that one has read counts in its place. */
   private heard(name: string, outcome: Extract<ToolOutcome, { kind: 'told' }>, input: unknown): void {
     const tool = this.tools.get(name)
-    if (this.asksTables) this.toldByTools.push(outcome.text)
+    if (this.hearsAll) this.toldByTools.push(outcome.text)
     if (tool?.asks && !outcome.isError) this.hasAskedTables = true
     if (!this.collects || !tool || tool.helper) return
     const given = (input ?? {}) as JsonObject
     const { text, documents, receipt } = outcome
+    // its own words are no source. What a program has added up is, and what stands in a sheet that was there before
+    if (tool.beside && (outcome.isError || (tool.beside === 'shows' ? !Array.isArray(given.data) : this.made.has(Number(given.sheet))))) return
     if (tool.remembers === 'remember') return void this.ownWords.add(String(given.text).trim())
     if (tool.remembers === 'recall') return void this.things.push(ofMemory(text, this.ownWords))
     if (tool.opensFiles && this.ownFiles.has(String(given.file).trim().toLowerCase())) return
     const { ref } = tool
     if (tool.opensFiles && !outcome.isError) return void this.things.push({ ...ofFile({ source: outcome.title ?? FILE, text: partsOf(text).map((one) => one.text).join('\n\n') }) })
-    const title = tool.title ?? (tool.gives === 'know_how' ? titleOf(given.name, given.file ?? given.program) : name)
+    const title = tool.beside ? (outcome.title ?? name) : tool.title ?? (tool.gives === 'know_how' ? titleOf(given.name, given.file ?? given.program) : name)
     const from = { title: ref?.kind === 'read' ? titleOfRead(title, input) : title, tool: ref && `${ref.kind}:${ref.id}`, receipt }
     if (documents && !outcome.isError) return void this.things.push(...ofDocuments(text, documents, from))
     this.things.push({ kind: ref?.kind ?? tool.gives ?? 'action', ...from, isData: true, parts: partsOf(text) })
@@ -912,7 +925,7 @@ class AgentStep {
     }
     const outcome = await work((kind, id, state) => reader.tell(kind === 'approval' ? { type: kind, ...which, id, state } : { type: kind, key, id, state }))
     const ended = outcome.kind === 'unknown' ? { state: 'unknown' as const, id: outcome.attemptId } : { state: outcome.isError ? ('not_done' as const) : ('done' as const), id: outcome.receipt }
-    await reader.tell({ type: 'tool.ended', ...which, title: (outcome.kind === 'told' && outcome.title) || title, ...ended, ms: outcome.ms, ...(ofTables && ended.state === 'done' && { ofTables }) })
+    await reader.tell({ type: 'tool.ended', ...which, title: (outcome.kind === 'told' && outcome.title) || title, ...ended, ms: outcome.ms, ...(ofTables && ended.state === 'done' && { ofTables }), ...(outcome.kind === 'told' && outcome.sheet && { sheet: outcome.sheet }) })
     return outcome
   }
 
@@ -954,6 +967,44 @@ class AgentStep {
       gives: 'rule',
       call: (key, given) => this.told(key, { kind: 'rule', id: rule.id }, rule.title, (onWait) => askRule({ ctx, questions, record, rules, scope, actor: this.actor, time, person: this.request.person ?? null, until, step, key, rule, input: given, sameQuestions: this.sameQuestions, ...(onWait && { onWait }) })),
     }
+  }
+
+  /** What it puts beside the chat, and what stands there already. */
+  private offerSheets(sheets: TalkSheets, kinds: readonly SheetKind[]): { shows: string; reads: string; kinds: readonly SheetKind[] } {
+    const { ctx, content, record, stops } = this.services
+    const { key: step, scope, workflowId, agent, time: { timeZone }, until = null } = this.request
+    const [shows, reads] = [this.freeName(SHOW_SHEET, '-beside'), this.freeName(READ_SHEET, '-beside')]
+    this.offer({
+      ref: null, name: shows, ...showTool(kinds), beside: 'shows', gives: 'calculation', inOrder: true,
+      // what the model calls it is looked at first, so the person reads it only when it is there
+      call: (key, input, observationIds) => this.told(key, { kind: 'sheet', id: SHOW_SHEET }, SHOW_SHEET, async () => {
+        const { outcome, made, isUndrawn } = await showSheet({
+          ctx, sheets, kinds, content, record, stops, scope, actor: this.actor, workflowId, agentId: agent.id, ...asHelper(this.request), step, key, input, made: this.made, sourceOf: (number) => this.sourceOf(number),
+          told: [...this.toldFirst, ...this.toldByTools], hasFailed: this.hasUndrawn, timeZone, forChecks: { about: this.about, ...this.forModels }, rests: observationIds, until,
+        })
+        if (made) this.made.set(made.sheet, made.version)
+        this.hasUndrawn ||= isUndrawn
+        return outcome
+      }),
+    })
+    this.offer({
+      ref: null, name: reads, ...READ_TOOL, beside: 'reads', gives: 'earlier', inOrder: true,
+      call: (key, input) => this.told(key, { kind: 'sheet', id: READ_SHEET }, READ_SHEET, () => readSheet({ ctx, sheets, key, input, made: this.made })),
+    })
+    return { shows, reads, kinds }
+  }
+
+  /** What the sign with this number stands for, and in which system it was read. */
+  private sourceOf(number: number): { title: string; receipt: string; tool: string; place: string | null } | null {
+    const source = this.sources?.all()[number - 1]
+    if (!source) return null
+    const { title, receipt, tool } = source
+    return { title, receipt, tool, place: this.request.agent.tools.find(({ ref }) => `${ref.kind}:${ref.id}` === tool)?.place ?? null }
+  }
+
+  /** Whether a number that it writes is compared with all that it was told. */
+  private get hearsAll(): boolean {
+    return this.asksTables || this.parts.beside !== undefined
   }
 
   /** A read or an action of the package may have this name already. */
@@ -1335,6 +1386,7 @@ class AgentStep {
     if (outcome?.notForCase !== undefined) this.decision?.notForCase(outcome.notForCase)
     if (outcome && !outcome.isError) this.tellDecision(toolName, outcome)
     if (outcome) this.heard(toolName, outcome, this.asked.get(toolCallId))
+    for (const id of outcome?.rests ?? []) this.seen.add(id)
     if (!outcome?.receipt) return
     if (tool?.ref?.kind === 'read' || tool?.calculates) this.seen.add(outcome.receipt)
     else this.receipts.push(outcome.receipt)

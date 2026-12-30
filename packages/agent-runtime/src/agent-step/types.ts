@@ -3,6 +3,7 @@
 import type { Askable } from '@nexgile/agent-spec/asked'
 import type { RunPerson } from '@nexgile/agent-spec/expr'
 import type { DocumentUse, ObjectData } from '@nexgile/agent-spec/schema'
+import type { SheetKind } from '@nexgile/agent-spec/sheets'
 import type {
   ActionGateway,
   AskedAsHelper,
@@ -53,6 +54,7 @@ import type { LookedAt, StepSources } from './sentences-step.ts'
 import type { ReadThing } from './read-here.ts'
 import type { PictureModels } from '../pictures/index.ts'
 import type { WrittenFiles } from '../written-files/index.ts'
+import type { TalkSheets } from '../sheets/types.ts'
 
 /** A read or an action that the agent's file names. */
 export interface StepTool {
@@ -68,6 +70,8 @@ export interface StepTool {
   answersQuestions?: true
   /** As people call it. */
   title?: string
+  /** The connection, as people call it. */
+  place?: string
   /** For a question about tables: what it can be about. The model writes a query over it. */
   asks?: Askable
   /** It can be about the tables in the files of the person too. `taken`: what those are never called, because it means something else in the package. */
@@ -88,6 +92,8 @@ export interface ChatMessage {
   sentAt: string
   /** Who has written it, as the area knows them. Left out: the package does not ask for it, or nothing is known. */
   from?: MessageWriter
+  /** What stands beside the chat, and what the agent may put there (TLK-1). Left out: the package gives it nothing of that. */
+  sheets?: TalkSheets
 }
 export type MessageWriter = { name?: string; email?: string }
 
@@ -178,6 +184,8 @@ export interface AgentStepRequest extends AskedAsHelper {
     opensFiles?: true
     /** It may write files into the case. */
     writes?: StepWrites
+    /** What it may put beside a chat. */
+    sheets?: readonly SheetKind[]
     /** Every sentence of its answer needs a source. Left out: nobody looks. */
     sources?: StepSources
     /** The agents that it may ask, and how many of them work side by side. */

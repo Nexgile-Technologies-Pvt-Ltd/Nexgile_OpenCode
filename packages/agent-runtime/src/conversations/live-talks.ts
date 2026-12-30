@@ -26,7 +26,7 @@ export type TalkFrame =
   | (Numbered & { type: 'text'; from: number; text: string })
   | (Numbered & { type: 'source'; source: AnswerSource })
   | (Numbered & { type: 'tool.began'; call: string; tool: UsedTool; title: string })
-  | (Numbered & { type: 'tool.ended'; call: string; tool: UsedTool; title: string; state: 'done' | 'not_done' | 'unknown'; id: string | null; ms?: number; ofTables?: true })
+  | (Numbered & { type: 'tool.ended'; call: string; tool: UsedTool; title: string; state: 'done' | 'not_done' | 'unknown'; id: string | null; ms?: number; ofTables?: true; sheet?: { sheet: number; version: number } })
   | (Numbered & { type: 'approval'; call: string; id: string; tool: UsedTool; title: string; state: 'open' | 'over'; after?: number })
   | (Numbered & { type: 'question'; call: string; id: string; state: 'open' | 'over'; after?: number })
   | (Numbered & { type: 'turn.ended'; state: 'answered' | 'stopped' })

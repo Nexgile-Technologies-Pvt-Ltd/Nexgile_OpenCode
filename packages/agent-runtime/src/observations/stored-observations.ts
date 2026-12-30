@@ -95,7 +95,7 @@ export class StoredObservations implements Observations {
     for (const id of observationIds) {
       const row = byId.get(id)
       const output = row && (await this.answerOf(row, scope.areaId, key))
-      answers.push(row === undefined || output === undefined ? null : { tool: row.tool, output })
+      answers.push(row === undefined || output === undefined ? null : { tool: row.tool, output, at: row.at.toISOString() })
     }
     return answers
   }

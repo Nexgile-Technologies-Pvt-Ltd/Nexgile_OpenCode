@@ -2,7 +2,7 @@
 import {
   type AnswerReader, type ChatAnswer, type ChatMessage, type ChatSummary, type InputFile, inputInShort, inShort, type KeptAct, markAsData, NOTHING_KEPT, type OlderMessage, oldestIn, Sources, withoutSigns, withSigns,
 } from '../agent-step/index.ts'
-import type { Clock, Json, RunScope } from '../contracts/index.ts'
+import type { Clock, Json, Observations, RunScope } from '../contracts/index.ts'
 import type { CancelRequest, ChatBefore, ChatHistory, ChatTurn, ChatTurns, HeardTurn } from '../interpreter/index.ts'
 import { personIn } from '../people/testers.ts'
 import { readCaseKey, type RuntimeKeys } from '../record/index.ts'
@@ -14,6 +14,7 @@ import { openIn, stateOfAct, statesNow, withStates } from './acts.ts'
 import { beginWriting, StoredAnswerReader } from './answer-reader.ts'
 import type { LiveTalks } from './live-talks.ts'
 import { STOPPED } from './sentences.ts'
+import { chosenSheets, Sheets } from './sheets.ts'
 import { eventsBetween, pieceBetween, shownOf } from './shown.ts'
 import { stateOf } from './states.ts'
 import { fitTo, hasSteps, NO_STEPS } from './steps.ts'
@@ -59,25 +60,30 @@ export interface StoredChatTurnsOptions {
   clock: Clock
   /** Hears of the persons who stop an answer. Without it, whoever writes the answer notices it with the next piece. */
   live?: Pick<LiveTalks, 'onStop'>
+  /** What was read before, for the numbers of a chart. Without it, no sheet gets any from there. */
+  observations?: Pick<Observations, 'answers'>
   /** Ends a run that is open, with everything that belongs to it. */
   cancel?(run: CancelRequest): Promise<boolean>
 }
 
 export class StoredChatTurns implements ChatTurns {
   private readonly texts: TalkTexts
+  private readonly sheets: Sheets
 
   constructor(private readonly options: StoredChatTurnsOptions) {
     this.texts = new TalkTexts(options.store.objects)
+    this.sheets = new Sheets({ ...options, texts: this.texts })
   }
 
-  async before(scope: RunScope, { conversation, turn }: ChatTurn, { last, older: becomes, knows }: ChatHistory): Promise<ChatBefore> {
+  async before(scope: RunScope, { conversation, turn }: ChatTurn, { last, older: becomes, knows, hasSheets }: ChatHistory): Promise<ChatBefore> {
     const { store, keys } = this.options
     const { areaId } = scope
     const isSummed = becomes === 'summary'
-    const { isForAll, key, summary } = await store.inArea(areaId, async (tx) => {
+    const { isForAll, key, summary, asked } = await store.inArea(areaId, async (tx) => {
       // others read this answer too, and nothing may stand in it that only the person themselves may see
-      const isForAll = !(await getTurn(tx, conversation, { number: turn }))?.isInTheirName
-      return { isForAll, key: await readCaseKey(keys, tx, scope), summary: isSummed ? await newestSummary(tx, conversation, isForAll) : null }
+      const asked = await getTurn(tx, conversation, { number: turn })
+      const isForAll = !asked?.isInTheirName
+      return { isForAll, asked, key: await readCaseKey(keys, tx, scope), summary: isSummed ? await newestSummary(tx, conversation, isForAll) : null }
     }, 'conversations.before')
 
     const found: Heard[] = []
@@ -104,6 +110,7 @@ export class StoredChatTurns implements ChatTurns {
     const { near, older } = fitHistory(found, { last, isSummed })
     const summed = isSummed ? older : []
     const open = summary ? await this.openActs(areaId, key, summary) : []
+    const looks = hasSheets && asked ? (await this.read(areaId, key, asked)).said?.sheet : undefined
     return store.inArea(areaId, async (tx) => {
       const writer = knows && (await writerIn(tx, knows, conversation))
       const rests: Array<readonly string[]> = summary ? [summary.rests] : []
@@ -112,11 +119,13 @@ export class StoredChatTurns implements ChatTurns {
         // nobody wrote down on what its words rest: on all that it had read
         else if (end !== 'waits') rests.push((await listTurnTools(tx, [row.runId])).flatMap(({ id, state }) => (state === 'read' ? [id] : [])))
       }
+      const beside = hasSheets && (await chosenSheets(tx, conversation, isForAll, looks))
+      if (beside) rests.push(...beside.rests)
       const { first } = await countTurns(tx, conversation)
       return {
         turns: near.map(({ number, end }) => ({ number, end })), isCut: false,
         observationIds: await listKeptObservations(tx, [...new Set(rests.flat())]),
-        ...(writer && { writer }),
+        ...(writer && { writer }), ...(beside && { sheets: beside.sheets }),
         ...((summary || older.length > 0) && {
           older: {
             isForAll, summary: summary?.number ?? null, states: await statesNow(tx, open),
@@ -137,7 +146,7 @@ export class StoredChatTurns implements ChatTurns {
   async words(scope: RunScope, { conversation, turn }: ChatTurn, before: ChatBefore, { history: { model }, key: name }: { history: ChatHistory; key: string }): Promise<{ message: ChatMessage; files: InputFile[] } | null> {
     const { store, keys } = this.options
     const { areaId } = scope
-    const { turns, isCut, older, writer } = before
+    const { turns, isCut, older, writer, sheets } = before
     const from = writer && { from: writer }
     const { key, rows, summary } = await store.inArea(areaId, async (tx) => ({
       key: await readCaseKey(keys, tx, scope), rows: await listTurnsNumbered(tx, conversation, [...(older?.turns ?? []), ...turns, { number: turn }].map(({ number }) => number)),
@@ -151,6 +160,7 @@ export class StoredChatTurns implements ChatTurns {
     const messages: OlderMessage[] = []
     const shown: NonNullable<ChatMessage['shown']>[number][] = []
     let now: ChatMessage | null = null
+    let looks: SaidText['sheet']
     const files: { this: InputFile[]; earlier: InputFile[] } = { this: [], earlier: [] }
     for (const row of rows) {
       const { said, answer } = await this.read(areaId, key, row)
@@ -172,6 +182,7 @@ export class StoredChatTurns implements ChatTurns {
       else files.earlier.unshift(...came.map(({ id }): InputFile => ({ field: { message: 'earlier' }, id })))
       if (isNow) {
         now = { text: withBefore(said), sentAt, ...from, history, sources: [] }
+        looks = said.sheet
         continue
       }
       const text = heard.files === undefined ? heard.text : [heard.text, `[With this came: ${heard.files.map((name) => `"${name}"`).join(', ')}.]`].filter((part) => part !== '').join('\n\n')
@@ -190,6 +201,7 @@ export class StoredChatTurns implements ChatTurns {
         keep: (holds, upTo) => this.keepSummary(scope, conversation, before, summary, holds, upTo),
       }
     }
+    if (sheets) now.sheets = await this.sheets.forAnswer(scope, { conversation, turn }, sheets, looks, this.options.observations)
     return { message: { ...now, sources: sources.all(), ...(shown.length > 0 && { shown }) }, files: [...files.this, ...files.earlier] }
   }
 

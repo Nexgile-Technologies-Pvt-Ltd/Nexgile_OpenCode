@@ -5,7 +5,7 @@ import { withChats } from '@nexgile/agent-spec/chats'
 import { readPackage } from '@nexgile/agent-spec/files'
 import { BudgetDesk, type Budgets } from '../../budgets/index.ts'
 import { type ContentPolicy, createContentChecks, DEFAULT_CONTENT_POLICY, harmDesk, type MeaningFinder, storedHiddenValues } from '../../content-checks/index.ts'
-import type { ModelClient } from '../../contracts/index.ts'
+import type { ActionGateway, ModelClient } from '../../contracts/index.ts'
 import { type FileRules, Files, USUAL_FILE_RULES } from '../../files/index.ts'
 import { cancelRun } from '../../interpreter/index.ts'
 import { KEYS, RunsWorld } from '../../runs/__tests__/world.ts'
@@ -17,8 +17,7 @@ import { followRelease } from '../../triggers/rows.ts'
 import { Conversations, type ConversationsOptions, type MessageTaken, type MessageView, type TalkRefused } from '../index.ts'
 import type { SaidBefore } from '../texts.ts'
 
-const HELPDESK = resolve(import.meta.dir, '../../../../agent-spec/fixtures/v1/helpdesk')
-const AGENT = 'agents/refunds.yaml'
+const PACKAGES = resolve(import.meta.dir, '../../../../agent-spec/fixtures/v1')
 
 export const MIA = { id: 'mia', roles: ['employee'] }
 export const TOM = { id: 'tom', roles: ['employee', 'operator'] }
@@ -60,7 +59,9 @@ export class TalkWorld {
   budgets: Budgets | null = null
   readonly files: Files
   /** What the agent may read and change. */
-  gateway = new MemoryGateway({})
+  gateway: ActionGateway = new MemoryGateway({})
+  /** The agent with whom people talk. */
+  private agent = 'refunds'
   program: TalkProgram
   private versions = 0
   private rounds: Promise<void>
@@ -145,11 +146,13 @@ export class TalkWorld {
     this.w.outside.models = client
   }
 
-  /** Installs and activates the help desk, with this in its agent's file. */
-  async activate(change: (agent: string) => string = (agent) => agent): Promise<{ releaseId: string; digest: string; version: string }> {
+  /** Installs and activates the help desk, or another package that has one agent, with this in the file of its agent. */
+  async activate(change: (agent: string) => string = (agent) => agent, { from = 'helpdesk', agent: id = 'refunds' } = {}): Promise<{ releaseId: string; digest: string; version: string }> {
     const { w } = this
     const version = `1.${this.versions++}.0`
-    const files = new Map(readdirSync(HELPDESK, { recursive: true, encoding: 'utf8' }).map((path) => join(HELPDESK, path)).filter((path) => statSync(path).isFile()).map((path) => [relative(HELPDESK, path).replaceAll('\\', '/'), readFileSync(path) as Uint8Array]))
+    const [folder, AGENT] = [join(PACKAGES, from), `agents/${id}.yaml`]
+    this.agent = id
+    const files = new Map(readdirSync(folder, { recursive: true, encoding: 'utf8' }).map((path) => join(folder, path)).filter((path) => statSync(path).isFile()).map((path) => [relative(folder, path).replaceAll('\\', '/'), readFileSync(path) as Uint8Array]))
     const agent = new TextDecoder().decode(files.get(AGENT))
     const changed = change(agent)
     files.set(AGENT, new TextEncoder().encode(changed))
@@ -196,7 +199,7 @@ export class TalkWorld {
 
   async begin(text: string, more: MoreOfMessage = {}): Promise<MessageTaken> {
     const { person = MIA, ...rest } = more
-    return taken(await this.talks.begin({ areaId: 'finance', person, package: 'refunds', agent: 'refunds', text, ...rest }))
+    return taken(await this.talks.begin({ areaId: 'finance', person, package: 'refunds', agent: this.agent, text, ...rest }))
   }
 
   async send(conversation: string, text: string, more: MoreOfMessage = {}): Promise<MessageTaken> {

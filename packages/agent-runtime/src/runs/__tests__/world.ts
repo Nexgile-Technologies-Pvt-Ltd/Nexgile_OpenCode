@@ -119,6 +119,7 @@ export class RunsWorld {
   questions!: PostgresQuestions
   /** Those of agents. Like a service of their own, they are still there when the program is another one. */
   readonly computers = new MemoryComputers()
+  readonly observations: StoredObservations
   readonly stops: StoredStops
   readonly switches: StopSwitches
   keeper!: StopKeeper
@@ -133,6 +134,7 @@ export class RunsWorld {
     readonly sql: SQL,
     private readonly putAsideAfterMs: number | undefined,
   ) {
+    this.observations = new StoredObservations({ store: t.store, keys: KEYS })
     this.record = new StoredRunRecord({ store: t.store, clock: this.clock, keys: KEYS, tell: tellsOfHarm(this.harm) })
     this.journal = new StoredJournal({ store: t.store, record: this.record, clock: this.clock })
     this.stops = new StoredStops({ store: t.store, record: this.record, clock: this.clock })
@@ -192,14 +194,14 @@ export class RunsWorld {
     const code = new CodeDesk({ store, clock, record, content, stops: this.stops, isHere: () => true, boxes: { state: nobody.state, run: call => (this.outside.boxes ?? nobody).run(call) } })
     const files = (this.files = new Files({ store, keys: KEYS, clock, rulesOf: () => ({ ...USUAL_FILE_RULES, scanner: this.outside.scanner ?? null }), onError: (error) => void this.warnings.push(String(error)) }))
     this.services = {
-      code, writtenFiles: new StoredWrittenFiles({ store, keys: KEYS, clock, files, isOn: () => this.outside.hasNoFiles !== true, office: null, printer: { print: (...args) => (this.outside.printer ?? this.printer).print(...args) } }), calculations: new StoredCalculations({ desk: code, store, keys: KEYS, clock, files, observations: new StoredObservations({ store, keys: KEYS }) }),
+      code, writtenFiles: new StoredWrittenFiles({ store, keys: KEYS, clock, files, isOn: () => this.outside.hasNoFiles !== true, office: null, printer: { print: (...args) => (this.outside.printer ?? this.printer).print(...args) } }), calculations: new StoredCalculations({ desk: code, store, keys: KEYS, clock, files, observations: this.observations }),
       releases, record, journal, repeats: new StoredRepeatSupport({ store, record, releases: { load } }), engine, clock, questions: this.questions, approvals: this.approvals, runs: this.inner, others, events: this.waits, plans: new StoredPlanTalk({ store, record, keys: KEYS, clock }), agents: agentRequests({ dollarsFor: () => '1.10' }), stops: this.stops,
       rules: new StoredRulesInUse({ facts: new StoredFacts(store), releases, clock }), rights: new StoredRights({ store, clock }), budgets: new StoredBudgets({ store, clock }), sources: new StoredSourceAnswers({ store, clock }), files: new StoredCaseFiles({ store, keys: KEYS }), memory: new StoredAgentMemory({ store, clock, content, keys: KEYS }), kept: new StoredKeptValues({ store, clock, content, keys: KEYS }),
       models: { highestCost: (...args) => this.outside.models.highestCost(...args), call: (...args) => this.outside.models.call(...args) },
       gateway: { act: (...args) => this.outside.gateway.act(...args) },
       functions: { call: (...args) => this.outside.functions(...args) },
       pictureModels: { of: async (...args) => (await this.outside.pictures?.of(...args)) ?? null, make: (...args) => this.outside.pictures!.make(...args) },
-      content, harm: this.harm, computers: this.computers, people: peopleOfRuns(new StoredFacts(store)), chats: new StoredChatTurns({ store, keys: KEYS, clock, live: this.live, cancel: (run) => cancelRun({ ...this.services, engine }, run) }),
+      content, harm: this.harm, computers: this.computers, people: peopleOfRuns(new StoredFacts(store)), chats: new StoredChatTurns({ store, keys: KEYS, clock, live: this.live, observations: this.observations, cancel: (run) => cancelRun({ ...this.services, engine }, run) }),
     }
     this.keeper = new StopKeeper({ store, record, engine, clock, cancel: run => cancelRun({ ...this.services, engine }, run), log: { warn: (event, details) => void this.warnings.push(`${event} ${JSON.stringify(details)}`) } })
     registerInterpreter(engine, this.services)

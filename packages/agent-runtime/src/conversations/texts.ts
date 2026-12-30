@@ -1,8 +1,10 @@
 /** What was said in a conversation, as it lies in the database: encrypted with the key of its case, and bound to the run of its message. */
+import type { SheetContent } from '@nexgile/agent-spec/sheets'
 import type { AnswerSource, ChatAnswer, ChatSummary } from '../agent-step/index.ts'
 import type { JsonObject } from '../contracts/index.ts'
 import { CannotDecrypt } from '../record/case-keys.ts'
 import { closePrivate, openPrivate, PrivatePartLost } from '../record/private-part.ts'
+import type { OpenSheet, SheetHead } from '../sheets/types.ts'
 import type { ObjectStore } from '../store/index.ts'
 import type { AnswerSteps } from './steps.ts'
 
@@ -13,6 +15,8 @@ export interface SaidText {
   files?: SaidFile[]
   /** What others have written before it where it was written, such as in the thread of a chat program. Left out: nobody did, or it came from the Console. */
   before?: SaidBefore[]
+  /** What the person had open beside the chat while they wrote. Left out: nothing. */
+  sheet?: OpenSheet
 }
 export interface SaidBefore {
   /** What the writer is called there. */
@@ -39,7 +43,7 @@ export interface KeptAnswer extends ChatAnswer {
   steps?: AnswerSteps
 }
 
-type What = 'said' | 'answered' | 'title' | 'shown' | 'piece' | 'source' | 'summary'
+type What = 'said' | 'answered' | 'title' | 'shown' | 'piece' | 'source' | 'summary' | 'sheet' | 'sheet_head'
 type Place = { areaId: string; runId: string }
 
 export class TalkTexts {
@@ -53,6 +57,8 @@ export class TalkTexts {
   closeSource = (place: Place, key: Uint8Array, source: AnswerSource): Promise<Uint8Array> => this.close(place, key, 'source', source as unknown as JsonObject)
   /** `place`: the run of its row. */
   closeSummary = (place: Place, key: Uint8Array, summary: ChatSummary): Promise<Uint8Array> => this.close(place, key, 'summary', summary as unknown as JsonObject)
+  /** A version of a sheet, and what a list says of it. `place`: the run of its row. */
+  closeSheet = async (place: Place, key: Uint8Array, head: SheetHead, content: SheetContent): Promise<{ head: Uint8Array; body: Uint8Array }> => ({ head: await this.close(place, key, 'sheet_head', head as unknown as JsonObject), body: await this.close(place, key, 'sheet', content as unknown as JsonObject) })
   /** `place`: the first run of the conversation. */
   closeTitle = (place: Place, key: Uint8Array, title: string): Promise<Uint8Array> => this.close(place, key, 'title', { title })
 
@@ -63,6 +69,8 @@ export class TalkTexts {
   openPiece = async (place: Place, key: Uint8Array | null, bytes: Uint8Array): Promise<AnswerPiece | null> => (await this.open(place, key, 'piece', bytes)) as unknown as AnswerPiece | null
   openSource = async (place: Place, key: Uint8Array | null, bytes: Uint8Array): Promise<AnswerSource | null> => (await this.open(place, key, 'source', bytes)) as unknown as AnswerSource | null
   openSummary = async (place: Place, key: Uint8Array | null, bytes: Uint8Array): Promise<ChatSummary | null> => (await this.open(place, key, 'summary', bytes)) as unknown as ChatSummary | null
+  openSheetHead = async (place: Place, key: Uint8Array | null, bytes: Uint8Array): Promise<SheetHead | null> => (await this.open(place, key, 'sheet_head', bytes)) as unknown as SheetHead | null
+  openSheet = async (place: Place, key: Uint8Array | null, bytes: Uint8Array): Promise<SheetContent | null> => (await this.open(place, key, 'sheet', bytes)) as unknown as SheetContent | null
   openTitle = async (place: Place, key: Uint8Array | null, bytes: Uint8Array | null): Promise<string | null> => (bytes === null ? null : (((await this.open(place, key, 'title', bytes))?.title as string | undefined) ?? null))
 
   private close(place: Place, key: Uint8Array, what: What, fields: JsonObject): Promise<Uint8Array> {

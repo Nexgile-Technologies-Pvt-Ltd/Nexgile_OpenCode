@@ -203,14 +203,15 @@ export interface ShowCall extends AskedAsHelper {
   draw?: DrawsDiagrams
 }
 
+type Place = { sheet: number; version: number }
 export interface Shown {
   outcome: ToolOutcome
   /** Null: nothing new is there. */
-  made: { sheet: number; version: number } | null
+  made: Place | null
   /** It was a diagram, and it could not be drawn. */
   isUndrawn: boolean
 }
-type Tried = { is: 'over'; text: string; isError: boolean; made: Shown['made']; title: string | null; isUndrawn?: true; ms: number } | { is: 'stopped'; stopId: string } | { is: 'away'; message: string }
+type Tried = { is: 'over'; text: string; isError: boolean; made: Shown['made']; /** What the person looks at now. */ sheet: Place | null; title: string | null; isUndrawn?: true; ms: number } | { is: 'stopped'; stopId: string } | { is: 'away'; message: string }
 
 const LONGEST_AWAY_MS = 300_000
 
@@ -221,7 +222,7 @@ export async function showSheet(call: ShowCall): Promise<Shown> {
   let isAgain = false
   for (let round = 1, away = 0; ; round++) {
     const tried = (await ctx.step(round === 1 ? key : `${key}/again-${round}`, async (_attempt, signal) => (await once(call, isAgain, signal)) as unknown as Json, TOOL_OPTIONS)) as unknown as Tried
-    if (tried.is === 'over') return { outcome: { kind: 'told', text: tried.text, isError: tried.isError, receipt: null, ms: tried.ms, ...(tried.title !== null && { title: tried.title }) }, made: tried.made, isUndrawn: tried.isUndrawn === true }
+    if (tried.is === 'over') return { outcome: { kind: 'told', text: tried.text, isError: tried.isError, receipt: null, ms: tried.ms, ...(tried.title !== null && { title: tried.title }), ...(tried.sheet !== null && { sheet: tried.sheet }) }, made: tried.made, isUndrawn: tried.isUndrawn === true }
     isAgain = tried.is === 'stopped'
     if (tried.is === 'stopped') await untilContinued(ctx, tried.stopId, key, until)
     else {
@@ -240,7 +241,7 @@ async function once(call: ShowCall, isAgain: boolean, signal: AbortSignal): Prom
   const { sheets, content: checks, record, stops, scope, actor, workflowId, agentId, step, key, forChecks, rests, hasFailed, draw = drawDiagram } = call
   const input = call.input as ShowInput
   const started = performance.now()
-  const over = (text: string, more: Partial<Extract<Tried, { is: 'over' }>> = {}): Tried => ({ is: 'over', text, isError: false, made: null, title: null, ms: Math.round(performance.now() - started), ...more })
+  const over = (text: string, more: Partial<Extract<Tried, { is: 'over' }>> = {}): Tried => ({ is: 'over', text, isError: false, made: null, sheet: null, title: null, ms: Math.round(performance.now() - started), ...more })
   const not = (why: string, more: Partial<Extract<Tried, { is: 'over' }>> = {}): Tried => over(`Nothing was put beside the chat. ${why}`, { isError: true, ...more })
   for (const agent of [agentId, ...callersOf(call)]) {
     const stop = await stops.covering({ areaId: scope.areaId, runId: scope.runId, workflowId, agentId: agent }, { scope, step: key, again: isAgain })
@@ -276,12 +277,12 @@ async function once(call: ShowCall, isAgain: boolean, signal: AbortSignal): Prom
       const why = whyNoChart(content)
       if (why !== null) return not(why)
     }
-    if (base.from && base.from.title === clean.title && Bun.deepEquals(base.from.content, content)) return over(`Sheet ${base.from.sheet} looks like that already in version ${base.from.version}, so there is no new one.`, { title: clean.title })
+    if (base.from && base.from.title === clean.title && Bun.deepEquals(base.from.content, content)) return over(`Sheet ${base.from.sheet} looks like that already in version ${base.from.version}, so there is no new one.`, { title: clean.title, sheet: { sheet: base.from.sheet, version: base.from.version } })
     const kept = await sheets.keep({ sheet: base.from?.sheet ?? null, basedOn: base.from?.version ?? null, title: clean.title, content, key, rests })
     if (kept.kind === 'refused') return not(kept.message)
     const { sheet, version, digest, size } = kept
     await record.append({ scope, eventKey: `sheet.made:${key}`, actor, event: { type: 'sheet.made', v: 1, step: step.replace(/\/attempt-\d+$/, ''), sheet, version, kind: content.kind, basedOn: base.from?.version ?? null, size, digest } })
-    return over(tellMade(sheet, version, base.from, clean.title, content, undrawn), { made: { sheet, version }, title: clean.title, ...(undrawn !== null && { isUndrawn: true }) })
+    return over(tellMade(sheet, version, base.from, clean.title, content, undrawn), { made: { sheet, version }, sheet: { sheet, version }, title: clean.title, ...(undrawn !== null && { isUndrawn: true }) })
   } catch (error) {
     if (NotNow.is(error)) return { is: 'away', message: (error as Error).message }
     throw error
@@ -440,26 +441,27 @@ export async function readSheet({ ctx, sheets, key, input, made }: ReadSheetCall
   const { sheet, version, seen = false, from = 1 } = input as { sheet: number; version?: number; seen?: boolean; from?: number }
   return (await ctx.step(key, async (): Promise<Json> => {
     const started = performance.now()
-    const told = (text: string, isError = false, title: string | null = null): Json => ({ kind: 'told', text, isError, receipt: null, ms: Math.round(performance.now() - started), ...(title !== null && { title }) })
+    const told = (text: string, isError = false, title: string | null = null, rests: readonly string[] = []): Json => ({ kind: 'told', text, isError, receipt: null, ms: Math.round(performance.now() - started), ...(title !== null && { title }), ...(rests.length > 0 && { rests: [...rests] }) })
     const { open, there } = sheets
     const at = version ?? made.get(sheet) ?? (open?.sheet === sheet ? open.version : undefined)
     const found = await sheets.read(sheet, at)
     if (!found) return told(`There is no sheet ${sheet}${at === undefined ? '' : ` with a version ${at}`}.${thereOf(there)}`, true)
-    const { content, title } = found
+    const { content, title, rests } = found
     const name = `sheet ${sheet}, version ${found.version}`
-    const view = seen && open?.sheet === sheet && open.version === found.version ? open.view : undefined
-    if (seen && !view && content.kind === 'table') return told(`The person has not filtered or sorted version ${found.version} of sheet ${sheet}: they see all of it. Leave out "seen".`, true, title)
-    const text = textIn(content, { from, view })
-    return told(text === null ? `Sheet ${sheet} ends before line ${from}.` : markAsData(name, `${title === null ? '' : `Title: ${title}\n`}${text}`), text === null, title)
+    const view = seen && open?.sheet === sheet && open.version === found.version ? open : undefined
+    if (seen && !view?.view && content.kind === 'table') return told(`The person has not filtered or sorted version ${found.version} of sheet ${sheet}: they see all of it. Leave out "seen".`, true, title)
+    const text = textIn(content, { from, looks: view })
+    return told(text === null ? `Sheet ${sheet} ends before line ${from}.` : markAsData(name, `${title === null ? '' : `Title: ${title}\n`}${text}`), text === null, title, rests)
   }, TOOL_OPTIONS)) as unknown as ToolOutcome
 }
 
-function textIn(content: SheetContent, { from, view }: { from: number; view: OpenSheet['view'] }): string | null {
+function textIn(content: SheetContent, { from, looks }: { from: number; looks: Pick<OpenSheet, 'view' | 'lines'> | undefined }): string | null {
   if (content.kind === 'picture') return `A picture: the file ${content.file}, "${content.name}". It shows: ${content.shows}`
   if (content.kind === 'chart' || content.kind === 'table') {
     const { data } = content
     const { rows } = linesOf(data)
-    const lines = view ? viewOf(data, view) : rows.map((_, at) => at)
+    const { view } = looks ?? {}
+    const lines = looks?.lines ?? (view ? viewOf(data, view) : rows.map((_, at) => at))
     if (from > Math.max(1, lines.length)) return null
     const some = lines.slice(from - 1, from - 1 + LINES_AT_ONCE)
     const written: string[] = []
@@ -472,7 +474,7 @@ function textIn(content: SheetContent, { from, view }: { from: number; view: Ope
     }
     const next = from + written.length
     return [
-      aboutData(data, view), ...(content.kind === 'chart' ? [`It is drawn as: ${JSON.stringify(content.chart)}`] : []),
+      aboutData(data, view, looks?.lines), ...(content.kind === 'chart' ? [`It is drawn as: ${JSON.stringify(content.chart)}`] : []),
       ...(data.sources.length > 0 ? [`Its numbers come from: ${data.sources.map((source) => `${source.title}${source.place ? ` in ${source.place}` : ''}, read at ${source.at}`).join('; ')}.`] : []),
       `Lines ${lines.length === 0 ? 0 : from} to ${next - 1} of ${lines.length}:`, JSON.stringify(data.columns.map(({ title }) => title)), ...written, ...(next <= lines.length ? [`[More lines are there. Go on with "from": ${next}.]`] : []),
     ].join('\n')

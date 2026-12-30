@@ -174,6 +174,7 @@ function requestFor(input: AgentRequestInput, dollarsFor: AgentRequestOptions['d
           ...(agent.write_files.language !== undefined && { language: agent.write_files.language }),
         },
       }),
+      ...(agent.chat?.sheets && { sheets: agent.chat.sheets }),
       ...sourcesOf(agent, input),
       ...(agent.team && {
         team: {
@@ -398,6 +399,7 @@ function toolsOf(pkg: AgentPackage, agent: Agent, names: ReadonlyMap<string, str
       continue
     }
     const entry = kind === 'read' ? pkg.reads[id]! : pkg.actions[id]!
+    const place = pkg.connections?.connections[entry.connection]?.title
     const does = kind === 'read' ? 'It only reads.' : 'It changes something in a business system.'
     const use = kind === 'read' ? useOf(pkg.reads[id]!) : null
     const answersQuestions = kind === 'read' && pkg.connections?.connections[entry.connection]?.kind === 'a2a' && answeredBy({ kind, input: entry.input, call: entry.call }) === 'agent'
@@ -406,7 +408,7 @@ function toolsOf(pkg: AgentPackage, agent: Agent, names: ReadonlyMap<string, str
     const asks = kind === 'read' ? askableAtStart(pkg, pkg.reads[id]!, day) : null
     if (asks) input.properties = { ...(input.properties as JsonObject), query: { ...((input.properties as JsonObject).query as JsonObject), description: QUERY_INPUT } }
     if (answersQuestions) input.properties = { ...(input.properties as JsonObject), [ANSWERS_QUESTION]: ANSWERS_QUESTION_SCHEMA }
-    tools.push({ ref: { kind, id }, name, title: entry.title, description: sentences(entry.title, entry.description, does, isForPerson ? TELLS_PERSON : undefined), input, ...(answersQuestions && { answersQuestions }), ...(use && { documents: { use, connection: entry.connection } }), ...(asks && { asks }), ...(asks && asksGiven(pkg.reads[id]!) && { asksGiven: { taken: namesInMap(pkg) } }) })
+    tools.push({ ref: { kind, id }, name, title: entry.title, ...(place !== undefined && { place }), description: sentences(entry.title, entry.description, does, isForPerson ? TELLS_PERSON : undefined), input, ...(answersQuestions && { answersQuestions }), ...(use && { documents: { use, connection: entry.connection } }), ...(asks && { asks }), ...(asks && asksGiven(pkg.reads[id]!) && { asksGiven: { taken: namesInMap(pkg) } }) })
   }
   return { tools, rules }
 }

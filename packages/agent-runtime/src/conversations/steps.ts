@@ -16,6 +16,8 @@ export interface ToolLine {
   /** When it began. */
   at: string
   ms: number | null
+  /** The version of the sheet that it has put beside the chat. */
+  sheet?: { sheet: number; version: number }
 }
 
 export interface AnswerSteps {
@@ -78,6 +80,8 @@ export interface ToolPart {
   ms: number | null
   /** It has answered a question about tables, and a page shows its lines beside the answer. */
   ofTables: boolean
+  /** What it has put beside the chat. */
+  sheet?: { sheet: number; version: number }
 }
 
 /**
@@ -89,7 +93,7 @@ export function toolParts({ tools: lines }: AnswerSteps, kept: readonly TurnTool
   const byId = new Map(kept.flatMap((one) => [one.id, ...one.same].map((id) => [id, one] as const)))
   const byCall = new Map(kept.flatMap((one) => (one.call === null ? [] : [[one.call, one] as const])))
   const named = new Set<string>()
-  const parts = lines.flatMap(({ call, tool, title, state, id, at, ms }): ToolPart[] => {
+  const parts = lines.flatMap(({ call, tool, title, state, id, at, ms, sheet }): ToolPart[] => {
     const known = (id === null ? undefined : byId.get(id)) ?? byCall.get(call)
     // what an agent reads twice stands there once
     if (known && named.has(known.id)) return []
@@ -97,7 +101,7 @@ export function toolParts({ tools: lines }: AnswerSteps, kept: readonly TurnTool
     // of an attempt of another run the ledger gives how it ended, and nothing more of it is for this conversation
     const isOfOther = known === undefined && tool.kind === 'action' && id !== null
     const now = known?.state ?? (state === 'done' ? (tool.kind !== 'action' ? 'read' : isOfOther ? 'before' : 'done') : state === 'works' && isOver ? 'not_done' : state)
-    return [{ id: known?.id ?? (isOfOther ? null : id), call, tool, title, state: now, at: new Date(at), ms: ms ?? known?.ms ?? null, ofTables: isTable(tool, now) }]
+    return [{ id: known?.id ?? (isOfOther ? null : id), call, tool, title, state: now, at: new Date(at), ms: ms ?? known?.ms ?? null, ofTables: isTable(tool, now), ...(sheet && { sheet }) }]
   })
   const atWork = new Set(lines.flatMap(({ state, tool }) => (state === 'works' && !isOver ? [tool.id] : [])))
   // a read that is there a moment before its line says so is not told twice

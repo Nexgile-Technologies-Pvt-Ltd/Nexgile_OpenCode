@@ -12,6 +12,8 @@ export interface SheetHead {
   /** How many cells people have changed by hand. */
   byHand?: number
   form?: string
+  /** Signs of values that the person has typed into it. They read what they have written themselves. */
+  own?: readonly string[]
 }
 
 export interface SheetThere extends SheetHead {
@@ -27,6 +29,8 @@ export interface OpenSheet {
   sheet: number
   version: number
   view?: SheetView
+  /** The numbers of the lines that they see, in their order. Only when the person sees values in the place of signs, because a filter finds other lines then. */
+  lines?: readonly number[]
 }
 
 export interface KeptVersion {
@@ -36,6 +40,8 @@ export interface KeptVersion {
   title: string | null
   basedOn: number | null
   content: SheetContent
+  /** What was read for it: whatever rests on this version rests on that too. */
+  rests: readonly string[]
 }
 
 export interface VersionToKeep {
