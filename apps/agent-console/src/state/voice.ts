@@ -26,6 +26,8 @@ export interface SayOptions {
   from?: unknown
   /** The page has changed by itself. It is left out when the person hears in the same moment what became of what they did: the page has changed by that. */
   isAside?: boolean
+  /** Whether it holds no longer when its moment has come, such as "nothing was done" after the person has pressed again. It is left out then. */
+  isOutdated?(): boolean
 }
 
 export interface VoiceOptions {
@@ -36,7 +38,7 @@ export interface VoiceOptions {
   clearTimer?(timer: never): void
 }
 
-interface Waiting extends Required<Pick<SayOptions, 'isAside'>> {
+interface Waiting extends Required<Pick<SayOptions, 'isAside' | 'isOutdated'>> {
   text: string
   from: unknown
   /** When it was given, or the last step of the page came for which it waits. */
@@ -65,10 +67,10 @@ export class Voice {
   }
 
   /** Reads it out as soon as the focus rests, also when the same was said before. An empty text takes back what the same place wanted to say. */
-  say(text: string, { from = {}, isAside = false }: SayOptions = {}): void {
+  say(text: string, { from = {}, isAside = false, isOutdated = () => false }: SayOptions = {}): void {
     this.#waiting = this.#waiting.filter((one) => one.from !== from)
     const at = this.#options.now()
-    if (text !== '') this.#waiting.push({ text, from, isAside, at, since: at })
+    if (text !== '') this.#waiting.push({ text, from, isAside, isOutdated, at, since: at })
     this.#wait()
   }
 
@@ -122,8 +124,9 @@ export class Voice {
       this.#waiting = this.#waiting.map((one) => ({ ...one, at, since: at }))
       return this.#in(REST_MS, () => this.#read())
     }
-    const own = this.#waiting.filter(({ isAside }) => !isAside)
-    const all = own.length > 0 ? own : this.#waiting
+    const hold = this.#waiting.filter((one) => !one.isOutdated())
+    const own = hold.filter(({ isAside }) => !isAside)
+    const all = own.length > 0 ? own : hold
     this.#waiting = []
     this.#show(all.length > 0 ? { id: ++this.#last, sentences: all.map(({ text }) => text) } : null)
     this.#wait()

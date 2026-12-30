@@ -14,9 +14,11 @@ export function openDialog(dialog: HTMLDialogElement | null, voice: Voice): void
   dialog?.showModal()
   dialog?.addEventListener('close', () => {
     if (document.querySelector('dialog:modal')) return
-    const boxes = alertsBehind(dialog)
-    if (boxes.length > 0) voice.say(boxes.map(wordsOf).join(' '))
-    for (const box of boxes) quiet(box)
+    const boxes = alertsBehind(dialog).map((box) => ({ box, words: wordsOf(box) }))
+    // whoever presses again at once has something else there before the voice comes to it, and that is said by itself
+    const isOutdated = () => boxes.every(({ box, words }) => !box.isConnected || wordsOf(box) !== words)
+    if (boxes.length > 0) voice.say(boxes.map(({ words }) => words).join(' '), { isOutdated })
+    for (const { box } of boxes) quiet(box)
   }, { once: true })
 }
 
