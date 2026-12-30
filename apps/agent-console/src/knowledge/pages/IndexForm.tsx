@@ -158,7 +158,7 @@ function TheForm({ area, me, base, data, store, settings, proposals, at, refresh
     try {
       const is = await client('knowledge_bases.list_indexes', { params, body: { settings: toTest(written), secret, replaces } }, TAKES)
       setListed(is.ok ? { of: placeAsked(written, secret), is } : null)
-      setFound(is.ok ? 'listed' : { of, is: { test: { ok: false, code: is.code, message: is.message, found: null, wrote: null } } })
+      setFound(is.ok ? 'listed' : { of, is: { test: { ok: false, code: is.code, message: is.message, found: null, wrote: null, tooMuch: null } } })
     } catch (error) {
       const failure = failureOf(error)
       if (!(failure instanceof Lost)) edit.sayAt(failure)
@@ -257,6 +257,16 @@ function TheForm({ area, me, base, data, store, settings, proposals, at, refresh
         <p id={`${id}-test`} className="text-label text-secondary empty:hidden">
           {tested?.ok || found === 'asks' ? null : !needsTest(toTry) ? t('bases.index.test.holds') : t(isStale ? 'bases.index.stale' : isLook ? 'bases.index.look.about' : 'bases.index.test.about')}
         </p>
+        {tested?.ok && (tested.tooMuch ?? []).length > 0 && (
+          <Notice title={t('bases.index.tooMuch')} data-too-much="">
+            <p className="mt-1 max-w-prose">{t('bases.index.tooMuch.more')}</p>
+            <ul lang="en" className="mt-2 list-disc ps-5 font-mono text-label wrap-anywhere">
+              {tested.tooMuch!.map((one) => (
+                <li key={one}>{visible(one)}</li>
+              ))}
+            </ul>
+          </Notice>
+        )}
         <div role="alert" className="empty:hidden">
           {tested && !tested.ok && (
             <Notice kind="bad" title={t(whyText(tested.code))}>

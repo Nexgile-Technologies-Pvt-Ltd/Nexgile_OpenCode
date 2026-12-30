@@ -8096,6 +8096,7 @@ export interface ApiRoutes {
         ms: number
         foundAfterMs: number | null
       } | null
+      tooMuch: Array<string> | null
     }
   }
   /** Which indexes an account sees in a store of the company, with settings and a secret that are not saved yet, so that a person can choose one in place of writing its name. Only for a store that says it (`lists`). Nothing in them is read, and nothing is kept. */

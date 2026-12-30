@@ -2946,6 +2946,8 @@
   "bases.index.there_one": "Einer ist da",
   "bases.index.there_other": "{{count}} sind da",
   "bases.index.title": "Wo der Index einer Wissensbasis liegt",
+  "bases.index.tooMuch": "Dieses Konto darf mehr, als die Runtime braucht",
+  "bases.index.tooMuch.more": "So funktioniert es, aber wer an das Konto käme, könnte dort mehr als suchen. Keines dieser Rechte wird hier gebraucht. Geben Sie der Runtime ein Konto, das nur die Rollen hat, die ihr Leitfaden für dieses System nennt.",
   "bases.index.unsure": "Es kam keine Antwort. Ein Test ändert nichts, testen Sie also noch einmal.",
   "bases.index.use": "Wofür der Index ist",
   "bases.index.use.documents_one": "Diese Wissensbasis hat hier {{count}} Dokument oder eine Quelle, und in einem fremden Index würde es niemand finden. Deshalb legt die Runtime dort einen eigenen Index an und schreibt die Vektoren der Dokumente hinein. Die Dokumente und wer sie sehen darf, bleiben in der Runtime.",

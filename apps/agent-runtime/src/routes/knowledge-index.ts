@@ -95,6 +95,8 @@ const Test = z.object({
     .nullable(),
   /** With `use: write`: a small index was made, three vectors were written, found, and taken out, and the index was deleted. Null: that did not work, or was not asked for. */
   wrote: z.object({ /** For all of it. */ ms: z.int(), /** Until a search found what was written. */ foundAfterMs: z.int().nullable() }).nullable(),
+  /** After a test that went well: rights of the account that the Runtime does not need here, in the words of the vendor. Null: the store does not say it. */
+  tooMuch: z.array(z.string()).nullable(),
 })
 
 const There = z.object({

@@ -29,7 +29,7 @@ const FOUND: Found = {
   ],
   model: { name: 'made-up', size: 1_536, problem: null, tried: 10, found: 10, fits: true },
 }
-const TESTED: IndexTest = { ok: true, code: null, message: null, found: FOUND, wrote: null }
+const TESTED: IndexTest = { ok: true, code: null, message: null, found: FOUND, wrote: null, tooMuch: null }
 
 describe('the settings that the form writes', () => {
   test('are those of the store, and come back into the form as they were', () => {

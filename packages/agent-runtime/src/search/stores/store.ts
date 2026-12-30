@@ -218,6 +218,8 @@ export interface IndexStore<Line> {
   all?(line: Line, most: number, signal: AbortSignal): Promise<IndexThere[]>
   /** One part by its id. Null: it is not there any more. */
   one(line: Line, place: IndexPlace, id: string, signal: AbortSignal): Promise<IndexHit | null>
+  /** Rights of the account that the Runtime does not need for this use, in the words of the vendor. Only for a store where an account can ask what it may do. */
+  tooMuch?(line: Line, use: 'read' | 'write', signal: AbortSignal): Promise<string[]>
   readonly own?: OwnIndex<Line>
   /** In place of `own`. */
   readonly ownFiles?: OwnFiles<Line>
@@ -265,6 +267,8 @@ export interface StoreRequest {
   method: 'GET' | 'POST' | 'PUT' | 'DELETE' | 'HEAD' | 'PATCH'
   /** Behind the address of the store, with each name in it written for an address. */
   path: string
+  /** Another service of the same vendor. Where the connection names an address of its own, that one answers for all of them. */
+  host?: string
   /** A list where a name stands several times. */
   query?: Readonly<Record<string, string>> | ReadonlyArray<readonly [string, string]>
   body?: unknown

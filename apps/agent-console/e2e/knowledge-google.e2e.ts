@@ -148,6 +148,9 @@ test('a corpus of the RAG Engine has a number and a name, says what works differ
   await expect(seen(page)).toContainText('Rights by person: on our side')
   await seen(page).getByText('What works differently here').click()
   await expect(seen(page)).toContainText('It compares only what is meant, with a model of its own, and looks for no words.')
+  // this account could change what is there
+  await expect(main(page).locator('[data-too-much]')).toContainText('This account may do more than the Runtime needs')
+  await expect(main(page).locator('[data-too-much]').getByRole('listitem')).toHaveText(['aiplatform.ragCorpora.delete', 'aiplatform.ragFiles.delete', 'aiplatform.ragFiles.upload'])
   await expect(fieldOf(page, 'Field in the index for “Who may see it”')).toHaveValue('groups')
   await expectAccessible(page)
   await keep(page)
@@ -255,6 +258,7 @@ test('a corpus takes texts alone, so it needs a reason first, and then it has ea
   await expectAccessible(page)
   await button(page, 'Test it').click()
   await testedWell(page)
+  await expect(main(page).locator('[data-too-much]')).toHaveCount(0)
   // the small one of the test is gone again
   await expect.poll(ours).toEqual([])
   await settled(page)

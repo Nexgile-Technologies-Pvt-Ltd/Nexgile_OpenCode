@@ -319,6 +319,8 @@ Give the Runtime an account of its own that can do only this:
 
 With `use: read` the Runtime sends no request that could change something, and refuses to send one, whatever the account may do.
 
+**An account that may do more is named.** After a test at Google that went well, the Runtime asks `cloudresourcemanager.googleapis.com` which of a few rights the account has in the project, and the page lists those that nothing here needs (`tooMuch` in the answer of the test): with `use: read` the rights to write and to delete, and always those of a role for the whole project, such as Owner or Editor. Nothing is refused because of it. The page says nothing when Google does not answer that: the [Cloud Resource Manager API](https://docs.cloud.google.com/resource-manager/reference/rest/v3/projects/testIamPermissions) is not turned on, or your network does not let this address through. The other stores are not asked for it.
+
 ## Try it against the programs
 
 The list of tests that every store passes runs against the programs, too. With Docker, one command starts each as a container, runs the list and removes the container again:

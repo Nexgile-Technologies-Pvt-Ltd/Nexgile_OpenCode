@@ -64898,6 +64898,19 @@
                           "type": "null"
                         }
                       ]
+                    },
+                    "tooMuch": {
+                      "anyOf": [
+                        {
+                          "type": "array",
+                          "items": {
+                            "type": "string"
+                          }
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
                     }
                   },
                   "required": [
@@ -64905,7 +64918,8 @@
                     "code",
                     "message",
                     "found",
-                    "wrote"
+                    "wrote",
+                    "tooMuch"
                   ],
                   "additionalProperties": false
                 }

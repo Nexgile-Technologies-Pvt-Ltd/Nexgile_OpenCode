@@ -11,6 +11,7 @@
  * there are the fields of files.
  */
 import { askGoogle, RAG } from './google.ts'
+import { heldAtGoogle } from './google-rights.ts'
 import { AT_ONCE, FIELDS, idOf, listFrom, pathOf, retrieve, V } from './rag-corpus.ts'
 import { ownRagEngine } from './rag-engine-own.ts'
 import { ragFilterText } from './rag-filter.ts'
@@ -41,6 +42,7 @@ const NO_FIELDS: IndexNote = { code: 'no_fields', text: 'This account may not se
 export const ragEngine: IndexStore<HttpLine> = {
   title: TITLE,
   can: () => ({ words: null, meaning: false, question: true, write: true }),
+  tooMuch: (line, use, signal) => heldAtGoogle(line, use === 'write' ? [] : ['aiplatform.ragCorpora.delete', 'aiplatform.ragFiles.delete', 'aiplatform.ragFiles.upload'], signal),
   async look(line, index, signal) {
     const path = pathOf(line, index)
     const about = loose((await askGoogle(RAG, line, { method: 'GET', path: `${V}/${path}` }, signal)).answer)

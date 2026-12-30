@@ -162,8 +162,16 @@ test('Vertex AI Search says which data stores there are, one is looked at and ke
     expect(await list({ ...place, region: 'europe-west9' })).toMatchObject({ status: 400, error: { fields: [{ field: 'settings.region', message: expect.stringContaining('global, eu, us') }] } })
     expect(await list({ ...place, project: 'somebody-elses' })).toMatchObject({ status: 200, ok: false, code: 'not_allowed', there: [] })
     // looked at, it says how much there is and what is in it, and keeps nothing
-    const { found } = await api('ada', 'POST', `/knowledge-bases/${base}/index/test`, { settings: { ...place, index: files }, secret, replaces: null })
+    const { found, tooMuch } = await api('ada', 'POST', `/knowledge-bases/${base}/index/test`, { settings: { ...place, index: files }, secret, replaces: null })
     expect(found).toMatchObject({ documents: 6, of: 'files', isPersonal: false, rights: 'groups', can: { question: true }, examples: [{ title: 'Refunds.pdf', place: 'Page 1' }, { title: 'Urlaub.pdf' }, { title: 'Outages.pdf' }] })
+    // this account could write there. One that only reads could not, and where nobody says it, the test is as good
+    expect(tooMuch).toEqual(['discoveryengine.dataStores.delete', 'discoveryengine.documents.delete', 'discoveryengine.documents.import'])
+    const reads = { key: google.keyFile('reads@example.test', 'viewer') }
+    const withIt = () => api('ada', 'POST', `/knowledge-bases/${base}/index/test`, { settings: { ...place, index: files }, secret: reads, replaces: null })
+    expect(await withIt()).toMatchObject({ ok: true, tooMuch: [] })
+    google.order({ fault: 'unavailable', times: 100, path: ':testIamPermissions' })
+    expect(await withIt()).toMatchObject({ ok: true, tooMuch: null })
+    google.settle()
     const settled = { ...place, index: files, rights: 'groups', fields: Object.fromEntries(found.matched.flatMap(({ ours, field }: { ours: string; field: string | null }) => (field === null ? [] : [[ours, field]]))) }
     const before = JSON.stringify(google.documentsOf(files))
     expect(await api('ada', 'PUT', `/knowledge-bases/${base}/index`, { settings: settled, secret, replaces: null, reason: 'They have it already' })).toMatchObject({ status: 200 })

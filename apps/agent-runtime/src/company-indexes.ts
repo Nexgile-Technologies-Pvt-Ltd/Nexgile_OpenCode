@@ -5,7 +5,7 @@
  */
 import { createHash } from 'node:crypto'
 import { mayGoOn } from '@nexgile/agent-runtime/connectors'
-import { aboutStore, addressOf, type Around, CompanyIndexLines, type CompanyIndexSettings, IndexAway, keepsFiles, type LineParts, ownNamesOf, StoreProblem, testOfIndex } from '@nexgile/agent-runtime/connectors/company-index'
+import { aboutStore, addressOf, type Around, CompanyIndexLines, type CompanyIndexSettings, IndexAway, keepsFiles, type LineParts, ownNamesOf, saysRights, StoreProblem, testOfIndex } from '@nexgile/agent-runtime/connectors/company-index'
 import type { Clock, ConnectionTest, Json, JsonObject, Stops, TestAsked } from '@nexgile/agent-runtime/contracts'
 import { StoredSignIns } from '@nexgile/agent-runtime/gateway'
 import type { Network } from '@nexgile/agent-runtime/http'
@@ -150,9 +150,9 @@ export class CompanyIndexes {
     if (row?.kind !== 'index' || !this.isOn(areaId)) return null
     const settings = row.settings as unknown as CompanyIndexSettings
     const { store, base, index = null, tls, host } = settings
-    // one of ours has the name that the Runtime gave it
+    // one of ours has the name that the Runtime gave it, or the number that the store did
     const own = index === null ? await this.base.store.inArea(areaId, async (tx) => (await listOwnIndexes(tx, base)).findLast((one) => one.connection === connection && (one.state === 'ready' || one.state === 'fills')), 'indexes.test') : null
-    const name = index ?? own?.name ?? ownName({ names: ownNamesOf(store)! }, { area: areaId, base, chance: 'none' })
+    const name = index ?? own?.there ?? own?.name ?? ownName({ names: ownNamesOf(store)! }, { area: areaId, base, chance: 'none' })
     return testOfIndex({ title: aboutStore(store).title, isEncrypted: host === undefined ? addressOf(settings).startsWith('https:') : tls !== 'off', notMadeYet: index === null && !own }, () => this.lines.with(store, { areaId, connection, timeoutMs: TEST_MS, ...(signal && { signal }) }, (its, line, within) => its.look(line, name, within)))
   }
 
@@ -190,6 +190,20 @@ export class CompanyIndexes {
     const lines = new CompanyIndexLines({ ...this.lineParts, connectionOf: () => Promise.resolve({ settings, secret }) })
     try {
       return await tryOwnIndex(placeFrom(name, settings, (around) => ({ areaId, connection: name, ...around }), lines), { area: areaId, size, model, clock: this.base.clock, signal })
+    } finally {
+      lines.close()
+    }
+  }
+
+  /** What the account may do there that the Runtime does not need. Null: the store does not say it, or not to this account, and that is no mistake of anybody. */
+  async tooMuch(areaId: string, { name, settings }: IndexConnection, secret: string | null, limits: { withinMs: number; signal: AbortSignal }): Promise<string[] | null> {
+    if (!saysRights(settings.store) || (await this.isHeld(areaId, name))) return null
+    const lines = new CompanyIndexLines({ ...this.lineParts, connectionOf: () => Promise.resolve({ settings, secret }) })
+    try {
+      return await lines.with(settings.store, { areaId, connection: name, timeoutMs: limits.withinMs, signal: limits.signal }, (its, line, within) => its.tooMuch!(line, settings.use, within))
+    } catch (error) {
+      if (error instanceof IndexAway || error instanceof StoreProblem || limits.signal.aborted) return null
+      throw error
     } finally {
       lines.close()
     }

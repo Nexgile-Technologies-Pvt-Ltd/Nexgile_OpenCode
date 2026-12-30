@@ -40,7 +40,9 @@ export function ownNamesOf(name: StoreName): { begins: string; between: '-' | '_
 }
 /** It keeps whole files, and cuts them itself. */
 export const keepsFiles = (name: StoreName): boolean => storeOf(name).ownFiles !== undefined
-const storeOf = (name: StoreName): Pick<IndexStore<never>, 'own' | 'ownFiles'> => {
+/** Its accounts can ask what they may do there. */
+export const saysRights = (name: StoreName): boolean => storeOf(name).tooMuch !== undefined
+const storeOf = (name: StoreName): Pick<IndexStore<never>, 'own' | 'ownFiles' | 'tooMuch'> => {
   const { over } = aboutStore(name)
   return over === 'sql' ? stores.pgvector : over === 'commands' ? stores.mongodbAtlas : OVER_HTTP[name]!
 }

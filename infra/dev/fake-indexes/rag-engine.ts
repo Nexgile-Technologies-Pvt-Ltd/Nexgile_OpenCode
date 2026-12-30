@@ -175,7 +175,7 @@ export async function startRagEngine({ port = 0 }: { port?: number } = {}): Prom
   const number = (): string => String((numbers += 7_919n))
   const notThere = (what: string): GoogleNo => new GoogleNo(404, `${what} is not found.`)
   const editing = ({ who }: AskedGoogle, permission: string): void => {
-    if (who.role !== 'editor') throw new GoogleNo(403, `Permission 'aiplatform.${permission}' denied on resource (or it may not exist).`, 'IAM_PERMISSION_DENIED')
+    if (who.role === 'viewer') throw new GoogleNo(403, `Permission 'aiplatform.${permission}' denied on resource (or it may not exist).`, 'IAM_PERMISSION_DENIED')
   }
 
   function make(home: string, given: Fields): Corpus {

@@ -14,6 +14,7 @@
  */
 import type { Json, JsonObject } from '../../contracts/index.ts'
 import { askGoogle, everyPage, pages, pathOf, VERTEX } from './google.ts'
+import { heldAtGoogle } from './google-rights.ts'
 import { type FieldKind, flat, type HttpLine, type IndexField, type IndexHit, type IndexLook, type IndexNote, type IndexOf, type IndexPlace, type IndexStore, inRange, listOf, loose, numberOf, numbers, StoreProblem, textOf, theList } from './store.ts'
 import { filterText } from './vertex-ai-filter.ts'
 import { ownVertexAiSearch } from './vertex-ai-search-own.ts'
@@ -145,6 +146,7 @@ const kindOfStore = ({ contentConfig }: Record<string, unknown>): IndexOf => (co
 export const vertexAiSearch: IndexStore<HttpLine> = {
   title: TITLE,
   own: ownVertexAiSearch,
+  tooMuch: (line, use, signal) => heldAtGoogle(line, use === 'write' ? [] : ['discoveryengine.dataStores.delete', 'discoveryengine.documents.delete', 'discoveryengine.documents.import'], signal),
   can: (place) => ({ words: null, meaning: vectorField(place) !== null, question: true, write: true }),
   async look(line, index, signal) {
     const about = loose((await askGoogle(VERTEX, line, { method: 'GET', path: `/v1/${pathOf(line, index)}` }, signal)).answer)

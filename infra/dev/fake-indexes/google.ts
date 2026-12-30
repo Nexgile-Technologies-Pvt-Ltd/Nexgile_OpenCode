@@ -13,7 +13,7 @@ import { type Call, type HttpFake, type Reply, startHttp } from '../fake-warehou
 import { type Fields, isObject, otherThan } from './shelf.ts'
 
 export const PROJECT = 'example-knowledge'
-export type Role = 'viewer' | 'editor' | 'none'
+export type Role = 'viewer' | 'editor' | 'owner' | 'none'
 
 /** Who a token speaks for. */
 export interface Who {
@@ -96,6 +96,25 @@ function keys(): { privateKey: string; publicKey: KeyObject } {
 const USUAL_ACCOUNT = `runtime@${PROJECT}.iam.gserviceaccount.com`
 const SCOPE = 'https://www.googleapis.com/auth/cloud-platform'
 const AUDIENCE = '//iam.googleapis.com/projects/123456789/locations/global/workloadIdentityPools/company/providers/cluster'
+
+/** What each role has of the rights that somebody can ask for here. `editor`: the one of the service itself, and `owner`: the one of the whole project. */
+const RIGHTS: Record<Role, readonly string[]> = {
+  none: [], viewer: [],
+  get editor() {
+    return ['discoveryengine.dataStores.delete', 'discoveryengine.documents.delete', 'discoveryengine.documents.import', 'aiplatform.ragCorpora.delete', 'aiplatform.ragFiles.delete', 'aiplatform.ragFiles.upload']
+  },
+  get owner() {
+    return [...this.editor, 'resourcemanager.projects.setIamPolicy', 'iam.serviceAccountKeys.create', 'compute.instances.create', 'storage.buckets.delete']
+  },
+}
+/** An account asks what it may do in the project itself. */
+function heldBy(role: Role, body: unknown): { permissions?: string[] } {
+  const { permissions = [], ...others } = (body ?? {}) as { permissions?: string[] }
+  if (Object.keys(others).length > 0 || !Array.isArray(permissions) || permissions.length > 100) throw new GoogleNo(400, 'Invalid JSON payload received.')
+  for (const one of permissions) if (!RIGHTS.owner.includes(one)) throw new GoogleNo(400, `Permission ${one} is not valid for this resource.`)
+  const held = permissions.filter((one) => RIGHTS[role].includes(one))
+  return held.length === 0 ? {} : { permissions: held }
+}
 
 interface Operation { left: number; end(): Record<string, unknown>; metadata: object; result?: Record<string, unknown> }
 const DONE_AFTER_MS = 20
@@ -191,6 +210,7 @@ export async function startGoogle({ port = 0, answer, kindOf = () => null, now =
       try {
         const [projects, project] = asked.steps
         if (projects !== 'projects' || project !== PROJECT || who.role === 'none') throw new GoogleNo(403, `Permission denied on resource project ${project} (or it may not exist).`, 'IAM_PERMISSION_DENIED')
+        if (asked.version === 'v3' && asked.steps.length === 2 && verb === 'testIamPermissions') return { status: 200, body: heldBy(who.role, body) }
         if (!fake.isTurnedOn) throw new GoogleNo(403, `The API has not been used in project ${project} before or it is disabled.`, 'SERVICE_DISABLED')
         if (isTooMuch(kindOf(asked))) throw new GoogleNo(429, 'Quota exceeded for quota metric and limit of service.', 'RATE_LIMIT_EXCEEDED')
         const running = asked.steps.indexOf('operations')

@@ -2946,6 +2946,8 @@
   "bases.index.there_one": "One is there",
   "bases.index.there_other": "{{count}} are there",
   "bases.index.title": "Where the index of a knowledge base lies",
+  "bases.index.tooMuch": "This account may do more than the Runtime needs",
+  "bases.index.tooMuch.more": "It works like this, but whoever got hold of the account could do more there than search. None of these rights is needed here. Give the Runtime an account that has only the roles that its guide names for this system.",
   "bases.index.unsure": "No answer came. A test changes nothing, so test it again.",
   "bases.index.use": "What the index is for",
   "bases.index.use.documents_one": "This knowledge base has {{count}} document or source here, and nobody would find it in an index of somebody else. So the Runtime makes an index of its own there and writes the vectors of the documents into it. The documents and who may see them stay in the Runtime.",

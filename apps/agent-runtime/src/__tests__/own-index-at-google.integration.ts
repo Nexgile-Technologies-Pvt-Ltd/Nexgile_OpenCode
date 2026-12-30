@@ -157,7 +157,7 @@ test('a corpus of the RAG Engine takes nothing but texts, so it gets none withou
     const keyFile = async (more: JsonObject) => ({ settings: settings({ ...at, ...more }), secret: { key: rag.keyFile() }, replaces: (await page(base)).now?.change ?? null })
     const put = async (more: JsonObject) => api('ada', 'PUT', `/knowledge-bases/${base}/index`, { ...(await keyFile(more)), reason: 'Our texts stand in one place' })
     expect(await put({})).toMatchObject({ status: 400, error: { fields: [{ field: 'settings.texts', message: expect.stringContaining('RAG Engine makes its vectors itself, so it needs the texts of the documents.') }] } })
-    expect(await api('ada', 'POST', `/knowledge-bases/${base}/index/test`, await keyFile({ texts: {} }))).toMatchObject({ status: 200, ok: true, wrote: { foundAfterMs: expect.any(Number) } })
+    expect(await api('ada', 'POST', `/knowledge-bases/${base}/index/test`, await keyFile({ texts: {} }))).toMatchObject({ status: 200, ok: true, tooMuch: [], wrote: { foundAfterMs: expect.any(Number) } })
     // the small one of the test does not stay
     await until('it is gone', async () => rag.corpora().length === 0)
     const saved = await put({ texts: { reason: 'Our contract with Google allows it' } })
@@ -180,6 +180,10 @@ test('a corpus of the RAG Engine takes nothing but texts, so it gets none withou
     for (const hidden of [IBAN, CARD, 'finance-head']) expect([hidden, rag.calls.some(({ body }) => body.includes(hidden))]).toEqual([hidden, false])
     expect({ sven: await search('sven', base, QUESTION), olga: await search('olga', base, QUESTION) }).toEqual(before)
     expect((await search('sven', base, QUESTION)).join()).not.toContain('900 euros')
+
+    // the page of the connections asks for the same corpus, by its number
+    const { connection } = await page(base)
+    expect(await api('ada', 'POST', `/connections/${connection}/test`)).toMatchObject({ status: 200, ok: true })
 
     // away for a while, and nobody notices
     rag.order({ fault: 'unavailable', times: 1_000 })

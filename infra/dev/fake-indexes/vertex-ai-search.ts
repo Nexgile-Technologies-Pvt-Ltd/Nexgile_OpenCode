@@ -202,7 +202,7 @@ export async function startVertexAiSearch({ port = 0 }: { port?: number } = {}):
   const nameOf = (region: string, collection: string, id: string): string => `projects/${PROJECT}/locations/${region}/collections/${collection}/dataStores/${id}`
   const notThere = (what: string): GoogleNo => new GoogleNo(404, `${what} not found.`)
   const editing = ({ who }: AskedGoogle, permission: string): void => {
-    if (who.role !== 'editor') throw new GoogleNo(403, `Permission '${permission}' denied on resource (or it may not exist).`, 'IAM_PERMISSION_DENIED')
+    if (who.role === 'viewer') throw new GoogleNo(403, `Permission '${permission}' denied on resource (or it may not exist).`, 'IAM_PERMISSION_DENIED')
   }
 
   function make(region: string, collection: string, id: string, given: Fields): DataStore {

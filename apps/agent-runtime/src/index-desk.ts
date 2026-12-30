@@ -27,7 +27,7 @@ export interface IndexToSave extends IndexToTry {
   reason: string
 }
 
-export type IndexTest = { ok: boolean; /** Why not. */ code: string | null; message: string | null; /** Null: nobody got so far, or the Runtime makes the index itself. */ found: TriedIndex | null; /** What came of a small index that was made for the test. Null: none was. */ wrote: TriedOwn | null }
+export type IndexTest = { ok: boolean; /** Why not. */ code: string | null; message: string | null; /** Null: nobody got so far, or the Runtime makes the index itself. */ found: TriedIndex | null; /** What came of a small index that was made for the test. Null: none was. */ wrote: TriedOwn | null; /** Rights of the account that nothing here needs. Null: the store does not say it. */ tooMuch: string[] | null }
 type NotTried = Exclude<Awaited<ReturnType<SavedConnections['toTry']>>, { kind: 'ready' }>
 export type IndexRefused = { kind: 'has_documents'; documents: number }
 export type IndexTried = { kind: 'tried'; test: IndexTest } | NotTried | IndexRefused
@@ -64,6 +64,8 @@ interface Parts {
 /** One request, and all of them together: a person waits for it on a page. */
 const EACH_MS = 15_000
 const ALL_MS = 60_000
+/** Nobody waits long for what is only good to know. */
+const RIGHTS_MS = 5_000
 /** More of them nobody reads through: whoever has so many knows the name. */
 const MOST_THERE = 300
 /** So long a test that went well counts for the same settings with the same secret: somebody reads it, and then keeps the index. */
@@ -180,7 +182,8 @@ export class IndexDesk {
   private async ask(areaId: string, { key, name, settings, matched, secret }: { key: string; name: string; settings: JsonObject; matched: { fields: boolean; rights: boolean }; secret: string }, reader: readonly string[]): Promise<IndexTest> {
     const its = settings as unknown as CompanyIndexSettings
     const given = secret === '' ? null : secret
-    const test = await (its.use === 'write' ? this.write(areaId, name, its, given) : this.look(areaId, name, its, matched, given, reader))
+    const said = await (its.use === 'write' ? this.write(areaId, name, its, given) : this.look(areaId, name, its, matched, given, reader))
+    const test = said.ok ? { ...said, tooMuch: await this.parts.indexes.tooMuch(areaId, { name, settings: its }, given, { withinMs: RIGHTS_MS, signal: AbortSignal.timeout(RIGHTS_MS) }) } : said
     const at = this.parts.clock.now().getTime()
     for (const [other, one] of this.right) if (at - one.at > COUNTS_MS) this.right.delete(other)
     if (test.ok) this.right.set(key, { at, test })
@@ -194,7 +197,7 @@ export class IndexDesk {
       return { size: model ? await sizeOfVectors(tx, { shelf: shelf!, model: model.model }) : null, model: model?.model ?? '' }
     }, 'indexes.size')
     try {
-      return { ok: true, code: null, message: null, found: null, wrote: await this.parts.indexes.tryOwn(areaId, { name, settings }, secret, { size: size ?? USUAL_SIZE, model, signal: AbortSignal.timeout(ALL_MS) }) }
+      return { ok: true, code: null, message: null, found: null, tooMuch: null, wrote: await this.parts.indexes.tryOwn(areaId, { name, settings }, secret, { size: size ?? USUAL_SIZE, model, signal: AbortSignal.timeout(ALL_MS) }) }
     } catch (error) {
       return notTested(error)
     }
@@ -204,7 +207,7 @@ export class IndexDesk {
     try {
       const found = await this.parts.indexes.tryOut(areaId, { name, settings }, secret, matched, reader, { withinMs: EACH_MS, signal: AbortSignal.timeout(ALL_MS) })
       const wrong: { code: NotUsable; message: string } | null = whyNotUsable(found, aboutStore(settings.store).title)
-      return { ok: wrong === null, code: wrong?.code ?? null, message: wrong?.message ?? null, found, wrote: null }
+      return { ok: wrong === null, code: wrong?.code ?? null, message: wrong?.message ?? null, found, wrote: null, tooMuch: null }
     } catch (error) {
       return notTested(error)
     }
@@ -213,8 +216,8 @@ export class IndexDesk {
 
 /** What the store has said in place of an answer. Anything else is a mistake of the program. */
 function notTested(error: unknown): IndexTest {
-  if (error instanceof IndexAway || error instanceof StoreProblem) return { ok: false, code: error.code, message: error.message, found: null, wrote: null }
-  if (error instanceof DOMException && error.name === 'TimeoutError') return { ok: false, code: 'too_slow', message: `The store did not answer all questions within ${ALL_MS / 1_000} seconds.`, found: null, wrote: null }
+  if (error instanceof IndexAway || error instanceof StoreProblem) return { ok: false, code: error.code, message: error.message, found: null, wrote: null, tooMuch: null }
+  if (error instanceof DOMException && error.name === 'TimeoutError') return { ok: false, code: 'too_slow', message: `The store did not answer all questions within ${ALL_MS / 1_000} seconds.`, found: null, wrote: null, tooMuch: null }
   throw error
 }
 

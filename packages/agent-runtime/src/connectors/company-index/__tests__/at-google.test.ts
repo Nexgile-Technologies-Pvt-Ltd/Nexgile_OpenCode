@@ -120,6 +120,34 @@ describe('who asks', () => {
     expect(await ask(lines, 'help', 'park', { fields: { text: '(row)' } })).toHaveLength(1)
   })
 
+  test('an account that may do more than it needs is told apart from one that may not, for reading and for writing', async () => {
+    const tooMuch = (role: 'viewer' | 'editor' | 'owner', use: 'read' | 'write') => linesTo({ use }, () => fake.keyFile(`${role}@example.test`, role)).with(STORE, around(), (one, line, signal) => one.tooMuch!(line, use, signal))
+    expect(await tooMuch('viewer', 'read')).toEqual([])
+    expect(await tooMuch('editor', 'read')).toEqual(['discoveryengine.dataStores.delete', 'discoveryengine.documents.delete', 'discoveryengine.documents.import'])
+    expect(await tooMuch('editor', 'write')).toEqual([])
+    const ofAll = ['resourcemanager.projects.setIamPolicy', 'iam.serviceAccountKeys.create', 'compute.instances.create', 'storage.buckets.delete']
+    expect(await tooMuch('owner', 'write')).toEqual(ofAll)
+    expect((await tooMuch('owner', 'read')).slice(3)).toEqual(ofAll)
+    const rag = new CompanyIndexLines({ connectionOf: () => Promise.resolve({ settings: { base: 'help', use: 'read', store: 'rag-engine', sign_in: 'key', url: fake.url, project: PROJECT, region: 'europe-west3' } as CompanyIndexSettings, secret: fake.keyFile() }) })
+    expect(await rag.with('rag-engine', around(), (one, line, signal) => one.tooMuch!(line, 'read', signal))).toEqual(['aiplatform.ragCorpora.delete', 'aiplatform.ragFiles.delete', 'aiplatform.ragFiles.upload'])
+  })
+
+  test('it is Google itself that is asked for that, and at an address of the company nobody else', async () => {
+    const asked: string[] = []
+    const lines = (url?: string) => new CompanyIndexLines({
+      connectionOf: () => Promise.resolve({ settings: { base: 'help', use: 'read', store: STORE, sign_in: 'machine', ...(url !== undefined && { url }), project: PROJECT, region: 'eu' } as CompanyIndexSettings, secret: null }),
+      env: { GCE_METADATA_HOST: new URL(fake.url).host },
+      fetch: (input, init) => {
+        const address = new URL(String(input instanceof Request ? input.url : input))
+        if (address.pathname.startsWith('/computeMetadata/')) return fetch(address, init)
+        asked.push(address.origin + address.pathname)
+        return Promise.resolve(Response.json({}))
+      },
+    })
+    for (const url of [undefined, fake.url]) await lines(url).with(STORE, around(), (one, line, signal) => one.tooMuch!(line, 'read', signal))
+    expect(asked).toEqual([`https://cloudresourcemanager.googleapis.com/v3/projects/${PROJECT}:testIamPermissions`, `${fake.url}/v3/projects/${PROJECT}:testIamPermissions`])
+  })
+
   test('more questions than the project may ask in a minute: it passes, and the next minute works', async () => {
     const lines = linesTo()
     await works(lines)

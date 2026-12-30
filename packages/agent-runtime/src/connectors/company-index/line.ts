@@ -48,7 +48,7 @@ const CheckedSettings = z.custom<HttpSettings>(() => true)
  * What else belongs to a connection. `secrets`: as they were stored, for connections that send them with something around them, or a token in their place: no
  * message may quote them, whichever way they stand there. `home`: what stands before every path.
  */
-const KNOWN = new WeakMap<object, { secrets: readonly (string | null)[]; home: string }>()
+const KNOWN = new WeakMap<object, { secrets: readonly (string | null)[]; home: string; /** The address is the one that the vendor has for everybody. */ isUsual: boolean }>()
 
 /** The same connection in the words of every other one over HTTP. Of a store at Google, the secret is the token by then. */
 export function asHttp({ settings, secret, old = null }: OpenConnection): HttpConnection {
@@ -56,7 +56,7 @@ export function asHttp({ settings, secret, old = null }: OpenConnection): HttpCo
   const common = { url: addressOf(settings), ...(tls !== undefined && { tls }), ...(ca !== undefined && { ca }), ...(at_once !== undefined && { at_once }), ...(per_second !== undefined && { per_second }) }
   const having = (sign_in: HttpSettings['sign_in'], written: (secret: string) => string = (one) => one): HttpConnection => {
     const connection = { settings: { ...common, sign_in } as JsonObject, secret: secret === null ? null : written(secret), old: old && { ...old, value: written(old.value) } }
-    KNOWN.set(connection.settings, { secrets: [secret, old?.value ?? null], home: homeOf(settings) })
+    KNOWN.set(connection.settings, { secrets: [secret, old?.value ?? null], home: homeOf(settings), isUsual: settings.url === undefined })
     return connection
   }
   if (isAtGoogle(settings)) return having('bearer')
@@ -139,7 +139,7 @@ export class HttpLines {
   /** Nothing of the key stands in a message, nor of the token that Google gives for it. */
   private async atGoogle(open: OpenConnection): Promise<HttpConnection> {
     const connection = asHttp({ settings: open.settings, secret: await this.google.of(open) })
-    KNOWN.set(connection.settings, { secrets: [open.secret, open.old?.value ?? null], home: homeOf(open.settings) })
+    KNOWN.set(connection.settings, { secrets: [open.secret, open.old?.value ?? null], home: homeOf(open.settings), isUsual: open.settings.url === undefined })
     return connection
   }
 
@@ -168,7 +168,7 @@ export class HttpLines {
     let result: { value: T } | null = null
     let problem: StoreProblem | null = null
     const outcome = await this.way.run(mayWrite ? 'write' : 'read', { areaId, connection, forPerson: null, timeoutMs, ...(uses && { uses }) }, async (system) => {
-      const { secrets, home } = KNOWN.get(system.settings)!
+      const { secrets, home, isUsual } = KNOWN.get(system.settings)!
       const ofPerson = await this.asPerson(around)
       for (const secret of [...secrets, ofPerson]) if (secret !== null) system.hide(secret)
       const line: HttpLine = {
@@ -178,7 +178,7 @@ export class HttpLines {
           if (request.writes && !mayWrite) throw readOnly(title)
           const body = request.form ? request.form.text : request.lines ? `${request.lines.map((one) => JSON.stringify(one)).join('\n')}\n` : request.body === undefined ? undefined : JSON.stringify(request.body)
           const headers = new Headers({ accept: 'application/json', ...(body !== undefined && { 'content-type': request.form?.type ?? (request.lines ? 'application/x-ndjson' : 'application/json') }), ...request.headers, ...(ofPerson !== null && { authorization: `Bearer ${ofPerson}` }) })
-          const sent = { method: request.method, url: addressFor(system.settings.url, request), headers, ...(body !== undefined && { body }) } as Parameters<typeof system.ask>[0]
+          const sent = { method: request.method, url: addressFor(isUsual && request.host !== undefined ? `https://${request.host}` : system.settings.url, request), headers, ...(body !== undefined && { body }) } as Parameters<typeof system.ask>[0]
           // nearly everything that is written has an id of its own, so once more is as once
           return system.ask(sent, async (response) => ({ status: response.status, answer: await jsonOf(response, title) }), { isRead: !request.writes, mayRepeat: request.once !== true, takesStatus: [...(request.takes ?? []), 404], signal: asked, withoutSignIn: ofPerson !== null }).then((answer) => {
             if (answer.status === 404 && !request.takes?.includes(404)) throw new StoreProblem('no_index', `${title} does not know what it was asked for: the index is not there, or this account may not see it.`)
