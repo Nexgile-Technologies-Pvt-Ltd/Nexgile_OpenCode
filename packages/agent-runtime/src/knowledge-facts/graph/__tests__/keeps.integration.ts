@@ -237,6 +237,18 @@ describe('What somebody changes over there', () => {
     expect([...(await w.sql`select 1 from troubles where code = ${FACT_GRAPH_TROUBLES.changed} and message like ${`%"${base}"%`}`)]).toEqual([])
   })
 
+  test.each([
+    { name: 'a relation that somebody made there, which nobody here knows', does: "CREATE (u)-[n:`TYPE`]->(other) SET n.id = 'theirs', n.number = 999999999, n.base = r.base, n.readers = r.readers" },
+    { name: 'a fact of ours that begins at another thing there', does: "WITH u, other, r, properties(r) AS p DELETE r CREATE (u)-[n:`TYPE`]->(other) SET n = p" },
+  ])('answers nobody while it says something else than what stands here: $name', async ({ does }) => {
+    const base = await made([...FORTY, { key: 'apart', text: page('Unit U-9 is waited for by order 4799.') }])
+    expect(await askedThere(base, Q)).toEqual({ names: ['4714'], cannot: null, isThere: true })
+    const type = own('IS_WAITED_FOR_BY')
+    await g().sees(`MATCH (u { base: $base, name: 'U-3' }), (:\`${own('Thing')}\` { base: $base, name: 'U-9' })-[r:\`${type}\`]->(other) ${does.replace('TYPE', type)}`, { base })
+    expect(await g().sees('MATCH (u { base: $base, name: $name })-->(o) RETURN o.name AS name ORDER BY name', { base, name: 'U-3' })).toEqual([{ name: '4714' }, { name: '4799' }])
+    expect(await askedThere(base, Q)).toEqual({ names: ['4714'], cannot: null, isThere: false })
+  })
+
   test('can be taken over: whoever deletes a node says that its facts are not right, and they are refused in the name of the person who takes it over', async () => {
     const base = await made(FORTY)
     await g().sees('MATCH (n { name: $name }) WHERE n.base = $base DETACH DELETE n', { name: '4714', base })
@@ -296,6 +308,22 @@ describe('What somebody changes over there', () => {
     await g().settle()
     expect((await nodes(base)).map(({ name }) => name)).toEqual(['4714', 'U-3'])
     expect((await w.sql`select name from knowledge_things where base_id = ${base} order by name`).map(({ name }: { name: string }) => name)).toEqual(['4714', 'U-3'])
+  })
+
+  test('of a thing that changes here at the same time is not written over: both names stand on the page until somebody decides', async () => {
+    const base = await made(FORTY)
+    await g().sees('MATCH (n { name: $name }) WHERE n.base = $base SET n.name = $new', { name: 'Alder AG', new: 'Alder Group', base })
+    const [thing] = (await w.facts.things(AREA, EDDIE, base, { find: 'alder ag' })).things
+    // nobody has looked over there since: the write itself finds it
+    expect(await w.t.store.inArea(AREA, (tx) => renameThing(tx, base, thing!.id, { name: 'Alder SE', key: 'alder se', loose: 'alder se' }, 'eddie', new Date()))).toBe('done')
+    await g().settle()
+    const names = async () => (await nodes(base)).map(({ name }) => name)
+    expect(await names()).toEqual(['4714', 'Alder Group', 'P-40', 'U-3'])
+    const { differences } = await listed(base)
+    expect(differences).toMatchObject([{ what: 'thing', kind: 'changed', thing: { name: 'Alder SE' }, changed: [{ name: 'name', there: 'Alder Group' }] }])
+    expect(await there().decide(AREA, EDDIE, base, differences, 'put_back')).toEqual({ settled: 1 })
+    await g().settle()
+    expect([await names(), (await listed(base)).differences]).toEqual([['4714', 'Alder SE', 'P-40', 'U-3'], []])
   })
 
   test('to a name that another thing has is refused with a reason, and put back', async () => {

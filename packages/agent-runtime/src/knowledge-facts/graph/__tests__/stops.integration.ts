@@ -98,6 +98,8 @@ test('A line that breaks at any change, before the database has heard of it or a
       expect([at, isAfter, await there(base)]).toEqual([at, isAfter, ['Alder AG', 'Alder AG DELIVERS P-40', 'P-40', 'P-40 IS_BUILT_INTO U-3', 'U-3']])
       expect(await rowOf(base)).toMatchObject({ state: 'ready', failures: 0 })
       expect((await w.sql`select count(*)::int as count from fact_graph_differences`)[0].count).toBe(0)
+      // what was begun is known here before it is there, so nothing of ours is ever found by going through everything
+      expect(w.lines.filter(([event, details]) => event === 'fact_graph_differs' && details.base === base)).toEqual([])
       g().settings.delete(base)
       await w.bases.remove(AREA, ADA, base)
       await w.sql`delete from fact_graphs`

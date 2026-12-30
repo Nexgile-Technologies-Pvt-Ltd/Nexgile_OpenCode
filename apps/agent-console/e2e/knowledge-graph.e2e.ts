@@ -4,7 +4,7 @@
  */
 import { expectAccessible } from './support/axe.ts'
 import { expect, test } from './support/bench.ts'
-import { answer, ask, button, dialog, FACT_AREA, factsOf, KINDS, main, PLANT_FACTS } from './support/facts.ts'
+import { answer, ask, button, dialog, fact, FACT_AREA, factsOf, KINDS, main, PLANT, PLANT_FACTS } from './support/facts.ts'
 import { fits } from './support/fits.ts'
 import { connectGraph, KEEPS, liesThere, newGraph, panel, PASSWORD, READS, theirs, typed, typeGraph, worksWell } from './support/graphs.ts'
 import { fieldOf } from './support/indexes.ts'
@@ -220,6 +220,47 @@ test('a graph that is there is enough: agents ask it before anybody has read a d
   await expect(answer(theirPage)).toContainText('that database does not answer now')
   await expectAccessible(theirPage)
   await other.close()
+})
+
+test('a thousand names that somebody has changed there: the pages stand there within a second, and each of them can be reached', async ({ page, context, bench }) => {
+  test.setTimeout(180_000)
+  const parts = Array.from({ length: 1_000 }, (_, i) => `P-${1_000 + i}`)
+  const changes = [[...PLANT, { key: 'big', title: 'The big unit', text: `# The big unit\n\n${parts.map((part) => `Pump ${part} is built into unit BIG.`).join('\n\n')}` }]]
+  const facts = parts.map((part) => fact('big', ['part', part], 'built-into', ['unit', 'BIG'], `Pump ${part} is built into unit BIG.`))
+  const { id, at } = await factsOf(bench, context, page, { path: '', changes, facts: [...PLANT_FACTS, ...facts] })
+  const graph = await newGraph(bench)
+  await connectGraph(bench, context.request, id, graph)
+  await typed(bench, graph, "MATCH (n:Nx_Thing) WHERE n.name STARTS WITH 'P-1' AND n.name <> 'P-18' SET n.name = n.name + ' x'")
+  await typed(bench, graph, "MATCH (n:Nx_Thing { name: 'P-18' }) DETACH DELETE n")
+  await page.goto(`${at}/facts`)
+  await ask(page, 'Which orders wait because of pump P-18?')
+  await expect(panel(page)).toContainText('1,001 of ours were changed', { timeout: 60_000 })
+
+  const rows = main(page).locator('li[data-difference]')
+  const times: number[] = []
+  for (let time = 0; time < 20; time++) {
+    const [path, there] = time % 2 === 0 ? ['/facts/changes', rows.first()] : ['/facts', panel(page).getByRole('link', { name: 'Look what was changed over there' })]
+    const begun = Date.now()
+    await page.goto(`${at}${path}`)
+    await expect(there).toBeVisible()
+    times.push(Date.now() - begun)
+  }
+  times.sort((a, b) => a - b)
+  console.log(`      pages with 1,000 changes over there: p95 ${times[18]} ms`)
+  expect(times[18]).toBeLessThan(2_000)
+
+  await page.goto(`${at}/facts/changes`)
+  await expect(rows.first()).toBeVisible()
+  const seen = new Set<string>()
+  for (;;) {
+    for (const said of await rows.allTextContents()) seen.add(said)
+    const next = button(page, 'Next ones')
+    if ((await next.count()) === 0) break
+    const first = await rows.first().textContent()
+    await next.click()
+    await expect(rows.first()).not.toHaveText(first!)
+  }
+  expect(seen.size).toBe(1_001)
 })
 
 test.describe('on a phone, in German and in the dark', () => {

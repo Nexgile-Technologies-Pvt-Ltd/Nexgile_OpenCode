@@ -275,7 +275,7 @@ export class FactGraphWriter {
         const compared = await this.sync.compare(at, signal, mayGoOn)
         if (compared === null) return
         this.nextCompare.set(row.id, ms() + Math.max(COMPARE.every, COMPARE.rest * (performance.now() - from)))
-        if (compared.found + compared.forgotten > 0) log.warn('fact_graph_differs', { area: areaId, base: row.base, found: compared.found, forgotten: compared.forgotten })
+        if (compared.found + compared.forgotten + compared.unknown > 0) log.warn('fact_graph_differs', { area: areaId, base: row.base, ...compared })
         const after = await this.sync.count(at, signal)
         await store.inArea(areaId, (tx) => factGraphIsCounted(tx, row.id, after, clock.now()), 'fact_graph.compared')
       } else await store.inArea(areaId, (tx) => factGraphIsCounted(tx, row.id, count), 'fact_graph.counted')

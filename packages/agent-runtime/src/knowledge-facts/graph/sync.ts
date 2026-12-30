@@ -194,8 +194,8 @@ export class GraphSync {
     return { ...there, isRight: there.nodes === things && there.relations === facts }
   }
 
-  /** Each of them is looked at one by one. How many differ, and whether all of them were looked at. */
-  async compare(at: SyncAt, signal: AbortSignal, mayGoOn: () => Promise<boolean>): Promise<{ found: number; forgotten: number } | null> {
+  /** Each of them is looked at one by one. How many differ, how many changes nobody had written down, and how many bore our key and nobody here knew them. Null: not all of them were looked at. */
+  async compare(at: SyncAt, signal: AbortSignal, mayGoOn: () => Promise<boolean>): Promise<{ found: number; forgotten: number; unknown: number } | null> {
     const { areaId, row } = at
     let found = 0
     for (const what of ['thing', 'fact'] as const) {
@@ -221,13 +221,14 @@ export class GraphSync {
         })
       }
     }
-    await this.removeUnknown(at, signal)
+    const unknown = await this.removeUnknown(at, signal)
     const forgotten = await this.parts.store.inArea(areaId, (tx) => findForgotten(tx, row, Object.keys(row.names.links)), 'fact_graph.forgotten')
-    return { found, forgotten }
+    return { found, forgotten, unknown }
   }
 
   /** What bears our key and nobody here knows: a program was stopped at a bad moment, or somebody has put it there. */
-  private async removeUnknown(at: SyncAt, signal: AbortSignal): Promise<void> {
+  private async removeUnknown(at: SyncAt, signal: AbortSignal): Promise<number> {
+    let count = 0
     const { areaId, row } = at
     const { store } = this.parts
     const types = await store.inArea(areaId, (tx) => typesOfGraph(tx, row.id), 'fact_graph.types')
@@ -241,6 +242,7 @@ export class GraphSync {
         const known = await store.inArea(areaId, (tx) => readGraphItems(tx, row.id, what, numbers), 'fact_graph.known')
         const strange = numbers.filter((id) => !known.has(id) || (type !== null && known.get(id)!.called !== type))
         if (strange.length === 0) continue
+        count += strange.length
         const held = await this.run(at, signal, async (line, ends) => (type === null ? removeNodes(line, row.names, row.key, strange, { withTheirs: false }, ends) : (await removeRelations(line, type, row.key, strange, ends), [])), true)
         // the customer has hung something on it: a person says whose it is, as of any other one that is not named here any more
         if (held.length > 0) await this.noted(at, async (tx) => {
@@ -249,6 +251,7 @@ export class GraphSync {
         })
       }
     }
+    return count
   }
 }
 

@@ -99,6 +99,15 @@ describe.each(FACT_PLACES)('A graph that was there, asked together with facts th
     expect(await g().sees(`MATCH (n:\`${mark}Machine\` { serial: 'M-17' }) RETURN properties(n) AS its, labels(n) AS labels`)).toEqual([{ its: { serial: 'M-17', model: 'Alpha', built: 1998, wage: 'secret-1' }, labels: [`${mark}Machine`] }])
   })
 
+  test('gives the model a thing that both know once, under the number that it has here', async () => {
+    const base = await made(OURS)
+    const before = w.model.requests.length
+    expect((await ask(base, 'P-20', 'built_into unit')).names).toEqual(['U-1', 'U-2'])
+    const { text } = w.model.requests.at(-1)!.messages[0] as { text: string }
+    expect(w.model.requests.length).toBe(before + 1)
+    expect([...text.matchAll(/^\d+\. (\S+) "P-20"$/gmu)].map(([, kind]) => kind)).toEqual(['part'])
+  })
+
   test('answers without a name of a closed document: a thing that only this one names is not looked for over there', async () => {
     const base = await made([{ key: 'open', text: page('Supplier Nordwerk delivers part P-20.') }, { key: 'closed', text: page('Supplier Alder AG delivers part P-77.'), readers: ['role:editors'] }])
     expect((await ask(base, 'M-18', 'needs <delivers supplier')).said.cannot).toBe('nothing')
@@ -133,6 +142,18 @@ describe.each(FACT_PLACES)('A graph that was there, asked together with facts th
     // what our own documents say is said, with the hint that there can be more
     expect((await ask(base, 'P-20', 'built_into unit')).said).toMatchObject({ cannot: null, count: 2, missing: 'away' })
     expect(performance.now() - from).toBeLessThan(5_000)
+    // it goes away after the names were found: a question that needs it says so, and does not say that there is nothing
+    g().held.is = false
+    const asked = ask(base, 'M-17', 'needs part')
+    const says = w.says.now
+    w.says.now = async (...one) => {
+      if (g().fake) g().fake!.answers(false)
+      else g().connect(base, { reads: reads(), ...(place === 'here' ? { keeps: undefined } : {}), port: 1 } as never)
+      return says(...one)
+    }
+    const gone = await asked
+    g().fake?.answers(true)
+    expect([gone.said.cannot, gone.said.missing, g().problems]).toEqual(['graph_away', 'away', ['away']])
   })
 
   test('needs only an account that may read, and keeps every value apart from the text of the question', async () => {
