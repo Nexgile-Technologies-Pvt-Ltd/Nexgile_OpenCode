@@ -390,7 +390,8 @@ export function createLists(base: GraphBase, files: FilesArea, subscriptions: Su
         }
         // The filter sees all fields, the answer only those that `expand` asks for
         const seen = new Map(list.entries.map(entry => [entry.id, entry]))
-        const page = base.list(c, list.entries.map(entry => ({ ...shown(list, entry, null), fields: fieldsShown(list, entry) })), { usual: 200, context: `sites('${encodeURIComponent(list.site.id)}')/lists('${list.id}')/items`, done: ['$select'] })
+        const isPlain = !c.query.get('$filter') && !c.query.get('$orderby')
+        const page = base.list(c, list.entries.map(entry => (isPlain ? { id: entry.id } : { ...shown(list, entry, null), fields: fieldsShown(list, entry) })), { usual: 200, context: `sites('${encodeURIComponent(list.site.id)}')/lists('${list.id}')/items`, done: ['$select'] })
         const body = page.body as { value: { id: string }[] }
         return { ...page, body: { ...body, value: body.value.map(item => selected(shown(list, seen.get(item.id)!, expandIn(c)), expandIn(c) === null || c.query.get('$select') === null ? c.query.get('$select') : `${c.query.get('$select')},fields`)) } }
       }),

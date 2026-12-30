@@ -92,7 +92,7 @@ interface Level { Id: number; Name: string; RoleTypeKind: number }
 interface Member { Id: number; Title?: string; LoginName?: string; Email?: string; PrincipalType?: number; UserPrincipalName?: string | null; Users?: Array<Pick<Member, 'Id' | 'Title' | 'Email'>> }
 interface Assignment { PrincipalId: number; Member: Member; RoleDefinitionBindings: Level[] }
 type Who = 'person' | 'group' | 'site_group' | 'everybody'
-interface Holder { principal: number; name: string; mail: string | null; kind: Who; members: Array<{ name: string; mail: string | null }>; levels: Level[] }
+interface Holder { principal: number; name: string; mail: string | null; kind: Who; isGuest: boolean; members: Array<{ name: string; mail: string | null }>; levels: Level[] }
 interface State { isInherited: boolean; holders: Holder[] }
 
 /** https://learn.microsoft.com/en-us/previous-versions/office/sharepoint-csom/ee536725(v=office.15) */
@@ -115,13 +115,15 @@ const isLink = ({ Title = '' }: Member): boolean => /^SharingLinks\./.test(Title
 const SITE_GROUP = 8
 const PERSON = 1
 const kindOf = ({ PrincipalType: type, LoginName: login = '' }: Pick<Member, 'PrincipalType' | 'LoginName'>): Who => (isEverybody(login) ? 'everybody' : type === SITE_GROUP ? 'site_group' : type === PERSON ? 'person' : 'group')
+/** Somebody from outside, with an account here as a guest: https://learn.microsoft.com/en-us/entra/external-id/user-properties */
+const isGuest = ({ LoginName: login = '' }: Pick<Member, 'LoginName'>): boolean => /#ext#/i.test(login)
 const mailOf = ({ Email: mail, UserPrincipalName: principal }: Pick<Member, 'Email' | 'UserPrincipalName'>): string | null => (isText(mail) ? mail : isText(principal ?? undefined) ? principal! : null)
 
 async function holdersOf(parts: Asks, { place, path, values }: Thing): Promise<Holder[]> {
   const { all } = await listedAt<Assignment>(parts, place, `${path}/roleassignments`, 5_000, { values, query: { $expand: 'Member/Users,RoleDefinitionBindings' } })
   return all.filter(({ Member: member }) => !isLink(member)).flatMap(({ PrincipalId: principal, Member: member, RoleDefinitionBindings: bindings }) => {
     const levels = bindings.filter(({ RoleTypeKind }) => RoleTypeKind !== LIMITED)
-    return levels.length === 0 ? [] : [{ principal, name: member.Title ?? '', mail: mailOf(member), kind: kindOf(member), members: (member.Users ?? []).map((one) => ({ name: one.Title ?? '', mail: isText(one.Email) ? one.Email : null })), levels }]
+    return levels.length === 0 ? [] : [{ principal, name: member.Title ?? '', mail: mailOf(member), kind: kindOf(member), isGuest: isGuest(member), members: (member.Users ?? []).map((one) => ({ name: one.Title ?? '', mail: isText(one.Email) ? one.Email : null })), levels }]
   })
 }
 async function stateOf(parts: Asks, thing: Thing): Promise<State> {
@@ -213,11 +215,11 @@ function shownChange({ thing, now, after }: Change): ShownBefore {
   return { parts: [{ title: thing.name }], rights: [...rows.filter(isOther), ...rows.filter((one) => !isOther(one))], facts: [{ kind: 'stands_in', value: thing.link }] }
 }
 
-/** Who gets a right that no program gives: one for everybody, or that of an owner. */
-const beyond = (before: readonly Holder[], after: readonly Holder[]): Holder[] => after.filter(({ principal, kind, levels }) => {
-  const had = mayWith(before.find((one) => one.principal === principal)?.levels ?? [])
-  const may = mayWith(levels)
-  return may !== had && (kind === 'everybody' ? had !== 'own' && !(had === 'change' && may === 'read') : may === 'own')
+/** Who gets a right that no program gives: one for everybody or for a guest, or that of an owner. */
+const beyond = (before: readonly Holder[], after: readonly Holder[]): Holder[] => after.filter(({ principal, kind, isGuest: isOutside, levels }) => {
+  const [had, may] = [mayWith(before.find((one) => one.principal === principal)?.levels ?? []), mayWith(levels)]
+  const isMore = may !== had && ORDER.indexOf(may ?? '') >= ORDER.indexOf(had ?? '')
+  return isMore && (kind === 'everybody' || isOutside || may === 'own')
 })
 
 // ── The changes ───────────────────────────────────────────────────────────────────────
@@ -256,7 +258,7 @@ async function pickedBy(parts: Asks, { place }: Thing, mail: string): Promise<{ 
   return { login, name, kind: isEverybody(login) ? 'everybody' : /\|membership\|/i.test(login) ? 'person' : 'group' }
 }
 const NEW = -1
-type Named = Pick<Holder, 'principal' | 'name' | 'mail' | 'kind' | 'members'> & { login?: string }
+type Named = Omit<Holder, 'levels'> & { login?: string }
 /** Who gets a right. `principal: -1`: this site has not met them yet, and gets to know them with the change. */
 async function named(parts: Reads, thing: Thing, now: State, text: string): Promise<Named> {
   const its = heldBy(now, text)
@@ -266,12 +268,12 @@ async function named(parts: Reads, thing: Thing, now: State, text: string): Prom
     if (picked === null) throw new BadInput(`Your company does not know "${text.slice(0, 200)}". "share-file" invites somebody from outside to one file.`)
     if (picked.kind === 'everybody') throw new KeptClosed('Only a person opens something to everybody.')
     const { all } = await listedAt<Member>(parts, thing.place, `${WEB}/siteusers`, 1, { query: { $filter: `LoginName eq '${inQuotes(picked.login)}'` } })
-    return { principal: all[0]?.Id ?? NEW, name: picked.name, mail: text, kind: picked.kind, members: [], login: picked.login }
+    return { principal: all[0]?.Id ?? NEW, name: picked.name, mail: text, kind: picked.kind, isGuest: isGuest({ LoginName: picked.login }), members: [], login: picked.login }
   }
   const { all } = await listedAt<Member>(parts, thing.place, `${WEB}/sitegroups`, 5_000, { query: { $expand: 'Users' } })
   const group = all.filter((one) => !isLink(one)).find(({ Title = '' }) => isSameText('text', Title, text))
   if (!group) throw new BadInput(`"${text.slice(0, 200)}" is no mail address, and this site has no group with this name.`)
-  return { principal: group.Id, name: group.Title!, mail: null, kind: 'site_group', members: (group.Users ?? []).map((one) => ({ name: one.Title ?? '', mail: isText(one.Email) ? one.Email : null })) }
+  return { principal: group.Id, name: group.Title!, mail: null, kind: 'site_group', isGuest: false, members: (group.Users ?? []).map((one) => ({ name: one.Title ?? '', mail: isText(one.Email) ? one.Email : null })) }
 }
 /** Somebody who has a right here already, by the number, the mail address or the name. */
 function heldBy({ holders }: State, text: string): Holder | undefined {
@@ -289,6 +291,7 @@ async function toGive(parts: Reads): Promise<Change> {
   const may = String(parts.input.may)
   const who = await named(parts, thing, now, String(parts.input.who).trim())
   if (who.kind === 'everybody') throw new KeptClosed('Only a person opens something to everybody.')
+  if (who.isGuest) throw new KeptClosed(`Only a person lets somebody from outside in here, and "${who.name}" is a guest. "share-file" shares a file with the addresses that the settings of the area list.`)
   const had = now.holders.find(({ principal }) => principal === who.principal)?.levels ?? []
   const rank = (levels: readonly Level[]): number => Math.max(-1, ...levels.map(({ RoleTypeKind }) => ORDER.indexOf(RANKS[RoleTypeKind] ?? '')))
   if (rank(had) >= ORDER.indexOf(may)) return { thing, now, after: now.holders, steps: { add: [], remove: [] }, note: 'They had this right before, so nothing was changed.' }
@@ -366,7 +369,7 @@ async function toPutBack(parts: Reads): Promise<Change> {
   const then = [...after.values()].filter(({ levels: left }) => left.length > 0)
   // "before" comes from whoever asks, so it opens nothing that the other actions here do not open
   const closed = beyond(now.holders, then)[0]
-  if (closed) throw new KeptClosed(closed.kind === 'everybody' ? 'Only a person opens something to everybody.' : `Only a person makes somebody an owner, and "${closed.name}" was one here.`)
+  if (closed) throw new KeptClosed(closed.kind === 'everybody' ? 'Only a person opens something to everybody.' : closed.isGuest ? `Only a person lets somebody from outside in here, and "${closed.name}" is a guest.` : `Only a person makes somebody an owner, and "${closed.name}" was one here.`)
   return { thing, now, after: then, steps }
 }
 /** Somebody by the number in the site, who has no right on this at the moment. */
@@ -376,7 +379,7 @@ async function memberWith(parts: Asks, { place }: Thing, principal: number): Pro
   const { status, value } = person.status === 404 ? await ask(`${WEB}/sitegroups/getbyid({principal})`, { $expand: 'Users' }) : person
   if (status === 404) throw new BadInput('Somebody who had a right is not known to this site any more, so it cannot be put back.')
   const member = value as unknown as Member
-  return { principal, name: member.Title ?? '', mail: mailOf(member), kind: kindOf(member), members: (member.Users ?? []).map((one) => ({ name: one.Title ?? '', mail: isText(one.Email) ? one.Email : null })) }
+  return { principal, name: member.Title ?? '', mail: mailOf(member), kind: kindOf(member), isGuest: isGuest(member), members: (member.Users ?? []).map((one) => ({ name: one.Title ?? '', mail: isText(one.Email) ? one.Email : null })) }
 }
 
 const NO_OWNER = 'The account of the connection may not see or change who may open this. That takes "Full Control" of the site, which its owners have.'

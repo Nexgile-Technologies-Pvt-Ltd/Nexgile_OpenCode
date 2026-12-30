@@ -152,8 +152,8 @@ const addColumn: AppFunction = async (parts) => {
   return shownColumn(value as unknown as Column)
 }
 
-const PAGE = 1_000
-const MOST_PAGES = 100
+const PAGE = 999
+const MOST_PAGES = 101
 /** What stands in one column, entry by entry. A list of any length gives that, because nothing is searched for. */
 async function* standsIn(parts: Asks, { site, list }: There, name: string): AsyncGenerator<Json> {
   const field = name

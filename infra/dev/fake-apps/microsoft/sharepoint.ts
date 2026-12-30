@@ -63,6 +63,7 @@ export function createSharepoint(around: Around, entra: Entra, files: () => File
 
   /** Only what `$select` names, and what lies behind another thing only with `$expand`: https://learn.microsoft.com/en-us/sharepoint/dev/sp-add-ins/use-odata-query-operations-in-sharepoint-rest-requests */
   function picked(item: Json, selects: readonly string[] | null, expands: readonly string[]): Json {
+    if (item['odata.null'] === true) return item
     const unknown = selects?.find(name => name !== '*' && !(name.split('/')[0]! in item))
     if (unknown !== undefined) throw wrong(`The query to field '${unknown.slice(0, 60)}' is not valid. The field or property does not exist.`)
     const below = (all: readonly string[], key: string) => all.filter(name => name.startsWith(`${key}/`)).map(name => name.slice(key.length + 1))
@@ -275,7 +276,7 @@ export function createSharepoint(around: Around, entra: Entra, files: () => File
     if (!list) throw missing('File Not Found.')
     must(c, 'read', lists().placeOf(list))
     const inner = path.slice(pathOfList(list).length + 1).replace(/\/$/, '')
-    const folder = (name: string, at: string, count: number, changed: string, id: number | null): Json => ({ Name: name, ServerRelativeUrl: at, ItemCount: count, TimeLastModified: changed, ListItemAllFields: id === null ? {} : { Id: id } })
+    const folder = (name: string, at: string, count: number, changed: string, id: number | null): Json => ({ Name: name, ServerRelativeUrl: at, ItemCount: count, TimeLastModified: changed, ListItemAllFields: id === null ? { 'odata.null': true } : { Id: id } })
     if (list.drive) {
       const at = inner.split('/').filter(part => part !== '').reduce<Item | undefined>((item, name) => item && files().inFolder(item, c.person).find(one => one.name.toLowerCase() === name.toLowerCase()), list.drive.root)
       if (!at || at.bytes) throw missing('File Not Found.')

@@ -830,9 +830,15 @@ export function createFiles(base: GraphBase, mail: MailArea, subscriptions: Subs
     ],
     commands: {
       file: {
-        takes: '`{ in: "mia" \\| "Finance" \\| "Finance/Contracts", path: "Invoices/4711.pdf", text? or base64?, by?: "adam", virus? }` a person puts a file into a OneDrive or a site, or changes it',
+        takes: '`{ in: "mia" \\| "Finance" \\| "Finance/Contracts", path: "Invoices/4711.pdf", text? or base64?, by?: "adam", virus? }`, or `{ in, path, to: "Paid" }` a person puts a file into a OneDrive or a site, changes it, or moves it into another folder, which says nothing about a change of the file',
         run(input) {
-          onlyFields(input, 'in', 'path', 'text', 'base64', 'by', 'virus')
+          onlyFields(input, 'in', 'path', 'text', 'base64', 'by', 'virus', 'to')
+          if (typeof input.to === 'string') {
+            const i = itemNamed(input)
+            i.parent = input.to === '' ? i.drive.root : itemNamed({ in: input.in, path: input.to })
+            i.change = ++counter
+            return { id: i.id }
+          }
           const { item: made, ...where } = put(input, typeof input.base64 === 'string' ? Buffer.from(input.base64, 'base64') : Buffer.from(textIn(input, 'text', '')))
           made.virus = input.virus === true
           return where

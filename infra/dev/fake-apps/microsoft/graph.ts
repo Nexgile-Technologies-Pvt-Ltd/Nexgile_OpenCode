@@ -7,7 +7,7 @@ import { BadCommand, isRecord, jsonOf, mediaType, partsOf, PEOPLE, uuidOf, type 
 import type { Token } from '../oauth.ts'
 import { DEV_ENTRA, entraId, GRAPH, principalOf, tokenOf, type Entra } from './entra.ts'
 import type { FileHost } from './file-host.ts'
-import { BadQuery, countIn, filterOf, ordersOf, selected, sorted } from './odata.ts'
+import { BadQuery, chosenIn, countIn, filterOf, ordersOf, selected, sorted } from './odata.ts'
 
 export const GRAPH_HOST = 'graph.microsoft.com'
 export const DOCS = 'https://learn.microsoft.com/en-us/graph'
@@ -147,12 +147,12 @@ export function createGraph(around: Around, entra: Entra, files: FileHost, creat
         body: {
           '@odata.context': `${GRAPH}/v1.0/$metadata#${context ?? 'Collection'}`,
           ...(q.get('$count') === 'true' ? { '@odata.count': left.length } : {}),
-          value: page.map(item => selected(item, q.get('$select'))),
+          value: page.map(item => selected(item, chosenIn(q))),
           ...(skip + size < left.length ? { '@odata.nextLink': `${address(c.path)}?${next}` } : {}),
         },
       }
     },
-    one: (c, item, status = 200, headers = {}) => ({ status, headers, body: selected(item, c.query.get('$select')) }),
+    one: (c, item, status = 200, headers = {}) => ({ status, headers, body: selected(item, chosenIn(c.query)) }),
   }
   const areas = create.map(make => make(base))
 

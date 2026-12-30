@@ -24,7 +24,8 @@ import { type Item, LISTS, listIn, opened, shownItem, valueIn } from './lists.ts
 
 /** What a look keeps. `waits`: what somebody still works on, and what had no room in the last answer. `marks`: of the files in the folder, one after the other. */
 interface Memory extends JsonObject { token: string; at: string; waits: Json }
-interface Waits { id: string; isNew: boolean }
+/** `last`: when it was changed last, in seconds. Until it has rested long enough, nobody asks for it. */
+interface Waits { id: string; isNew: boolean; last: number }
 interface Changes<One> { value: One[]; '@odata.nextLink'?: string; '@odata.deltaLink'?: string }
 interface Changed { id: string; deleted?: JsonObject; createdDateTime?: string; lastModifiedDateTime?: string }
 
@@ -40,13 +41,15 @@ const USUAL_QUIET = 2
 const quietIn = ({ quiet }: JsonObject): number => Number(quiet ?? USUAL_QUIET) * MINUTE
 
 const tokenIn = (link: string | null | undefined): string | null => (isText(link) && URL.canParse(link) ? new URL(link).searchParams.get('token') : null) || null
-interface Asked { path: string; values: JsonObject; query?: Record<string, string> }
-async function changesAfter<One extends Changed>(parts: Asks, { path, values, query = {} }: Asked, token: string, hasRoom: (count: number) => boolean): Promise<{ all: Map<string, One>; token: string; isEnd: boolean }> {
+/** `nothing`: what somebody reads when it is not there, or not any more. */
+interface Asked { path: string; values: JsonObject; query?: Record<string, string>; nothing: string }
+async function changesAfter<One extends Changed>(parts: Asks, { path, values, query = {}, nothing }: Asked, token: string, hasRoom: (count: number) => boolean): Promise<{ all: Map<string, One>; token: string; isEnd: boolean }> {
   const all = new Map<string, One>()
   /** Null: from the first one on. */
   let at: string | null = token
   for (let page = 0; page < MOST_PAGES && hasRoom(all.size); page++) {
-    const { status, value, headerOf } = await parts.ask({ method: 'GET', path, query: { ...query, ...(at !== null && { token: '${input.token}' }), $top: String(PAGE) } }, { ...values, ...(at !== null && { token: at }) }, { takes: [410] })
+    const { status, value, headerOf } = await parts.ask({ method: 'GET', path, query: { ...query, ...(at !== null && { token: '${input.token}' }), $top: String(PAGE) } }, { ...values, ...(at !== null && { token: at }) }, { takes: [404, 410] })
+    if (status === 404) throw new BadInput(nothing)
     if (status === 410) {
       // it says where the whole list begins
       at = tokenIn(headerOf('location'))
@@ -84,25 +87,27 @@ async function looked<One extends Changed>(parts: FunctionParts, { asked, judge,
     const isNew = one.deleted === undefined ? await judge(one, before) : null
     if (isNew === null || (!isNew && input.changes !== true && waits.get(one.id)?.isNew !== true)) waits.delete(one.id)
     // what was new and waits is still new, also when somebody has changed it since
-    else waits.set(one.id, { id: one.id, isNew: isNew || waits.get(one.id)?.isNew === true })
+    else waits.set(one.id, { id: one.id, isNew: isNew || waits.get(one.id)?.isNew === true, last: Math.floor(Date.parse(one.lastModifiedDateTime ?? '') / 1000) || 0 })
   }
   const since = Date.parse(before.at)
-  const next = [...waits.values()].slice(0, MOST_READ)
-  const answers = await each(next, (one) => read(one, since), 4)
+  const those = [...waits.values()].filter(({ last }) => last * 1000 <= now().getTime() - quietIn(input))
   const told: JsonObject[] = []
-  let isCut = false
-  answers.forEach((answer, place) => {
-    if (answer === 'later') return
-    if (answer !== null && told.length === limit) {
-      isCut = true
-      return
-    }
-    if (answer !== null) told.push(answer)
-    waits.delete(next[place]!.id)
-  })
+  let seen = 0
+  // never more than there is room for, so nothing is read that the next look has to read again
+  while (seen < Math.min(those.length, MOST_READ) && told.length < limit) {
+    const some = those.slice(seen, Math.min(seen + limit - told.length, MOST_READ))
+    const answers = await each(some, (one) => read(one, since), 4)
+    answers.forEach((answer, place) => {
+      if (answer === 'later') return
+      if (answer !== null) told.push(answer)
+      waits.delete(some[place]!.id)
+    })
+    seen += some.length
+  }
   // those that were not looked at stand first the next time
-  const left = [...[...waits.values()].filter((one) => !next.includes(one)), ...next.filter(({ id }) => waits.has(id))]
-  return { told, remember: { token, at: isEnd ? at : before.at, waits: left as unknown as Json, ...more() }, ...((isCut || !isEnd || waits.size > MOST_READ) && { more: true }) }
+  const next = new Set(those.slice(seen))
+  const left = [...next, ...[...waits.values()].filter((one) => !next.has(one))]
+  return { told, remember: { token, at: isEnd ? at : before.at, waits: left as unknown as Json, ...more() }, ...((!isEnd || seen < those.length) && { more: true }) }
 }
 const isAfter = (time: string | undefined, { at }: Memory): boolean => Date.parse(time ?? '') >= Date.parse(at) - APART
 /** The same thing has the same name in each look: once when it is new, and once for each version after that. */
@@ -132,7 +137,7 @@ const fileCame: AppFunction = async (parts) => {
   }
   const drive = byNumber(input, '')
   return looked<Came>(parts, {
-    asked: { path: drive.path.replace('/items/{item}', '/root/delta'), values: drive.values },
+    asked: { path: drive.path.replace('/items/{item}', '/root/delta'), values: drive.values, nothing: 'There is no library with this number, or this connection does not see it. "find-libraries" gives the number.' },
     async judge(one, last) {
       const isHere = one.file !== undefined && (folder === null || one.parentReference?.id === folder)
       const mark = folder === null ? '' : await markOf(one.id)
@@ -166,7 +171,7 @@ const entryCame: AppFunction = async (parts) => {
   const fields = there.fields.filter(({ wordsOf, name }) => wordsOf === undefined ? !there.fields.some((one) => one.wordsOf === name) : looks.some((one) => one.name === name))
   const own = fields.map(({ name }) => name)
   return looked<Item & Changed & { contentType?: { id?: string } }>(parts, {
-    asked: { path: `${LISTS}/items/delta`, values: place },
+    asked: { path: `${LISTS}/items/delta`, values: place, nothing: 'This list is not there any more, or this connection does not see it.' },
     judge: (one, last) => {
       // a folder of the list is an entry too: https://learn.microsoft.com/en-us/previous-versions/office/developer/sharepoint-2010/aa543822(v=office.14)
       if ((one.contentType?.id ?? '').startsWith('0x0120')) return null

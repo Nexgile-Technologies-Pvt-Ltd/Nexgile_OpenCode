@@ -151,8 +151,8 @@ function blockOf(part: Part): JsonObject {
     const html = part.innerHtml
     const text = textOfPage(html).trim()
     if (/<table[\s>]/i.test(html)) return { block, kind: 'table', text, rows: rowsIn(html) }
-    const [, address] = /^\s*<p[^>]*>\s*<a\s[^>]*href="([^"]*)"[^>]*>[^<]*<\/a>\s*<\/p>\s*$/i.exec(html) ?? []
-    if (address !== undefined) return { block, kind: 'link', text, address: plainOf(address) }
+    const [, address, words = ''] = /^\s*<p[^>]*>\s*<a\s[^>]*href="([^"]*)"[^>]*>([^<]*)<\/a>\s*<\/p>\s*$/i.exec(html) ?? []
+    if (address !== undefined) return { block, kind: 'link', text: textOfPage(words).trim(), address: plainOf(address) }
     return { block, kind: /^\s*<h[1-6][\s>]/i.test(html) && !/<p[\s>]/i.test(html) ? 'heading' : /^\s*<[uo]l[\s>]/i.test(html) && !/<p[\s>]/i.test(html) ? 'list' : 'text', text }
   }
   const { title, properties, serverProcessedContent: content } = (part.data ?? {}) as { title?: string; properties?: JsonObject; serverProcessedContent?: { searchablePlainTexts?: Array<{ value?: string }>; imageSources?: Array<{ value?: string }> } }
