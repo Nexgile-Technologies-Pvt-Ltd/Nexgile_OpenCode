@@ -2191,6 +2191,8 @@ The base tables:
 - `0591_recovery_run_map.sql` (DGN-1, [the map of the system](../specs/recovery-runs.md#the-map-of-the-system)) adds `map` to `recovery_runs`: the parts of the system that a
   long run found in the build files, how far it is with drawing them, and what may be missing; at most 4 MB, no address of a setting in it. `recovery_jobs` takes the
   kind `map`, the answer that looks for the parts which no build file shows. Expand only: the release before writes neither.
+- `0592_ready_skill_copies.sql` (BLD-6, [ready skills](../agents/skills.md#ready-skills)) adds no table, only the index `studio_files_ready_idx`: the texts of skills in the
+  newest versions of projects whose head says which ready skill they are a copy of. A page that lists the copies reads these rows and no others. Expand only.
 - `0593_connection_tries.sql` (SWI-2, [connections tried with a real account](../specs/connection-tries.md)) adds three tables on the tenant convention:
   `connection_tries`, a try of a connection in one organisation, one at a time for each system; `connection_try_steps`, what each of its steps counted and why
   it did not pass; and `connection_refusals`, how often an email or a message of a chat was not taken on a day, and why (30 days). `connection_proofs` is
