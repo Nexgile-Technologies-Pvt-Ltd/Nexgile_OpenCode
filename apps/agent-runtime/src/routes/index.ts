@@ -87,6 +87,7 @@ import { troubleRoutes } from './troubles.ts'
 import { timeRoutes } from './times.ts'
 import { toursRoutes } from './tours.ts'
 import { usageRoutes } from './usage.ts'
+import { usePlannedRoutes } from './use-planned.ts'
 import { useReportRoutes } from './use-report.ts'
 import { workRoutes } from './work.ts'
 import { workerRoutes } from './worker.ts'
@@ -117,6 +118,7 @@ export const ROUTES: readonly Route[] = [
   ...alertRoutes,
   ...usageRoutes,
   ...useReportRoutes,
+  ...usePlannedRoutes,
   ...qualityRoutes,
   ...qualityRoundRoutes,
   ...caseTestRoutes,

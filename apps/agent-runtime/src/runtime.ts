@@ -50,7 +50,7 @@ import type { Tries } from '@nexgile/agent-runtime/tries'
 import type { AppAsker, AppEventDoor, EventDoor, ScheduleDesk, Starts } from '@nexgile/agent-runtime/triggers'
 import type { Store } from '@nexgile/agent-runtime/store'
 import type { StudioTrust } from '@nexgile/agent-runtime/studio-trust'
-import type { UsageDesk } from '@nexgile/agent-runtime/usage'
+import type { ReportSender, UsageDesk } from '@nexgile/agent-runtime/usage'
 import type { StudioLink, StudioRules, WantedTests } from '@nexgile/agent-runtime/studio-link'
 import type { WorkerExchange, WorkerFiles } from '@nexgile/agent-runtime/workers'
 import type { LibraryRelease } from '@nexgile/agent-spec/program-libraries'
@@ -236,6 +236,8 @@ export interface Runtime {
   readonly usage: UsageDesk
   /** Makes the reports of the use for any days. */
   readonly useReports: UseReports
+  /** Sends those that go out by themselves. */
+  readonly reportSender: ReportSender
   readonly quality: QualityDesk
   /** The runs that people have judged at once (EVA-4). */
   readonly qualityRounds: RoundDesk

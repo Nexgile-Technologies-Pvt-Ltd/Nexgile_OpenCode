@@ -1216,7 +1216,7 @@ export interface ApiRoutes {
         usedAt: string | null
         uses: Array<{
           id: string
-          of: "connection" | "worker" | "mcp" | "site" | "other_agent" | "model" | "channel" | "event_address" | "memory" | "start" | "check"
+          of: "connection" | "worker" | "mcp" | "site" | "other_agent" | "model" | "channel" | "event_address" | "memory" | "start" | "check" | "report"
           title: string
           page: string | null
           part: string | null
@@ -1382,7 +1382,7 @@ export interface ApiRoutes {
       usedAt: string | null
       uses: Array<{
         id: string
-        of: "connection" | "worker" | "mcp" | "site" | "other_agent" | "model" | "channel" | "event_address" | "memory" | "start" | "check"
+        of: "connection" | "worker" | "mcp" | "site" | "other_agent" | "model" | "channel" | "event_address" | "memory" | "start" | "check" | "report"
         title: string
         page: string | null
         part: string | null
@@ -4379,6 +4379,74 @@ export interface ApiRoutes {
       isBeingMade: true
       since: string
       message: string
+    }
+  }
+  /** The reports of the use that go out by themselves, each Monday or on the first of a month: what stands in each one, when it is due next, to whom it goes, and what became of the last one. A report is a setting of the area, `reports.<name>`. An administrator or an auditor sees the people, everybody else how many they are. */
+  'usage.planned': {
+    params: {
+      area: string
+    }
+    query: undefined
+    body: undefined
+    answer: {
+      timeZone: string
+      sendsMail: boolean
+      canChange: boolean
+      locked: boolean
+      twoPeople: boolean
+      reports: Array<{
+        report: string
+        rule: Record<string, unknown>
+        people: number | null
+        leftOut: number
+        from: "file" | "page"
+        change: number | null
+        locked: boolean
+        twoPeople: boolean
+        nextAt: string | null
+        last: {
+          dueAt: string
+          days: {
+            from: string
+            to: string
+          } | null
+          sent: number
+          waits: number
+          failed: number
+          leftOut: number
+          others: Array<{
+            id: string
+            person: {
+              id: string
+              name: string | null
+            } | null
+            state: "waits" | "failed" | "left_out"
+            tries: number
+            nextAt: string | null
+            status: number | null
+            code: string | null
+            problem: string | null
+          }>
+        } | null
+        isFailing: boolean
+      }>
+    }
+  }
+  /** Makes this report as it would be now, sends it and waits for the answer, also one that nobody has saved yet. By email it goes to whoever asks for it, and to nobody else. A program gets it with `isTest`. */
+  'usage.send_planned': {
+    params: {
+      area: string
+      report: string
+    }
+    query: undefined
+    body: {
+      rule: Record<string, unknown>
+    }
+    answer: {
+      ok: boolean
+      status: number | null
+      code: string | null
+      problem: string | null
     }
   }
   /** How good the work of each agent is: the average of its judged runs of the last seven days from 1 to 5, by how much that changed, and what somebody has to know. What is judged is a setting with the name `quality.<id>`. `kind`: of runs, of single answers, of whole conversations or of single calls of tools; left out: of runs and answers together. `kind=first`: the first of them that is judged. `judges=true`: with the judges of each kind. */
@@ -25596,6 +25664,8 @@ alerts.take PUT ~/told-alerts/{id}/taker *
 alerts.give_back DELETE ~/told-alerts/{id}/taker *
 usage.get GET ~/usage builder,operator,auditor,administrator
 usage.report GET ~/usage/report builder,operator,auditor,administrator
+usage.planned GET ~/usage/planned builder,operator,auditor,administrator
+usage.send_planned POST ~/usage/planned/{report}/send administrator
 quality.list GET ~/quality builder,operator,auditor,administrator
 quality.days GET ~/quality/days builder,operator,auditor,administrator
 quality.runs GET ~/quality/runs builder,operator,auditor,administrator

@@ -1034,6 +1034,24 @@ async function alertsOf(bench: Bench, context: BrowserContext, made?: 'made' | '
   return { ...opened, alert, one, changes, row, box: main(page).getByRole('region', { name: made ? 'More than 5 % of runs fail' : 'New alert', exact: true }) }
 }
 
+/** The reports of an area that go out by themselves. `made`: with one of its own that goes to a program. */
+async function reportsOf(bench: Bench, context: BrowserContext, made?: 'made') {
+  const report = unique('r').toLowerCase()
+  const opened = await at(bench, context, 'bezant', 'cost', ['administrator'], {
+    first: async (send) => {
+      if (!made) return
+      await send('POST', 'secrets', { name: report, value: `whsec_${btoa(report.repeat(4))}`, reason: 'For the handbook' })
+      await send('PUT', `settings/reports.${report}`, { value: { title: report, what: { time: 'last_month', by: 'agent' }, each: 'month', to: { by: 'webhook', address: `https://${report}.acme.test/use`, secret: { named: report } } }, replaces: null, reason: 'For the handbook' })
+    },
+  })
+  const { page, get } = opened
+  const card = main(page).getByRole('region', { name: 'Reports by themselves' })
+  await expect(card).toBeVisible()
+  await page.waitForTimeout(800)
+  const one = async (): Promise<any> => (await get('usage/planned')).reports.find((each: any) => each.report === report)
+  return { ...opened, report, card, one, row: page.locator(`[data-report="${report}"]`) }
+}
+
 /** A change of another administrator that waits, open on the page. */
 async function waitingChange(bench: Bench, context: BrowserContext) {
   const { id } = await bench.tell('person', { name: 'Walter', roles: { salon: ['administrator'] } })
@@ -2479,6 +2497,49 @@ export const BUTTONS: Record<string, PressedButton> = {
     async open(bench, context) {
       const { page, box, alert } = await alertsOf(bench, context, 'made')
       return { page, button: () => box.getByRole('button', { name: 'Send a test' }), shows: says(page, /^The test arrived/), count: async () => ((await bench.tell('saidAt', { host: `${alert}.acme.test` })).texts.length > 0 ? 1 : 0) }
+    },
+  },
+  'a report that goes out by itself': {
+    route: 'settings.set',
+    hears: /^The report is kept\. It goes out for the first time on /,
+    async open(bench, context) {
+      const { page, card, report, row, one } = await reportsOf(bench, context)
+      await card.getByRole('button', { name: 'Report: make a new one' }).click()
+      await card.getByLabel('Name', { exact: true }).fill(report)
+      const form = await inDialog(page, card.getByRole('button', { name: 'Keep', exact: true }), 'Reason, for the record', 'Keep it now')
+      return { page, ...form, shows: () => expect(row).toContainText('by email as Excel'), count: async () => ((await one()) ? 1 : 0) }
+    },
+  },
+  'a report that goes out by itself no longer': {
+    route: 'settings.back',
+    hears: /^The report is taken away\.$/,
+    async open(bench, context) {
+      const { page, card, report, row, one } = await reportsOf(bench, context, 'made')
+      await row.getByRole('button', { name: report }).click()
+      const form = await inDialog(page, card.getByRole('button', { name: 'Take the report away' }), 'Reason, for the record', 'Take it away now')
+      return { page, ...form, shows: () => expect(row).toHaveCount(0), count: async () => ((await one()) ? 0 : 1) }
+    },
+  },
+  'a report that is sent now': {
+    route: 'usage.send_planned',
+    isToldBySecond: true,
+    hears: /^The program has taken it: 200$/,
+    async open(bench, context) {
+      const { page, card, report, row } = await reportsOf(bench, context, 'made')
+      await row.getByRole('button', { name: report }).click()
+      return { page, button: () => card.getByRole('button', { name: 'Send it now' }), shows: says(page, /^The program has taken it/), count: async () => ((await bench.tell('saidAt', { host: `${report}.acme.test` })).texts.length > 0 ? 1 : 0) }
+    },
+  },
+  'a secret for a report': {
+    route: 'secrets.make',
+    hears: /^The secret is made\. /,
+    async open(bench, context) {
+      const { page, card, report, get } = await reportsOf(bench, context)
+      await card.getByRole('button', { name: 'Report: make a new one' }).click()
+      await card.getByRole('radio', { name: 'The address of a program' }).check()
+      const form = await inDialog(page, card.getByRole('button', { name: 'Make a new secret' }), 'Reason, for the record', 'Make it now')
+      await dialog(page).getByLabel('Its name').fill(report)
+      return { page, ...form, shows: () => expect(card.getByRole('region', { name: `The secret “${report}”` })).toContainText('whsec_'), count: async () => (await get('secret-choices')).secrets.filter((one: any) => one.name === report).length }
     },
   },
   'an alert that somebody takes': {

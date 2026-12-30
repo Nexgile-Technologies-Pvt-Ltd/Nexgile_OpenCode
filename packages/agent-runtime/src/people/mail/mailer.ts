@@ -3,7 +3,7 @@
  * every other error is tried again. No error holds an address.
  */
 import { mkdir, rename, writeFile } from 'node:fs/promises'
-import { join } from 'node:path'
+import { basename, join } from 'node:path'
 import nodemailer from 'nodemailer'
 
 export interface Mail {
@@ -14,6 +14,8 @@ export interface Mail {
   text: string
   /** The same once more with a button. Without it the mail has only its text. */
   html?: string
+  /** What goes along with it, such as a report. */
+  files?: ReadonlyArray<{ name: string; type: string; bytes: Uint8Array }>
 }
 
 export interface Mailer {
@@ -117,6 +119,7 @@ export function smtpMailer(options: SmtpOptions): Mailer {
           subject: mail.subject,
           text: mail.text,
           ...(mail.html !== undefined && { html: mail.html }),
+          ...(mail.files && { attachments: mail.files.map(({ name, type, bytes }) => ({ filename: name, contentType: type, content: Buffer.from(bytes.buffer, bytes.byteOffset, bytes.byteLength) })) }),
           messageId: `<${mail.id}@${domain}>`,
           // no mail program answers it with "I am on holiday"
           headers: { 'Auto-Submitted': 'auto-generated', 'X-Auto-Response-Suppress': 'All' },
@@ -142,12 +145,13 @@ export function smtpMailer(options: SmtpOptions): Mailer {
   }
 }
 
-/** For a developer's machine: each mail becomes a file in `folder`. */
+/** For a developer's machine: each mail becomes a file in `folder`, and what goes along with it one beside it, `<id>-<name>`. */
 export function fileMailer(folder: string): Mailer {
   return {
     async send(mail) {
       await mkdir(folder, { recursive: true })
       const file = join(folder, `${mail.id}.txt`)
+      for (const { name, bytes } of mail.files ?? []) await writeFile(join(folder, `${mail.id}-${basename(name)}`), bytes)
       // whoever reads the folder never sees half of a mail
       await writeFile(`${file}.part`, `To: ${mail.to}\nSubject: ${mail.subject}\n\n${mail.text}`)
       await rename(`${file}.part`, file)

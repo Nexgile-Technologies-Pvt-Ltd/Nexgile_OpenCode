@@ -272,6 +272,11 @@ const ALERT_PARTS = ['alerts', 'budgets', 'connections', 'quality', 'settings', 
 for (const id of ['penny', 'ducat', 'thaler', 'tuppence', 'moidore', 'doubloon']) BUDGET_AREAS[id] = { parts: ALERT_PARTS }
 BUDGET_AREAS.groat = { parts: ALERT_PARTS, settings: '    twoPeople: [alerts]\n' }
 BUDGET_AREAS.sixpence = { parts: ALERT_PARTS, settings: '    locked: [alerts]\n    alerts: { runs-fail: { when: { kind: runs_failed, percent: 5 }, tell: [{ by: email, roles: [operator] }] } }\n' }
+// and those whose reports of the use go out by themselves (SEE-4): the normal way, a program, what goes wrong, where two people have to agree, where only the file may, and one in which the buttons are pressed
+const REPORT_PARTS = ['connections', 'settings', 'usage']
+for (const id of ['guilder', 'stiver', 'denier', 'bezant']) BUDGET_AREAS[id] = { parts: REPORT_PARTS }
+BUDGET_AREAS.dirham = { parts: REPORT_PARTS, settings: '    twoPeople: [reports]\n' }
+BUDGET_AREAS.mohur = { parts: REPORT_PARTS, settings: '    locked: [reports]\n    reports: { week: { what: { time: last_week, by: cost_centre }, each: monday, to: { by: email, roles: [auditor] } } }\n' }
 // and those of the schedules (FLW-1): the normal way, a new one, what an operator does, who may what, what goes wrong, a telephone, where two people have to agree, where only the file may, with a thousand of the file, and with none yet. The buttons are pressed in `metronome`
 const SCHEDULE_PARTS = ['alerts', 'budgets', 'schedules', 'settings']
 for (const id of ['sundial', 'pendulum', 'hourglass', 'clepsydra', 'stopwatch', 'cuckoo', 'carillon', 'metronome']) BUDGET_AREAS[id] = { parts: SCHEDULE_PARTS }
@@ -1393,6 +1398,15 @@ const DEEDS: Record<string, (input: any) => Promise<unknown>> = {
     await forgetRuns(installation, area)
     await until('the alert sees that it is over', async () => ((await installation.owner`select 1 from alert_times where area_id = ${area} and over_at is null and opened_at is not null and fine_since is null`) as unknown[]).length === 0)
     await installation.owner`update alert_times set fine_since = now() - interval '15 minutes' where area_id = ${area} and over_at is null`
+  },
+  /** It is the Monday or the first of a month on which this report goes out, and it goes. */
+  async reportGoes({ area, report }) {
+    const { reportSender } = program!.runtime
+    await reportSender.round(area)
+    // a month and a day before the next one is before the last one, also of those that go out once a month
+    await installation.owner`update use_report_times set next_at = next_at - interval '32 days' where area_id = ${area} and report = ${report}`
+    await reportSender.round(area)
+    while ((await reportSender.send(area, new AbortController().signal)) > 0);
   },
   /** Whole messages, as they came at this host. */
   async saidAt({ host }) {

@@ -103,6 +103,7 @@ const WORDS: Partial<Record<StopKind, [one: string, more: string]>> = {
   modelConnections: ['connection to a model is set up', 'connections to models are set up'],
   parts: ['other part stands on it', 'other parts stand on it'],
   releases: ['package uses it', 'packages use it'],
+  reports: ['report goes out by itself', 'reports go out by themselves'],
   runs: ['run of these packages is not over', 'runs of these packages are not over'],
   schedules: ['schedule is set', 'schedules are set'],
   sources: ['source is read again and again', 'sources are read again and again'],

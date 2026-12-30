@@ -71,6 +71,7 @@ export const TROUBLES = [
   'release.revoked',
   'release.taken_back',
   'release.tests',
+  'report.not_sent',
   'rules.not_held',
   'rules.not_taken',
   'schedule.same_case',
@@ -120,6 +121,7 @@ export function pageOf({ code, about }: Pick<Trouble, 'code' | 'about'>): Repair
   if ((code === 'record.wrong' || code === 'content.harm' || group === 'tries') && about.run) return { parts: ['runs', about.run], text: 'problems.to.run' }
   if (group === 'release') return about.release ? { parts: ['releases', about.release], text: 'problems.to.release' } : { parts: ['releases'], text: 'problems.to.releases' }
   if (group === 'budget') return { parts: ['limits'], text: 'problems.to.cost', feature: 'budgets' }
+  if (group === 'report') return { parts: ['cost'], text: 'problems.to.use', feature: 'usage' }
   if (group === 'alert') return { parts: ['alerts'], text: 'problems.to.alerts', feature: 'alerts' }
   if (group === 'channel') return { parts: ['channels'], text: 'problems.to.channels' }
   if (code === 'secret.renew_soon' && about.named) return { parts: ['secrets', about.named], text: 'problems.to.secret', feature: 'connections' }

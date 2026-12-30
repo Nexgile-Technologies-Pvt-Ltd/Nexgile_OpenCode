@@ -53,6 +53,7 @@ const PAGES: Readonly<Partial<Record<Use['of'], Needs & { at(area: string, page:
   model: { needs: 'models.list', feature: 'models', at: (area) => areaPath(area, 'models') },
   channel: { needs: 'channels.get', feature: 'channels', at: (area, page) => `${areaPath(area, 'channels')}?${new URLSearchParams({ open: page })}` },
   event_address: { needs: 'event_addresses.get', feature: 'event_addresses', at: (area, page) => pathTo(area, { open: { kind: 'address', address: page, event: '' } }) },
+  report: { needs: 'usage.planned', feature: 'usage', at: (area) => areaPath(area, 'cost') },
   memory: { needs: 'memory.service', feature: 'memory', at: (area) => areaPath(area, 'memory', 'where') },
 }
 /** Null: it has no page, or none that this person may open. */

@@ -30,6 +30,7 @@ const NAMES: Readonly<Record<string, TextKey>> = {
   pageOwners: 'setting.pageOwners',
   parts: 'setting.parts',
   quality: 'setting.quality',
+  reports: 'setting.reports',
   runQuestions: 'setting.runQuestions',
   schedules: 'setting.schedules',
   secrets: 'setting.secrets',

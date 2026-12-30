@@ -586,6 +586,9 @@ export const ROUTE_FIXTURES: Record<string, RouteFixture> = {
   // whoever begins to look at an area is there in the first moments of the program, or a little later
   'usage.get': { who: ['builder', 'operator', 'auditor', 'administrator'], costsKey: true, status: 200, request: async ({ runtime }) => (await runtime.usage.ready('finance'), { path: '/api/v1/areas/finance/usage?by=model' }) },
   'usage.report': { who: ['builder', 'operator', 'auditor', 'administrator'], costsKey: true, status: 200, request: async ({ runtime }) => (await runtime.usage.ready('finance'), { path: '/api/v1/areas/finance/usage/report?by=model&then=day' }) },
+  'usage.planned': { who: ['builder', 'operator', 'auditor', 'administrator'], costsKey: true, status: 200, request: async () => ({ path: '/api/v1/areas/finance/usage/planned' }) },
+  // to a person, because nothing listens at the address of a program here
+  'usage.send_planned': { who: ['administrator'], keys: false, status: 200, request: async ({ runtime }) => (await runtime.usage.ready('finance'), { path: '/api/v1/areas/finance/usage/planned/week/send', body: { rule: { what: { time: 'last_week', by: 'agent' }, each: 'monday', to: { by: 'email', roles: ['auditor'] } } } }) },
   // an access key has no conversation
   'run_questions.list': { who: 'any_role', keys: false, status: 200, request: at(QUESTIONS) },
   'run_questions.ask': {

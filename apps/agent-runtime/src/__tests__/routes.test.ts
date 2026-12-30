@@ -1,6 +1,7 @@
 import { describe, expect, test } from 'bun:test'
 import { readFileSync } from 'node:fs'
 import { z } from 'zod'
+import { answersWithExample } from '../http/openapi.ts'
 import { OPENAPI_FILE, openApiText } from '../../scripts/openapi.ts'
 import { route, routeProblems, RouteTable, type Route } from '../http/routes.ts'
 import { ROUTES } from '../routes/index.ts'
@@ -95,10 +96,8 @@ describe('the description of the API', () => {
     const shown = ROUTES.filter(({ example }) => example !== undefined)
     for (const { id, body, answer, example } of shown) {
       if (example!.body !== undefined) expect([id, body!.safeParse(example!.body).error?.issues]).toEqual([id, undefined])
-      const schemas = answer === null ? [] : answer instanceof z.ZodType ? [answer] : Object.values(answer.json ?? {})
-      // a route with several answers shows one of them
-      const issues = schemas.map((schema) => issuesOf(schema, example!.answer)).toSorted((a, b) => a.length - b.length)
-      if (example!.answer !== undefined) expect([id, issues[0]]).toEqual([id, []])
+      const schemas = answer === null ? [] : answer instanceof z.ZodType ? [answer] : answersWithExample(answer.json ?? {}).map(([, schema]) => schema)
+      if (example!.answer !== undefined) expect([id, schemas.length > 0, schemas.flatMap((schema) => issuesOf(schema, example!.answer))]).toEqual([id, true, []])
     }
     // a file alone has no example: there is no JSON in the answer
     const talks = ROUTES.filter(({ id, method, answer, body }) => id.startsWith('conversations.') && (body !== undefined || (method === 'GET' && answer !== null && (answer instanceof z.ZodType || answer.json !== undefined))))

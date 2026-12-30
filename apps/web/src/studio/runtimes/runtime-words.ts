@@ -93,6 +93,7 @@ const TROUBLES: Readonly<Record<string, string>> = {
   'release.revoked': 'studio.runtimes.trouble.release.revoked',
   'release.taken_back': 'studio.runtimes.trouble.release.taken_back',
   'release.tests': 'studio.runtimes.trouble.release.tests',
+  'report.not_sent': 'studio.runtimes.trouble.report.not_sent',
   'rules.not_held': 'studio.runtimes.trouble.rules.not_held',
   'rules.not_taken': 'studio.runtimes.trouble.rules.not_taken',
   'schedule.same_case': 'studio.runtimes.trouble.schedule.same_case',

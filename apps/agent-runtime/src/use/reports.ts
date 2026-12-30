@@ -69,15 +69,15 @@ export class UseReports {
     this.being = new BeingMade(options)
   }
 
-  /** What the report is about, and whether it can be made. `mayCut`: days that are not kept any more are left out, and else it is refused. */
-  async about(area: string, { about, beside: kind }: Pick<ReportAsk, 'about' | 'beside'>, { mayCut }: { mayCut: boolean }): Promise<AboutReport> {
+  /** What the report is about, and whether it can be made. `at`: as if somebody had asked then. `mayCut`: days that are not kept any more are left out, and else it is refused. */
+  async about(area: string, { about, beside: kind }: Pick<ReportAsk, 'about' | 'beside'>, { mayCut, at }: { mayCut: boolean; at?: Date }): Promise<AboutReport> {
     const { store, clock, areaSettings } = this.options
     const { months, byPerson, saves } = areaSettings.of(area, 'usage')
     const known = await store.inArea(area, (tx) => knownUse(tx), 'usage.known')
     // the program begins to count in the first moments after the area got this part
     if (!known) throw new HttpError('unavailable', 'This area has the reports of its use since a moment ago, and the Runtime is only beginning to count. Ask again in a minute.', { headers: { 'retry-after': '60' } })
     const { timeZone, thinkingSince } = known
-    const today = dayOf(clock.now(), timeZone)
+    const today = dayOf(at ?? clock.now(), timeZone)
     const wanted = daysFor(about, today)
     const keptFrom = firstDayOf(monthsAfter(monthOf(today), -months))
     const isCut = wanted.from < keptFrom

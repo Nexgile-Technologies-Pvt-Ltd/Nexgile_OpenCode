@@ -20,7 +20,7 @@ import { kindOfPages } from './connection-kinds.ts'
 import { isInsteadOfFile } from './connections.ts'
 
 /** What kind of place it is, for people. */
-export const USES_OF = ['connection', 'worker', 'mcp', 'site', 'other_agent', 'model', 'channel', 'event_address', 'memory', 'start', 'check'] as const
+export const USES_OF = ['connection', 'worker', 'mcp', 'site', 'other_agent', 'model', 'channel', 'event_address', 'memory', 'start', 'check', 'report'] as const
 export type UseOf = (typeof USES_OF)[number]
 export interface SecretUse {
   /** As its setting is called, and behind a `#` which of its secrets it is: `connections.shop`, `modelConnections.eu#key`. */
@@ -53,6 +53,7 @@ const PLACES = {
   eventAddresses: ({ secret }) => [{ part: null, place: secret }],
   memoryServices: ({ key }) => [{ part: null, place: key }],
   modelConnections: ({ key, access }) => [{ part: 'key', place: key }, ...each(access)],
+  reports: ({ to }) => [{ part: null, place: group(to).secret }],
 } as const satisfies Record<string, (value: JsonObject, key: string) => Found[]>
 export type SettingWithSecrets = keyof typeof PLACES
 export const SETTINGS_WITH_SECRETS = Object.keys(PLACES) as SettingWithSecrets[]
@@ -65,6 +66,7 @@ export function withSecretAt(setting: string, part: string | null, value: JsonOb
     case 'channels': return part !== null && Object.hasOwn(programOf(key)?.secrets ?? {}, part) ? { ...value, [part]: place } : null
     case 'eventAddresses': return part === null ? { ...value, secret: place } : null
     case 'memoryServices': return part === null && value.key !== undefined ? { ...value, key: place } : null
+    case 'reports': return part === null && group(value.to).secret !== undefined ? { ...value, to: { ...group(value.to), secret: place } } : null
     case 'modelConnections':
       if (part === 'key' && value.key !== undefined) return { ...value, key: place }
       return part !== null && Object.hasOwn(group(value.access), part) ? { ...value, access: { ...group(value.access), [part]: place } } : null
@@ -81,7 +83,7 @@ const hostOf = (address: string, tls?: Json): string => `${URL.parse(address)?.h
 const unique = (all: readonly string[]): string[] => [...new Set(all)].sort()
 
 const OF_KIND: Readonly<Partial<Record<string, UseOf>>> = { worker: 'worker', mcp: 'mcp', a2a: 'other_agent' }
-const OF_SETTING: Readonly<Record<Exclude<SettingWithSecrets, 'connections'>, UseOf>> = { channels: 'channel', eventAddresses: 'event_address', memoryServices: 'memory', modelConnections: 'model' }
+const OF_SETTING: Readonly<Record<Exclude<SettingWithSecrets, 'connections'>, UseOf>> = { channels: 'channel', eventAddresses: 'event_address', memoryServices: 'memory', modelConnections: 'model', reports: 'report' }
 
 /** To which systems a connection takes what it signs in with. */
 export function whereItGoes({ name, kind, settings }: Pick<ConnectionSettings, 'name' | 'kind' | 'settings'>, part: string | null): string[] {
@@ -150,7 +152,8 @@ export class SecretUses {
   }
 
   private goesTo(areaId: string, id: SettingWithSecrets, key: string, value: Json, part: string | null): readonly string[] {
-    if (id === 'eventAddresses') return []
+    // it signs, and does not leave the Runtime
+    if (id === 'eventAddresses' || id === 'reports') return []
     if (id === 'channels') return [`channel ${key}`]
     const reading = this.kinds()[id].read(areaId, value, key)
     // one that is not read any more goes nowhere, and as soon as it is it has to be looked at again
@@ -173,6 +176,7 @@ export class SecretUses {
       ...Object.entries(connectionsIn(this.settings.models, areaId)).map(([name, one]) => ({ name: `modelConnections.${name}`, value: writtenOf(one) as Json })),
       ...Object.entries(channels).map(([name, one]) => ({ name: `channels.${name}`, value: kinds.channels.write(one) })),
       ...Object.entries(area.eventAddresses).map(([name, one]) => ({ name: `eventAddresses.${name}`, value: kinds.eventAddresses.write(one) })),
+      ...Object.entries(area.reports).map(([name, one]) => ({ name: `reports.${name}`, value: kinds.reports.write(one) })),
     ]
     const alone = (id: string, of: UseOf, name: string, part: string | null, place: unknown, goesTo: string[] = []): SecretUse[] => {
       const secret = nameIn(place)
@@ -251,7 +255,7 @@ export class SecretUses {
 /** For a sentence: `the connection "shop" and the worker "prices"`. */
 const WORDS: Readonly<Record<UseOf, string>> = {
   connection: 'the connection', worker: 'the worker', mcp: 'the MCP server', site: 'the sign-in on a site of the connection', other_agent: 'the other agent', model: 'the connection to models', channel: 'the channel',
-  event_address: 'the address for events', memory: 'the memory service', start: 'the start', check: 'the check',
+  event_address: 'the address for events', memory: 'the memory service', start: 'the start', check: 'the check', report: 'the report',
 }
 export function inWords(uses: ReadonlyArray<Pick<SecretUse, 'of' | 'name'>>, most = 5): string {
   const all = [...new Set(uses.map(({ of, name }) => `${WORDS[of]} "${name}"`))]

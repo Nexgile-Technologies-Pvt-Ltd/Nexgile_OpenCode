@@ -363,6 +363,7 @@ const SAMPLES: Record<SettingOfPages, { key?: string; value: unknown }> = {
   observationDays: { value: 30 },
   pageOwners: { value: ['finance-lead'] },
   parts: { key: 'outside_index', value: true },
+  reports: { key: 'each-monday', value: { what: { time: 'last_week', beside: 'before', by: 'cost_centre', then: 'agent' }, each: 'monday', at: '07:00', to: { by: 'email', roles: ['administrator'], as: 'xlsx', language: 'en' } } },
   quality: { key: 'clerk', value: { package: 'help-desk', agent: 'clerk', judges: [{ ready: 'tone', version: 1 }], percent: 5, atMost: 20, money: '1.00' } },
   qualityRounds: { value: { money: '2.50' } },
   runQuestions: { value: { model: 'main', money: '0.50' } },

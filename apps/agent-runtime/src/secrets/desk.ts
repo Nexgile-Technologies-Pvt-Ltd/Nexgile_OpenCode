@@ -7,6 +7,7 @@ import type { SettingAnswer, SettingsDesk } from '@nexgile/agent-runtime/area-se
 import { lookAtSecret, mayGoOn, ownParts, secretText } from '@nexgile/agent-runtime/connectors'
 import type { Clock, Json, JsonObject } from '@nexgile/agent-runtime/contracts'
 import { type AddressDesk, type EventAddress, secretOfForm, wrongSecret } from '@nexgile/agent-runtime/event-addresses'
+import { keyOfSecret } from '@nexgile/agent-runtime/triggers'
 import { type ConnectionSettings as ModelConnection, problemOfKey } from '@nexgile/agent-runtime/models'
 import { addAreaEvent, type RuntimeKeys } from '@nexgile/agent-runtime/record'
 import {
@@ -140,7 +141,7 @@ export class SecretDesk {
 
   /** Whether this place takes the value of before too, as long as that one goes on. An account often has one password alone, and a model or a bot is asked with one key. */
   takesOld(areaId: string, { of, name, part }: SecretUse): boolean {
-    if (of === 'start' || of === 'event_address' || part?.startsWith(EVENT_SECRET)) return true
+    if (of === 'start' || of === 'event_address' || of === 'report' || part?.startsWith(EVENT_SECRET)) return true
     if (part !== null || !['connection', 'mcp', 'other_agent'].includes(of)) return false
     const connection = this.options.now.of(areaId).all.find((one) => one.name === name)
     return connection !== undefined && mayGoOn(connection)
@@ -358,6 +359,7 @@ export class SecretDesk {
         return problem ? `It ${problem}.` : null
       }
       case 'memory': return null
+      case 'report': return keyOfSecret(value) === null ? 'Whoever sees one call could find it out by trying: it needs at least 24 bytes.' : null
       default: {
         const connection = now.of(areaId).all.find((one) => one.name === name)
         if (!connection) return NO_PLACE

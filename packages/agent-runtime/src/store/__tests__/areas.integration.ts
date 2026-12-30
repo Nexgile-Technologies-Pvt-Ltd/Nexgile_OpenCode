@@ -205,6 +205,8 @@ const ASKED_RUNS = { id: 'question-of-sales', personId: PERSON, day: '2026-12-04
 const ALERT: store.AlertTimeRow = {
   id: 'alert-of-sales', alert: 'orders-away', about: { connection: 'orders' }, asked: {}, found: {}, since: at, seenAt: at, openedAt: at, fineSince: null, calmMinutes: 5, telling: 1, againAt: at, takenBy: PERSON, takenAt: at, overAt: null, overWhy: null, endTold: false,
 }
+const REPORT_TIME: store.UseReportTime = { report: 'week', line: '0 7 * * 1 Europe/Berlin', nextAt: new Date('2030-01-07') }
+const REPORT_SEND: store.NewUseSend = { id: 'send-of-report', report: 'week', dueAt: new Date('2030-01-07'), by: 'email', personId: PERSON, target: '', at }
 const ALERT_MESSAGE: store.NewAlertMessage = { id: 'message-of-alert', timeId: ALERT.id, kind: 'open', telling: 1, way: 'email:1', place: 0, by: 'email', target: '', personId: PERSON, says: {}, at }
 const ALERT_SECRET = { alert: ALERT.alert, way: 'webhook:1' }
 const WAITS_AFTER_RESTORE: store.RecoveryQuestion = { questionId: 'question', recoveryId: 'recovery', saw: 'not_there', action: 'book-refund' }
@@ -1583,6 +1585,17 @@ const ATTEMPTS: Record<string, { call(tx: AreaTx, ids: Ids): Promise<unknown>; a
   listToldAlerts: { call: (tx) => store.listToldAlerts(tx, { id: ALERT.id }), answer: [] },
   listLastAlerts: { call: (tx) => store.listLastAlerts(tx), answer: new Map() },
   deleteOldAlerts: { call: (tx) => store.deleteOldAlerts(tx, { before: new Date('2100-01-01'), now: new Date('2100-01-01') }), answer: 0 },
+  // use-sends.ts: `sales` has a report of the same name, which waits to go out
+  listUseReportTimes: { call: (tx) => store.listUseReportTimes(tx), answer: [] },
+  planUseReport: { call: (tx) => store.planUseReport(tx, { ...REPORT_TIME, nextAt: new Date('2031-01-01') }, REPORT_TIME), answer: false },
+  dropUseReportTimes: { call: (tx) => store.dropUseReportTimes(tx, [REPORT_TIME.report]), answer: undefined },
+  addUseSends: { call: (tx) => store.addUseSends(tx, [{ ...REPORT_SEND, id: 'mine' }]), answer: 1 },
+  takeUseSends: { call: (tx) => store.takeUseSends(tx, { now: new Date('2031-01-01'), until: new Date('2031-01-02'), limit: 10 }).then((all) => all.map(({ id }) => id)), answer: ['mine'] },
+  endUseSend: { call: (tx) => store.endUseSend(tx, REPORT_SEND.id, 'sent', { status: 200, code: null }, at), answer: false },
+  delayUseSend: { call: (tx) => store.delayUseSend(tx, REPORT_SEND.id, { status: 500, code: 'answer' }, at), answer: undefined },
+  isUseSendLeft: { call: (tx) => store.isUseSendLeft(tx, { ...REPORT_SEND, dueAt: new Date('2031-01-06') }), answer: false },
+  listLastUseSends: { call: (tx) => store.listLastUseSends(tx).then((all) => all.map(({ id }) => id)), answer: ['mine'] },
+  deleteOldUseSends: { call: (tx) => store.deleteOldUseSends(tx, new Date('2100-01-01')), answer: 0 },
   nextAlertSecret: { call: (tx) => store.nextAlertSecret(tx, ALERT_SECRET.alert, ALERT_SECRET.way), answer: 1 },
   putAlertSecret: { call: (tx) => store.putAlertSecret(tx, { ...ALERT_SECRET, number: 1, sealed: OTHER, by: PERSON, at, oldUntil: null }), answer: undefined },
   getAlertSecrets: { call: (tx) => store.getAlertSecrets(tx, ALERT_SECRET.alert, ALERT_SECRET.way, at), answer: [] },
@@ -2600,6 +2613,8 @@ beforeAll(async () => {
     for (const time of [ALERT, { ...ALERT, id: 'over-there', alert: 'over-there', overAt: at, overWhy: 'fine' as const, endTold: true }, { ...ALERT, id: 'near-there', alert: 'near-there', openedAt: null }]) await store.putAlertTime(tx, time)
     await store.takeAlert(tx, ALERT.id, { by: GONE, at })
     await store.addAlertMessages(tx, [ALERT_MESSAGE])
+    await store.planUseReport(tx, REPORT_TIME, null)
+    await store.addUseSends(tx, [REPORT_SEND])
     await store.putAlertSecret(tx, { ...ALERT_SECRET, number: 1, sealed: SEALED, by: PERSON, at, oldUntil: null })
     await store.takeAlertLook(tx, TESTED.connection, { now: at, next: at })
     await store.addWebhookCalls(tx, [{ ...WAITING_CALL, runId, number: 1, event: 'run.done', at }, { id: 'sent-call', webhookId: HOST.id, runId, number: 1, event: 'run.done', at }])

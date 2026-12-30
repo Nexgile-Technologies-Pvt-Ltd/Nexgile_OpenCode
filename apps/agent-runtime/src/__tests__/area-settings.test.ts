@@ -102,6 +102,7 @@ describe('the kinds', () => {
     observationDays: [1, 36_500],
     pageOwners: [[], ['finance-lead', 'it']],
     parts: [true, false],
+    reports: [{ what: { time: 'last_week', beside: 'before', by: 'cost_centre', then: 'agent' }, each: 'monday', at: '07:00', to: { by: 'email', roles: ['administrator'], as: 'xlsx', language: 'en' } }, { title: 'For finance', what: { time: 'last_month', by: 'cost_centre' }, each: 'month', at: '06:30', to: { by: 'webhook', address: 'https://erp.example.com/agents', secret: { named: 'erp' } }, on: false }],
     quality: [{ package: 'help-desk', agent: 'clerk', judges: [{ judge: 'polite' }, { ready: 'tone', version: 1 }], percent: 5, atLeast: 20, atMost: 200, money: '1.00', warnUnder: 4 }, { package: 'help-desk', agent: 'clerk', judges: [{ judge: 'polite' }], percent: 100, atMost: 1, money: '0.01' }],
     qualityRounds: [{}, { money: '0.50' }],
     runQuestions: [{}, { model: 'fast', money: '0.50' }],

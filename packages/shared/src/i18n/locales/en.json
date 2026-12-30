@@ -53297,6 +53297,7 @@
   "studio.runtimes.trouble.release.revoked": "A release was revoked",
   "studio.runtimes.trouble.release.taken_back": "A release was taken back in Studio",
   "studio.runtimes.trouble.release.tests": "The tests of an active release are not good",
+  "studio.runtimes.trouble.report.not_sent": "A report of the use did not reach everybody",
   "studio.runtimes.trouble.rules.not_held": "A rule of the organization does not hold here",
   "studio.runtimes.trouble.rules.not_held_personalSpace": "Some of the content rules from Studio do not hold there",
   "studio.runtimes.trouble.rules.not_taken": "A new version of the organization's rules did not come in",

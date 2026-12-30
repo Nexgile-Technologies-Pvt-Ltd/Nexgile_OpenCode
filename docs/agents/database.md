@@ -184,6 +184,8 @@ An area is a part of the company with its own agents, people, connections and li
 | `alert_messages` | Whom each of them told, by which way, how often it was tried, and what came back | Program | With its alert |
 | `alert_secrets` | What signs the calls of an alert, or the address that a chat has given, encrypted | Administrators | Until no way of an alert needs it, and one of before for a day |
 | `alert_rounds`, `alert_looks` | When somebody looked at the alerts of an area for the last time, and when a connection is asked again. So several programs do not do the same | Program | Always |
+| `use_report_times` | When a [report of the use that goes out by itself](usage.md#reports-by-themselves) is due the next time, and by which times that was planned | Program | As long as the settings name the report |
+| `use_report_sends` | Whom each of them went to, and when: which person or address, for which days, how often it was tried, and what came back. No content | Program | 400 days |
 | `run_questions` | What somebody has [asked about the runs](run-questions.md), what was looked up for it, and the answer: encrypted, beside when, whether it is over, how many calls of a model it took and what it cost | Whoever asks | Until midnight in the area, or until they delete it |
 | `run_question_costs` | What the answers of a day have cost together, with what is set aside for calls that are on their way | Program | 400 days |
 | `decisions` | What a person answered, in which role, in which chat program (none: in the Console), and the text that they saw | Inbox, **only added** | With their run |

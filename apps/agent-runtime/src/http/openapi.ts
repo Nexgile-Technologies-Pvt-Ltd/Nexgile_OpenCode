@@ -74,6 +74,12 @@ function errorsOf(route: Route): HttpErrorCode[] {
   return [...codes, ...(route.errors ?? []), 'internal', 'unavailable']
 }
 
+/** The example of a route is its first answer. Another status with another answer, such as "it is being made", has none. */
+export const answersWithExample = (json: Readonly<Record<string, z.ZodType>>): Array<[status: string, schema: z.ZodType]> => {
+  const all = Object.entries(json)
+  return all.filter(([, schema]) => schema === all[0]![1])
+}
+
 export function openApi(routes: readonly Route[]): JsonSchema {
   const paths: Record<string, Record<string, JsonSchema>> = {}
   for (const route of routes) {
@@ -86,7 +92,8 @@ export function openApi(routes: readonly Route[]): JsonSchema {
     else if ('own' in answer) {
       if (!answer.json) responses[String(answer.status ?? 200)] = { description: answer.own }
       for (const [status, description] of Object.entries(answer.or ?? {})) responses[status] = { description }
-      for (const [status, schema] of Object.entries(answer.json ?? {})) responses[status] = { description: answer.own, content: { 'application/json': { schema: schemaOf(schema, 'output'), ...shown(example?.answer) } } }
+      const hasExample = new Set(answersWithExample(answer.json ?? {}).map(([status]) => status))
+      for (const [status, schema] of Object.entries(answer.json ?? {})) responses[status] = { description: answer.own, content: { 'application/json': { schema: schemaOf(schema, 'output'), ...(hasExample.has(status) && shown(example?.answer)) } } }
     }
     else responses[String(route.status ?? 200)] = { description: 'Done', content: { 'application/json': { schema: schemaOf(answer, 'output'), ...shown(example?.answer) } } }
     const error = route.errorsAs === 'json-rpc' ? 'RpcError' : 'Error'

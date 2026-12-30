@@ -2,7 +2,7 @@
 import { isDeepStrictEqual } from 'node:util'
 import { kindOf, LiveSettings, type NamedKind, type SettingKind, SettingsDesk, withChange, withoutChange } from '@nexgile/agent-runtime/area-settings'
 import type { Clock, ServiceState } from '@nexgile/agent-runtime/contracts'
-import type { Store } from '@nexgile/agent-runtime/store'
+import { listPeopleFor, type Store } from '@nexgile/agent-runtime/store'
 import type { StudioRules } from '@nexgile/agent-runtime/studio-link'
 import type { AroundConnections, ServerRules } from './area-settings/connections.ts'
 import type { AroundAddresses } from './area-settings/event-addresses.ts'
@@ -46,7 +46,8 @@ const USED_BY: Readonly<Partial<Record<SettingOfPages, AreaFeature>>> = { budget
 
 export async function createAreaSettings({ settings, store, clock, log, serverRules, studioRules, above, connections, schedules, eventAddresses, memoryAbove, aroundParts }: { settings: Settings; store: Store; clock: Clock; log: Log; /** Which addresses a page may name. */ serverRules?: ServerRules; /** What the units in Studio say about the content checks (ORG-3). */ studioRules?: Pick<StudioRules, 'contentOf' | 'onChange'>; /** The rules of the organisation (SAF-1). */ above?: (name: string, value: unknown) => unknown; /** What is around the connections. */ connections?: AroundConnections; schedules?: AroundSchedules; eventAddresses?: AroundAddresses; /** Which memory services the rules of the organisation allow. */ memoryAbove?: OrganizationAbove; aroundParts?: AroundNewParts }, everyMs = LOOK_EVERY_MS): Promise<AreaSettingsInProgram> {
   const parts = partsNow(settings)
-  const kindsFor = (of: Settings, now: PartsNow, around?: AroundParts) => areaSettingKinds(of, clock, serverRules, studioRules, connections, schedules, eventAddresses, memoryAbove, { now, ...(around && { around }) })
+  const peopleFor: AroundConnections['peopleFor'] = (area, who) => store.inArea(area, (tx) => listPeopleFor(tx, who), 'settings.people')
+  const kindsFor = (of: Settings, now: PartsNow, around?: AroundParts) => areaSettingKinds(of, clock, serverRules, studioRules, { ...connections, peopleFor }, schedules, eventAddresses, memoryAbove, { now, ...(around && { around }) })
   const byId = new Map(settings.areas.map((area) => [area.id, area]))
   const needsTwo = (area: string, name: string): boolean => hasName(byId.get(area)?.twoPeople ?? [], name)
   /** The kinds of an area that has only these parts, and whether anything works with a value of one of them then. */

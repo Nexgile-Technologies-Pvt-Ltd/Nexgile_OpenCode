@@ -45,6 +45,7 @@ alerts.told GET /api/v1/areas/{area}/told-alerts
 alerts.told_one GET /api/v1/areas/{area}/told-alerts/{id}
 usage.get GET /api/v1/areas/{area}/usage
 usage.report GET /api/v1/areas/{area}/usage/report
+usage.planned GET /api/v1/areas/{area}/usage/planned
 quality.list GET /api/v1/areas/{area}/quality
 quality.days GET /api/v1/areas/{area}/quality/days
 quality.runs GET /api/v1/areas/{area}/quality/runs

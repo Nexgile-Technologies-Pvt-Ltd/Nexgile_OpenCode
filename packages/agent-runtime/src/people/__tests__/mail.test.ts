@@ -170,6 +170,10 @@ test('a mailer that writes files, for a machine without a mail server', async ()
     for (let i = 0; i < 2; i++) await mailer.send({ id: 'one', to: 'mia@acme.test', subject: 'Hello', text: 'Text' })
     expect(await readdir(join(folder, 'mail'))).toEqual(['one.txt'])
     expect(await readFile(join(folder, 'mail', 'one.txt'), 'utf8')).toBe('To: mia@acme.test\nSubject: Hello\n\nText')
+    // its files lie beside it, and a name is no way out of the folder
+    await mailer.send({ id: 'two', to: 'mia@acme.test', subject: 'Hello', text: 'Text', files: [{ name: '../../use.csv', type: 'text/csv', bytes: new TextEncoder().encode('a,b') }] })
+    expect((await readdir(join(folder, 'mail'))).toSorted()).toEqual(['one.txt', 'two-use.csv', 'two.txt'])
+    expect(await readFile(join(folder, 'mail', 'two-use.csv'), 'utf8')).toBe('a,b')
   } finally {
     await rm(folder, { recursive: true })
   }
@@ -201,6 +205,29 @@ describe('a mail server', () => {
     expect(received).toContain('To: mia@acme.test')
     expect(received).toContain('Content-Type: text/plain; charset=utf-8')
     expect(received).not.toContain('text/html')
+  })
+
+  test('takes a mail with files: each has its name, its kind and every byte', async () => {
+    const bytes = Uint8Array.from({ length: 5000 }, (_, i) => (i * 31) % 256)
+    const mailer = mailerOf()
+    try {
+      // a part of a larger buffer, as a file is that was cut out of one
+      await mailer.send({ id: 'n-2', to: 'mia@acme.test', subject: 'Use by agent', text: 'Its lines are in the file.', files: [
+        { name: 'use of Köln.xlsx', type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet', bytes: bytes.subarray(1000, 4000) }, { name: 'use.csv', type: 'text/csv; charset=utf-8', bytes: new TextEncoder().encode('a;ä\r\n') },
+      ] })
+    } finally {
+      await mailer.close()
+    }
+    const received = server.mails.join()
+    expect(received).toContain('Content-Type: multipart/mixed')
+    expect(received).toContain('Message-ID: <n-2@example.com>')
+    const parts = received.split(/\r\n--[-=\w]+(?:--)?/).slice(1).map((part) => {
+      const [head, ...body] = part.trim().split('\r\n\r\n')
+      return { head: head!.replaceAll(/\r\n\s+/g, ' '), body: body.join('\r\n\r\n') }
+    }).filter(({ head }) => head.includes('Content-Disposition: attachment'))
+    expect(parts.map(({ head }) => /filename\S*=(.*)$/m.exec(head)![1])).toEqual([expect.stringContaining('K%C3%B6ln'), 'use.csv'])
+    expect(parts[0]!.head).toContain('spreadsheetml.sheet')
+    expect(Buffer.from(parts[0]!.body, 'base64').equals(Buffer.from(bytes.subarray(1000, 4000)))).toBe(true)
   })
 
   test('says no for ever, or not now, or nothing at all; no address is in the error', async () => {

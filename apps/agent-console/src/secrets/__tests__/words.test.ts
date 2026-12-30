@@ -30,12 +30,12 @@ describe('the places that use one', () => {
     expect(countWords(t, [use('connection', 'connections.a'), use('connection', 'connections.b'), use('worker', 'connections.c#key-1'), use('worker', 'connections.c#key-2')])).toBe('2 connections, 1 worker')
   })
   test('each kind that has a page leads there, and only whoever may open it', () => {
-    const features = ['connections', 'mcp', 'a2a', 'models', 'channels', 'event_addresses', 'memory', 'settings']
+    const features = ['connections', 'mcp', 'a2a', 'models', 'channels', 'event_addresses', 'memory', 'settings', 'usage']
     const area = { id: 'finance', roles: ['administrator'], features } as unknown as Parameters<typeof pageOf>[0]
     const at = Object.fromEntries(USES_OF.map((of) => [of, pageOf(area, use(of))]))
     expect(at).toEqual({
       connection: 'areas/finance/connections/all/shop', worker: 'areas/finance/connections/all/shop', site: 'areas/finance/connections/all/shop', mcp: 'areas/finance/connections/shop', other_agent: 'areas/finance/connections/a2a/shop',
-      model: 'areas/finance/models', channel: 'areas/finance/channels?open=shop', event_address: 'areas/finance/starts/systems?open=shop', memory: 'areas/finance/memory/where',
+      model: 'areas/finance/models', channel: 'areas/finance/channels?open=shop', event_address: 'areas/finance/starts/systems?open=shop', memory: 'areas/finance/memory/where', report: 'areas/finance/cost',
       // they stand in the settings file alone
       start: null, check: null,
     })

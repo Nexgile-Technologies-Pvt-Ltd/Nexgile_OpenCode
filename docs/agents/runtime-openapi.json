@@ -9579,7 +9579,8 @@
                                     "event_address",
                                     "memory",
                                     "start",
-                                    "check"
+                                    "check",
+                                    "report"
                                   ]
                                 },
                                 "title": {
@@ -10933,7 +10934,8 @@
                               "event_address",
                               "memory",
                               "start",
-                              "check"
+                              "check",
+                              "report"
                             ]
                           },
                           "title": {
@@ -36366,153 +36368,6 @@
                     "message"
                   ],
                   "additionalProperties": false
-                },
-                "example": {
-                  "days": {
-                    "from": "2026-07-01",
-                    "to": "2026-09-30"
-                  },
-                  "beside": {
-                    "kind": "before",
-                    "days": {
-                      "from": "2026-04-01",
-                      "to": "2026-06-30"
-                    },
-                    "isKnown": true
-                  },
-                  "by": "cost_centre",
-                  "then": "agent",
-                  "columns": [
-                    "runs",
-                    "talks",
-                    "people",
-                    "tokens",
-                    "cost",
-                    "middle_time",
-                    "failed",
-                    "waited",
-                    "time_saved"
-                  ],
-                  "timeZone": "Europe/Berlin",
-                  "today": "2026-12-30",
-                  "currency": "USD",
-                  "keptFrom": "2024-12-01",
-                  "isCut": false,
-                  "isComplete": true,
-                  "thinkingSince": null,
-                  "hasSaves": true,
-                  "people": "named",
-                  "madeAt": "2026-12-30T09:00:00.000Z",
-                  "total": {
-                    "runs": 5300,
-                    "people": 198,
-                    "costUsd": "190.2",
-                    "calls": 12400,
-                    "callsWithoutPrice": 0,
-                    "tokensIn": 19100000,
-                    "tokensCached": 7300000,
-                    "tokensOut": 2300000,
-                    "tokensThinking": 610000,
-                    "tools": 14020,
-                    "ofRuns": {
-                      "all": 5410,
-                      "talks": 2904,
-                      "failed": 49,
-                      "waited": 325,
-                      "worked": {
-                        "runs": 5402,
-                        "middle": 2800,
-                        "mean": 3610,
-                        "p95": 9200
-                      },
-                      "savedMinutes": 24600
-                    },
-                    "firstWord": null,
-                    "score": null,
-                    "before": {
-                      "costUsd": "182.9",
-                      "runs": 4730
-                    }
-                  },
-                  "lines": [
-                    {
-                      "about": {
-                        "by": "cost_centre",
-                        "costCentre": "4100",
-                        "title": "Service"
-                      },
-                      "runs": 5300,
-                      "people": 198,
-                      "costUsd": "190.2",
-                      "calls": 12400,
-                      "callsWithoutPrice": 0,
-                      "tokensIn": 19100000,
-                      "tokensCached": 7300000,
-                      "tokensOut": 2300000,
-                      "tokensThinking": 610000,
-                      "tools": 14020,
-                      "ofRuns": {
-                        "all": 5410,
-                        "talks": 2904,
-                        "failed": 49,
-                        "waited": 325,
-                        "worked": {
-                          "runs": 5402,
-                          "middle": 2800,
-                          "mean": 3610,
-                          "p95": 9200
-                        },
-                        "savedMinutes": 24600
-                      },
-                      "firstWord": null,
-                      "score": null,
-                      "before": {
-                        "costUsd": "182.9",
-                        "runs": 4730
-                      },
-                      "lines": [
-                        {
-                          "about": {
-                            "by": "agent",
-                            "package": "helpdesk",
-                            "agent": "answers",
-                            "title": "Help desk"
-                          },
-                          "runs": 5300,
-                          "people": 198,
-                          "costUsd": "190.2",
-                          "calls": 12400,
-                          "callsWithoutPrice": 0,
-                          "tokensIn": 19100000,
-                          "tokensCached": 7300000,
-                          "tokensOut": 2300000,
-                          "tokensThinking": 610000,
-                          "tools": 14020,
-                          "ofRuns": {
-                            "all": 5410,
-                            "talks": 2904,
-                            "failed": 49,
-                            "waited": 325,
-                            "worked": {
-                              "runs": 5402,
-                              "middle": 2800,
-                              "mean": 3610,
-                              "p95": 9200
-                            },
-                            "savedMinutes": 24600
-                          },
-                          "firstWord": null,
-                          "score": null,
-                          "before": {
-                            "costUsd": "182.9",
-                            "runs": 4730
-                          }
-                        }
-                      ],
-                      "more": 0
-                    }
-                  ],
-                  "more": 0
                 }
               }
             }
@@ -36610,6 +36465,581 @@
           "builder",
           "operator",
           "auditor",
+          "administrator"
+        ],
+        "x-feature": "usage"
+      }
+    },
+    "/api/v1/areas/{area}/usage/planned": {
+      "get": {
+        "operationId": "usage.planned",
+        "summary": "The reports of the use that go out by themselves, each Monday or on the first of a month: what stands in each one, when it is due next, to whom it goes, and what became of the last one. A report is a setting of the area, `reports.<name>`. An administrator or an auditor sees the people, everybody else how many they are.",
+        "description": "Needs the role builder or operator or auditor or administrator in the area. Also with the access key of the role costs, which can do nothing else. Only where the area has the part \"usage\" switched on; else there is nothing at this address (404).",
+        "parameters": [
+          {
+            "name": "area",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Done",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "timeZone": {
+                      "type": "string"
+                    },
+                    "sendsMail": {
+                      "type": "boolean"
+                    },
+                    "canChange": {
+                      "type": "boolean"
+                    },
+                    "locked": {
+                      "type": "boolean"
+                    },
+                    "twoPeople": {
+                      "type": "boolean"
+                    },
+                    "reports": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "properties": {
+                          "report": {
+                            "type": "string"
+                          },
+                          "rule": {
+                            "type": "object",
+                            "propertyNames": {
+                              "type": "string"
+                            },
+                            "additionalProperties": {}
+                          },
+                          "people": {
+                            "anyOf": [
+                              {
+                                "type": "integer",
+                                "minimum": -9007199254740991,
+                                "maximum": 9007199254740991
+                              },
+                              {
+                                "type": "null"
+                              }
+                            ]
+                          },
+                          "leftOut": {
+                            "type": "integer",
+                            "minimum": -9007199254740991,
+                            "maximum": 9007199254740991
+                          },
+                          "from": {
+                            "type": "string",
+                            "enum": [
+                              "file",
+                              "page"
+                            ]
+                          },
+                          "change": {
+                            "anyOf": [
+                              {
+                                "type": "integer",
+                                "minimum": -9007199254740991,
+                                "maximum": 9007199254740991
+                              },
+                              {
+                                "type": "null"
+                              }
+                            ]
+                          },
+                          "locked": {
+                            "type": "boolean"
+                          },
+                          "twoPeople": {
+                            "type": "boolean"
+                          },
+                          "nextAt": {
+                            "anyOf": [
+                              {
+                                "type": "string",
+                                "format": "date-time",
+                                "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$"
+                              },
+                              {
+                                "type": "null"
+                              }
+                            ]
+                          },
+                          "last": {
+                            "anyOf": [
+                              {
+                                "type": "object",
+                                "properties": {
+                                  "dueAt": {
+                                    "type": "string",
+                                    "format": "date-time",
+                                    "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$"
+                                  },
+                                  "days": {
+                                    "anyOf": [
+                                      {
+                                        "type": "object",
+                                        "properties": {
+                                          "from": {
+                                            "type": "string"
+                                          },
+                                          "to": {
+                                            "type": "string"
+                                          }
+                                        },
+                                        "required": [
+                                          "from",
+                                          "to"
+                                        ],
+                                        "additionalProperties": false
+                                      },
+                                      {
+                                        "type": "null"
+                                      }
+                                    ]
+                                  },
+                                  "sent": {
+                                    "type": "integer",
+                                    "minimum": -9007199254740991,
+                                    "maximum": 9007199254740991
+                                  },
+                                  "waits": {
+                                    "type": "integer",
+                                    "minimum": -9007199254740991,
+                                    "maximum": 9007199254740991
+                                  },
+                                  "failed": {
+                                    "type": "integer",
+                                    "minimum": -9007199254740991,
+                                    "maximum": 9007199254740991
+                                  },
+                                  "leftOut": {
+                                    "type": "integer",
+                                    "minimum": -9007199254740991,
+                                    "maximum": 9007199254740991
+                                  },
+                                  "others": {
+                                    "type": "array",
+                                    "items": {
+                                      "type": "object",
+                                      "properties": {
+                                        "id": {
+                                          "type": "string",
+                                          "minLength": 1,
+                                          "maxLength": 200,
+                                          "pattern": "^[^\\p{Cc}\\p{Cs}]*$"
+                                        },
+                                        "person": {
+                                          "anyOf": [
+                                            {
+                                              "type": "object",
+                                              "properties": {
+                                                "id": {
+                                                  "type": "string"
+                                                },
+                                                "name": {
+                                                  "type": [
+                                                    "string",
+                                                    "null"
+                                                  ]
+                                                }
+                                              },
+                                              "required": [
+                                                "id",
+                                                "name"
+                                              ],
+                                              "additionalProperties": false
+                                            },
+                                            {
+                                              "type": "null"
+                                            }
+                                          ]
+                                        },
+                                        "state": {
+                                          "type": "string",
+                                          "enum": [
+                                            "waits",
+                                            "failed",
+                                            "left_out"
+                                          ]
+                                        },
+                                        "tries": {
+                                          "type": "integer",
+                                          "minimum": -9007199254740991,
+                                          "maximum": 9007199254740991
+                                        },
+                                        "nextAt": {
+                                          "anyOf": [
+                                            {
+                                              "type": "string",
+                                              "format": "date-time",
+                                              "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$"
+                                            },
+                                            {
+                                              "type": "null"
+                                            }
+                                          ]
+                                        },
+                                        "status": {
+                                          "anyOf": [
+                                            {
+                                              "type": "integer",
+                                              "minimum": -9007199254740991,
+                                              "maximum": 9007199254740991
+                                            },
+                                            {
+                                              "type": "null"
+                                            }
+                                          ]
+                                        },
+                                        "code": {
+                                          "type": [
+                                            "string",
+                                            "null"
+                                          ]
+                                        },
+                                        "problem": {
+                                          "type": [
+                                            "string",
+                                            "null"
+                                          ]
+                                        }
+                                      },
+                                      "required": [
+                                        "id",
+                                        "person",
+                                        "state",
+                                        "tries",
+                                        "nextAt",
+                                        "status",
+                                        "code",
+                                        "problem"
+                                      ],
+                                      "additionalProperties": false
+                                    }
+                                  }
+                                },
+                                "required": [
+                                  "dueAt",
+                                  "days",
+                                  "sent",
+                                  "waits",
+                                  "failed",
+                                  "leftOut",
+                                  "others"
+                                ],
+                                "additionalProperties": false
+                              },
+                              {
+                                "type": "null"
+                              }
+                            ]
+                          },
+                          "isFailing": {
+                            "type": "boolean"
+                          }
+                        },
+                        "required": [
+                          "report",
+                          "rule",
+                          "people",
+                          "leftOut",
+                          "from",
+                          "change",
+                          "locked",
+                          "twoPeople",
+                          "nextAt",
+                          "last",
+                          "isFailing"
+                        ],
+                        "additionalProperties": false
+                      }
+                    }
+                  },
+                  "required": [
+                    "timeZone",
+                    "sendsMail",
+                    "canChange",
+                    "locked",
+                    "twoPeople",
+                    "reports"
+                  ],
+                  "additionalProperties": false
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "not_signed_in",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "forbidden",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "not_found",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "too_many",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "internal",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "unavailable",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "session": []
+          },
+          {
+            "accessKey": []
+          }
+        ],
+        "x-roles": [
+          "builder",
+          "operator",
+          "auditor",
+          "administrator"
+        ],
+        "x-feature": "usage"
+      }
+    },
+    "/api/v1/areas/{area}/usage/planned/{report}/send": {
+      "post": {
+        "operationId": "usage.send_planned",
+        "summary": "Makes this report as it would be now, sends it and waits for the answer, also one that nobody has saved yet. By email it goes to whoever asks for it, and to nobody else. A program gets it with `isTest`.",
+        "description": "Needs the role administrator in the area. Not with an access key. Only where the area has the part \"usage\" switched on; else there is nothing at this address (404).",
+        "parameters": [
+          {
+            "name": "area",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "report",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "pattern": "^[a-z0-9][a-z0-9-]{0,63}$"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "rule": {
+                    "type": "object",
+                    "propertyNames": {
+                      "type": "string"
+                    },
+                    "additionalProperties": {}
+                  }
+                },
+                "required": [
+                  "rule"
+                ],
+                "additionalProperties": false
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Done",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "ok": {
+                      "type": "boolean"
+                    },
+                    "status": {
+                      "anyOf": [
+                        {
+                          "type": "integer",
+                          "minimum": -9007199254740991,
+                          "maximum": 9007199254740991
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
+                    },
+                    "code": {
+                      "type": [
+                        "string",
+                        "null"
+                      ]
+                    },
+                    "problem": {
+                      "type": [
+                        "string",
+                        "null"
+                      ]
+                    }
+                  },
+                  "required": [
+                    "ok",
+                    "status",
+                    "code",
+                    "problem"
+                  ],
+                  "additionalProperties": false
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "bad_request",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "not_signed_in",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "forbidden",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "not_found",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "413": {
+            "description": "too_large",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "415": {
+            "description": "wrong_type",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "internal",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "unavailable",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "session": []
+          }
+        ],
+        "x-roles": [
           "administrator"
         ],
         "x-feature": "usage"
