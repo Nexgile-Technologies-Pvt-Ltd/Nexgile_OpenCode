@@ -27,7 +27,7 @@ const ofTheBot = new Set(['packages/agent-runtime/src/channels/words.ts', 'apps/
 const withValues = [...all].filter((text) => text.includes('…') && text.replaceAll(/[^a-z]/g, '').length >= 8)
   .map((text) => new RegExp(`^${text.split('…').map((part) => part.replaceAll(/[\\^$.*+?()[\]{}|]/g, String.raw`\$&`)).join('.+')}$`))
 /** The first words of a long one: "Start with the example “{{title}}”". */
-const begins = (name: string) => name.split(' ').length > 2 && [...all].some((text) => text.startsWith(form(name)) && /^(?: ?[“"…(]|[.,:] )/.test(text.slice(form(name).length)))
+const begins = (name: string) => name.split(' ').length > 2 && [...all].some((text) => text.startsWith(form(name)) && /^(?: ?[“"…(]|[.,:](?: |$))/.test(text.slice(form(name).length)))
 /** "Settings → Data" is two names. */
 const isThere = (name: string) => name.split(' → ').every((one) => isInTheProduct(one) || ofTheBot.has(one) || begins(one) || withValues.some((text) => text.test(form(one))))
 
