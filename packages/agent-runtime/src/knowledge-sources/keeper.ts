@@ -11,9 +11,9 @@ import type { Clock } from '../contracts/index.ts'
 import type { Files } from '../files/index.ts'
 import type { Fetch, InsideRules } from '../http/index.ts'
 import { whileHeld } from '../knowledge-bases/held.ts'
-import { filesWithOldRights, getArea, getSource, holdReading, letGoReadings, listOtherTimeZones, newHolder, openReading, type ReadingRow, setNextReading, setOldRights, type SourceRow, type Store, takeDueSources, takeOldRights, takeReading } from '../store/index.ts'
+import { filesWithOldRights, getArea, getSource, holdReading, isDown, letGoReadings, listOtherTimeZones, newHolder, openReading, type ReadingRow, restReading, setNextReading, setOldRights, type SourceRow, type Store, takeDueSources, takeOldRights, takeReading } from '../store/index.ts'
 import { nextTime } from '../triggers/schedule.ts'
-import { type Ended, restOrEnd } from './ending.ts'
+import { type Ended, restOrEnd, RESTS_MS } from './ending.ts'
 import { failReading, type Finished, finishReading, madeBySource } from './finish.ts'
 import { Gates } from './gates.ts'
 import { createPageReader, type PageReader } from './page-reader.ts'
@@ -190,6 +190,12 @@ export class SourceKeeper {
           throw err
         }
         this.said(areaId, err, signal)
+        // the disk of the database is full, or it is away: that says nothing about this reading, so none of its rests is used up
+        if (isDown(err)) {
+          const until = new Date(clock.now().getTime() + RESTS_MS[0])
+          await store.inArea(areaId, (tx) => restReading(tx, held, until, [], false), 'sources.rest')
+          return { kind: 'rest', until }
+        }
         return restOrEnd({ store, clock }, work, { why: 'program', aboutWhy: null, ms: null, again: [] })
       }
       let ended = await run().catch(failed)

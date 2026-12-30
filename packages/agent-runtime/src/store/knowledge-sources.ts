@@ -313,10 +313,10 @@ export async function letGoReadings(tx: AreaTx, holder: string, one: Pick<HeldRe
       and (${one === null} or (source_id = ${one?.source ?? null}::uuid and number = ${one?.number ?? null}::int))`
 }
 
-/** The site is left alone until then, and these pages are asked for once more: nobody knows whether they are gone, or only the line. */
-export async function restReading(tx: AreaTx, { source, number, holder }: HeldReading, until: Date, again: readonly string[]): Promise<void> {
+/** The site is left alone until then, and these pages are asked for once more: nobody knows whether they are gone, or only the line. `isCounted`: after some of these the reading is given up. */
+export async function restReading(tx: AreaTx, { source, number, holder }: HeldReading, until: Date, again: readonly string[], isCounted = true): Promise<void> {
   const sql = sqlOf(tx)
-  const rests = await sql`update knowledge_readings set held_by = null, held_until = ${until}, rests = rests + 1 where area_id = ${tx.area} and source_id = ${source}::uuid and number = ${number} and held_by = ${holder} and state = 'open' returning number`
+  const rests = await sql`update knowledge_readings set held_by = null, held_until = ${until}, rests = rests + ${isCounted ? 1 : 0} where area_id = ${tx.area} and source_id = ${source}::uuid and number = ${number} and held_by = ${holder} and state = 'open' returning number`
   if (rests.length > 0) await sql`update knowledge_source_pages set asked = null, said = null where area_id = ${tx.area} and source_id = ${source}::uuid and asked = ${number} and address = any(${words(tx, again)})`
 }
 

@@ -9,7 +9,7 @@ import { RULES } from '../../knowledge-bases/__tests__/world.ts'
 import type { GivenWebsite } from '../index.ts'
 import { createPageReader } from '../page-reader.ts'
 import { whyOfReading } from '../words.ts'
-import { beginPages, getBase, holdReading, isWebPage, restReading, savePage, sourcesNow, takeReading } from '../../store/index.ts'
+import { beginPages, getBase, holdReading, isWebPage, restReading, savePage, sourcesNow, StoreError, takeReading } from '../../store/index.ts'
 import { ADA, AREA, BASE, BRITTA, DAY, EDDIE, NILS, OLGA, SVEN, type SourcesWorld, sourcesWorld } from './world.ts'
 
 let open: SourcesWorld[] = []
@@ -948,6 +948,27 @@ describe('what stands in a page', () => {
     await w.round()
     expect((await w.source(id)).last).toMatchObject({ state: 'done', number: 3 })
     expect((await w.source(id)).failures).toBe(0)
+  }, 60_000)
+
+  test('while the disk of the database is full, a reading looks once a minute, however long that takes, is never given up, and ends when there is room', async () => {
+    const w = await world(small())
+    const { id } = await w.add()
+    const { store } = w.t
+    const full = (area: string, run: Parameters<typeof store.inArea>[1], name: string) => (name === 'sources.page' ? Promise.reject(new StoreError('full', 'made up')) : store.inArea(area, run, name))
+    const without = w.reader({ store: { inArea: full } as typeof store })
+    const signal = new AbortController().signal
+    await without.round(AREA, signal).then(() => expect.unreachable(), (err: Error) => expect(err.message).toBe('made up'))
+    // three rests of another kind are the most that a reading has
+    for (let looks = 0; looks < 6; looks++) {
+      const from = w.clock.now().getTime()
+      await without.round(AREA, signal).catch((err: Error) => expect(err.message).toBe('made up'))
+      const rest = new Date((await w.source(id)).open!.restsUntil!).getTime() - from
+      // the second counted rest is five minutes
+      expect([rest >= 60_000, rest < 120_000]).toEqual([true, true])
+      w.later(rest)
+    }
+    await w.round()
+    expect(await w.source(id)).toMatchObject({ open: null, failures: 0, last: { state: 'done', number: 1 } })
   }, 60_000)
 
   test('a reading whose end cannot be saved is over some time later, and what answered before goes on answering', async () => {
