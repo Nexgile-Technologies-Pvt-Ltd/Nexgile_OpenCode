@@ -36,6 +36,9 @@ export function resolvePiModel(
   return model;
 }
 
+/** The prefixes of Bedrock's inference profiles; `us` first: Pi gives the plain ids its prices and its address. */
+const BEDROCK_GEOGRAPHIES = ['us', 'eu', 'global', 'au', 'jp', 'in'];
+
 function findPiModel(
   modelRegistry: PiModelRegistry,
   modelId: string,
@@ -67,6 +70,14 @@ function findPiModel(
     const addition = findCatalogAddition(piAuthProvider, bareId);
     const sibling = addition && modelRegistry.find(piAuthProvider, addition.sibling);
     if (addition && sibling) return { ...sibling, id: addition.id, name: addition.name };
+    // Pi 1.12 lists some Bedrock models only for a geography (`us.`, `eu.`). A connection without cross-region
+    // inference asks for the plain id: it runs under that id, not as Pi's default in another region.
+    if (piAuthProvider === 'amazon-bedrock') {
+      for (const geography of BEDROCK_GEOGRAPHIES) {
+        const regional = modelRegistry.find(piAuthProvider, `${geography}.${bareId}`);
+        if (regional) return { ...regional, id: bareId, name: regional.name.replace(/ \([A-Za-z]+\)$/, '') };
+      }
+    }
   }
 
   // Fallback: search all available models.

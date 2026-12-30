@@ -121,7 +121,7 @@ export const ARTIFACT_KIT_LIBRARIES = {
   theme: { name: 'Nexgile artifact theme', version: '1.0.0', files: ['artifact-theme.css'], license: 'Apache-2.0' },
   chart: { name: 'Chart.js', version: '4.5.1', files: ['chart.js'], license: 'MIT' },
   mermaid: { name: 'Mermaid', version: '11.10.0', files: ['mermaid.js'], license: 'MIT' },
-  katex: { name: 'KaTeX', version: '0.19.3', files: ['katex.css', 'katex.js', 'katex-auto-render.js'], license: 'MIT' },
+  katex: { name: 'KaTeX', version: '0.16.33', files: ['katex.css', 'katex.js', 'katex-auto-render.js'], license: 'MIT' },
   highlight: { name: 'highlight.js', version: '11.12.0', files: ['highlight.css', 'highlight.js'], license: 'BSD-3-Clause' },
   icons: { name: 'Lucide', version: '0.561.0', files: ['icons.js'], license: 'ISC' },
   behaviour: { name: 'Nexgile UI kit behaviour', version: '1.0.0', files: ['ui.js'], license: 'Apache-2.0' },
