@@ -229,7 +229,7 @@ describe('the page is the one that came of accepting every suggestion', () => {
       const was = await madeTheOldWay(old)
       const is = await created(fresh)
       expect(was.waiting).toBeGreaterThan(0)
-      expect(is).toMatchObject({ withText: true, skipped: was.skipped })
+      expect([is.withText, was.skipped, is.skipped]).toEqual([true, page.leftOut ?? 0, page.leftOut ?? 0])
       expect(is.suggestionIds).toBeUndefined()
       const [a, b] = [await stored(was.created.id), await stored(is.created.id)]
       expect(b!.markdown).toBe(a!.markdown)
