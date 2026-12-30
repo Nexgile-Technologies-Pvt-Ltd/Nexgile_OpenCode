@@ -11,10 +11,12 @@
  * - The rules come late, and not at all: a waiting state, one sentence and **Try again**. Bring this page to the new form, pressed while the
  *   line is gone: one sentence, and what was typed stays.
  * - Two tabs, a reload in the middle and a double press on Insert requirement.
+ * - The sign-in ends while a requirement is written: after the next one the words are there, once, and the requirement gets its number.
  */
 import type { Page } from '@playwright/test'
 import { expectNoSeriousViolations } from '../support/axe.ts'
 import { en } from '../support/session-checks.ts'
+import { signInAs } from '../support/people.ts'
 import { stack } from '../support/stack.ts'
 import { connectModel } from './support/connect-model.ts'
 import { anotherFeature, deep, deepFeature, EDITOR, margin, openFeature, rulesOf, VIEWER } from './support/deep-features.ts'
@@ -328,4 +330,30 @@ test('two tabs, a reload in the middle, and Insert requirement pressed twice', a
   expect([...text.matchAll(/^### (.*)$/gm)].map((m) => m[1])).toEqual(['REQ-CO-001: First', 'REQ-CO-002: Second', 'REQ-CO-003: Third'])
   await expect.poll(() => margin(page)).toEqual(await margin(second))
   await second.close()
+})
+
+test('the sign-in ends while a requirement is written: after the next one its words are there once, and it has its number', async ({ browser, specsTeam }) => {
+  test.setTimeout(180_000)
+  const team = await specsTeam(browser, [{ email: EDITOR, orgRole: 'editor' }])
+  const at = await deepFeature(team)
+  await seedDocument(team, at.id, `# Cancel an order\n\n## Requirements\n\n${deep('REQ-CO-001', 'First', 'One is one.')}`)
+  const { page, context, consoleGuard } = team.people[EDITOR]!
+  consoleGuard.allow(/Failed to load resource|WebSocket connection|ERR_INTERNET_DISCONNECTED|status of 401/)
+  await openFeature(page, at)
+  // the sign-in is gone, and the line for a moment: the next connection is refused
+  await context.clearCookies()
+  await context.setOffline(true)
+  await caretAtEndOf(page, 'One is one.')
+  await runDocumentAction(page, 'insert-requirement')
+  await page.keyboard.type('Written without a sign-in')
+  await expect(editorContent(page)).toContainText('Written without a sign-in')
+  await expect(page.locator('[data-collab-status]').first()).toHaveAttribute('data-collab-status', 'offline')
+  await context.setOffline(false)
+  await expect.poll(async () => new URL(page.url()).pathname === '/sign-in' || (await page.locator('[data-collab-status="signedOut"]').count()) > 0, { timeout: 45_000, message: 'the page says that the sign-in is over' }).toBe(true)
+  expect(await storedMarkdown(team, at.id)).not.toContain('Written without a sign-in')
+  await signInAs(page, EDITOR, at.path)
+  await expect(ready(page)).toBeVisible({ timeout: 30_000 })
+  const text = await untilStored(team, at.id, (markdown) => /^### REQ-CO-002: Written without a sign-in$/m.test(markdown), 'the words are stored, with a number')
+  expect(text.split('Written without a sign-in')).toHaveLength(2)
+  expect(await margin(page)).toContain('001.1')
 })

@@ -26,7 +26,9 @@ async function insertRequirementFor(ctx: SpecDocumentContext, editor: Editor): P
   const known = knownStandard(ctx.projectId)
   let standard = known
   const isFeature = ctx.kind === 'feature'
-  if (isFeature ? standard === undefined : requirementIdsOf(editor.state.doc).length === 0) {
+  // a feature needs only the language of the project, and only where its page does not show one: then it is the same whatever the project says
+  const showsLanguage = () => languageOfDocument(editor.state.doc, 'en', 'feature') === languageOfDocument(editor.state.doc, 'de', 'feature')
+  if (isFeature ? standard === undefined && !showsLanguage() : requirementIdsOf(editor.state.doc).length === 0) {
     standard ??= await loadStandard(ctx.orgId, ctx.projectId)
     // read again for the next press, in case the standard changed elsewhere
     if (known !== undefined) void loadStandard(ctx.orgId, ctx.projectId)
