@@ -7,6 +7,7 @@ export const THINGS = {
   'a business partner for the customer': 'ein Geschäftspartner zum Kunden',
   'a category of discussions': 'eine Kategorie für Diskussionen',
   'a colleague': 'ein Kollege oder eine Kollegin',
+  'a company that Apollo knows': 'eine Firma, die Apollo kennt',
   'a component': 'eine Komponente',
   'a dashboard': 'ein Dashboard',
   'a database': 'eine Datenbank',

@@ -97,7 +97,9 @@ async function broke(name: string, at: number, usual: AsUsual): Promise<string[]
   // nobody can say whether these are done, so nobody asks for them again. An action that only the check has says it by saying nothing
   const system = COPIES[name]!.system ?? name
   const { tidies = {} } = await ROUNDS[system]!()
-  const isOnce = (action: string) => UNSEEN[system] === action || (APPS[system]!.actions[action] ?? { repeat: tidies[action]?.repeat ?? 'never' }).repeat === 'never'
+  // and what costs something is not asked for a second time either, and says so
+  const costs = (action: string) => APPS[system]!.actions[action]?.asks_first?.some(({ because }) => because === 'costs') === true
+  const isOnce = (action: string) => UNSEEN[system] === action || costs(action) || (APPS[system]!.actions[action] ?? { repeat: tidies[action]?.repeat ?? 'never' }).repeat === 'never'
   return [...unsaid(name, report.left, usual), ...report.results.filter((one) => one.state === 'differs' && !isOnce(one.name)).map((one) => `${one.name}: ${JSON.stringify(one.differences)}`)]
 }
 
