@@ -3,7 +3,8 @@
  * and each place is read with the pointer, a finger or the arrow keys. All its numbers stand in the table under it.
  */
 import { type Chart, drawChart, type Mark, type Paint, type SheetColour, type SheetData } from '@nexgile/agent-spec/sheets'
-import { type PointerEvent, useLayoutEffect, useMemo, useRef, useState } from 'react'
+import { type PointerEvent, useMemo, useRef, useState } from 'react'
+import { useBeforePaint } from './parts'
 import { chartWords, headed, nameOf, type SheetWords, valueOf } from './words'
 
 /** The names of the classes stand here whole, because the build looks for them in the text. */
@@ -131,7 +132,7 @@ function Drawn({ mark, isPale }: { mark: Mark; isPale: boolean }) {
 export function useWidth(): [(element: HTMLElement | null) => void, number] {
   const [element, setElement] = useState<HTMLElement | null>(null)
   const [width, setWidth] = useState(0)
-  useLayoutEffect(() => {
+  useBeforePaint(() => {
     if (!element) return
     setWidth(element.clientWidth)
     if (typeof ResizeObserver === 'undefined') return

@@ -25,7 +25,10 @@ function block(one: Block): string {
       const items = one.items.map(({ blocks }) => `<li>${blocks.map((inside) => (inside.kind === 'text' ? inline(inside.inside) : block(inside))).join('')}</li>`).join('')
       return first?.number == null ? `<ul>${items}</ul>` : `<ol start="${first.number}">${items}</ol>`
     }
-    case 'table': return `<table><thead><tr>${one.head.map((cell) => `<th>${inline(cell)}</th>`).join('')}</tr></thead><tbody>${one.rows.map((row) => `<tr>${row.map((cell) => `<td>${inline(cell)}</td>`).join('')}</tr>`).join('')}</tbody></table>`
+    case 'table': {
+      const look = (at: number): string => (one.atEnd?.includes(at) ? ' style="text-align:right"' : '')
+      return `<table><thead><tr>${one.head.map((cell, at) => `<th${look(at)}>${inline(cell)}</th>`).join('')}</tr></thead><tbody>${one.rows.map((row) => `<tr>${row.map((cell, at) => `<td${look(at)}>${inline(cell)}</td>`).join('')}</tr>`).join('')}</tbody></table>`
+    }
   }
 }
 

@@ -16,10 +16,11 @@ import { entriesOf } from '../entries.ts'
 import type { Opened } from '../held.ts'
 import { toldOf } from '../sheets.ts'
 import { type AnswerMessage, isOver, partsOf, type PersonMessage, Talk, type TalkState, textOf } from '../talk.ts'
-import { problemWords, refusalWords, standingOf } from '../words.ts'
+import { problemWords, standingOf } from '../words.ts'
 import { inWords, spoken } from './AnswerText.tsx'
 import type { TalkPlace } from './Card.tsx'
 import { Composer } from './Composer.tsx'
+import { NotTaken } from './NotTaken.tsx'
 import { Stop, TalkEntry } from './TalkEntry.tsx'
 import { useSheets } from './use-sheets.tsx'
 
@@ -144,7 +145,7 @@ export function TalkView({ place: given, about, onChange, talk, state: { message
         <div ref={end} />
       </div>
       {source && <OpenPage page={SOURCE} place={place} conversation={about.id} source={source} times={times} isBeside={isBeside} onOpen={setSource} onClose={closeSource} />}
-      {!source && sheet && isSheetShown && <OpenPage page={SHEET} area={place.area.id} conversation={about.id} open={sheet} onOpen={sheets.look} onClose={sheets.close} onHold={sheets.hold} onVersions={sheets.onVersions} isByPerson={sheets.isByPerson} isBeside={isBeside} cited={(turn, receipt) => messages.flatMap((one) => (one.role === 'agent' && one.turn === turn ? partsOf(one, 'source') : [])).find((one) => one.receipt === receipt)} refusal={(error) => refusalWords(texts, error)} onSource={openSource} times={times} mayChange={about.state !== 'ended'} onChanged={() => void talk.refresh()} />}
+      {!source && sheet && isSheetShown && <OpenPage page={SHEET} area={place.area.id} conversation={about.id} open={sheet} known={sheets.cards.about?.find((one) => one.sheet === sheet.sheet)} onOpen={sheets.look} onClose={sheets.close} onHold={sheets.hold} onVersions={sheets.onVersions} isByPerson={sheets.isByPerson} isBeside={isBeside} cited={(turn, receipt) => messages.flatMap((one) => (one.role === 'agent' && one.turn === turn ? partsOf(one, 'source') : [])).find((one) => one.receipt === receipt)} notTaken={(error, at) => <NotTaken error={error} at={at} />} onSource={openSource} times={times} mayChange={about.state !== 'ended'} onChanged={() => void talk.refresh()} />}
       {sheets.known}
       {isSummaryOpen && <OpenPage page={SUMMARY} area={place.area.id} conversation={about.id} mayCorrect={about.state !== 'ended'} times={times} onClose={() => setSummaryOpen(false)} onChange={() => void talk.refresh()} />}
     </div>

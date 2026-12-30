@@ -37,8 +37,8 @@ export const DocumentText = memo(function DocumentText({ text, words }: { text: 
         return (
           <div key={key} role="group" aria-label={words.say('kind.table')} tabIndex={0} className="max-w-full overflow-x-auto rounded-lg border border-border print:overflow-visible">
             <table className="w-full border-collapse text-label">
-              <thead className="bg-sunken"><tr>{one.head.map((cell, at) => <th key={at} dir="auto" scope="col" className="border-b border-border px-3 py-1.5 text-start font-medium text-secondary">{inline(cell)}</th>)}</tr></thead>
-              <tbody>{one.rows.map((row, line) => <tr key={line} className="border-b border-border last:border-b-0">{row.map((cell, at) => <td key={at} dir="auto" className="px-3 py-1.5 align-top">{inline(cell)}</td>)}</tr>)}</tbody>
+              <thead className="bg-sunken"><tr>{one.head.map((cell, at) => <th key={at} dir="auto" scope="col" className={`border-b border-border px-3 py-1.5 font-medium text-secondary ${one.atEnd?.includes(at) ? 'text-end' : 'text-start'}`}>{inline(cell)}</th>)}</tr></thead>
+              <tbody>{one.rows.map((row, line) => <tr key={line} className="border-b border-border last:border-b-0">{row.map((cell, at) => <td key={at} dir="auto" className={`px-3 py-1.5 align-top ${one.atEnd?.includes(at) ? 'text-end tabular-nums' : ''}`}>{inline(cell)}</td>)}</tr>)}</tbody>
             </table>
           </div>
         )

@@ -50,7 +50,6 @@ const PICTURE = /^data:image\/(?:png|jpeg|gif|webp|avif|svg\+xml)[;,]/i
 const escapedText = (text: string): string => text.replaceAll('&', '&amp;').replaceAll('<', '&lt;').replaceAll('>', '&gt;')
 const escapedValue = (text: string): string => escapedText(text).replaceAll('"', '&quot;')
 /** Characters that a browser leaves out of an address: `java\nscript:`. */
-// eslint-disable-next-line no-control-regex -- they are what is looked for
 const HIDDEN = /[\u0000-\u0020\u007f-\u00a0\u200b-\u200f\u2028-\u202f\ufeff]/g
 
 /** What a style says after its own way to hide letters is undone: `\75 rl(` is `url(`, and so is `u/**​/rl(` to some readers. */

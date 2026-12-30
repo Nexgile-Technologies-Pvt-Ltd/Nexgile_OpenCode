@@ -3,10 +3,10 @@
  * reader says where one is, and of ten thousand lines only those in sight are in the page.
  */
 import { type Cell, type ColumnSummary, isAmountColumn, isFiltered, isOfTime, linesOf, type SheetColumn, type SheetData, type SheetView, summaryOf, viewOf } from '@nexgile/agent-spec/sheets'
-import { type KeyboardEvent, useCallback, useEffect, useId, useLayoutEffect, useMemo, useRef, useState } from 'react'
+import { type KeyboardEvent, useCallback, useEffect, useId, useMemo, useRef, useState } from 'react'
 import { flushSync } from 'react-dom'
 import { cellText } from '../figures/answer'
-import { BUTTON, FIELD, LINK, Sign } from './parts'
+import { BUTTON, FIELD, LINK, Sign, useBeforePaint } from './parts'
 import { headed, nameOf, type SheetSentence, type SheetWords } from './words'
 
 /** Up to here all lines are in the page, and long words have several lines. */
@@ -55,7 +55,7 @@ export function SheetTable({ title, data, view, onView, words, onCell, room, few
     wanted.current = null
     cell.focus({ preventScroll: !isWhole })
   }, [isWhole])
-  useLayoutEffect(reach)
+  useBeforePaint(reach)
   const focus = useCallback((line: number, column: number): void => {
     wanted.current = `${line}:${column}`
     setActive({ line, column })
@@ -315,7 +315,7 @@ function ColumnFilter({ data, column, now, onChange, words }: { data: SheetData;
 /** The lines that somebody sees, and a few around them. */
 function useSight(box: React.RefObject<HTMLDivElement>, count: number, isWhole: boolean): [from: number, to: number] {
   const [sight, setSight] = useState<[number, number]>([0, 40])
-  useLayoutEffect(() => {
+  useBeforePaint(() => {
     const element = box.current
     if (!element || isWhole) return
     const look = (): void => {

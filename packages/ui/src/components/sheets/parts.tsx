@@ -1,5 +1,8 @@
 /** The small parts of the pane: buttons, signs, and a list that opens. They are here because the Console and Studio have different ones, and the pane is one. */
-import { type ReactNode, useEffect, useRef } from 'react'
+import { type ReactNode, useEffect, useLayoutEffect, useRef } from 'react'
+
+/** Before the browser paints. Where there is none, as in a test that only wants the words, nothing is measured. */
+export const useBeforePaint = typeof document === 'undefined' ? useEffect : useLayoutEffect
 
 const FOCUS = 'focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--focus-ring)]'
 const SHAPE = `inline-flex min-h-8 max-w-full cursor-pointer items-center justify-center gap-1.5 rounded-lg px-2.5 py-1 text-label-sm font-medium wrap-anywhere disabled:cursor-default disabled:opacity-50 pointer-coarse:min-h-11 pointer-coarse:min-w-11 ${FOCUS}`

@@ -20,7 +20,8 @@ export type Block =
   | { kind: 'heading'; level: number; inside: Inline[] }
   | { kind: 'code'; text: string }
   | { kind: 'list'; items: Item[] }
-  | { kind: 'table'; head: Inline[][]; rows: Inline[][][] }
+  /** `atEnd`: the columns that stand at the right, as `---:` says, by their places. Left out when there is none. */
+  | { kind: 'table'; head: Inline[][]; rows: Inline[][][]; atEnd?: number[] }
   | { kind: 'line' }
 
 /** Longer than that, two stars belong to nothing. It also bounds how far a reading looks ahead. */
@@ -132,7 +133,8 @@ function blocksIn(lines: readonly string[], depth: number): Block[] {
         // what is too much stands in the last one: nothing of the text is lost
         return head.map((_, index) => inlineOf(index === head.length - 1 ? cells.slice(index).join(' | ') : (cells[index] ?? '')))
       })
-      blocks.push({ kind: 'table', head: head.map((cell) => inlineOf(cell)), rows })
+      const atEnd = cellsOf(lines[at + 1]!).flatMap((cell, index) => (/^-+:$/.test(cell.trim()) ? [index] : []))
+      blocks.push({ kind: 'table', head: head.map((cell) => inlineOf(cell)), rows, ...(atEnd.length > 0 && { atEnd }) })
       at = end
       continue
     }

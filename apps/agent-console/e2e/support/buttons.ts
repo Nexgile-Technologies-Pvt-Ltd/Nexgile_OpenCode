@@ -1239,6 +1239,21 @@ export const BUTTONS: Record<string, PressedButton> = {
       return { page: talk.page, written, words: '- The lamp is from Porto', button: () => dialog(talk.page).getByRole('button', { name: 'Save it' }), shows: () => expect(main(talk.page).getByText('were put into a summary. You corrected it.')).toBeVisible(), count: async () => ((await talk.get(`conversations/${talk.conversation}/summary`)).by === 'person' ? 1 : 0) }
     },
   },
+  'a sheet beside a conversation that somebody changes': {
+    route: 'conversations.change_sheet',
+    hears: /^Saved as version 2\./,
+    async open(bench, context) {
+      const words = 'By the hand of a person'
+      await bench.tell('sheets', { area: 'sheet-nine', says: { 'Write a note': [{ tool: 'show-sheet', input: { kind: 'document', title: 'A note', text: 'Only a line.' } }, 'It is there.'] } })
+      const talk = await talking(bench, context, 'Hello', { area: 'sheet-nine' })
+      await talk.write('Write a note')
+      const sheet = talk.page.getByRole('complementary')
+      await sheet.getByRole('button', { name: 'Change by hand' }).click()
+      const written = (): Locator => sheet.getByRole('textbox', { name: 'Name of the sheet' })
+      await written().fill(words)
+      return { page: talk.page, written, words, button: () => sheet.getByRole('button', { name: 'Save as version 2' }), shows: () => expect(sheet.getByRole('heading', { name: words })).toBeVisible(), count: async () => (await talk.get(`conversations/${talk.conversation}/sheets/1`)).versions.length - 1 }
+    },
+  },
   'a message in a conversation': {
     route: 'conversations.send',
     hears: /^Your message was sent\./,

@@ -1,11 +1,12 @@
 /** What an agent puts beside a conversation (TLK-1, docs/agents/sheets.md): charts, tables, documents and pages, with their versions, in a real browser with the real Runtime. */
 import { readFile } from 'node:fs/promises'
-import type { Browser, BrowserContext, BrowserContextOptions, Locator, Page } from '@playwright/test'
+import type { Browser, BrowserContext, BrowserContextOptions, Locator, Page, Route } from '@playwright/test'
 import { expectAccessible } from './support/axe.ts'
 import { type Bench, expect, test } from './support/bench.ts'
 import { allowClipboard, pasted } from './support/clipboard.ts'
 import { fits } from './support/fits.ts'
 import { heardOn, listen } from './support/heard.ts'
+import { phone } from './support/phone.ts'
 import { answerOf, talking } from './support/talk.ts'
 
 const reads = (first = '2026-01', last = '2026-06') => ({ tool: 'list-turnover', input: { first, last } })
@@ -335,5 +336,151 @@ test('1,000 points are drawn in less than a second after the answer, and two she
   await expect(sheet).toContainText('Only a line.')
   await expect(page.getByText('The agent sees “without a name”, version 1')).toBeVisible()
   await looksRight(page)
+  await context.close()
+})
+
+/** With one thumb: each button is as high and as wide as a finger. */
+async function hasRoomForThumbs(sheet: Locator): Promise<void> {
+  for (const button of await sheet.getByRole('button').filter({ visible: true }).all()) {
+    const box = (await button.boundingBox())!
+    expect(Math.min(box.width, box.height), await button.evaluate((one) => one.outerHTML.slice(0, 200))).toBeGreaterThanOrEqual(24)
+  }
+  for (const name of ['data-sheet-close', 'data-sheet-earlier', 'data-sheet-save']) {
+    const box = (await sheet.locator(`[${name}]`).first().boundingBox())!
+    expect([name, Math.min(box.width, box.height) >= 44]).toEqual([name, true])
+  }
+}
+
+for (const width of [390, 320]) {
+  test(`on a telephone of ${width} pixels, in German: the sheet comes from below, and the conversation goes on behind it`, async ({ bench, browser, browserName }) => {
+    const context = await open(browser, { ...phone(browserName), viewport: { width, height: 740 }, locale: 'de-DE' })
+    const { page, write } = await begun(bench, context, 'sheet-seven', {
+      'Zeig mir den Umsatz': [reads(), shows({ kind: 'chart', title: 'Umsatz je Monat, für alle Filialen in der Donaudampfschifffahrtsgesellschaft', data: [byMonth()], chart: { form: 'columns' } }), 'Hier ist er [source 1].'],
+      'Als Linie': [shows({ sheet: 1, chart: { form: 'line' } }), 'Als Linie.'],
+    })
+    await write('Zeig mir den Umsatz')
+    const first = card(page, /^Umsatz je Monat.*Fassung 1 von 1/)
+    // nothing covers what somebody reads or writes, before they ask for it
+    await expect(first).toBeVisible()
+    await expect(over(page)).toHaveCount(0)
+    await expect(page.getByText(/^Der Agent sieht/)).toHaveCount(0)
+    await fits(page)
+    await first.tap()
+    const sheet = over(page)
+    await expect(sheet.getByRole('grid')).toContainText('48.300,50')
+    await expect(sheet.getByRole('heading')).toBeFocused()
+    // the buttons are at the lower end, where a thumb is
+    const box = (await sheet.locator('[data-sheet-save] > summary').boundingBox())!
+    expect(box.y).toBeGreaterThan(740 * 0.8)
+    await hasRoomForThumbs(sheet)
+    await looksRight(page)
+    await sheet.getByRole('slider').tap()
+    await expect(sheet.locator('[data-sheet-value]')).toBeVisible()
+    expect((await saved(sheet, 'csv')).bytes.toString()).toContain('Month;Lamps (EUR);Bulbs (EUR)\r\n2026-01;42100,00;31050,00')
+    await sheet.getByRole('button', { name: 'Blatt schließen' }).tap()
+    await expect(sheet).toHaveCount(0)
+    await expect(first).toBeFocused()
+
+    // it is closed, and still what the person means
+    const line = page.getByText(/^Der Agent sieht „Umsatz je Monat.*Fassung 1, so wie Sie es offen haben\.$/)
+    await expect(line).toBeVisible()
+    await looksRight(page)
+    await write('Als Linie')
+    await expect(card(page, /Fassung 2 von 2/)).toBeVisible()
+    expect((await bench.tell('sheets', { area: 'sheet-seven' })).said).toContain('The person has sheet 1 open now, version 1')
+    await expect(page.getByText(/^Der Agent sieht .*Fassung 2, so wie/)).toBeVisible()
+    await page.getByRole('button', { name: 'Dem Agenten nicht zeigen' }).tap()
+    await expect(page.getByText(/^Der Agent sieht/)).toHaveCount(0)
+    await context.close()
+  })
+}
+
+test('with the keyboard alone, and what is wrong is said: a line that is gone, a server that fails, one that takes its time', async ({ bench, browser }) => {
+  const context = await open(browser, { viewport: { width: 1280, height: 800 } })
+  await listen(context)
+  const { page, write } = await begun(bench, context, 'sheet-eight', {
+    'A chart please': [reads(), chart(), 'Here it is [source 1].'],
+    'Another one': [shows({ sheet: 1, title: 'Another name' }), 'It has another name.'],
+    'Something else': [shows({ kind: 'document', title: 'A note', text: 'A word.' }), 'A note is there.'],
+  })
+  await write('A chart please')
+  const sheet = pane(page)
+  await expect(sheet).toContainText('Version 1 of 1')
+  await looksRight(page)
+  // closed with Escape from anywhere in it, and opened again from its card
+  await sheet.getByRole('button', { name: 'Large' }).focus()
+  await page.keyboard.press('Escape')
+  await expect(sheet).toHaveCount(0)
+  await expect(card(page, /^Turnover by month/)).toBeFocused()
+  await page.keyboard.press('Enter')
+  await expect(sheet.getByRole('heading')).toBeFocused()
+  // Escape closes what was opened last: the list, the field of a cell, and then the sheet
+  const save = sheet.locator('[data-sheet-save] > summary')
+  await save.focus()
+  await page.keyboard.press('Enter')
+  await expect(sheet.getByRole('button', { name: 'Drawing (SVG)' })).toBeVisible()
+  await page.keyboard.press('Escape')
+  await expect(sheet.getByRole('button', { name: 'Drawing (SVG)' })).toBeHidden()
+  await expect(save).toBeFocused()
+  await sheet.getByRole('gridcell', { name: '42,100.00' }).dblclick()
+  await expect(sheet.getByRole('textbox', { name: 'Lamps (EUR), new value' })).toBeFocused()
+  await page.keyboard.press('Escape')
+  await expect(sheet.getByRole('gridcell', { name: '42,100.00' })).toBeFocused()
+
+  // somebody writes in it: what the agent makes in the meantime waits
+  await sheet.getByRole('button', { name: 'Change by hand' }).click()
+  const name = sheet.getByRole('textbox', { name: 'Name of the sheet' })
+  await name.fill('My name')
+  await write('Something else')
+  await expect(card(page, /^A note/)).toBeVisible()
+  await expect(name).toHaveValue('My name')
+
+  // the server fails, then the line is gone: a sentence, and what was written is still there
+  const change = /\/sheets\/1\/versions$/
+  const failures: [says: string, fails: (route: Route) => Promise<void>][] = [
+    ['Something went wrong here.', (route) => route.fulfill({ status: 500, json: { error: { code: 'internal', message: 'Something went wrong.', requestId: 'r-1' } } })],
+    ['No answer came, and it was not done.', (route) => route.abort()],
+  ]
+  for (const [says, fails] of failures) {
+    await page.route(change, fails)
+    await sheet.getByRole('button', { name: 'Save as version 2' }).click()
+    await expect(sheet.getByRole('alert')).toContainText(says)
+    await expect(name).toHaveValue('My name')
+    await looksRight(page)
+    await page.unroute(change)
+  }
+  // pressed twice, while it takes its time
+  await page.route(change, async (route) => { await new Promise((done) => setTimeout(done, 700)); await route.continue() })
+  await sheet.getByRole('button', { name: 'Save as version 2' }).dblclick()
+  await expect(sheet).toContainText('Is being made…')
+  await expect(sheet).toContainText('Version 2 of 2')
+  await page.unroute(change)
+  await expect(sheet.getByRole('heading', { name: 'My name' })).toBeVisible()
+  // the answer is lost: the page finds out that it was saved
+  await sheet.getByRole('button', { name: 'Change by hand' }).click()
+  await name.fill('My second name')
+  await page.route(change, async (route) => { await route.fetch(); await route.abort() })
+  await sheet.getByRole('button', { name: 'Save as version 3' }).click()
+  await expect(sheet).toContainText('Version 3 of 3')
+  await expect(sheet.getByRole('heading', { name: 'My second name' })).toBeVisible()
+  await expect(sheet.getByRole('alert').filter({ hasText: /./ })).toHaveCount(0)
+  await page.unroute(change)
+
+  // a sheet that takes its time, and one that does not come
+  await page.route(/\/sheets\/2(\?|$)/, async (route) => { await new Promise((done) => setTimeout(done, 1_500)); await route.continue() })
+  await card(page, /^A note/).click()
+  await expect(sheet.locator('[data-sheet-waits]')).toBeVisible()
+  await expectAccessible(page)
+  await expect(sheet).toContainText('A word.')
+  await sheet.getByRole('button', { name: 'Close the sheet' }).click()
+  await page.unroute(/\/sheets\/2(\?|$)/)
+  await page.route(/\/sheets\/1(\?|$)/, (route) => route.fulfill({ status: 500, json: { error: { code: 'internal', message: 'Something went wrong.', requestId: 'r-1' } } }))
+  await page.reload()
+  await card(page, /^Turnover by month/).click()
+  await expect(sheet.getByRole('button', { name: 'Try again' })).toBeVisible()
+  await expectAccessible(page)
+  await page.unroute(/\/sheets\/1(\?|$)/)
+  await sheet.getByRole('button', { name: 'Try again' }).click()
+  await expect(sheet.getByRole('grid')).toBeVisible()
   await context.close()
 })

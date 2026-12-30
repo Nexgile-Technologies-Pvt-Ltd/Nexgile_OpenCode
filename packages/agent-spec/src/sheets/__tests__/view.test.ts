@@ -16,6 +16,14 @@ describe('the lines that fit', () => {
     expect(names({ search: ' ' })).toEqual([0, 1, 2, 3, 4])
     expect(names({ where: [{ column: 'Shop', has: 'N' }] })).toEqual([0, 1, 3])
   })
+  test('what people read on the page is found: the name of a month in both languages, a day, and a number with its signs', () => {
+    const data: SheetData = { ...DATA, columns: [...DATA.columns, { title: 'Month', kind: 'month' }], rows: [['a', '2026-03-05', '42100.05', '2026-03'], ['b', '2026-05-15', '1042100', '2026-05'], ['march', null, '-1000', '2026-12']] }
+    const found = (search: string) => viewOf(data, { search })
+    expect([found('mar 2026'), found('März'), found('mai'), found('Dez 2026'), found('05.03.2026'), found('03/2026'), found('2026-05')]).toEqual([[0], [0], [1], [2], [0], [0], [1]])
+    expect([found('42,100'), found('42.100,05'), found('42100.05'), found('1,042,100'), found('-1.000'), found('42,1000')]).toEqual([[0, 1], [0], [0], [1], [2], []])
+    const from = (column: string, from: string) => viewOf(data, { where: [{ column, from }] })
+    expect([from('Day', '15.5.2026'), from('Day', '5.3.2026'), from('Month', '5/2026'), from('Month', '05.2026')]).toEqual([[1], [0, 1], [1, 2], [1, 2]])
+  })
   test('from and to, for numbers as people write them and for days', () => {
     expect(names({ where: [{ column: 'Amount', from: '9', to: '10,50' }] })).toEqual([0, 1])
     expect(names({ where: [{ column: 'Day', from: '2026-02' }] })).toEqual([1, 2, 3])

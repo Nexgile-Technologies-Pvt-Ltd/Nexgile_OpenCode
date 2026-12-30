@@ -6,8 +6,10 @@ import { addressOf, type Answer, ApiError } from '../../api/client.ts'
 import { keyNamed } from '../../i18n/index.ts'
 import type { Times } from '../../runs/times.ts'
 import { useAnswer, useConsole, useTexts } from '../../state/console.tsx'
+import { failureOf, isHeard, Lost } from '../../state/lost.ts'
 import { ErrorNotice } from '../../ui/ErrorNotice.tsx'
 import { openDialog } from '../../ui/open-dialog.ts'
+import { TryAgain } from '../../ui/Page.tsx'
 import { visible } from '../../ui/outside.ts'
 import { separatorFor } from '../../ui/spreadsheet.ts'
 import { useIsWide } from '../../ui/use-is-wide.ts'
@@ -23,6 +25,8 @@ export interface SheetPanelProps {
   area: string
   conversation: string
   open: OpenSheet
+  /** What the list of sheets says about its newest version. */
+  known: Answer<'conversations.sheets'>['sheets'][number] | undefined
   /** The person looks at another version, or at other lines of it. */
   onOpen(open: OpenSheet): void
   onClose(): void
@@ -34,8 +38,8 @@ export interface SheetPanelProps {
   isBeside: boolean
   /** The source with this number in the record, as the answer of this message names it. Undefined: it does not. */
   cited(turn: number, receipt: string): CitedSource | undefined
-  /** Why the Runtime has not taken a change. Null: this page has no words for it. */
-  refusal(error: ApiError): string | null
+  /** Why a change was not taken, in the words of the conversation. It comes from there, so this page does not load the conversation. */
+  notTaken(error: ApiError | Lost | null, at: number | null): ReactNode
   onSource(source: Opened, button: HTMLElement): void
   times: Times
   /** Nobody writes in a conversation that has ended. */
@@ -57,7 +61,22 @@ export function SheetPanel(props: SheetPanelProps) {
   const isOver = isLarge || !props.isBeside
   const room = useRoom()
   useEffect(() => { if (props.isByPerson && !isOver) heading.current?.focus({ preventScroll: true }) }, [props.open.sheet, isOver])
-  const pane = (close: () => void): ReactNode => <Pane {...props} key={props.open.sheet} onClose={close} isLarge={isLarge} onLarge={props.isBeside ? setLarge : null} isUnder={isNarrow} headingId={id} heading={heading} />
+  /** A window that is open is printed without the page behind it (style.css), so the sheet is one as long as it is printed. */
+  const [isPrinted, setPrinted] = useState(false)
+  useEffect(() => {
+    if (!isPrinted) return
+    const done = (): void => { setPrinted(false); setLarge(false) }
+    window.addEventListener('afterprint', done)
+    // the chart has the width of the window first
+    const timer = setTimeout(() => window.print(), 300)
+    return () => { clearTimeout(timer); window.removeEventListener('afterprint', done) }
+  }, [isPrinted])
+  const print = (): void => {
+    if (isOver) return window.print()
+    setLarge(true)
+    setPrinted(true)
+  }
+  const pane = (close: () => void): ReactNode => <Pane key={props.open.sheet} {...props} print={print} onClose={close} isLarge={isLarge} onLarge={props.isBeside ? setLarge : null} isUnder={isNarrow} headingId={id} heading={heading} />
   if (!isOver)
     return (
       <aside
@@ -112,19 +131,20 @@ interface PaneProps extends Omit<SheetPanelProps, 'isByPerson' | 'isBeside'> {
   isLarge: boolean
   onLarge: ((isLarge: boolean) => void) | null
   isUnder: boolean
+  print(): void
   headingId: string
   heading: React.RefObject<HTMLHeadingElement>
 }
 
-function Pane({ area, conversation, open, onOpen, onClose, onHold, cited, refusal, onSource, times, mayChange, onChanged, onVersions, ...rest }: PaneProps) {
+function Pane({ area, conversation, open, known, onOpen, onClose, onHold, cited, notTaken, onSource, times, mayChange, onChanged, onVersions, ...rest }: PaneProps) {
   const texts = useTexts()
   const { t, language } = texts
   const { client, fetchFile, address, voice } = useConsole()
   const { sheet, version, view } = open
   const params = { area, conversation, sheet }
-  const { data, error } = useAnswer('conversations.sheet', { params, query: { version } })
+  const { data, at: heardAt, error, refresh } = useAnswer('conversations.sheet', { params, query: { version } })
   /** The newest list of versions that any answer has had: the one before is not taken away while the next one is on its way. */
-  const versions = useRef<Whole['versions']>([])
+  const versions = useRef<Whole['versions']>(known?.version === version ? [known] : [])
   if (data && (data.versions.at(-1)?.version ?? 0) >= (versions.current.at(-1)?.version ?? 0)) versions.current = data.versions
   useEffect(() => { if (data) onVersions(sheet, data.versions) }, [data])
   const words = useMemo(() => sheetWords(texts, times.moment), [texts, times])
@@ -143,20 +163,40 @@ function Pane({ area, conversation, open, onOpen, onClose, onHold, cited, refusa
   }
   /** The same change sent once more is the same request, also when nobody knows whether the first one came. */
   const sent = useRef<{ body: string; key: string } | null>(null)
+  const [failure, setFailure] = useState<ApiError | Lost | null>(null)
+  /** The answer got lost. The next one of the Runtime says whether the version of the person is there. */
+  const waits = useRef<{ since: number; newest: number; title: string | undefined; found(version: number | null): void } | null>(null)
+  useEffect(() => {
+    if (!waits.current || !data || !isHeard(heardAt, waits.current.since)) return
+    const { newest, title, found } = waits.current
+    waits.current = null
+    found(data.versions.find((one) => one.version > newest && one.by === 'person' && (title === undefined || (one.title ?? '') === title))?.version ?? null)
+  }, [heardAt])
+  const done = (made: number): ChangeAnswer => {
+    sent.current = null
+    setFailure(null)
+    onChanged()
+    return { ok: true, version: made }
+  }
   const change = async (what: SheetChange): Promise<ChangeAnswer> => {
     const body = JSON.stringify(what)
     if (sent.current?.body !== body) sent.current = { body, key: crypto.randomUUID() }
+    setFailure(null)
     try {
-      const { version } = await client('conversations.change_sheet', { params, body: what }, { idempotencyKey: sent.current.key })
-      sent.current = null
-      onChanged()
-      return { ok: true, version }
-    } catch (failure) {
-      if (!(failure instanceof ApiError)) throw failure
+      return done((await client('conversations.change_sheet', { params, body: what }, { idempotencyKey: sent.current.key })).version)
+    } catch (thrown) {
+      const why = failureOf(thrown)
       // what is wrong with one cell says more than that something is
-      const [wrong] = failure.reason === 'sheet_wrong' ? failure.fields : []
-      const key = keyNamed(`sheet.why.${wrong?.code}`)
-      return { ok: false, sentence: key ? t(key) : wrong ? visible(wrong.message) : (refusal(failure) ?? t('sheet.notSaved')) }
+      const [wrong] = why instanceof ApiError && why.reason === 'sheet_wrong' ? why.fields : []
+      if (wrong) {
+        const key = keyNamed(`sheet.why.${wrong.code}`)
+        return { ok: false, sentence: key ? t(key) : visible(wrong.message) }
+      }
+      setFailure(why)
+      const found = why instanceof Lost ? new Promise<number | null>((found) => (waits.current = { since: why.since, newest: what.newest, title: what.title, found })) : null
+      void refresh()
+      const made = await found
+      return made == null ? { ok: false, sentence: null } : done(made)
     }
   }
   const at = useCallback(async (other: number) => (await client('conversations.sheet', { params, query: { version: other } })).content, [client, area, conversation, sheet])
@@ -168,6 +208,7 @@ function Pane({ area, conversation, open, onOpen, onClose, onHold, cited, refusa
       versions={versions.current}
       version={version}
       content={isGone ? null : data?.content}
+      isLost={error !== null && !data}
       read={at}
       onVersion={(next) => onOpen({ ...open, version: next })}
       view={view}
@@ -187,7 +228,13 @@ function Pane({ area, conversation, open, onOpen, onClose, onHold, cited, refusa
       onHold={onHold}
       onClose={onClose}
     >
-      {error && !isGone && <ErrorNotice error={error} />}
+      {notTaken(failure, heardAt)}
+      {error && !isGone && (
+        <div>
+          <ErrorNotice error={error} />
+          <TryAgain error={error} refresh={refresh} />
+        </div>
+      )}
     </SheetPane>
   )
 }

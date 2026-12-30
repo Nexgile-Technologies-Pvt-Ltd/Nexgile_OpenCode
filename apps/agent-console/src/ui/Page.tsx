@@ -83,7 +83,7 @@ export function KnownPart({ known, isSecond = false, children }: KnownPartProps)
 }
 
 /** After a mistake of the Runtime. The page asks again by itself, but nobody has to wait for that. */
-function TryAgain({ error, refresh }: { error: NonNullable<Known<unknown>['error']>; refresh(): Promise<void> }) {
+export function TryAgain({ error, refresh }: { error: NonNullable<Known<unknown>['error']>; refresh(): Promise<void> }) {
   const { t } = useTexts()
   const { voice } = useConsole()
   const [asks, setAsks] = useState(false)

@@ -150,7 +150,7 @@ export const sentenceOf = ({ title, place, at }: SheetData['sources'][number], w
 
 /** The theme that the page has now. A picture has its colours in itself. */
 export function useIsDark(): boolean {
-  const [isDark, setDark] = useState(() => document.documentElement.classList.contains('dark'))
+  const [isDark, setDark] = useState(() => typeof document !== 'undefined' && document.documentElement.classList.contains('dark'))
   useEffect(() => {
     const look = (): void => setDark(document.documentElement.classList.contains('dark'))
     look()

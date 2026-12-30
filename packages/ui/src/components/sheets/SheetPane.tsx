@@ -28,7 +28,8 @@ export interface SheetChange {
   text?: string
   cells?: CellChange[]
 }
-export type ChangeAnswer = { ok: true; version: number } | { ok: false; sentence: string }
+/** Without a sentence, the page around it says why. */
+export type ChangeAnswer = { ok: true; version: number } | { ok: false; sentence: string | null }
 
 export interface SheetPaneProps {
   /** Under this name what somebody has changed and not saved is kept, as long as the page is open. */
@@ -39,6 +40,8 @@ export interface SheetPaneProps {
   version: number
   /** Undefined: it is on its way. Null: nobody can read it any more. */
   content: SheetContent | null | undefined
+  /** It does not come: `children` say why. */
+  isLost?: boolean
   /** The one with this number, to compare. */
   read(version: number): Promise<SheetContent | null>
   onVersion(version: number): void
@@ -51,6 +54,8 @@ export interface SheetPaneProps {
   /** A file that a server makes. */
   made(version: number, as: ServerFile, view: SheetView): Promise<{ ok: true; blob: Blob } | { ok: false; sentence: string }>
   copy(text: string): Promise<boolean>
+  /** Puts the sheet on paper, without the page around it. */
+  print(): void
   /** Null: this person may not. */
   change: ((change: SheetChange) => Promise<ChangeAnswer>) | null
   /** Somebody writes in it, so nothing else comes in its place. */
@@ -141,9 +146,8 @@ export function SheetPane(props: SheetPaneProps) {
       setState(sentence === null ? { is: 'idle', sentence: '' } : { is: 'said', sentence })
       if (sentence !== null) host.say(sentence)
     } catch (error) {
-      const sentence = error instanceof Refused ? error.message : words.say('notSaved')
-      setState({ is: 'wrong', sentence })
-      host.say(sentence)
+      // it is an alert, which is read out by itself
+      setState({ is: 'wrong', sentence: error instanceof Refused ? error.message : words.say('notSaved') })
     } finally {
       isBusy.current = false
     }
@@ -155,7 +159,8 @@ export function SheetPane(props: SheetPaneProps) {
     if (sent.title === undefined && sent.text === undefined && sent.cells === undefined) { write(null); return }
     void run(async () => {
       const answer = await change(sent)
-      if (!answer.ok) throw new Refused(answer.sentence)
+      if (!answer.ok && answer.sentence === null) return null
+      if (!answer.ok) throw new Refused(answer.sentence!)
       write(null)
       onVersion(answer.version)
       wantsButton.current = true
@@ -171,7 +176,6 @@ export function SheetPane(props: SheetPaneProps) {
     if (found !== null) return
     comparing.delete(key)
     setState({ is: 'wrong', sentence: words.say('notSaved') })
-    host.say(words.say('notSaved'))
   }
 
   const actions = (
@@ -193,13 +197,13 @@ export function SheetPane(props: SheetPaneProps) {
       <div tabIndex={0} role="group" aria-label={title} className="flex min-h-0 min-w-0 flex-1 flex-col gap-3 overflow-y-auto overscroll-contain px-4 py-3 *:shrink-0 print:overflow-visible" data-sheet-body="">
         {children}
         {version < newest && !isEditing && <p className="text-label-sm text-secondary print:hidden">{words.say('newer', { version, newest })} <button type="button" onClick={() => onVersion(newest)} className={LINK}>{words.say('toNewest', { version: newest })}</button></p>}
-        <p className={`text-label-sm empty:hidden print:hidden ${state.is === 'wrong' ? 'rounded-md bg-destructive-tint px-3 py-2' : 'text-secondary'}`} data-sheet-state={state.is}>{state.sentence}</p>
+        <p role={state.is === 'wrong' ? 'alert' : undefined} className={`text-label-sm empty:hidden print:hidden ${state.is === 'wrong' ? 'rounded-md bg-destructive-tint px-3 py-2' : 'text-secondary'}`} data-sheet-state={state.is}>{state.sentence}</p>
         {isEditing && <Edit draft={draft} onDraft={write} onSave={save} onCancel={() => { write(null); setState({ is: 'idle', sentence: '' }); wantsButton.current = true }} words={words} isOff={state.is === 'works'} next={newest + 1} hasField={hasText(kind)} isWide={isLarge} />}
         {compared ? (
           <Comparing versions={versions} version={version} compared={compared.with} onOther={(other) => void compare(other)} onEnd={noMore} words={words}>
             {compared.content === undefined || !compared.Part ? <Waits /> : compared.content === null || !content ? <Gone sentence={words.say('gone')} /> : <compared.Part before={compared.with < version ? compared.content : content} after={compared.with < version ? content : compared.content} words={words} />}
           </Comparing>
-        ) : drawn === undefined ? <Waits /> : drawn === null ? <Gone sentence={words.say('gone')} /> : (
+        ) : drawn === undefined ? !props.isLost && <Waits /> : drawn === null ? <Gone sentence={words.say('gone')} /> : (
           <>
             {!(isEditing && hasText(kind)) && <SheetContents host={host} title={title} version={version} content={drawn} view={view} onView={onView} onCell={state.is === 'works' ? null : onCell} isLarge={isLarge} />}
             <p className="text-label-sm text-secondary print:hidden">{[onCell && !isEditing ? words.say('edit.hint') : null, kind === 'page' ? words.say('closed') : null].filter((one) => one !== null).join(' ')}</p>
@@ -229,7 +233,7 @@ interface ActionsProps extends SheetPaneProps {
   onEdit(): void
 }
 
-function Actions({ versions, version, onVersion, view, host, separator, file, made, copy, change, isLarge, onLarge, isUnder, title, drawn, run, isWorking, isComparing, canCompare, onCompare, isEditing, editButton, onEdit }: ActionsProps) {
+function Actions({ versions, version, onVersion, view, host, separator, file, made, copy, print, change, isLarge, onLarge, isUnder, title, drawn, run, isWorking, isComparing, canCompare, onCompare, isEditing, editButton, onEdit }: ActionsProps) {
   const { words } = host
   const at = versions.findIndex((one) => one.version === version)
   const [earlier, later] = [versions[at - 1], versions[at + 1]]
@@ -264,7 +268,7 @@ function Actions({ versions, version, onVersion, view, host, separator, file, ma
     ...(drawn.kind === 'page' ? [{ id: 'html', label: words.say('save.html'), href: file(version) }] : []),
     ...(drawn.kind === 'picture' ? [{ id: 'file', label: words.say('save.file'), href: file(version) }] : []),
     ...(drawn.kind === 'code' || drawn.kind === 'diagram' ? [{ id: 'txt', label: words.say('save.text'), does: () => kept('txt', () => drawn.text) }] : []),
-    ...(drawn.kind !== 'page' && !isUnder ? [{ id: 'print', label: words.say('save.print'), does: async () => { window.print(); return null } }] : []),
+    ...(drawn.kind !== 'page' && !isUnder ? [{ id: 'print', label: words.say('save.print'), does: async () => { print(); return null } }] : []),
   ]
   const copied = !drawn || drawn.kind === 'picture' ? null : (): string => ('data' in drawn ? cellsOfSheet(drawn.data, view, words) : (textOfSheet(drawn) ?? ''))
   const isOff = isWorking || !drawn
@@ -299,7 +303,7 @@ function Edit({ draft, onDraft, onSave, onCancel, words, isOff, next, hasField, 
   const isOpenedByCell = useRef(draft.cells.length > 0)
   useEffect(() => { if (!isOpenedByCell.current) first.current?.focus() }, [])
   return (
-    <form onSubmit={(event) => { event.preventDefault(); onSave() }} onKeyDown={(event) => { if (event.key === 'Escape') { event.stopPropagation(); onCancel() } }} className="flex min-w-0 flex-col gap-2 rounded-lg border border-accent bg-accent-tint p-3 print:hidden" data-sheet-draft={draft.cells.length}>
+    <form onSubmit={(event) => { event.preventDefault(); if (!isOff) onSave() }} onKeyDown={(event) => { if (event.key === 'Escape') { event.stopPropagation(); onCancel() } }} className="flex min-w-0 flex-col gap-2 rounded-lg border border-accent bg-accent-tint p-3 print:hidden" data-sheet-draft={draft.cells.length}>
       <label htmlFor={`${id}-title`} className="text-label-sm font-medium">{words.say('edit.title')}</label>
       <input ref={first} id={`${id}-title`} dir="auto" value={draft.title} maxLength={SHEET_LIMITS.title} readOnly={isOff} onChange={({ target }) => onDraft({ ...draft, title: target.value })} className={FIELD} />
       {hasField && draft.text !== null && (
@@ -310,7 +314,7 @@ function Edit({ draft, onDraft, onSave, onCancel, words, isOff, next, hasField, 
       )}
       <p className="text-label-sm text-secondary">{draft.cells.length > 0 ? words.say('byHandCount', { count: draft.cells.length }) : words.say('edit.unsaved')}</p>
       <div className="flex flex-wrap gap-2">
-        <button type="submit" disabled={isOff} className={MAIN} data-sheet-save-change="">{words.say('edit.save', { version: next })}</button>
+        <button type="submit" aria-disabled={isOff || undefined} className={`${MAIN} aria-disabled:opacity-50`} data-sheet-save-change="">{words.say('edit.save', { version: next })}</button>
         <button type="button" disabled={isOff} onClick={onCancel} className={BUTTON}>{words.say('edit.cancel')}</button>
       </div>
     </form>

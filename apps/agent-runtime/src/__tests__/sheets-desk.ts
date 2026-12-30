@@ -37,8 +37,10 @@ export class SheetsDesk {
     return `    sheets: { kind: openai-compatible, address: '${this.world.origin}/v1', key: none }\n`
   }
 
-  async openIn(program: Program, { area, says = {}, sold }: SheetsAsked): Promise<void> {
-    for (const [asked, what] of Object.entries(says)) this.says.set(asked, what)
+  async openIn(program: Program, { area, says, sold }: SheetsAsked): Promise<void> {
+    for (const [asked, what] of Object.entries(says ?? {})) this.says.set(asked, what)
+    // a test that says nothing of it has the usual lines, not those of the test before
+    if (sold === undefined && says !== undefined) this.world.turnover = soldIn2026()
     if (sold !== undefined) this.world.turnover = typeof sold === 'number' ? Array.from({ length: sold }, (_, at) => ({ month: `2026-0${(at % 6) + 1}`, product: `Lamp No. ${at + 1}`, amount: `${at * 3}.${String(at % 100).padStart(2, '0')}` })) : sold
     if (this.areas.has(area)) return
     this.areas.add(area)
