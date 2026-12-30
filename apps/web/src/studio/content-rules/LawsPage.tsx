@@ -137,7 +137,7 @@ function Missing({ id, rules, edit, page, slug, sets }: Omit<LawsProps, 'set'> &
             {shownRules.map((line) => <RuleRow key={line.rule.id} id={id} line={line} brings={missing.find(({ rule }) => rule === line.rule)?.brings ?? null} rules={rules} edit={edit} page={page} slug={slug} sets={sets} />)}
           </Table>
         )}
-      <ShellLink href={studioContentRulesPath(slug, { set: id })} className={`${LINK} self-start text-label-sm`} {...{ 'data-laws-whole': id }}>{t('studio.contentRules.sets.laws.whole')}</ShellLink>
+      <ShellLink href={studioContentRulesPath(slug, { set: id })} className={`${LINK} inline-flex min-h-6 items-center self-start text-label-sm max-md:min-h-11`} {...{ 'data-laws-whole': id }}>{t('studio.contentRules.sets.laws.whole')}</ShellLink>
     </section>
   )
 }

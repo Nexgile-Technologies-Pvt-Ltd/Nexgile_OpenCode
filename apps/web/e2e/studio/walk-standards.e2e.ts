@@ -20,6 +20,7 @@ import { approveRules, askForRules, rulesNow, rulesPath, writeRules } from './su
 import { longAgo } from './support/days.ts'
 import { as as withRequest } from './support/releases.ts'
 import { leaveStudio, openStudio, setGaps } from './support/studio.ts'
+import { whereTheyStand } from './support/where-words-stand.ts'
 
 const GROUPS = ['org', 'obs', 'opn', 'saf', 'lib', 'qua'] as const
 const STANDARDS = ['soc2', 'iso-27001', 'pci-dss'] as const
@@ -37,6 +38,7 @@ const ROUNDS = [
   },
 ] as const
 const ROUND = ROUNDS[process.env.ROUND === '2' ? 1 : 0]
+const ANSWERED = 'All questions are answered.'
 
 test.beforeEach(async ({ page, org }) => {
   test.skip(!!STAGING_DIR(), 'it changes switches, which the staging run may not')
@@ -204,7 +206,7 @@ test('three standards from the switch to the report: cards that nobody keeps, fi
         set.answers = { ...Object.fromEntries(findLawSet(id).rules.filter(asksPerson).map((rule) => [rule.id, { says: 'yes' as const, words: ROUND.answer }])), ...set.answers }
       }
       await writeRules(page.request, org, rules as never)
-      await askForRules(page.request, org, 'All questions are answered.')
+      await askForRules(page.request, org, ANSWERED)
       await withRequest(ADMIN, (adam) => approveRules(adam, org))
       await page.goto(rulesPath(org))
       await expect(page.locator('[data-rules-badge="good"]')).toHaveText('Version 3 works everywhere', { timeout: 90_000 })
@@ -257,6 +259,19 @@ test('three standards from the switch to the report: cards that nobody keeps, fi
       await expect(his.locator('[data-laws-to-report], [data-rule-step="answer"], [data-rule-step="holds"]')).toHaveCount(0)
       for (const one of await his.locator('[data-law] [role="switch"]').all()) await expect(one).toBeDisabled()
       await context.close()
+    })
+    await test.step('No table, no log and no file has a card, in both Runtimes and in Studio, and Studio has no name out of a letter', async () => {
+      const cards = [...new Set(ROUND.cards.flatMap((card) => [card, digits(card)]))]
+      for (const place of both) {
+        // the search does find what has to be there
+        expect(await place.tell('find', { word: 'My card is [' }), place.area).toContain('runs')
+        expect(await place.tell('find', { word: 'listening' }), place.area).toContain('the log')
+        for (const card of cards) expect(await place.tell('find', { word: card }), `${place.area} keeps ${card}`).toEqual([])
+      }
+      const found = await whereTheyStand(org, [ANSWERED, org.id, ...cards, ...ROUND.names, 'My card is ['])
+      expect(found[ANSWERED]).toContain('studio_content_rules')
+      expect(found[org.id]).toContain('platform-api.log')
+      for (const word of [...cards, ...ROUND.names, 'My card is [']) expect(found[word], word).toEqual([])
     })
   } finally {
     await company?.close()

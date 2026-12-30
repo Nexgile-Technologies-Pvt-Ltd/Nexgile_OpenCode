@@ -433,6 +433,155 @@ test('the longest names, with letters of every kind: they stand on each page as 
   }
 })
 
+/** Presses Tab until the focus is there. It has to be seen on its way: a thing without a frame would be lost for whoever has no mouse. */
+async function tabTo(page: Page, wanted: string): Promise<void> {
+  for (let presses = 0; presses < 250; presses++) {
+    const { isThere, isSeen, name } = await page.evaluate((selector) => {
+      const at = document.activeElement
+      // a heading that a page puts the focus on when it opens is for a screen reader, and no Tab comes to it
+      if (!(at instanceof HTMLElement) || at === document.body || at.tabIndex < 0) return { isThere: false, isSeen: true, name: 'the page' }
+      const seen = [at, at.parentElement, ...at.querySelectorAll('*')].filter((one) => one !== null).some((one) => {
+        const { outlineStyle, outlineWidth, boxShadow } = getComputedStyle(one)
+        return (outlineStyle !== 'none' && outlineWidth !== '0px') || boxShadow !== 'none'
+      })
+      // the calendar in a field for a day is a part of the browser, which puts its own frame around it
+      const isCalendar = at instanceof HTMLInputElement && at.type === 'date' && !at.matches(':focus-visible')
+      return { isThere: at.matches(selector), isSeen: seen || isCalendar, name: at.outerHTML.slice(0, 160) }
+    }, wanted)
+    expect(isSeen, `the focus can be seen at ${name}`).toBe(true)
+    if (isThere) return
+    await page.keyboard.press('Tab')
+  }
+  throw new Error(`No Tab comes to ${wanted}`)
+}
+
+test('the whole way with the keyboard alone, the same page in two tabs, and Enter pressed again while it works', async ({ page, org, addMember, context }) => {
+  test.slow()
+  await addMember(org, ADMIN, 'admin')
+  await makeKey(page.request, org, 'Key of 2027')
+  const kiel = await RulesRuntime.connect(page.request, org, 'Kiel')
+  await tells(kiel, { finance: { unused_keys: 2 } })
+  await page.emulateMedia({ reducedMotion: 'reduce' })
+  const changes: string[] = []
+  page.on('request', (one) => { if (one.method() !== 'GET' && one.url().includes('/content-rules')) changes.push(`${one.method()} ${new URL(one.url()).pathname}`) })
+  const other = await context.newPage()
+  await open(other, org, '?view=sets&set=pci-dss')
+  await open(page, org, '?view=sets')
+  // on: the difference first, then Enter twice at once. It is one change
+  await tabTo(page, `[role="switch"][aria-label="${en('studio.contentRules.sets.of.pci-dss.title')}"], [data-law="pci-dss"] [role="switch"]`)
+  await page.keyboard.press('Space')
+  await expect(dialog(page)).toBeVisible()
+  await tabTo(page, '[data-rules-set-turn="on"]')
+  await Promise.all([page.keyboard.press('Enter'), page.keyboard.press('Enter')])
+  await expect(dialog(page)).toHaveCount(0)
+  await expect(card(page, 'pci-dss')).toHaveAttribute('data-on', 'true')
+  await ready(page)
+  // the other tab shows the same without a reload, or after the next look at it
+  await other.bringToFront()
+  await expect(card(other, 'pci-dss')).toHaveAttribute('data-on', 'true', { timeout: 60_000 })
+  await page.bringToFront()
+
+  await tabTo(page, '[data-law="pci-dss"] a')
+  await page.keyboard.press('Enter')
+  await expect(page.locator('[data-laws-set="pci-dss"]')).toBeVisible()
+  await tabTo(page, '[data-laws-rule="unused-keys"] [data-rule-step="repair"]')
+  await page.keyboard.press('Enter')
+  await expect(dialog(page)).toBeVisible()
+  await page.keyboard.press('Escape')
+  await expect(line(page, 'unused-keys').locator('[data-rule-step="repair"]')).toBeFocused()
+
+  await tabTo(page, '[data-laws-rule="second-factor"] [data-rule-step="answer"]')
+  await page.keyboard.press('Enter')
+  await tabTo(page, '[data-set-says]')
+  // the arrows go through the answers of one question
+  for (let i = 0; i < 4 && !(await dialog(page).locator('[data-set-says="yes"]').isChecked()); i++) await page.keyboard.press(i === 0 ? 'Space' : 'ArrowDown')
+  await expect(dialog(page).locator('[data-set-says="yes"]')).toBeChecked()
+  await tabTo(page, 'textarea')
+  await page.keyboard.type('Our sign-in service asks for it.')
+  await tabTo(page, '[data-rules-save]')
+  await Promise.all([page.keyboard.press('Enter'), page.keyboard.press('Enter')])
+  await expect(dialog(page)).toHaveCount(0)
+  await ready(page)
+  await expect(line(page, 'second-factor')).toHaveCount(0)
+  const { draft } = await rulesNow(page.request, org)
+  expect((draft!.rules as WrittenRules).sets!['pci-dss']!.answers).toMatchObject({ 'second-factor': { says: 'yes', words: 'Our sign-in service asks for it.' } })
+  // one for the set and one for the answer, however often Enter was pressed
+  expect(changes).toHaveLength(2)
+  // the same page in the other tab, and a press there does not write over what the first one has said
+  await other.bringToFront()
+  await expect(line(other, 'second-factor')).toHaveCount(0, { timeout: 60_000 })
+  await other.close()
+})
+
+test('the report with the keyboard alone: a time that is typed, the file, and back and forward again', async ({ page, org, addMember }) => {
+  await addMember(org, ADMIN, 'admin')
+  await makeKey(page.request, org, 'Key of 2027')
+  await signedRules(page, org, on('pci-dss'))
+  const kiel = await RulesRuntime.connect(page.request, org, 'Kiel')
+  await kiel.takesIt()
+  await tells(kiel, { finance: { unused_keys: 2 } })
+  await longAgo(org, 40)
+  await sends(kiel, '/proofs', { days: [3, 2, 1].map((ago) => dayOf(day(ago), 'finance')) })
+  await open(page, org, '?view=sets')
+  await tabTo(page, '[data-laws-to-report]')
+  await page.keyboard.press('Enter')
+  const [from, to] = [page.getByLabel(en('studio.contentRules.sets.time.from')), page.getByLabel(en('studio.contentRules.sets.time.to'))]
+  await expect(from).toBeVisible()
+  const typed = (iso: string) => { const [year, month, date] = iso.split('-'); return `${month}${date}${year}` }
+  for (const [field, value] of [[from, day(3)], [to, day(1)]] as const) {
+    await tabTo(page, `#${(await field.getAttribute('id'))!.replaceAll(/[^\w-]/g, (sign) => `\\${sign}`)}`)
+    await page.keyboard.type(typed(value))
+    await expect(field).toHaveValue(value)
+  }
+  await tabTo(page, '[data-time-show]')
+  await page.keyboard.press('Enter')
+  await expect(page.locator('[data-time-ready]')).toBeVisible()
+  await tabTo(page, '[data-time-save="json"]')
+  const [saved] = await Promise.all([page.waitForEvent('download'), page.keyboard.press('Enter')])
+  expect(StudioRulesPeriod.parse(JSON.parse((await readFile(await saved.path())).toString())).sets.map(({ id }) => id)).toEqual(['pci-dss'])
+  // back and forward: the same report, and nothing is asked anew of the person
+  await page.goBack()
+  await page.goForward()
+  await expect(page.locator('[data-time-ready]')).toBeVisible()
+  await expect(from).toHaveValue(day(3))
+})
+
+test('with a finger at 390 and 320 pixels: everything that can be pressed is large enough, and nothing moves for whoever wants less of it', async ({ page, org, browser, addMember }) => {
+  await addMember(org, ADMIN, 'admin')
+  await makeKey(page.request, org, 'Key of 2027')
+  await signedRules(page, org, on('pci-dss'))
+  const kiel = await RulesRuntime.connect(page.request, org, 'Kiel')
+  await kiel.takesIt()
+  await tells(kiel, { finance: { unused_keys: 2 } })
+  await longAgo(org, 40)
+  await sends(kiel, '/proofs', { days: [3, 2, 1].map((ago) => dayOf(day(ago), 'finance')) })
+  const phone = await browser.newContext({ storageState: await page.context().storageState(), viewport: { width: 390, height: 844 }, hasTouch: true, isMobile: true, reducedMotion: 'reduce' })
+  try {
+    const touched = await phone.newPage()
+    for (const query of ['?view=sets&set=pci-dss', '?set=pci-dss', `?view=report&from=${day(3)}&to=${day(1)}`]) {
+      await open(touched, org, query)
+      if (query.includes('report')) await expect(touched.locator('[data-time-ready]')).toBeVisible()
+      for (const width of [390, 320]) {
+        await touched.setViewportSize({ width, height: 844 })
+        const small = await touched.getByRole('main').locator('button, a, select, input:not([type="radio"], [type="checkbox"]), [role="switch"]').evaluateAll((all) => all.filter((el) => {
+          const { width: wide, height } = el.getBoundingClientRect()
+          // a link in a sentence is as high as its line (WCAG 2.2, 2.5.8), and what nobody sees is not pressed
+          const isInText = el.tagName === 'A' && getComputedStyle(el).display === 'inline'
+          return !isInText && height > 0 && el.checkVisibility() && (height < 24 || wide < 24)
+        }).map((el) => `${Math.round(el.getBoundingClientRect().height)} ${el.outerHTML.replaceAll(/ class="[^"]*"/g, '').slice(0, 140)}`))
+        expect.soft(small, `${query} at ${width} px`).toEqual([])
+      }
+      const moving = await touched.evaluate(() => document.getAnimations().filter((one) => one.playState === 'running' && Number(one.effect?.getComputedTiming().duration) > 1).length)
+      expect(moving, query).toBe(0)
+    }
+    await open(touched, org, '?view=sets&set=pci-dss')
+    await line(touched, 'unused-keys').locator('[data-rule-step="repair"]').tap()
+    await expect(dialog(touched).locator('[data-set-area-now="finance"]')).toBeVisible()
+  } finally {
+    await phone.close()
+  }
+})
+
 test('a server that is slow or away: the page waits, says one sentence, and what was asked for is still there', async ({ page, org, addMember, consoleGuard }) => {
   consoleGuard.allow(/status of 502/)
   await addMember(org, ADMIN, 'admin')

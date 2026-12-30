@@ -45,6 +45,8 @@ export class KilledLetters {
   readonly given: Array<{ number: string; body: JsonObject }> = []
   /** Everything that the model was sent. */
   readonly heard: string[] = []
+  /** Every program that ran, with the lines of its log. */
+  readonly programs: OwnProcess[] = []
   /** The run of each letter, and how those ended that are over. */
   readonly runs = new Map<string, string>()
   readonly ends = new Map<string, string>()
@@ -157,8 +159,10 @@ ${more}`),
   }
 
   /** A program that nobody kills. `env`: what is different for this one. */
-  start(env: Record<string, string> = {}): Promise<OwnProcess> {
-    return startProcess({ folder: this.t.folder, env: { ...this.t.env, ...env } }, this.settings)
+  async start(env: Record<string, string> = {}): Promise<OwnProcess> {
+    const program = await startProcess({ folder: this.t.folder, env: { ...this.t.env, ...env } }, this.settings)
+    this.programs.push(program)
+    return program
   }
 
   /** Every letter comes to its end in this program, whatever `meanwhile` does to it. */
@@ -186,7 +190,7 @@ ${more}`),
     const lives = [...Array.from({ length: 7 }, () => 150 + random() * 1_300), 10_200 + random() * 1_500, 10_200 + random() * 1_500]
     for (const [n, life] of lives.entries()) {
       onLife(n)
-      const program = await startProcess(this.t, this.settings)
+      const program = await this.start()
       let isOver = false
       const working = this.work(program, letterOf, () => isOver)
       await Bun.sleep(life)

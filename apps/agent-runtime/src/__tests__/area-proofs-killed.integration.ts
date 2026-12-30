@@ -97,6 +97,11 @@ test('50 letters with numbers of cards, and the program is killed at random: eac
   for (const one of letters.heard) expect(holds(one)).toEqual([])
   for await (const { table, text } of letters.rows()) expect([table, holds(text)]).toEqual([table, []])
   expect(holds(JSON.stringify([...studio.proofDays.values()]))).toEqual([])
+  expect(letters.programs.length).toBeGreaterThan(8)
+  for (const { lines } of letters.programs) {
+    expect(lines.some(({ event }) => event === 'listening')).toBe(true)
+    expect(holds(JSON.stringify(lines))).toEqual([])
+  }
   await letters.stop(program)
 })
 
