@@ -1,7 +1,7 @@
 /** The step `plan` in a workflow (FLW-7): who does what and when, what holds a plan, and what becomes of it when something fails. */
 import { describe, expect, test } from 'bun:test'
 import type { SaidJob, SaidPlan } from '@nexgile/agent-spec/plans'
-import type { ModelRequest, RunEvent } from '../../contracts/index.ts'
+import { continueSignal, type ModelRequest, type RunEvent, type Stops } from '../../contracts/index.ts'
 import { type MadeUpPlans, MemoryGateway, MemoryWorkflows, type MemoryWorkflowsOptions, planReply, ScriptedModel, type ScriptedModelOptions } from '../../testing/index.ts'
 import { asksForSources, verdictsFor } from '../../testing/made-up-verdicts.ts'
 import { packageWith, workflowFile } from './made-up.ts'
@@ -623,6 +623,31 @@ Do sum.
     expect(answers).toEqual([expect.stringContaining('allowed'), expect.stringContaining('allowed')])
   })
 
+  test('a stop holds workers that begin side by side, each of them at a place of its own, and they go on when they are told', async () => {
+    const stop = { stopId: 'stop-1', covers: 'area' as const, id: null, form: 'pause' as const, allowsReserve: false, reason: 'r', by: 'p', at: '' }
+    const waiting = new Set<string>()
+    let isStopped = true
+    const covering: Stops['covering'] = async (_question, place) => {
+      if (!isStopped || !place?.step.includes('/workers/')) return null
+      waiting.add(place.step)
+      return stop
+    }
+    const workflows = made(STEP(), planned({ ...NORMAL, plan: () => says([prices]), whole: () => ({ total: 6 }) }), { stops: { covering } })
+    const ended = await workflows.run('flow', { invoiceId: 'Three parts, please.' }, async ({ engine }) => {
+      if (!isStopped) return false
+      expect([...waiting].toSorted()).toEqual(['offer/workers/1', 'offer/workers/2', 'offer/workers/3'])
+      expect(events(workflows, 'job.asked')).toEqual([])
+      isStopped = false
+      for (const step of waiting) {
+        const name = continueSignal('stop-1', step)
+        await engine.signal({ runId: 'run-flow', name, signalId: name, value: null })
+      }
+      return true
+    })
+    expect(ended).toMatchObject({ result: 'done' })
+    expect(events(workflows, 'job.asked')).toHaveLength(3)
+  })
+
   test('a worker that a person has stopped begins no tool any more', async () => {
     let workflows: MemoryWorkflows
     const models: ScriptedModel = planned({
@@ -679,6 +704,39 @@ describe('after a restart', () => {
       expect({ at, output: output(workflows) }).toEqual({ at, output: output(whole) })
     }
   }, 60_000)
+
+  test('a worker that waits at a stop since an older version of the Runtime is told where that one waited', async () => {
+    const stop = { stopId: 'stop-1', covers: 'area' as const, id: null, form: 'pause' as const, allowsReserve: false, reason: 'r', by: 'p', at: '' }
+    let isStopped = true
+    const places: string[] = []
+    const covering: Stops['covering'] = async (_question, place) => {
+      if (!isStopped || !place?.step.includes('/workers/') || place.again) return null
+      places.push(place.step)
+      return stop
+    }
+    const workflows = made(STEP('at_once: 2'), planned({ ...NORMAL, plan: () => says([job('one')]), job: () => ({ result: '1' }) }), { stops: { covering } })
+    let told = 0
+    const ended = await workflows.run('flow', { invoiceId: 'Three parts, please.' }, async () => {
+      if (told++ > 0) return false
+      expect(places).toEqual(['offer/workers/1'])
+      // what the older version kept of its question
+      const { kept } = workflows.engine.store.runs.get('run-flow')!
+      const [name, value] = [...kept].find(([, value]) => value.includes('"stopId"'))!
+      expect(value).toContain('"place":"offer/workers/1"')
+      kept.set(name, value.replace(',"place":"offer/workers/1"', ''))
+      for (const key of [...kept.keys()]) if (key.includes('continue:')) kept.delete(key)
+      workflows.restart()
+      await Bun.sleep(5)
+      isStopped = false
+      const signal = continueSignal('stop-1', 'offer')
+      await workflows.engine.signal({ runId: 'run-flow', name: signal, signalId: signal, value: null })
+      return true
+    })
+    // nobody had to wait until it looked again by itself
+    expect(told).toBe(1)
+    expect(ended).toMatchObject({ result: 'done' })
+    expect(events(workflows, 'job.asked')).toHaveLength(1)
+  })
 
   test('and also when the program stops after every single step', async () => {
     const whole = made(STEP('at_once: 2'), planned(FULL))

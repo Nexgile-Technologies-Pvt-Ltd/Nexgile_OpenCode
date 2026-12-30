@@ -608,22 +608,27 @@ export class WorkflowRun {
    * A durable step that lets something begin. While a person has stopped it, the run waits here and begins nothing; whoever lets it go on, lets
    * it go on from here (RTM-10). When the time of the run is over, nothing begins, and it gives null. The clock and the stops are asked in here
    * and nowhere else, so a restart finds the same answers.
+   *
+   * `place`: where it waits at a stop. Parts of a step that begin side by side have a place each, because only one can wait at a place.
    */
-  async begin<T extends Json>(work: Work, key: string, act: (signal: AbortSignal, nth: number) => Promise<T>, tries?: Tries): Promise<{ value: T } | null> {
+  async begin<T extends Json>(work: Work, key: string, act: (signal: AbortSignal, nth: number) => Promise<T>, tries?: Tries, place = work.name.key): Promise<{ value: T } | null> {
     const { frame, name } = work
+    let step = place
     for (let waited = 0; ; waited++) {
       const kept = await this.durable(
         waited === 0 ? key : `${key}@after-stop-${waited}`,
-        async (signal, nth): Promise<{ value: T } | { overdue: true } | { stopId: string }> => {
+        async (signal, nth): Promise<{ value: T } | { overdue: true } | { stopId: string; place?: string }> => {
           if (this.isOver(frame)) return { overdue: true }
-          const stop = await this.services.stops.covering(this.stopQuestion(work), { scope: this.scope, step: name.key, again: waited > 0 })
-          return stop ? { stopId: stop.stopId } : { value: await act(signal, nth) }
+          const stop = await this.services.stops.covering(this.stopQuestion(work), { scope: this.scope, step, again: waited > 0 })
+          return stop ? { stopId: stop.stopId, ...(step !== name.key && { place: step }) } : { value: await act(signal, nth) }
         },
         tries,
       )
       if ('value' in kept) return kept
       if ('overdue' in kept) return null
-      await untilContinued(this.ctx, kept.stopId, name.key, frame.deadline)
+      // a run that waits since an older version of the Runtime, which knew only one place, is told there
+      step = kept.place ?? name.key
+      await untilContinued(this.ctx, kept.stopId, step, frame.deadline)
     }
   }
 
