@@ -5,18 +5,18 @@
 import { z } from 'zod'
 
 /**
- * Why somebody whom an action names gets nothing of it: they want no mail, they have no address, the system does not know them, they stand there
- * twice, the account may not, what they belong to is closed, or it is so already.
+ * Why somebody whom an action names gets nothing of it: they want no mail, they have no address, mail to them comes back, the system does not know
+ * them, they stand there twice, the account may not, what they belong to is closed, or it is so already.
  */
-export const LEFT_OUT = ['wants_none', 'no_address', 'not_there', 'twice', 'not_allowed', 'closed', 'is_so_already'] as const
+export const LEFT_OUT = ['wants_none', 'no_address', 'bounced', 'not_there', 'twice', 'not_allowed', 'closed', 'is_so_already'] as const
 export type LeftOut = (typeof LEFT_OUT)[number]
 
 /**
  * What a person reads beside the text, each with a value: the record that it belongs to, where it is written down, the template that it was made
- * from, what is there already and is taken, what is made anew, who has it afterwards, where it stands, who can see it, when it goes out, what it costs, and
+ * from, the files of the system that go with it, what is there already and is taken, what is made anew, who has it afterwards, where it stands, who can see it, when it goes out, what it costs, and
  * how much of that is left before.
  */
-export const SHOWN_FACTS = ['belongs_to', 'written_down_at', 'from_template', 'takes', 'makes', 'goes_to', 'stands_in', 'seen_by', 'at', 'costs', 'left'] as const
+export const SHOWN_FACTS = ['belongs_to', 'written_down_at', 'from_template', 'with_files', 'takes', 'makes', 'goes_to', 'stands_in', 'seen_by', 'at', 'costs', 'left'] as const
 export type ShownFact = (typeof SHOWN_FACTS)[number]
 
 /** The whole of it, as the system says it. */

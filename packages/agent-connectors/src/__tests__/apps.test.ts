@@ -35,10 +35,11 @@ const withDecimals = ({ properties }: ObjectData, entry: JsonObject): JsonObject
 /** Each description is read once: the reading of all of them takes seconds, and no test gets more than five. */
 const READ = new Map(appIds().map((id) => [id, readApp(id)]))
 const appOf = (id: string) => READ.get(id)!
+const EXAMPLES = new Map(appIds().map((id) => [id, readExamples(id)]))
 
 describe.each(appIds())('%s', (id) => {
   const app = appOf(id)
-  const examples = readExamples(id)
+  const examples = EXAMPLES.get(id)!
   const actions = Object.entries(app.actions)
 
   test('has an example for every action and every start, and for nothing else', () => {
@@ -147,12 +148,13 @@ describe.each(appIds())('%s', (id) => {
   })
 })
 
+// it writes all of them once more, with every example of every system: that takes a second or two, and longer when other tests run beside it
 test('the files that the programs read are those of today', () => {
   const apps = appIds().map(appOf)
-  for (const [name, text] of modulesOf(apps)) expect(readFileSync(join(import.meta.dir, '..', 'catalogue', 'files', name), 'utf8') === text ? name : `${name} is old: run "bun run catalogue" in packages/agent-connectors`).toBe(name)
+  for (const [name, text] of modulesOf(apps, (id) => EXAMPLES.get(id)!)) expect(readFileSync(join(import.meta.dir, '..', 'catalogue', 'files', name), 'utf8') === text ? name : `${name} is old: run "bun run catalogue" in packages/agent-connectors`).toBe(name)
   expect(readFileSync(join(APPS, 'app.schema.json'), 'utf8')).toBe(schemaFile())
   expect(versionProblems(JSON.parse(readFileSync(join(APPS, 'versions.json'), 'utf8')) as Record<string, string>, Object.assign({}, ...apps.map(versionsOf)) as Record<string, string>)).toEqual([])
-})
+}, 30_000)
 
 test('the guide of a system has the table of its rights, and it is of today', () => {
   const guide = guideOf(readApp('microsoft-365'))!

@@ -83,6 +83,7 @@ fields_of:
 parts:
   reports: { en: Reports, de: Berichte }
   campaigns: { en: Campaigns, de: Kampagnen }
+  emails: { en: "Emails and calls", de: "E-Mails und Anrufe" }
   offers: { en: "Offers and leads", de: "Angebote und Leads" }
   cases: { en: Cases, de: Vorgänge }
   people: { en: "Contacts and companies", de: "Kontakte und Firmen" }
@@ -2173,6 +2174,226 @@ actions:
         refused: *people_refused
       required: [campaign, takenOut, wereNot, refused]
     code: take-out-of-campaign
+
+  list-email-templates:
+    version: "1"
+    part: emails
+    added: 2026-12-30
+    title: { en: "Find email templates", de: "E-Mail-Vorlagen finden" }
+    about:
+      en: "The templates that the account may use, from both kinds of pages of Salesforce. \"read-email-template\" says whether one can be sent from here."
+      de: "Die Vorlagen, die das Konto nutzen darf, aus beiden Oberflächen von Salesforce. „read-email-template“ sagt, ob eine von hier aus gesendet werden kann."
+    words:
+      en: [which templates are there, mail template, standard letter, template for a follow-up]
+      de: [welche Vorlagen gibt es, Mailvorlage, Standardbrief, Vorlage zum Nachfassen]
+    docs: https://developer.salesforce.com/docs/atlas.en-us.object_reference.meta/object_reference/sforce_api_objects_emailtemplate.htm
+    changes: false
+    right: api
+    input:
+      type: object
+      properties:
+        words: { type: string, title: Words in the name, maxLength: 200 }
+        folder: { type: string, title: Name of the folder, maxLength: 80 }
+        alsoInactive: { type: boolean, title: "Also those that are not available for use. Without it, no" }
+    output:
+      type: array
+      items:
+        type: object
+        properties: &template_named
+          template: { type: string, title: Number of the template }
+          name: { type: string, title: Name }
+          key: { type: string, title: Its name for programs, nullable: true }
+          subject: { type: string, title: "Subject, with the places for values", nullable: true }
+          folder: { type: string, title: Folder, nullable: true }
+          about: { type: string, title: What it is for, nullable: true }
+          forKind: { type: string, title: "Kind of record whose values it takes, such as Opportunity", nullable: true }
+          isNewer: { type: boolean, title: Whether it was made in the newer pages (Lightning) }
+          isActive: { type: boolean, title: Whether it is available for use }
+        required: [template, name, isNewer]
+    code: list-email-templates
+    answer: { list: found, fields: &from_template { template: Id, name: Name, key: DeveloperName, subject: Subject, folder: FolderName, about: Description, forKind: RelatedEntityType, isNewer: IsNewer, isActive: IsActive } }
+
+  read-email-template:
+    version: "1"
+    part: emails
+    added: 2026-12-30
+    title: { en: "Read an email template", de: "Eine E-Mail-Vorlage lesen" }
+    about:
+      en: "Its text, which values it takes and from where, and the files that go with it. One with a letterhead, a page of code or a formula only Salesforce itself can send, and the answer says so."
+      de: "Ihr Text, welche Werte sie woher nimmt und die Dateien, die mitgehen. Eine mit Briefkopf, eigener Programmseite oder Formel kann nur Salesforce selbst senden, und die Antwort sagt es."
+    words:
+      en: [what stands in a template, placeholders of a template, merge fields]
+      de: [was steht in der Vorlage, Platzhalter einer Vorlage, Seriendruckfelder]
+    docs: https://developer.salesforce.com/docs/atlas.en-us.object_reference.meta/object_reference/sforce_api_objects_emailtemplate.htm
+    changes: false
+    right: api
+    input: { type: object, properties: { template: &template_number { type: string, title: "Number of the template, as \"list-email-templates\" gives it", maxLength: 18 } }, required: [template] }
+    output:
+      type: object
+      properties:
+        <<: *template_named
+        text: { type: string, title: "Text, with the places for values and the address behind each link" }
+        values: { type: array, title: Values that it takes, items: { type: object, properties: { value: { type: string, title: "Kind and field, such as Contact.FirstName" }, whose: { type: string, title: "Whose value it is: of the person who gets it, of the sender, of the company, or of the record that it is about", enum: [person, sender, company, about] }, kind: { type: string, title: Kind of record that the mail has to be about, nullable: true } }, required: [value, whose, kind] } }
+        files: { type: array, title: Files that go with it, items: { type: object, properties: { name: { type: string, title: Name }, bytes: { type: integer, title: Size in bytes } }, required: [name, bytes] } }
+        canBeSent: { type: boolean, title: Whether it can be sent from here }
+        whyNot: { type: string, title: Why it cannot, nullable: true }
+      required: [template, name, isNewer, text, values, files, canBeSent, whyNot]
+    code: read-email-template
+    answer: { fields: *from_template }
+
+  send-email:
+    version: "1"
+    part: emails
+    added: 2026-12-30
+    title: { en: "Send an email to contacts and leads", de: "Kontakten und Leads eine E-Mail senden" }
+    about:
+      en: "Each one gets a mail of their own. Whoever wants no mail, or whose mail comes back, is left out. To more than one person it waits for a yes. The answer to a case has an action of its own."
+      de: "Alle bekommen eine eigene Mail. Wer keine will oder wessen Mail zurückkommt, wird ausgelassen. Ab zwei Personen wartet sie auf ein Ja. Für die Antwort auf einen Vorgang gibt es eine eigene Aktion."
+    words:
+      en: [write to a customer, mail to a lead, follow up by mail, mass mail, write to several contacts]
+      de: [Kunden anschreiben, Mail an einen Lead, per Mail nachfassen, Serienmail, mehreren Kontakten schreiben]
+    docs: &simple_mail https://developer.salesforce.com/docs/atlas.en-us.api_action.meta/api_action/actions_obj_email_simple.htm
+    changes: true
+    undo: null
+    repeat: key
+    asks_first: &many_mails [{ because: many, when: { field: to, more_than: 1 } }]
+    shows: whole-email
+    right: api
+    input:
+      type: object
+      properties:
+        to: &mail_to { type: array, title: "Numbers of the contacts and leads who get it", minItems: 1, maxItems: 200, items: { type: string, maxLength: 18 } }
+        subject: { type: string, title: Subject, minLength: 1, maxLength: 1000 }
+        text: { type: string, title: "Text, without a layout", minLength: 1, maxLength: 32000 }
+        about: &mail_about { type: string, title: "Number of the record that it is about, such as an opportunity. The mail is written down there too", maxLength: 18 }
+        from: &mail_from { type: string, title: "Address of the whole company from which it goes out. Without it, the one of the account", format: email, maxLength: 80 }
+        files: { type: array, title: "Files that go with it, 20 MB together", maxItems: 10, items: { type: string, format: file } }
+      required: [to, subject, text]
+    output: &mails_sent
+      type: object
+      properties:
+        sent: { type: array, title: "Who got it", items: { type: object, properties: { person: { type: string, title: Number of the contact or lead }, to: { type: string, title: Address } }, required: [person, to] } }
+        leftOut: { type: array, title: "Who was left out, and why", items: { type: object, properties: { name: { type: string, title: "Name, or the number behind which nobody stands" }, why: { type: string, title: Why, enum: [wants_none, no_address, bounced, not_there, twice, closed] } }, required: [name, why] } }
+        refused: *people_refused
+      required: [sent, leftOut, refused]
+    code: send-email
+
+  send-email-from-template:
+    version: "1"
+    part: emails
+    added: 2026-12-30
+    title: { en: "Send an email from a template", de: "Eine E-Mail aus einer Vorlage senden" }
+    about:
+      en: "The person who says yes sees each finished text with its values, and exactly that goes out. Whoever wants no mail, or whose mail comes back, is left out. To more than one person it waits for a yes."
+      de: "Wer zustimmt, sieht jeden fertigen Text mit seinen Werten, und genau das geht hinaus. Wer keine Mail will oder wessen Mail zurückkommt, wird ausgelassen. Ab zwei Personen wartet sie auf ein Ja."
+    words:
+      en: [use a mail template, standard mail, template with the values of a deal, mail merge, invite by mail]
+      de: [Mailvorlage nutzen, Standardmail, Vorlage mit den Werten einer Verkaufschance, Serienbrief, per Mail einladen]
+    docs: https://developer.salesforce.com/docs/atlas.en-us.api.meta/api/sforce_api_calls_renderemailtemplate.htm
+    changes: true
+    undo: null
+    repeat: key
+    asks_first: *many_mails
+    shows: whole-email
+    right: api
+    input:
+      type: object
+      properties:
+        template: *template_number
+        to: *mail_to
+        about: { type: string, title: "Number of the record that it is about and whose values it takes, such as an opportunity. The mail is written down there too", maxLength: 18 }
+        from: *mail_from
+      required: [template, to]
+    output: *mails_sent
+    code: send-email
+
+  write-down-email:
+    version: "1"
+    part: emails
+    added: 2026-12-30
+    title: { en: "Write down an email from somewhere else", de: "Eine E-Mail von anderswo festhalten" }
+    about:
+      en: "For a mail that went out or came in through another program, so that colleagues see it at the person and at the record. Nothing is sent."
+      de: "Für eine Mail, die über ein anderes Programm hinausging oder hereinkam, damit Kollegen sie bei der Person und beim Datensatz sehen. Gesendet wird nichts."
+    words:
+      en: [log an email, note a mail at the customer, file a mail with the opportunity]
+      de: [E-Mail protokollieren, Mail beim Kunden vermerken, Mail bei der Verkaufschance ablegen]
+    docs: &mail_docs https://developer.salesforce.com/docs/atlas.en-us.object_reference.meta/object_reference/sforce_api_objects_emailmessage.htm
+    changes: true
+    undo: delete-written-email
+    repeat: look
+    right: api
+    input:
+      type: object
+      properties:
+        people: { type: array, title: "Numbers of the contacts and leads who got it, or of the one who wrote it", minItems: 1, maxItems: 50, items: { type: string, maxLength: 18 } }
+        subject: { type: string, title: Subject, minLength: 1, maxLength: 3000 }
+        text: { type: string, title: Text, minLength: 1, maxLength: 32000 }
+        at: { type: string, title: When it went out or came in, format: date-time }
+        cameIn: { type: boolean, title: "Whether it came in from this person. Without it, it went out" }
+        about: { type: string, title: "Number of the record that it is about. Not with a lead", maxLength: 18 }
+      required: [people, subject, text, at]
+    output: { type: object, properties: { mail: { type: string, title: Number of the mail in Salesforce } }, required: [mail] }
+    prepare: write-down-email
+    request: { method: POST, path: /sobjects/EmailMessage, body: "${made.fields}" }
+    answer: { fields: { mail: id } }
+    look: { code: written-email, answer: { list: found, fields: { mail: Id } } }
+
+  delete-written-email:
+    version: "1"
+    part: emails
+    added: 2026-12-30
+    title: { en: "Take back what was written down about an email", de: "Eine festgehaltene E-Mail zurücknehmen" }
+    about:
+      en: "Only for a mail that an agent has written down. One that has really gone out or come in stays."
+      de: "Nur für eine Mail, die ein Agent festgehalten hat. Eine, die wirklich hinausging oder hereinkam, bleibt."
+    words:
+      en: [remove a logged email, wrong mail at the customer]
+      de: [protokollierte E-Mail entfernen, falsche Mail beim Kunden]
+    docs: *mail_docs
+    changes: true
+    undo: null
+    repeat: look
+    asks_first: [{ because: deletes }]
+    right: api
+    input: { type: object, properties: { mail: { type: string, title: Number of the mail in Salesforce, maxLength: 18 } }, required: [mail] }
+    output: { type: object, properties: {} }
+    record: "EmailMessage/{mail}"
+    code: delete-written-email
+    look: { code: deleted-written-email, answer: { list: found } }
+
+  write-down-call:
+    version: "1"
+    part: emails
+    added: 2026-12-30
+    title: { en: "Write down a call", de: "Einen Anruf festhalten" }
+    about:
+      en: "A call that is over, at the person and at the record, as a task that is done."
+      de: "Ein Anruf, der vorbei ist, bei der Person und beim Datensatz, als erledigte Aufgabe."
+    words:
+      en: [log a call, telephone note, what was said on the phone]
+      de: [Anruf protokollieren, Telefonnotiz, was am Telefon gesagt wurde]
+    docs: https://developer.salesforce.com/docs/platform/object-reference/references/standard-objects/object-task.html
+    changes: true
+    undo: delete-task
+    repeat: key
+    right: api
+    input:
+      type: object
+      properties:
+        title: { type: string, title: What it was about, minLength: 1, maxLength: 255 }
+        text: { type: string, title: What was said, maxLength: 32000 }
+        calledOn: { type: string, title: Day of the call, format: date }
+        kind: { type: string, title: "Who called. Without it, we did", enum: [outgoing, incoming, internal] }
+        seconds: { type: integer, title: How long it took in seconds, minimum: 0, maximum: 86400 }
+        result: { type: string, title: "What came of it, such as \"no answer\"", maxLength: 255 }
+        person: { type: string, title: Number of the contact or lead, maxLength: 18 }
+        about: { type: string, title: "Number of the record that it is about, such as an opportunity. Not with a lead", maxLength: 18 }
+      required: [title, calledOn]
+    output: { type: object, properties: { task: { type: string, title: Number of the task } }, required: [task] }
+    prepare: write-down-call
+    request: { method: POST, path: /ui-api/records, headers: { Idempotency-Key: "${run.uuid4}" }, body: { apiName: Task, fields: "${made.fields}" } }
+    answer: { fields: { task: id } }
 
 starts:
   case-made:

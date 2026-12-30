@@ -17,7 +17,7 @@ import { withOwn } from '@nexgile/agent-spec/apps'
 import { type AppConnector, type AppConnectorOptions, createAppConnector } from '../index.ts'
 import { uuidOf } from '../values.ts'
 import { EVENTS, type StartScene, startTests } from './start-tests.ts'
-import { type Json, type JsonObject, placeOfFile, type SentFile, type ToolCall, type ToolOutcome } from '../../../contracts/index.ts'
+import { type Json, type JsonObject, placeOfFile, type SentFile, type ShownBefore, type ToolCall, type ToolOutcome } from '../../../contracts/index.ts'
 import { bytesOfCame } from '../../../testing/came-along.ts'
 import { selfSignedClient } from '../../../../../../infra/dev/certificates.ts'
 
@@ -186,7 +186,7 @@ export function appTests(app: AppDescription, examples: Examples, code: Pick<App
   const callFor = (id: string, action: ActionDescription, example: ActionExample, more: Partial<ToolCall> = {}, known: JsonObject | null = (example.known as JsonObject | undefined) ?? null): ToolCall & { written: JsonObject[] } => {
     const written: JsonObject[] = []
     // what a person sees before the yes has its own requests, and its own tests: an example begins after the yes
-    const call = callOf(id, action, example.input as JsonObject, { ...(action.shows !== undefined && { agreed: { parts: [], facts: [] } }), outputSchema: schemaOf(action, example.own), files: filesOf(example.files), ...(example.version !== undefined && { expectVersion: example.version }), ...(action.changes && { memory: { known, write: async (value) => void written.push(value) } }), ...more })
+    const call = callOf(id, action, example.input as JsonObject, { ...(action.shows !== undefined && { agreed: (example.agreed as unknown as ShownBefore | undefined) ?? { parts: [], facts: [] } }), outputSchema: schemaOf(action, example.own), files: filesOf(example.files), ...(example.version !== undefined && { expectVersion: example.version }), ...(action.changes && { memory: { known, write: async (value) => void written.push(value) } }), ...more })
     if (example.limit !== undefined && more.operation === undefined) call.operation = { ...call.operation, limit: example.limit }
     return { ...call, written }
   }

@@ -139129,6 +139129,7 @@
                                     "enum": [
                                       "wants_none",
                                       "no_address",
+                                      "bounced",
                                       "not_there",
                                       "twice",
                                       "not_allowed",
@@ -139155,6 +139156,7 @@
                                       "belongs_to",
                                       "written_down_at",
                                       "from_template",
+                                      "with_files",
                                       "takes",
                                       "makes",
                                       "goes_to",
@@ -141984,6 +141986,7 @@
                                         "enum": [
                                           "wants_none",
                                           "no_address",
+                                          "bounced",
                                           "not_there",
                                           "twice",
                                           "not_allowed",
@@ -142010,6 +142013,7 @@
                                           "belongs_to",
                                           "written_down_at",
                                           "from_template",
+                                          "with_files",
                                           "takes",
                                           "makes",
                                           "goes_to",
@@ -144638,6 +144642,7 @@
                                         "enum": [
                                           "wants_none",
                                           "no_address",
+                                          "bounced",
                                           "not_there",
                                           "twice",
                                           "not_allowed",
@@ -144664,6 +144669,7 @@
                                           "belongs_to",
                                           "written_down_at",
                                           "from_template",
+                                          "with_files",
                                           "takes",
                                           "makes",
                                           "goes_to",
@@ -147273,6 +147279,7 @@
                                         "enum": [
                                           "wants_none",
                                           "no_address",
+                                          "bounced",
                                           "not_there",
                                           "twice",
                                           "not_allowed",
@@ -147299,6 +147306,7 @@
                                           "belongs_to",
                                           "written_down_at",
                                           "from_template",
+                                          "with_files",
                                           "takes",
                                           "makes",
                                           "goes_to",

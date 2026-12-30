@@ -84,7 +84,7 @@ export async function byFunction({ kind, what, named, action, limit, call: { fil
           if (changes && !(error instanceof CallFailure && (error.kind === 'refused' || error.kind === 'not_sent'))) isChanged = true
           throw error
         }
-        isChanged ||= changes && last.status < 400 && how.hasDone?.(last.value) !== false
+        isChanged ||= changes && (how.hasDone?.(last.value) ?? last.status < 400)
         return answerFor(last)
       },
       file: (id) => appFileOf(files, id, signal, notSent('bad_input')),

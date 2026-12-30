@@ -67,6 +67,8 @@ const ActionExampleSchema = z.strictObject({
   output: JsonSchema,
   /** For a function: what it sends after the first request, and what comes back. */
   then: z.array(ExchangeSchema).min(1).optional(),
+  /** For an action with `shows` that sends what a person has said yes to: exactly that. An example begins after the yes. */
+  agreed: values.optional(),
   /** For a function: what it had written down when it was here with the same key before, and what it writes down now. The last one counts. */
   known: values.optional(),
   written: values.optional(),

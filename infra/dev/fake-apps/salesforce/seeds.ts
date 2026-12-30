@@ -23,6 +23,7 @@ export function begun({ put, fixed }: Hands): void {
   const [company, contact] = [wholeId('001', 1), wholeId('003', 1)]
   for (const [index, [name, isConverted]] of ([['Open - Not Contacted', false], ['Working - Contacted', false], ['Closed - Converted', true], ['Closed - Not Converted', false]] as const).entries()) fixed('LeadStatus', { MasterLabel: name, ApiName: name, IsDefault: index === 0, IsConverted: isConverted, SortOrder: index + 1 })
   for (const [index, name] of ['Not Started', 'In Progress', 'Completed'].entries()) fixed('TaskStatus', { MasterLabel: name, ApiName: name, IsDefault: index === 0, IsClosed: index === 2, SortOrder: index + 1 })
+  fixed('OrgWideEmailAddress', { Address: 'support@fabrikam.test', DisplayName: 'Fabrikam support', IsAllowAllProfiles: true })
   fixed('AssignmentRule', { Name: 'Leads', SobjectType: 'Lead', Active: true })
 
   const template = (id: string, values: Record<string, Value>) => put('EmailTemplate', { IsActive: true, FolderName: 'Sales', UiType: 'Aloha', ...values }, id)

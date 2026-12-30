@@ -111,6 +111,10 @@ export class Sales {
       const ends = isWhole ? starts : isLength ? new Date(Date.parse(starts) + number(row.get('DurationInMinutes')) * 60_000).toISOString() : String(row.get('EndDateTime'))
       for (const [name, value] of Object.entries({ StartDateTime: starts, ActivityDateTime: isWhole ? null : starts, ActivityDate: starts.slice(0, 10), EndDateTime: ends, DurationInMinutes: isWhole ? 1_440 : (Date.parse(ends) - Date.parse(starts)) / 60_000 })) row.set(name, value)
     }
+    // "Each ID is linked to an EmailMessageRelation record"
+    if (kind === 'EmailMessage' && before === null) for (const [ids, RelationType] of [[row.get('ToIds'), 'ToAddress'], [row.get('FromId'), 'FromAddress']] as const) for (const one of ids ? String(ids).split(';') : []) {
+      put('EmailMessageRelation', { EmailMessageId: id, RelationId: one, RelationType, RelationAddress: this.world.row(one)?.get('Email') ?? null }, by)
+    }
     if (kind === 'ContentNote') {
       const bytes = Buffer.from(String(row.get('Content') ?? ''), 'base64')
       row.set('ContentSize', bytes.length)
