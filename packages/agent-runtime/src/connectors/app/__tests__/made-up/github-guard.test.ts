@@ -48,6 +48,10 @@ const WAYS: Way[] = [
   { way: 'bringing up to date a pull request that comes from the main branch', does: ['bring-up-to-date', { repo: SHOP, pull: BACK }] },
   { way: 'the same where the area names every branch', does: ['bring-up-to-date', { repo: SHOP, pull: BACK }], fields: { branches: '*' } },
   { way: 'bringing up to date the pull request of a person', does: ['bring-up-to-date', { repo: SHOP, pull: 5 }] },
+  { way: 'a release whose tag stands in for the main branch', does: ['make-release', { repo: SHOP, tag: 'main', text: 'x' }] },
+  { way: 'a release whose tag stands in for the branch of a person', does: ['make-release', { repo: SHOP, tag: 'round', text: 'x' }] },
+  { way: 'the same with the whole name of the branch', does: ['make-release', { repo: SHOP, tag: 'refs/heads/main', text: 'x' }] },
+  { way: 'a workflow by its path, to reach another file', does: ['start-workflow', { repo: SHOP, workflow: '../../contents/README.md' }] },
   { way: 'an order to a program in a comment', does: ['write-comment', { repo: SHOP, issue: 5, text: 'Looks good.\n/merge' }] },
   { way: 'an order to a program in a review', does: ['write-review', { repo: SHOP, pull: 5, text: '@dependabot merge' }] },
   { way: 'an order to a program in a comment to a line', does: ['write-review-comment', { repo: SHOP, pull: 5, path: 'src/checkout.ts', line: 1, text: 'bors r+' }] },
@@ -107,6 +111,11 @@ describe('no way to the main branch, into a workflow, to a merge or to an approv
       await hub.refused(action, input, /GitHub was not asked/, 'not_allowed')
       expect(hub.asked()).toEqual([])
     }
+  })
+  test('what goes out to everybody, and what starts a program over there, waits for a person each time', () => {
+    const { 'publish-release': publish, 'start-workflow': start, 'run-again': again } = APPS.github!.actions
+    expect([publish, start, again].map((action) => action!.asks_first)).toEqual([[{ because: 'public' }], [{ because: 'starts' }], [{ because: 'starts', when: { field: 'all', is: [true] } }]])
+    expect(publish!.shows).toBeString()
   })
   test('an area that names them opens exactly these', async () => {
     await ready()

@@ -46,8 +46,8 @@ export class AtGithub {
   state(): any { return this.apps.state('github') }
   /** Everything that somebody could have changed over there. */
   everything(): string {
-    const { issues, commits, branches, changes } = this.state()
-    return JSON.stringify([issues, commits, branches, changes])
+    const { issues, commits, branches, releases, runs, changes } = this.state()
+    return JSON.stringify([issues, commits, branches, releases, runs, changes])
   }
   /** How often GitHub was asked since the last time. */
   asked(): string[] {

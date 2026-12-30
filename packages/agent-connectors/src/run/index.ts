@@ -186,7 +186,7 @@ export type FieldReaders = Readonly<Record<string, FieldReader>>
 export const FUNCTIONS: AppFunctions = { asana: asana.RUN, box: box.RUN, calendly: calendly.RUN, clickup: clickup.RUN, confluence: confluence.RUN, 'confluence-data-center': confluence.OWN_RUN, discord: discord.RUN, docusign: docusign.RUN, dropbox: dropbox.RUN, dynamics: dynamics.RUN, freshdesk: freshdesk.RUN, github: github.RUN, 'google-workspace': google.RUN, hubspot: hubspot.RUN, intercom: intercom.RUN, jira: jira.RUN, 'jira-data-center': jira.OWN_RUN, linear: linear.RUN, 'microsoft-365': microsoft.RUN, notion: notion.RUN, salesforce: salesforce.RUN, 'sap-s4hana': sap.RUN, shopify: shopify.RUN, slack: slack.RUN, stripe: stripe.RUN, successfactors: successfactors.RUN, trello: trello.RUN, workday: workday.RUN }
 export const PREPARES: AppPrepares = { calendly: calendly.PREPARE, confluence: confluence.PREPARE, 'confluence-data-center': confluence.OWN_PREPARE, discord: discord.PREPARE, dynamics: dynamics.PREPARE, freshdesk: freshdesk.PREPARE, hubspot: hubspot.PREPARE, intercom: intercom.PREPARE, jira: jira.PREPARE, 'jira-data-center': jira.OWN_PREPARE, salesforce: salesforce.PREPARE, telegram: telegram.PREPARE, zendesk: zendesk.PREPARE }
 /** By the id of the system and the name in `shows`. */
-export const SHOWS: AppShows = {}
+export const SHOWS: AppShows = { github: github.SHOW }
 /** By the id of the system and the name in `choices`. */
 export type ChoiceReaders = Readonly<Record<string, Readonly<Record<string, ChoiceReader>>>>
 

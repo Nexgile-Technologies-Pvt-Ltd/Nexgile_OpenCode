@@ -139,6 +139,15 @@ choices:
               variables: { owner: acme, name: shop, after: null }
           answer: *answer1
       gives: [ { value: Spring, title: Spring }, { value: Summer, title: Summer } ]
+  workflow:
+    - within: { repo: acme/tools }
+      asks:
+        - request: { method: GET, path: /repos/acme/tools/actions/workflows, query: { per_page: "100", page: "1" } }
+          answer:
+            workflows:
+              - { id: 5000009, name: Tests, path: ".github/workflows/ci.yml", state: active }
+              - { id: 5000011, name: pages-build-deployment, path: dynamic/pages/pages-build-deployment, state: active }
+      gives: [ { value: ci.yml, title: Tests, about: ".github/workflows/ci.yml" }, { value: "5000011", title: pages-build-deployment, about: dynamic/pages/pages-build-deployment } ]
 account: { request: { method: POST, path: /graphql, body: { query: "{ viewer { login id } }" } }, answer: { data: { viewer: { login: eddie, id: U_1003 } } }, name: eddie, id: U_1003 }
 fields_of:
   kind: issue
@@ -3688,6 +3697,901 @@ actions:
             prepares: true
             repeats: true
         output: { repo: acme/shop, review: "5000003", link: https://github.com/acme/shop/pull/6#pullrequestreview-5000003 }
+  list-releases:
+    - input: { repo: acme/tools }
+      request: { method: GET, path: /repos/acme/tools/releases, query: { per_page: "100", page: "1" } }
+      answer:
+        - id: 5000013
+          html_url: https://github.com/acme/tools/releases/tag/untagged-4c4b4d
+          tag_name: v1.1.0
+          target_commitish: main
+          name: Wide labels
+          draft: true
+          prerelease: false
+          author: { login: eddie }
+          published_at: null
+          assets: [ { state: uploaded } ]
+        - id: 5000003
+          html_url: https://github.com/acme/tools/releases/tag/v1.0.0
+          tag_name: v1.0.0
+          target_commitish: main
+          name: The first one
+          draft: false
+          prerelease: false
+          author: { login: olivia }
+          published_at: "2027-01-19T11:00:01Z"
+          assets: [ { state: uploaded } ]
+      output:
+        - release: "5000013"
+          tag: v1.1.0
+          title: Wide labels
+          isDraft: true
+          isPreview: false
+          from: main
+          by: eddie
+          publishedAt: null
+          files: 1
+          link: https://github.com/acme/tools/releases/tag/untagged-4c4b4d
+        - release: "5000003"
+          tag: v1.0.0
+          title: The first one
+          isDraft: false
+          isPreview: false
+          from: main
+          by: olivia
+          publishedAt: "2027-01-19T11:00:01Z"
+          files: 1
+          link: https://github.com/acme/tools/releases/tag/v1.0.0
+    - title: There is none
+      input: { repo: acme/shop }
+      request: { method: GET, path: /repos/acme/shop/releases, query: { per_page: "100", page: "1" } }
+      answer: []
+      output: []
+  read-release:
+    - input: { repo: acme/tools, release: "5000003" }
+      request: { method: GET, path: /repos/acme/tools/releases/5000003 }
+      answer:
+        id: 5000003
+        html_url: https://github.com/acme/tools/releases/tag/v1.0.0
+        tag_name: v1.0.0
+        target_commitish: main
+        name: The first one
+        body: It prints labels.
+        draft: false
+        prerelease: false
+        author: { login: olivia }
+        updated_at: "2027-01-19T11:00:01Z"
+        published_at: "2027-01-19T11:00:01Z"
+        assets: [ { id: 5000004, name: tools-1.0.0.txt, label: "", state: uploaded, content_type: text/plain, size: 25, download_count: 0 } ]
+      output:
+        release: "5000003"
+        tag: v1.0.0
+        title: The first one
+        isDraft: false
+        isPreview: false
+        from: main
+        by: olivia
+        publishedAt: "2027-01-19T11:00:01Z"
+        files: [ { file: "5000004", name: tools-1.0.0.txt, title: null, bytes: 25, type: text/plain, downloads: 0 } ]
+        link: https://github.com/acme/tools/releases/tag/v1.0.0
+        text: It prints labels.
+        changedAt: "2027-01-19T11:00:01Z"
+  read-release-file:
+    - input: { repo: acme/tools, file: "5000004" }
+      kept:
+        "tools-1.0.0.txt":
+          type: text/plain
+          text: "The tools, version 1.0.0\n"
+      request: { method: GET, path: /repos/acme/tools/releases/assets/5000004 }
+      answer: { name: tools-1.0.0.txt, state: uploaded, content_type: text/plain, size: 25 }
+      output: { file: "5000004", name: tools-1.0.0.txt, bytes: 25, content: tools-1.0.0.txt }
+      then:
+        - request: { method: GET, path: /repos/acme/tools/releases/assets/5000004, headers: { accept: application/octet-stream } }
+          status: 302
+          headers: { location: https://release-assets.githubusercontent.com/7ed8e91a-e0d4-494c-a4d5-84a5f38049ab/tools-1.0.0.txt?sig=made-up-7ed8e91a }
+          takes: [ 302 ]
+        - request: { method: GET, path: /7ed8e91a-e0d4-494c-a4d5-84a5f38049ab/tools-1.0.0.txt, query: { sig: made-up-7ed8e91a } }
+          headers: { content-type: text/plain }
+          answer: "The tools, version 1.0.0\n"
+  write-release-notes:
+    - input: { repo: acme/tools, tag: v1.1.0 }
+      request: { method: POST, path: /repos/acme/tools/releases/generate-notes, body: { tag_name: v1.1.0 } }
+      answer:
+        name: v1.1.0
+        body: "## What's Changed\n* Wide labels by @mia in https://github.com/acme/tools/pull/1\n\n\n**Full Changelog**: https://github.com/acme/tools/compare/v1.0.0...v1.1.0"
+      repeats: true
+      output:
+        title: v1.1.0
+        text: "## What's Changed\n* Wide labels by @mia in https://github.com/acme/tools/pull/1\n\n\n**Full Changelog**: https://github.com/acme/tools/compare/v1.0.0...v1.1.0"
+    - title: Since a version that somebody names, for a tag that is not there yet
+      input: { repo: acme/tools, tag: v1.1.0, from: wide, since: v1.0.0 }
+      request: { method: POST, path: /repos/acme/tools/releases/generate-notes, body: { tag_name: v1.1.0, target_commitish: wide, previous_tag_name: v1.0.0 } }
+      answer:
+        name: v1.1.0
+        body: "## What's Changed\n* Wide labels by @mia in https://github.com/acme/tools/pull/1\n\n\n**Full Changelog**: https://github.com/acme/tools/compare/v1.0.0...v1.1.0"
+      repeats: true
+      output:
+        title: v1.1.0
+        text: "## What's Changed\n* Wide labels by @mia in https://github.com/acme/tools/pull/1\n\n\n**Full Changelog**: https://github.com/acme/tools/compare/v1.0.0...v1.1.0"
+  make-release:
+    - title: Once more, because the try before has not arrived
+      input: { repo: acme/tools, tag: v1.1.0, title: Wide labels, text: Labels are **wide** now. }
+      request:
+        method: POST
+        path: /graphql
+        body:
+          query: "query ($owner: String!, $name: String!, $tag: String!, $branch: String!, $from: String!) { viewer { login } repository(owner: $owner, name: $name) { nameWithOwner url isArchived defaultBranchRef { name } tag: object(expression: $tag) { __typename oid ... on Tag { target { __typename oid ... on Tag { target { __typename oid } } } } } branch: ref(qualifiedName: $branch) { name } from: object(expression: $from) { __typename oid ... on Tag { target { __typename oid ... on Tag { target { __typename oid } } } } } } }"
+          variables: { owner: acme, name: tools, tag: refs/tags/v1.1.0, branch: refs/heads/v1.1.0, from: HEAD }
+      answer:
+        data:
+          viewer: { login: eddie }
+          repository:
+            nameWithOwner: acme/tools
+            url: https://github.com/acme/tools
+            isArchived: false
+            defaultBranchRef: { name: main }
+            tag: null
+            branch: null
+            from: { __typename: Commit, oid: daef6664029108010585e9e443fbebb298572758 }
+      prepares: true
+      repeats: true
+      output:
+        repo: acme/tools
+        release: "5000013"
+        tag: v1.1.0
+        commit: daef6664029108010585e9e443fbebb298572758
+        link: https://github.com/acme/tools/releases/tag/untagged-4c4b4d
+      then:
+        - { request: { method: GET, path: /repos/acme/tools/releases, query: { per_page: "100", page: "1" } }, answer: [ { draft: false } ], repeats: true }
+        - { request: { method: GET, path: /repos/acme/tools/releases/tags/v1.1.0 }, status: 404, answer: {}, takes: [ 404 ] }
+        - request:
+            method: POST
+            path: /repos/acme/tools/releases
+            body:
+              tag_name: v1.1.0
+              target_commitish: daef6664029108010585e9e443fbebb298572758
+              name: Wide labels
+              body: Labels are **wide** now.
+              draft: true
+              prerelease: false
+          status: 201
+          answer:
+            id: 5000013
+            html_url: https://github.com/acme/tools/releases/tag/untagged-4c4b4d
+            tag_name: v1.1.0
+            target_commitish: daef6664029108010585e9e443fbebb298572758
+      known: { commit: daef6664029108010585e9e443fbebb298572758 }
+      written: { commit: daef6664029108010585e9e443fbebb298572758 }
+      look:
+        request:
+          method: POST
+          path: /graphql
+          body:
+            query: "query ($owner: String!, $name: String!) { viewer { login } repository(owner: $owner, name: $name) { nameWithOwner url isArchived defaultBranchRef { name } } }"
+            variables: { owner: acme, name: tools }
+        answer:
+          data:
+            viewer: { login: eddie }
+            repository: { nameWithOwner: acme/tools, url: https://github.com/acme/tools, isArchived: false, defaultBranchRef: { name: main } }
+        then:
+          - request: { method: GET, path: /repos/acme/tools/releases, query: { per_page: "100", page: "1" } }
+            answer:
+              - id: 5000013
+                html_url: https://github.com/acme/tools/releases/tag/untagged-4c4b4d
+                tag_name: v1.1.0
+                target_commitish: daef6664029108010585e9e443fbebb298572758
+                name: Wide labels
+                draft: true
+                author: { login: eddie }
+              - { draft: false }
+            repeats: true
+        output:
+          repo: acme/tools
+          release: "5000013"
+          tag: v1.1.0
+          commit: daef6664029108010585e9e443fbebb298572758
+          link: https://github.com/acme/tools/releases/tag/untagged-4c4b4d
+    - title: A preview, from another branch
+      input: { repo: acme/tools, tag: v2.0.0-1, title: The second one, from: wide, isPreview: true }
+      request:
+        method: POST
+        path: /graphql
+        body:
+          query: "query ($owner: String!, $name: String!, $tag: String!, $branch: String!, $from: String!) { viewer { login } repository(owner: $owner, name: $name) { nameWithOwner url isArchived defaultBranchRef { name } tag: object(expression: $tag) { __typename oid ... on Tag { target { __typename oid ... on Tag { target { __typename oid } } } } } branch: ref(qualifiedName: $branch) { name } from: object(expression: $from) { __typename oid ... on Tag { target { __typename oid ... on Tag { target { __typename oid } } } } } } }"
+          variables: { owner: acme, name: tools, tag: refs/tags/v2.0.0-1, branch: refs/heads/v2.0.0-1, from: wide }
+      answer:
+        data:
+          viewer: { login: eddie }
+          repository:
+            nameWithOwner: acme/tools
+            url: https://github.com/acme/tools
+            isArchived: false
+            defaultBranchRef: { name: main }
+            tag: null
+            branch: null
+            from: { __typename: Commit, oid: "3add25779a09336bf065d008491b6bcdd35483c6" }
+      prepares: true
+      repeats: true
+      output:
+        repo: acme/tools
+        release: "5000013"
+        tag: v2.0.0-1
+        commit: "3add25779a09336bf065d008491b6bcdd35483c6"
+        link: https://github.com/acme/tools/releases/tag/untagged-4c4b4d
+      then:
+        - { request: { method: GET, path: /repos/acme/tools/releases, query: { per_page: "100", page: "1" } }, answer: [ { draft: false } ], repeats: true }
+        - { request: { method: GET, path: /repos/acme/tools/releases/tags/v2.0.0-1 }, status: 404, answer: {}, takes: [ 404 ] }
+        - request:
+            method: POST
+            path: /repos/acme/tools/releases
+            body: { tag_name: v2.0.0-1, target_commitish: "3add25779a09336bf065d008491b6bcdd35483c6", name: The second one, body: "", draft: true, prerelease: true }
+          status: 201
+          answer:
+            id: 5000013
+            html_url: https://github.com/acme/tools/releases/tag/untagged-4c4b4d
+            tag_name: v2.0.0-1
+            target_commitish: "3add25779a09336bf065d008491b6bcdd35483c6"
+      written: { commit: "3add25779a09336bf065d008491b6bcdd35483c6" }
+      look:
+        request:
+          method: POST
+          path: /graphql
+          body:
+            query: "query ($owner: String!, $name: String!) { viewer { login } repository(owner: $owner, name: $name) { nameWithOwner url isArchived defaultBranchRef { name } } }"
+            variables: { owner: acme, name: tools }
+        answer:
+          data:
+            viewer: { login: eddie }
+            repository: { nameWithOwner: acme/tools, url: https://github.com/acme/tools, isArchived: false, defaultBranchRef: { name: main } }
+        then:
+          - request: { method: GET, path: /repos/acme/tools/releases, query: { per_page: "100", page: "1" } }
+            answer:
+              - id: 5000013
+                html_url: https://github.com/acme/tools/releases/tag/untagged-4c4b4d
+                tag_name: v2.0.0-1
+                target_commitish: "3add25779a09336bf065d008491b6bcdd35483c6"
+                name: The second one
+                draft: true
+                author: { login: eddie }
+              - { draft: false }
+            repeats: true
+        output:
+          repo: acme/tools
+          release: "5000013"
+          tag: v2.0.0-1
+          commit: "3add25779a09336bf065d008491b6bcdd35483c6"
+          link: https://github.com/acme/tools/releases/tag/untagged-4c4b4d
+  change-release:
+    - input: { repo: acme/tools, title: Wider labels, release: "5000013" }
+      version: "2027-03-30T11:00:01Z"
+      request: { method: GET, path: /repos/acme/tools/releases/5000013 }
+      answer: { draft: true, updated_at: "2027-03-30T11:00:01Z" }
+      output: {}
+      then: [ { request: { method: PATCH, path: /repos/acme/tools/releases/5000013, body: { name: Wider labels } }, answer: {} } ]
+      look: { request: { method: GET, path: /repos/acme/tools/releases/5000013 }, answer: { name: Wider labels }, output: {} }
+    - title: Another tag, at another commit
+      input: { repo: acme/tools, tag: v1.2.0, from: wide, isPreview: false, release: "5000013" }
+      version: null
+      request: { method: GET, path: /repos/acme/tools/releases/5000013 }
+      answer: { tag_name: v1.1.0, draft: true }
+      output: {}
+      then:
+        - request:
+            method: POST
+            path: /graphql
+            body:
+              query: "query ($owner: String!, $name: String!, $tag: String!, $branch: String!, $from: String!) { viewer { login } repository(owner: $owner, name: $name) { nameWithOwner url isArchived defaultBranchRef { name } tag: object(expression: $tag) { __typename oid ... on Tag { target { __typename oid ... on Tag { target { __typename oid } } } } } branch: ref(qualifiedName: $branch) { name } from: object(expression: $from) { __typename oid ... on Tag { target { __typename oid ... on Tag { target { __typename oid } } } } } } }"
+              variables: { owner: acme, name: tools, tag: refs/tags/v1.2.0, branch: refs/heads/v1.2.0, from: wide }
+          answer:
+            data:
+              viewer: { login: eddie }
+              repository:
+                nameWithOwner: acme/tools
+                url: https://github.com/acme/tools
+                isArchived: false
+                defaultBranchRef: { name: main }
+                tag: null
+                branch: null
+                from: { __typename: Commit, oid: "3add25779a09336bf065d008491b6bcdd35483c6" }
+          prepares: true
+          repeats: true
+        - request: { method: GET, path: /repos/acme/tools/releases, query: { per_page: "100", page: "1" } }
+          answer: [ { tag_name: v1.1.0, draft: true }, { draft: false } ]
+          repeats: true
+        - request:
+            method: PATCH
+            path: /repos/acme/tools/releases/5000013
+            body: { tag_name: v1.2.0, prerelease: false, target_commitish: "3add25779a09336bf065d008491b6bcdd35483c6" }
+          answer: {}
+      look:
+        request: { method: GET, path: /repos/acme/tools/releases/5000013 }
+        answer: { tag_name: v1.2.0, target_commitish: "3add25779a09336bf065d008491b6bcdd35483c6", prerelease: false }
+        then:
+          - request:
+              method: POST
+              path: /graphql
+              body:
+                query: "query ($owner: String!, $name: String!, $tag: String!, $branch: String!, $from: String!) { viewer { login } repository(owner: $owner, name: $name) { nameWithOwner url isArchived defaultBranchRef { name } tag: object(expression: $tag) { __typename oid ... on Tag { target { __typename oid ... on Tag { target { __typename oid } } } } } branch: ref(qualifiedName: $branch) { name } from: object(expression: $from) { __typename oid ... on Tag { target { __typename oid ... on Tag { target { __typename oid } } } } } } }"
+                variables: { owner: acme, name: tools, tag: refs/tags/v1.2.0, branch: refs/heads/v1.2.0, from: wide }
+            answer:
+              data:
+                viewer: { login: eddie }
+                repository:
+                  nameWithOwner: acme/tools
+                  url: https://github.com/acme/tools
+                  isArchived: false
+                  defaultBranchRef: { name: main }
+                  tag: null
+                  branch: null
+                  from: { __typename: Commit, oid: "3add25779a09336bf065d008491b6bcdd35483c6" }
+            prepares: true
+            repeats: true
+        output: {}
+  delete-release-draft:
+    - input: { repo: acme/tools, release: "5000013" }
+      request: { method: GET, path: /repos/acme/tools/releases/5000013 }
+      answer: { draft: true, author: { login: eddie } }
+      output: {}
+      then:
+        - request:
+            method: POST
+            path: /graphql
+            body:
+              query: "query ($owner: String!, $name: String!) { viewer { login } repository(owner: $owner, name: $name) { nameWithOwner url isArchived defaultBranchRef { name } } }"
+              variables: { owner: acme, name: tools }
+          answer:
+            data:
+              viewer: { login: eddie }
+              repository: { nameWithOwner: acme/tools, url: https://github.com/acme/tools, isArchived: false, defaultBranchRef: { name: main } }
+          prepares: true
+          repeats: true
+        - { request: { method: DELETE, path: /repos/acme/tools/releases/5000013 }, status: 204 }
+      look: { request: { method: GET, path: /repos/acme/tools/releases/5000013 }, status: 404, answer: {}, output: {} }
+  add-release-file:
+    - input: { repo: acme/tools, file: tools 1.1.zip, title: All tools, release: "5000013" }
+      files: { "tools 1.1.zip": { type: application/zip, text: "PK, and then the tools" } }
+      request: { method: GET, path: /repos/acme/tools/releases/5000013 }
+      answer: { draft: true, assets: [ { name: sums.txt } ] }
+      output: { file: "5000015", name: tools.1.1.zip, bytes: 22 }
+      then:
+        - request: { method: POST, path: /repos/acme/tools/releases/5000013/assets, query: { name: tools 1.1.zip, label: All tools }, body: "PK, and then the tools" }
+          status: 201
+          answer: { id: 5000015, name: tools.1.1.zip, size: 22 }
+      look:
+        request:
+          method: POST
+          path: /graphql
+          body:
+            query: "query ($owner: String!, $name: String!) { viewer { login } repository(owner: $owner, name: $name) { nameWithOwner url isArchived defaultBranchRef { name } } }"
+            variables: { owner: acme, name: tools }
+        answer:
+          data:
+            viewer: { login: eddie }
+            repository: { nameWithOwner: acme/tools, url: https://github.com/acme/tools, isArchived: false, defaultBranchRef: { name: main } }
+        then:
+          - request: { method: GET, path: /repos/acme/tools/releases/5000013 }
+            answer:
+              assets:
+                - { name: sums.txt, state: uploaded }
+                - id: 5000015
+                  name: tools.1.1.zip
+                  state: uploaded
+                  size: 22
+                  digest: sha256:ec1f87997837658aa2f179c371201042e95c32ac3d568db51546f87bf6f8559e
+                  uploader: { login: eddie }
+        output: { file: "5000015", name: tools.1.1.zip, bytes: 22 }
+    - title: A text, in the place of an upload that broke off
+      input:
+        repo: acme/tools
+        text: "3f2a tools.zip\n"
+        name: sums.txt
+        release: "5000013"
+      request: { method: GET, path: /repos/acme/tools/releases/5000013 }
+      answer: { draft: true, assets: [ { id: 5000014, name: sums.txt, state: starter } ] }
+      output: { file: "5000015", name: sums.txt, bytes: 15 }
+      then:
+        - { request: { method: DELETE, path: /repos/acme/tools/releases/assets/5000014 }, status: 204, prepares: true, repeats: true, takes: [ 404 ] }
+        - request:
+            method: POST
+            path: /repos/acme/tools/releases/5000013/assets
+            query: { name: sums.txt }
+            body: "3f2a tools.zip\n"
+          status: 201
+          answer: { id: 5000015, name: sums.txt, size: 15 }
+      look:
+        request:
+          method: POST
+          path: /graphql
+          body:
+            query: "query ($owner: String!, $name: String!) { viewer { login } repository(owner: $owner, name: $name) { nameWithOwner url isArchived defaultBranchRef { name } } }"
+            variables: { owner: acme, name: tools }
+        answer:
+          data:
+            viewer: { login: eddie }
+            repository: { nameWithOwner: acme/tools, url: https://github.com/acme/tools, isArchived: false, defaultBranchRef: { name: main } }
+        then:
+          - request: { method: GET, path: /repos/acme/tools/releases/5000013 }
+            answer:
+              assets:
+                - id: 5000015
+                  name: sums.txt
+                  state: uploaded
+                  size: 15
+                  digest: sha256:b942c6e7ae6d6a500a861723f1d85a5f4098c48104b7798473eba75d9c63ea44
+                  uploader: { login: eddie }
+        output: { file: "5000015", name: sums.txt, bytes: 15 }
+  delete-release-file:
+    - input: { repo: acme/tools, release: "5000013", file: "5000014" }
+      request: { method: GET, path: /repos/acme/tools/releases/5000013 }
+      answer: { draft: true, assets: [ { id: 5000014 } ] }
+      output: {}
+      then: [ { request: { method: DELETE, path: /repos/acme/tools/releases/assets/5000014 }, status: 204 } ]
+      look: { request: { method: GET, path: /repos/acme/tools/releases/5000013 }, answer: { assets: [] }, output: {} }
+  publish-release:
+    - input: { repo: acme/tools, isLatest: true, release: "5000013" }
+      request: { method: GET, path: /repos/acme/tools/releases/5000013 }
+      answer: { draft: true, prerelease: false }
+      output: { repo: acme/tools, release: "5000013", tag: v1.1.0, publishedAt: "2027-03-30T11:00:01Z", link: https://github.com/acme/tools/releases/tag/v1.1.0 }
+      then:
+        - request: { method: PATCH, path: /repos/acme/tools/releases/5000013, body: { draft: false, make_latest: "true" } }
+          answer: { id: 5000013, html_url: https://github.com/acme/tools/releases/tag/v1.1.0, tag_name: v1.1.0, published_at: "2027-03-30T11:00:01Z" }
+      look:
+        request: { method: GET, path: /repos/acme/tools/releases/5000013 }
+        answer: { id: 5000013, html_url: https://github.com/acme/tools/releases/tag/v1.1.0, tag_name: v1.1.0, draft: false, published_at: "2027-03-30T11:00:01Z" }
+        output: { repo: acme/tools, release: "5000013", tag: v1.1.0, publishedAt: "2027-03-30T11:00:01Z", link: https://github.com/acme/tools/releases/tag/v1.1.0 }
+    - title: GitHub decides whether it is the latest one
+      input: { repo: acme/tools, release: "5000013" }
+      request: { method: GET, path: /repos/acme/tools/releases/5000013 }
+      answer: { draft: true, prerelease: false }
+      output: { repo: acme/tools, release: "5000013", tag: v1.1.0, publishedAt: "2027-03-30T11:00:01Z", link: https://github.com/acme/tools/releases/tag/v1.1.0 }
+      then:
+        - request: { method: PATCH, path: /repos/acme/tools/releases/5000013, body: { draft: false } }
+          answer: { id: 5000013, html_url: https://github.com/acme/tools/releases/tag/v1.1.0, tag_name: v1.1.0, published_at: "2027-03-30T11:00:01Z" }
+      look:
+        request: { method: GET, path: /repos/acme/tools/releases/5000013 }
+        answer: { id: 5000013, html_url: https://github.com/acme/tools/releases/tag/v1.1.0, tag_name: v1.1.0, draft: false, published_at: "2027-03-30T11:00:01Z" }
+        output: { repo: acme/tools, release: "5000013", tag: v1.1.0, publishedAt: "2027-03-30T11:00:01Z", link: https://github.com/acme/tools/releases/tag/v1.1.0 }
+  list-workflows:
+    - input: { repo: acme/tools }
+      request: { method: GET, path: /repos/acme/tools/actions/workflows, query: { per_page: "100", page: "1" } }
+      answer:
+        workflows:
+          - { id: 5000009, name: Tests, path: ".github/workflows/ci.yml", state: active, html_url: https://github.com/acme/tools/blob/main/.github/workflows/ci.yml }
+          - { id: 5000013, name: Ship it, path: ".github/workflows/ship.yml", state: active, html_url: https://github.com/acme/tools/blob/main/.github/workflows/ship.yml }
+      output:
+        - { workflow: ci.yml, name: Tests, path: ".github/workflows/ci.yml", isOn: true, link: https://github.com/acme/tools/blob/main/.github/workflows/ci.yml }
+        - { workflow: ship.yml, name: Ship it, path: ".github/workflows/ship.yml", isOn: true, link: https://github.com/acme/tools/blob/main/.github/workflows/ship.yml }
+    - title: A repository without workflows
+      input: { repo: acme/shop }
+      request: { method: GET, path: /repos/acme/shop/actions/workflows, query: { per_page: "100", page: "1" } }
+      answer: { workflows: [] }
+      output: []
+  list-workflow-runs:
+    - input: { repo: acme/tools }
+      request: { method: GET, path: /repos/acme/tools/actions/runs, query: { per_page: "100", page: "1" } }
+      answer:
+        workflow_runs:
+          - id: 5000012
+            name: Tests
+            head_branch: main
+            head_sha: daef6664029108010585e9e443fbebb298572758
+            path: ".github/workflows/ci.yml"
+            display_title: Labels with a price
+            run_number: 2
+            run_attempt: 1
+            event: push
+            status: completed
+            conclusion: failure
+            workflow_id: 5000009
+            html_url: https://github.com/acme/tools/actions/runs/5000012
+            pull_requests: []
+            updated_at: "2027-03-28T11:01:01Z"
+            triggering_actor: { login: mia }
+            run_started_at: "2027-03-28T11:00:01Z"
+          - id: 5000008
+            name: Tests
+            head_branch: main
+            head_sha: daef6664029108010585e9e443fbebb298572758
+            path: ".github/workflows/ci.yml"
+            display_title: Wide labels
+            run_number: 1
+            run_attempt: 1
+            event: push
+            status: completed
+            conclusion: success
+            workflow_id: 5000009
+            html_url: https://github.com/acme/tools/actions/runs/5000008
+            pull_requests: []
+            updated_at: "2027-03-19T11:01:01Z"
+            triggering_actor: { login: adam }
+            run_started_at: "2027-03-19T11:00:01Z"
+      output:
+        - run: "5000012"
+          workflow: ci.yml
+          name: Tests
+          title: Labels with a price
+          number: 2
+          attempt: 1
+          because: push
+          by: mia
+          result: failed
+          branch: main
+          commit: daef6664029108010585e9e443fbebb298572758
+          pulls: []
+          startedAt: "2027-03-28T11:00:01Z"
+          changedAt: "2027-03-28T11:01:01Z"
+          link: https://github.com/acme/tools/actions/runs/5000012
+        - run: "5000008"
+          workflow: ci.yml
+          name: Tests
+          title: Wide labels
+          number: 1
+          attempt: 1
+          because: push
+          by: adam
+          result: passed
+          branch: main
+          commit: daef6664029108010585e9e443fbebb298572758
+          pulls: []
+          startedAt: "2027-03-19T11:00:01Z"
+          changedAt: "2027-03-19T11:01:01Z"
+          link: https://github.com/acme/tools/actions/runs/5000008
+    - title: Nothing has run
+      input: { repo: acme/shop }
+      request: { method: GET, path: /repos/acme/shop/actions/runs, query: { per_page: "100", page: "1" } }
+      answer: { workflow_runs: [] }
+      output: []
+    - title: Those of one workflow that have failed
+      input: { repo: acme/tools, workflow: ci.yml, result: failed, branch: main, startedSince: "2027-03-25T00:00:00Z" }
+      request:
+        method: GET
+        path: /repos/acme/tools/actions/workflows/ci.yml/runs
+        query: { branch: main, created: ">=2027-03-25T00:00:00Z", status: failure, per_page: "100", page: "1" }
+      answer:
+        workflow_runs:
+          - id: 5000012
+            name: Tests
+            head_branch: main
+            head_sha: daef6664029108010585e9e443fbebb298572758
+            path: ".github/workflows/ci.yml"
+            display_title: Labels with a price
+            run_number: 2
+            run_attempt: 1
+            event: push
+            status: completed
+            conclusion: failure
+            workflow_id: 5000009
+            html_url: https://github.com/acme/tools/actions/runs/5000012
+            pull_requests: []
+            updated_at: "2027-03-28T11:01:01Z"
+            triggering_actor: { login: mia }
+            run_started_at: "2027-03-28T11:00:01Z"
+      output:
+        - run: "5000012"
+          workflow: ci.yml
+          name: Tests
+          title: Labels with a price
+          number: 2
+          attempt: 1
+          because: push
+          by: mia
+          result: failed
+          branch: main
+          commit: daef6664029108010585e9e443fbebb298572758
+          pulls: []
+          startedAt: "2027-03-28T11:00:01Z"
+          changedAt: "2027-03-28T11:01:01Z"
+          link: https://github.com/acme/tools/actions/runs/5000012
+      then:
+        - request:
+            method: GET
+            path: /repos/acme/tools/actions/workflows/ci.yml/runs
+            query: { branch: main, created: ">=2027-03-25T00:00:00Z", status: timed_out, per_page: "100", page: "1" }
+          answer: { workflow_runs: [] }
+  read-workflow-run:
+    - input: { repo: acme/tools, run: "5000012" }
+      request: { method: GET, path: /repos/acme/tools/actions/runs/5000012 }
+      answer:
+        id: 5000012
+        name: Tests
+        head_branch: main
+        head_sha: daef6664029108010585e9e443fbebb298572758
+        path: ".github/workflows/ci.yml"
+        display_title: Labels with a price
+        run_number: 2
+        run_attempt: 1
+        event: push
+        status: completed
+        conclusion: failure
+        workflow_id: 5000009
+        html_url: https://github.com/acme/tools/actions/runs/5000012
+        pull_requests: []
+        updated_at: "2027-03-28T11:01:01Z"
+        triggering_actor: { login: mia }
+        run_started_at: "2027-03-28T11:00:01Z"
+      output:
+        run: "5000012"
+        workflow: ci.yml
+        name: Tests
+        title: Labels with a price
+        number: 2
+        attempt: 1
+        because: push
+        by: mia
+        result: failed
+        branch: main
+        commit: daef6664029108010585e9e443fbebb298572758
+        pulls: []
+        startedAt: "2027-03-28T11:00:01Z"
+        changedAt: "2027-03-28T11:01:01Z"
+        link: https://github.com/acme/tools/actions/runs/5000012
+        jobs:
+          - job: "5000010"
+            name: tests
+            result: failed
+            startedAt: "2027-03-28T11:00:01Z"
+            endedAt: "2027-03-28T11:01:01Z"
+            failedAt: [ Run the tests ]
+            link: https://github.com/acme/tools/actions/runs/5000012/job/5000010
+          - job: "5000011"
+            name: build
+            result: skipped
+            startedAt: "2027-03-28T11:00:01Z"
+            endedAt: "2027-03-28T11:01:01Z"
+            failedAt: []
+            link: https://github.com/acme/tools/actions/runs/5000012/job/5000011
+        logs:
+          - job: "5000010"
+            name: tests
+            end: "##[group]Run bun test\nbun test\n##[endgroup]\n✓ a label has its name\n✗ a label has its price\n  Expected: \"9.90\"\n  Received: \"9.9\"\n    at src/label.test.ts:14:22\n1 of 12 tests failed.\n##[error]Process completed with exit code 1."
+            isWhole: true
+            bytes: 538
+        files: []
+      then:
+        - request: { method: GET, path: /repos/acme/tools/actions/runs/5000012/jobs, query: { per_page: "100", page: "1" } }
+          answer:
+            jobs:
+              - id: 5000010
+                name: tests
+                status: completed
+                conclusion: failure
+                started_at: "2027-03-28T11:00:01Z"
+                completed_at: "2027-03-28T11:01:01Z"
+                steps: [ { conclusion: success }, { name: Run the tests, conclusion: failure } ]
+                html_url: https://github.com/acme/tools/actions/runs/5000012/job/5000010
+              - id: 5000011
+                name: build
+                status: completed
+                conclusion: skipped
+                started_at: "2027-03-28T11:00:01Z"
+                completed_at: "2027-03-28T11:01:01Z"
+                steps: [ { conclusion: success }, { conclusion: skipped } ]
+                html_url: https://github.com/acme/tools/actions/runs/5000012/job/5000011
+        - { request: { method: GET, path: /repos/acme/tools/actions/runs/5000012/artifacts, query: { per_page: "100", page: "1" } }, answer: { artifacts: [] } }
+        - request: { method: GET, path: /repos/acme/tools/actions/jobs/5000010/logs }
+          status: 302
+          headers: { location: https://productionresultssa0.blob.core.windows.net/d0894d14-c11b-41ab-a0d5-87886e45ff9c/tests.txt?sig=made-up-d0894d14 }
+          takes: [ 302, 404, 410 ]
+        - request: { method: GET, path: /d0894d14-c11b-41ab-a0d5-87886e45ff9c/tests.txt, query: { sig: made-up-d0894d14 }, headers: { range: bytes=0-65535 } }
+          status: 206
+          headers: { content-type: text/plain, content-range: bytes 0-537/538 }
+          answer: "2026-12-28T08:00:00.1234567Z ##[group]Run bun test\n2026-12-28T08:00:01.1234567Z bun test\n2026-12-28T08:00:02.1234567Z ##[endgroup]\n2026-12-28T08:00:03.1234567Z \u001b[32m✓\u001b[0m a label has its name\n2026-12-28T08:00:04.1234567Z \u001b[31m✗\u001b[0m a label has its price\n2026-12-28T08:00:05.1234567Z   Expected: \"9.90\"\n2026-12-28T08:00:06.1234567Z   Received: \"9.9\"\n2026-12-28T08:00:07.1234567Z     at src/label.test.ts:14:22\n2026-12-28T08:00:08.1234567Z 1 of 12 tests failed.\n2026-12-28T08:00:09.1234567Z ##[error]Process completed with exit code 1.\n"
+          takes: [ 416 ]
+    - title: With the log of a job that somebody names
+      input: { repo: acme/tools, run: "5000008", job: "5000007" }
+      request: { method: GET, path: /repos/acme/tools/actions/runs/5000008 }
+      answer:
+        id: 5000008
+        name: Tests
+        head_branch: main
+        head_sha: daef6664029108010585e9e443fbebb298572758
+        path: ".github/workflows/ci.yml"
+        display_title: Wide labels
+        run_number: 1
+        run_attempt: 1
+        event: push
+        status: completed
+        conclusion: success
+        workflow_id: 5000009
+        html_url: https://github.com/acme/tools/actions/runs/5000008
+        pull_requests: []
+        updated_at: "2027-03-19T11:01:01Z"
+        triggering_actor: { login: adam }
+        run_started_at: "2027-03-19T11:00:01Z"
+      output:
+        run: "5000008"
+        workflow: ci.yml
+        name: Tests
+        title: Wide labels
+        number: 1
+        attempt: 1
+        because: push
+        by: adam
+        result: passed
+        branch: main
+        commit: daef6664029108010585e9e443fbebb298572758
+        pulls: []
+        startedAt: "2027-03-19T11:00:01Z"
+        changedAt: "2027-03-19T11:01:01Z"
+        link: https://github.com/acme/tools/actions/runs/5000008
+        jobs:
+          - job: "5000006"
+            name: tests
+            result: passed
+            startedAt: "2027-03-19T11:00:01Z"
+            endedAt: "2027-03-19T11:01:01Z"
+            failedAt: []
+            link: https://github.com/acme/tools/actions/runs/5000008/job/5000006
+          - job: "5000007"
+            name: build
+            result: passed
+            startedAt: "2027-03-19T11:00:01Z"
+            endedAt: "2027-03-19T11:01:01Z"
+            failedAt: []
+            link: https://github.com/acme/tools/actions/runs/5000008/job/5000007
+        logs:
+          - job: "5000007"
+            name: build
+            end: "##[group]Runner Image\nUbuntu 24.04\n##[endgroup]\nJob build\nDone."
+            isWhole: true
+            bytes: 209
+        files: [ { artifact: "5000005", name: report, bytes: 135, isGone: false, until: "2027-06-17T11:00:01Z" } ]
+      then:
+        - request: { method: GET, path: /repos/acme/tools/actions/runs/5000008/jobs, query: { per_page: "100", page: "1" } }
+          answer:
+            jobs:
+              - id: 5000006
+                name: tests
+                status: completed
+                conclusion: success
+                started_at: "2027-03-19T11:00:01Z"
+                completed_at: "2027-03-19T11:01:01Z"
+                steps: [ { conclusion: success }, { conclusion: success } ]
+                html_url: https://github.com/acme/tools/actions/runs/5000008/job/5000006
+              - id: 5000007
+                name: build
+                status: completed
+                conclusion: success
+                started_at: "2027-03-19T11:00:01Z"
+                completed_at: "2027-03-19T11:01:01Z"
+                steps: [ { conclusion: success }, { conclusion: success } ]
+                html_url: https://github.com/acme/tools/actions/runs/5000008/job/5000007
+        - request: { method: GET, path: /repos/acme/tools/actions/runs/5000008/artifacts, query: { per_page: "100", page: "1" } }
+          answer: { artifacts: [ { id: 5000005, name: report, size_in_bytes: 135, expired: false, expires_at: "2027-06-17T11:00:01Z" } ] }
+        - request: { method: GET, path: /repos/acme/tools/actions/jobs/5000007/logs }
+          status: 302
+          headers: { location: https://productionresultssa0.blob.core.windows.net/5571fc98-1c3a-4bda-b7ac-d98c342f4e2f/build.txt?sig=made-up-5571fc98 }
+          takes: [ 302, 404, 410 ]
+        - request: { method: GET, path: /5571fc98-1c3a-4bda-b7ac-d98c342f4e2f/build.txt, query: { sig: made-up-5571fc98 }, headers: { range: bytes=0-65535 } }
+          status: 206
+          headers: { content-type: text/plain, content-range: bytes 0-208/209 }
+          answer: "2027-03-19T11:00:01.0000000Z ##[group]Runner Image\n2027-03-19T11:00:01.0000000Z Ubuntu 24.04\n2027-03-19T11:00:01.0000000Z ##[endgroup]\n2027-03-19T11:00:01.0000000Z Job build\n2027-03-19T11:00:01.0000000Z Done.\n"
+          takes: [ 416 ]
+  read-artifact:
+    - input: { repo: acme/tools, artifact: "5000005" }
+      kept: { "report.zip": { type: application/zip, text: "PK, and then what somebody has packed" } }
+      request: { method: GET, path: /repos/acme/tools/actions/artifacts/5000005 }
+      answer: { name: report, size_in_bytes: 37, expired: false }
+      output: { artifact: "5000005", name: report.zip, bytes: 37, content: report.zip }
+      then:
+        - request: { method: GET, path: /repos/acme/tools/actions/artifacts/5000005/zip }
+          status: 302
+          headers: { location: https://productionresultssa0.blob.core.windows.net/2fe049f6-f779-4c2f-88e9-bc29fc1ea9b3/report.zip?sig=made-up-2fe049f6 }
+          takes: [ 302 ]
+        - request: { method: GET, path: /2fe049f6-f779-4c2f-88e9-bc29fc1ea9b3/report.zip, query: { sig: made-up-2fe049f6 } }
+          headers: { content-type: application/zip }
+          answer: PK, and then what somebody has packed
+  start-workflow:
+    - title: Once more, because the try before has not arrived
+      input: { repo: acme/tools, workflow: ship.yml, inputs: [ { name: version, value: "1.1.0" } ] }
+      request:
+        method: POST
+        path: /graphql
+        body:
+          query: "query ($owner: String!, $name: String!) { viewer { login } repository(owner: $owner, name: $name) { nameWithOwner url isArchived defaultBranchRef { name } } }"
+          variables: { owner: acme, name: tools }
+      answer:
+        data:
+          viewer: { login: eddie }
+          repository: { nameWithOwner: acme/tools, url: https://github.com/acme/tools, isArchived: false, defaultBranchRef: { name: main } }
+      prepares: true
+      repeats: true
+      output: { run: "5000014", link: https://github.com/acme/tools/actions/runs/5000014 }
+      then:
+        - { request: { method: GET, path: /repos/acme/tools/actions/workflows/ship.yml }, answer: { state: active }, takes: [ 404 ] }
+        - request: { method: GET, path: /repos/acme/tools/actions/workflows/ship.yml/runs, query: { event: workflow_dispatch, per_page: "100" } }
+          answer: { workflow_runs: [] }
+          repeats: true
+        - request: { method: POST, path: /repos/acme/tools/actions/workflows/ship.yml/dispatches, body: { ref: main, inputs: { version: "1.1.0" } } }
+          answer: { workflow_run_id: 5000014, html_url: https://github.com/acme/tools/actions/runs/5000014 }
+      known: { after: 0, branch: main }
+      written: { after: 0, branch: main }
+      look:
+        request:
+          method: POST
+          path: /graphql
+          body:
+            query: "query ($owner: String!, $name: String!) { viewer { login } repository(owner: $owner, name: $name) { nameWithOwner url isArchived defaultBranchRef { name } } }"
+            variables: { owner: acme, name: tools }
+        answer:
+          data:
+            viewer: { login: eddie }
+            repository: { nameWithOwner: acme/tools, url: https://github.com/acme/tools, isArchived: false, defaultBranchRef: { name: main } }
+        then:
+          - request: { method: GET, path: /repos/acme/tools/actions/workflows/ship.yml/runs, query: { event: workflow_dispatch, per_page: "100" } }
+            answer: { workflow_runs: [ { id: 5000014, head_branch: main, html_url: https://github.com/acme/tools/actions/runs/5000014, actor: { login: eddie } } ] }
+            repeats: true
+        output: { run: "5000014", link: https://github.com/acme/tools/actions/runs/5000014 }
+    - title: From another branch
+      input: { repo: acme/tools, workflow: ci.yml, branch: wide }
+      request:
+        method: POST
+        path: /graphql
+        body:
+          query: "query ($owner: String!, $name: String!) { viewer { login } repository(owner: $owner, name: $name) { nameWithOwner url isArchived defaultBranchRef { name } } }"
+          variables: { owner: acme, name: tools }
+      answer:
+        data:
+          viewer: { login: eddie }
+          repository: { nameWithOwner: acme/tools, url: https://github.com/acme/tools, isArchived: false, defaultBranchRef: { name: main } }
+      prepares: true
+      repeats: true
+      output: { run: "5000013", link: https://github.com/acme/tools/actions/runs/5000013 }
+      then:
+        - { request: { method: GET, path: /repos/acme/tools/actions/workflows/ci.yml }, answer: { state: active }, takes: [ 404 ] }
+        - request: { method: GET, path: /repos/acme/tools/actions/workflows/ci.yml/runs, query: { event: workflow_dispatch, per_page: "100" } }
+          answer: { workflow_runs: [] }
+          repeats: true
+        - request: { method: POST, path: /repos/acme/tools/actions/workflows/ci.yml/dispatches, body: { ref: wide } }
+          answer: { workflow_run_id: 5000013, html_url: https://github.com/acme/tools/actions/runs/5000013 }
+      written: { after: 0, branch: wide }
+      look:
+        request:
+          method: POST
+          path: /graphql
+          body:
+            query: "query ($owner: String!, $name: String!) { viewer { login } repository(owner: $owner, name: $name) { nameWithOwner url isArchived defaultBranchRef { name } } }"
+            variables: { owner: acme, name: tools }
+        answer:
+          data:
+            viewer: { login: eddie }
+            repository: { nameWithOwner: acme/tools, url: https://github.com/acme/tools, isArchived: false, defaultBranchRef: { name: main } }
+        then:
+          - request: { method: GET, path: /repos/acme/tools/actions/workflows/ci.yml/runs, query: { event: workflow_dispatch, per_page: "100" } }
+            answer: { workflow_runs: [ { id: 5000013, head_branch: wide, html_url: https://github.com/acme/tools/actions/runs/5000013, actor: { login: eddie } } ] }
+            repeats: true
+        output: { run: "5000013", link: https://github.com/acme/tools/actions/runs/5000013 }
+  run-again:
+    - title: Once more, because the try before has not arrived
+      input: { repo: acme/tools, run: "5000012" }
+      request: { method: GET, path: /repos/acme/tools/actions/runs/5000012 }
+      answer: { run_attempt: 1, status: completed, conclusion: failure, html_url: https://github.com/acme/tools/actions/runs/5000012 }
+      output: { attempt: 2, link: https://github.com/acme/tools/actions/runs/5000012 }
+      then: [ { request: { method: POST, path: /repos/acme/tools/actions/runs/5000012/rerun-failed-jobs }, status: 201, answer: {} } ]
+      known: { attempt: 1 }
+      written: { attempt: 1 }
+      look:
+        request: { method: GET, path: /repos/acme/tools/actions/runs/5000012 }
+        answer: { run_attempt: 2, html_url: https://github.com/acme/tools/actions/runs/5000012 }
+        output: { attempt: 2, link: https://github.com/acme/tools/actions/runs/5000012 }
+    - title: All of it
+      input: { repo: acme/tools, all: true, run: "5000008" }
+      request: { method: GET, path: /repos/acme/tools/actions/runs/5000008 }
+      answer: { run_attempt: 1, status: completed, html_url: https://github.com/acme/tools/actions/runs/5000008 }
+      output: { attempt: 2, link: https://github.com/acme/tools/actions/runs/5000008 }
+      then: [ { request: { method: POST, path: /repos/acme/tools/actions/runs/5000008/rerun }, status: 201, answer: {} } ]
+      written: { attempt: 1 }
+      look:
+        request: { method: GET, path: /repos/acme/tools/actions/runs/5000008 }
+        answer: { run_attempt: 2, html_url: https://github.com/acme/tools/actions/runs/5000008 }
+        output: { attempt: 2, link: https://github.com/acme/tools/actions/runs/5000008 }
+  stop-workflow-run:
+    - input: { repo: acme/tools, run: "5000014" }
+      request: { method: GET, path: /repos/acme/tools/actions/runs/5000014 }
+      answer: { status: in_progress }
+      output: {}
+      then: [ { request: { method: POST, path: /repos/acme/tools/actions/runs/5000014/cancel }, status: 202, answer: {}, takes: [ 409 ] } ]
+      look: { request: { method: GET, path: /repos/acme/tools/actions/runs/5000014 }, answer: { conclusion: cancelled }, output: {} }
 starts:
   issue-made:
     - input: { repo: acme/shop }
@@ -4268,3 +5172,21 @@ tasks:
   - { language: de, text: Bitte Adam um ein Review, finds: ask-for-review }
   - { language: de, text: Hole main in den Branch des Pull Requests, finds: bring-up-to-date }
   - { language: de, text: Schließe den Pull Request, finds: close-pull-request }
+  - { language: en, text: Write the release notes for version 1.1.0, finds: write-release-notes }
+  - { language: en, text: Prepare a new release as a draft, finds: make-release }
+  - { language: en, text: Publish the release, finds: publish-release }
+  - { language: en, text: Attach the ZIP file to the release, finds: add-release-file }
+  - { language: en, text: Which version was released last?, finds: list-releases }
+  - { language: en, text: Why did the tests fail in this build?, finds: read-workflow-run }
+  - { language: en, text: Rerun the failed jobs, finds: run-again }
+  - { language: en, text: Trigger the deployment workflow, finds: start-workflow }
+  - { language: en, text: Which builds failed today?, finds: list-workflow-runs }
+  - { language: en, text: Cancel the running build, finds: stop-workflow-run }
+  - { language: en, text: Download the test report of the run, finds: read-artifact }
+  - { language: de, text: Schreibe die Versionshinweise, finds: write-release-notes }
+  - { language: de, text: Bereite ein Release als Entwurf vor, finds: make-release }
+  - { language: de, text: Veröffentliche das Release, finds: publish-release }
+  - { language: de, text: Warum ist der Build fehlgeschlagen?, finds: read-workflow-run }
+  - { language: de, text: Starte die fehlgeschlagenen Jobs noch einmal, finds: run-again }
+  - { language: de, text: Starte den Workflow für das Deployment, finds: start-workflow }
+  - { language: de, text: Brich den Lauf ab, finds: stop-workflow-run }

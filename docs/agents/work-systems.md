@@ -187,6 +187,10 @@ code:
 | Reads pull requests, their changes and reviews | "Pull requests": read, and "Issues": read |
 | Makes and changes pull requests, comments at their lines | "Pull requests": read and write, "Contents": read, and "Issues": read and write for labels and people |
 | Sees whether the checks pass | also "Checks" and "Commit statuses": read |
+| Reads releases and their files | "Contents": read |
+| Writes release notes, makes a draft of a release, adds files to it and publishes it | "Contents": read and write |
+| Reads the runs of workflows, their logs and the files that they have made | "Actions": read |
+| Starts a workflow, runs one again, stops one | "Actions": read and write |
 
 GitHub does not tell the Runtime which rights a token has. A missing one shows when an action needs it, and the step then says which one it is.
 
@@ -198,6 +202,8 @@ A program that can write into a repository could write into its main branch, or 
 - **Workflows.** Files in `.github/workflows` are closed, in every branch, because GitHub runs them with secrets of the repository.
 - **Secrets.** A file that holds something that looks like a key or a token is not written, and the step names its line.
 - **To merge a pull request and to approve one** stays with people. There is no action for it, and no setting that opens it. The reason: a text that somebody else has written, such as an issue or a file, can lead an agent astray. Then the worst that it can do is a proposal that a person turns down. Changing who may do what, the secrets of a repository and the protection of a branch are missing for the same reason.
+- **A workflow starts only after a person has said yes.** It runs a program with the secrets of the repository, and what it does stands in its file: it may merge, publish or send something out. The same holds for running all of a workflow again. To run again only what has failed needs no yes, because somebody has started it with these very lines before. To let a run go on that waits for the approval of a person is a thing for people, and there is no action for it.
+- **A release goes out only after a person has said yes.** An agent makes a draft, which only those see who may write there. The person sees the text, each file with its size and its sum, the tag and the commit. Whatever somebody changes after that is seen by the next question. A published release stays as it is: an agent does not change it, delete it, or put another file into it.
 - **Orders to other programs.** In many repositories a program merges when a comment says `/merge` or a label says "automerge". A text with a line like this is refused, and so is such a label at a pull request. If a program of yours listens to other words, let it take them from people only.
 
 The step is refused before GitHub is asked. Two fields of the connection open more:
@@ -228,6 +234,9 @@ A package from before 30 December 2026 uses version 1 of "Write a file" and "Del
 - **A repository that got another name** is still found by its old one. The answer of the step then names the new one. When the old name leads to another owner, the step is refused.
 - **Pull requests.** An agent makes one, also as a draft, changes it, asks for a review, comments at single lines, answers there, and takes in what has come into its target since. "Read the reviews of a pull request" gives the number of each comment, and says whether somebody has settled the talk. A review of an agent is always a comment. For a second pull request between the same two branches, the step says which one is open already.
 - **A comment stands at a line that the pull request shows**: a changed one, or one of the three around it. For another line the step is refused, and names those that can be taken.
+- **Releases.** GitHub writes the notes "from the merged work" since the last release, and changes nothing by it. The draft holds to a commit, so what comes into the main branch later is not in it. GitHub makes the tag when the release is published. A tag that is there already belongs to its commit, and one with the name of a branch is refused. A file may have up to 50 MB, and a release takes the name of each file once.
+- **Runs of workflows.** "Read a workflow run" gives its jobs, the step at which each has failed, and the end of the log of the first jobs that have failed: up to 64 KB each, with the lines as they stand there. A log and a file of a run lie at another address of GitHub, which gets no sign-in of yours. GitHub keeps them for 90 days when nobody has said something else; after that the step says that they are gone.
+- **To start a workflow**, its file needs `on: workflow_dispatch`, and the main branch has to have it. GitHub refuses an input that is missing or that the file does not know, and the step says which one. It gives the number of the run, with which the next step can ask how it went. GitHub starts it with the file that stands in the branch that the step names.
 - **Starts** ask every five minutes: a new issue, a changed one, one that was closed or opened again, a new comment, a new pull request. When GitHub should tell at once, open "Settings", "Webhooks" of the repository, enter the address that the Console shows, choose **`application/json`** as "Content type", the same secret as in `events` with at least 24 characters, and "Issues", "Issue comments" and "Pull requests" as events. A new value of a status alone starts nothing: GitHub writes it into no history, so nobody could ask for one that was missed.
 
 ### When something is refused
@@ -240,6 +249,8 @@ A package from before 30 December 2026 uses version 1 of "Write a file" and "Del
 | The settings let an agent write only to these branches: … | The branch is not one of those that this connection opens | Let the package work in a branch below `agent/`. Or name the branch in `branches` of the connection |
 | "text" holds the line "/merge" … | A program that listens there could merge because of it | Nothing. A person merges |
 | "main" and "agent/…" have changed the same lines | GitHub cannot put them together by itself | Let the agent write what shall stand there into its branch, or do it yourself |
+| … is published, and others may have read or installed it already | An agent changes only the draft of a release | Change it at GitHub yourself, or let the agent make a new one |
+| Workflow does not have 'workflow_dispatch' trigger | Its file does not say that somebody may start it | Add `on: workflow_dispatch` to the file, in the main branch |
 | … belongs to the workflows that GitHub runs by itself | Such a file gets the secrets of the repository | Let a person change it. Or name the file in `workflows` of the connection |
 | The system does not have this | There is no such repository, issue or file, or the token was not given this repository | Look at the repositories of the token or of the installation |
 | Somebody has changed this issue since it was read | A colleague was faster, or has commented | Nothing. The step can read it again and decide anew |

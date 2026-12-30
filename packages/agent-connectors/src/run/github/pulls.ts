@@ -21,7 +21,7 @@ const readChanges: AppFunction = async ({ input, ask, limit }) => {
   const all = await pagesOf((page) => ask({ method: 'GET', path: `${PULL_PATH}/files`, query: { per_page: PAGE, page } }, { ...repoOf(input.repo), pull: numberIn(input, 'pull') }), { most: limit + 1 })
   return { files: all.slice(0, limit + 1).map((one) => ({ path: one.filename!, was: one.previous_filename ?? null, change: CHANGES[String(one.status)] ?? 'changed', added: one.additions!, removed: one.deletions!, lines: one.patch ?? null })) }
 }
-const RESULTS: Readonly<Record<string, string>> = { success: 'passed', neutral: 'passed', skipped: 'skipped', failure: 'failed', error: 'failed', timed_out: 'failed', startup_failure: 'failed', cancelled: 'cancelled', action_required: 'waits', stale: 'cancelled', pending: 'runs' }
+export const RESULTS: Readonly<Record<string, string>> = { success: 'passed', neutral: 'passed', skipped: 'skipped', failure: 'failed', error: 'failed', timed_out: 'failed', startup_failure: 'failed', cancelled: 'cancelled', action_required: 'waits', stale: 'cancelled', pending: 'runs' }
 const readChecks: AppFunction = async ({ input, ask }) => {
   const commit = refOf((await pullAt({ ask }, input)).head).sha!
   const values = { ...repoOf(input.repo), commit }

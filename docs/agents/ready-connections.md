@@ -9,7 +9,7 @@ It works in an area that has the [switch](new-parts.md) `connections`. In Studio
 ## The systems
 
 <!-- systems: written by `bun run catalogue` in packages/agent-connectors -->
-31 systems with 637 actions, of which 292 only read and 345 change something, and 84 starts.
+31 systems with 654 actions, of which 300 only read and 354 change something, and 84 starts.
 
 | System | Actions that only read | Actions that change something | Starts | Tried with |
 | --- | --- | --- | --- | --- |
@@ -24,7 +24,7 @@ It works in an area that has the [switch](new-parts.md) `connections`. In Studio
 | [Dropbox](file-systems.md) | 3 | 8 | 0 | A made-up service |
 | [Dynamics 365](customer-systems.md#dynamics-365) | 17 | 22 | 8 | A made-up service |
 | [Freshdesk](customer-systems.md#freshdesk) | 14 | 13 | 2 | A made-up service |
-| [GitHub](work-systems.md#github) | 18 | 23 | 5 | A made-up service |
+| [GitHub](work-systems.md#github) | 26 | 32 | 5 | A made-up service |
 | [Google Workspace](google-workspace.md) | 15 | 20 | 1 | A made-up service |
 | [HubSpot](customer-systems.md#hubspot) | 16 | 18 | 5 | A made-up service |
 | [Intercom](customer-systems.md#intercom) | 16 | 21 | 4 | A made-up service |
@@ -394,7 +394,7 @@ asks_first: [{ because: many, when: { field: to, more_than: 1 } }]           # o
 asks_first: [{ because: public, when: { field: shown_to, is: [everybody] } }]
 ```
 
-`because` is `public`, `many`, `deletes`, `rights` (it changes who may do what) or `costs`. `when` looks at one field of the input: `more_than` counts the entries of a list or takes a number, `is` names values, `given: true` means that the field says anything, and `given: false` that it says nothing, for a system that then takes a value of its own. With several entries, each one that holds is a reason. The check of the description refuses a condition that no input can meet.
+`because` is `public`, `many`, `deletes`, `rights` (it changes who may do what), `costs` or `starts` (it starts something over there that does more than the action itself, such as a workflow). `when` looks at one field of the input: `more_than` counts the entries of a list or takes a number, `is` names values, `given: true` means that the field says anything, and `given: false` that it says nothing, for a system that then takes a value of its own. With several entries, each one that holds is a reason. The check of the description refuses a condition that no input can meet.
 
 The [gateway](gateway.md#approvals) asks then, and the person reads the reason. Those decide whom the approval of the package names. Where it names nobody, those who answer for the action (`owner`) are asked, and the operators when no answer comes. Nobody is asked a second time when the package asks already. Only an administrator of the area lets such an action go out without a yes: with `asks_nobody` in the settings of the connection, action by action.
 

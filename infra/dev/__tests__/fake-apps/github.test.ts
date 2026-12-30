@@ -75,7 +75,7 @@ describe('the installed app', () => {
   it('gets a token for an hour, and works as itself in the repositories that it was given', async () => {
     const { status, body } = await access()
     expect([status, body.expires_at]).toEqual([201, '2027-03-31T10:00:00Z'])
-    expect((await api('/installation/repositories', 'GET', undefined, body.token)).body.repositories.map((one: { full_name: string }) => one.full_name).sort()).toEqual(['acme/handbook', 'acme/shop'])
+    expect((await api('/installation/repositories', 'GET', undefined, body.token)).body.repositories.map((one: { full_name: string }) => one.full_name).sort()).toEqual(['acme/handbook', 'acme/shop', 'acme/tools'])
     await api(`${SHOP}/issues/2/comments`, 'POST', { body: 'From the app' }, body.token)
     expect(issueOf('acme/shop#2').comments.at(-1).by).toBe(DEV_GITHUB.login)
     later(60 * MINUTE + 1_000)

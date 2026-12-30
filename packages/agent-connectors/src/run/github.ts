@@ -5,6 +5,7 @@
  * - The search: https://docs.github.com/en/search-github/searching-on-github/searching-issues-and-pull-requests
  * - Files: https://docs.github.com/en/rest/repos/contents
  * - Pull requests and their reviews: https://docs.github.com/en/rest/pulls
+ * - Releases: https://docs.github.com/en/rest/releases, and workflows: https://docs.github.com/en/rest/actions
  * - What a repository lets somebody choose, and what was changed: https://docs.github.com/en/graphql/reference
  *
  * GitHub knows no key against repeats and takes no version of an issue. A text of ours is found by who wrote it, when, and what it says. Whoever has
@@ -13,16 +14,22 @@
  *
  * Nothing here merges, approves or changes rights, on purpose (docs/agents/work-systems.md#github).
  */
+import { type ChoicesOf, withinOne } from './choices.ts'
 import type { AppFunction } from './index.ts'
 import { FILES } from './github/files.ts'
 import { BRANCHES } from './github/branches.ts'
 import { COMMITS } from './github/commit.ts'
-import { ISSUES } from './github/issues.ts'
+import { CHOICES as OF_ISSUES, ISSUES } from './github/issues.ts'
 import { PULL_CHANGES } from './github/pull-changes.ts'
 import { PULLS } from './github/pulls.ts'
+import { RELEASE_ACTIONS, RELEASE_SHOWS } from './github/releases.ts'
 import { REVIEWS } from './github/reviews.ts'
+import { RUNS, workflowsOf } from './github/runs.ts'
 import { STARTS } from './github/starts.ts'
+import type { Show } from './shown.ts'
 
-export { CHOICES, FIELDS } from './github/issues.ts'
+export { FIELDS } from './github/issues.ts'
 
-export const RUN: Readonly<Record<string, AppFunction>> = { ...ISSUES, ...FILES, ...BRANCHES, ...COMMITS, ...PULLS, ...PULL_CHANGES, ...REVIEWS, ...STARTS }
+export const CHOICES: ChoicesOf = { ...OF_ISSUES, workflow: (parts) => workflowsOf(parts, withinOne(parts, 'repo')) }
+export const RUN: Readonly<Record<string, AppFunction>> = { ...ISSUES, ...FILES, ...BRANCHES, ...COMMITS, ...PULLS, ...PULL_CHANGES, ...REVIEWS, ...RELEASE_ACTIONS, ...RUNS, ...STARTS }
+export const SHOW: Readonly<Record<string, Show>> = RELEASE_SHOWS

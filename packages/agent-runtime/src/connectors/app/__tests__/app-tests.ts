@@ -185,7 +185,8 @@ export function appTests(app: AppDescription, examples: Examples, code: Pick<App
   /** The call of an example, with what its function has written down before. */
   const callFor = (id: string, action: ActionDescription, example: ActionExample, more: Partial<ToolCall> = {}, known: JsonObject | null = (example.known as JsonObject | undefined) ?? null): ToolCall & { written: JsonObject[] } => {
     const written: JsonObject[] = []
-    const call = callOf(id, action, example.input as JsonObject, { outputSchema: schemaOf(action, example.own), files: filesOf(example.files), ...(example.version !== undefined && { expectVersion: example.version }), ...(action.changes && { memory: { known, write: async (value) => void written.push(value) } }), ...more })
+    // what a person sees before the yes has its own requests, and its own tests: an example begins after the yes
+    const call = callOf(id, action, example.input as JsonObject, { ...(action.shows !== undefined && { agreed: { parts: [], facts: [] } }), outputSchema: schemaOf(action, example.own), files: filesOf(example.files), ...(example.version !== undefined && { expectVersion: example.version }), ...(action.changes && { memory: { known, write: async (value) => void written.push(value) } }), ...more })
     if (example.limit !== undefined && more.operation === undefined) call.operation = { ...call.operation, limit: example.limit }
     return { ...call, written }
   }

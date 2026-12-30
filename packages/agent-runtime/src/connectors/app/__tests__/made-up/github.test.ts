@@ -438,7 +438,7 @@ describe('only GitHub', () => {
     const { private_key: key } = await apps.do('github', 'app_key', {}) as { private_key: string }
     connector = createAppConnector({ now: () => time, connectionOf: async () => ({ settings: { app: 'github', sign_in: { certificate: { client_id: DEV_GITHUB.clientId, user: DEV_GITHUB.installation } }, made_up: apps.url }, secret: key }) })
     expect(await connector.account('office', 'mine', null)).toMatchObject({ ok: true, name: 'acme-agents' })
-    expect((await read<any[]>('find-repositories', {})).map((one) => one.repo).sort()).toEqual(['acme/handbook', 'acme/shop'])
+    expect((await read<any[]>('find-repositories', {})).map((one) => one.repo).sort()).toEqual(['acme/handbook', 'acme/shop', 'acme/tools'])
     // GitHub does not say which role an app has, and it may set labels
     expect(await lost('make-issue', { repo: SHOP, title: 'From the app', labels: ['bug'] }, 'POST')).toMatchObject({ kind: 'found', times: 1 })
     expect(there('acme/shop#6')).toMatchObject({ labels: ['bug'], by: DEV_GITHUB.login })

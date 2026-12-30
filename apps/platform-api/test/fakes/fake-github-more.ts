@@ -1,6 +1,6 @@
 /**
  * The rest of the made-up GitHub (`fake-github-issues.ts`), for agents: lists and the search, labels and comments one by one, the files of a
- * repository with their commits, pull requests with their reviews, and checks.
+ * repository with their commits, pull requests with their reviews, and checks. Releases and workflows have files of their own.
  *
  * - **Rights:** a fine-grained token may do what it was given (`contents`, `pulls`, `checks`, `issues`), and its person no more than their role. A change
  *   of a file without the role looks as if the repository were not there.
@@ -14,6 +14,8 @@ import { createHash } from 'node:crypto'
 import type { GithubInside, GithubIssue, GithubPerson, GithubRepo, GithubToken } from './fake-github-issues.ts'
 import { codeOfGithub, type GithubGit, newGit } from './fake-github-code.ts'
 import { changesIn, pullsOfGithub, type Remark } from './fake-github-pulls.ts'
+import { githubStores, type Release, type ReleaseFile, releasesOfGithub } from './fake-github-releases.ts'
+import { type GithubRuns, newRuns, runsOfGithub, type SayRun } from './fake-github-runs.ts'
 import { SearchRefused, searchOf, type Searched } from './fake-github-search.ts'
 import type { Resolvers } from './graphql-source.ts'
 import type { SourceAnswer, SourceRequest } from './source-server.ts'
@@ -72,6 +74,8 @@ export interface GithubCode {
   pulls: Map<number, Pull>
   checks: Map<string, Array<{ name: string; conclusion: string | null; at: number }>>
   statuses: Map<string, Array<{ context: string; state: string; at: number }>>
+  releases: Release[]
+  actions: GithubRuns
   asIssue(issue: GithubIssue): Record<string, unknown>
 }
 
@@ -115,6 +119,17 @@ export interface GithubMore {
   settle(path: string, number: number, remark: number): void
   check(path: string, number: number, check: { name: string; conclusion: string | null; at?: number }): void
   status(path: string, number: number, status: { context: string; state: string; at?: number }): void
+  /** A release that a person has made, and published unless it is a draft. A file without `bytes` is an upload that has broken off. Answers its number. */
+  release(path: string, release: { tag: string; title?: string; text?: string; target?: string; isDraft?: boolean; isPreview?: boolean; by?: string; at?: number; files?: Array<{ name: string; bytes: Uint8Array | null; type?: string }> }): number
+  /** A person publishes a draft. */
+  publish(path: string, release: number, by: string): void
+  releases(path: string): Array<{ release: string; tag: string; title: string | null; text: string; isDraft: boolean; isPreview: boolean; isLatest: boolean; target: string; by: string; files: string[] }>
+  /** A run of a workflow, or what becomes of one that is there. Answers its number. */
+  run(path: string, run: SayRun): number
+  switchWorkflow(path: string, workflow: string, on: boolean): void
+  runs(path: string): Array<{ run: string; workflow: string; event: string; branch: string | null; result: string; attempt: number; by: string; inputs: Record<string, string> }>
+  /** The bytes behind a link that GitHub has given, at the host of a store. */
+  store(request: SourceRequest): SourceAnswer
 }
 
 const stamp = (at: number) => new Date(at).toISOString().replace(/\.\d{3}Z$/, 'Z')
@@ -131,8 +146,8 @@ export function moreOfGithub(inside: GithubInside): GithubMore {
   const person = (who: GithubPerson) => ({ id: who.id, login: who.login, type: who.bot ? 'Bot' : 'User' })
   const notFound = () => problem(404, 'Not Found')
   const notFor = (token: GithubToken) => problem(403, `Resource not accessible by ${token.isInstalled ? 'integration' : 'personal access token'}`)
-  const mayRead = (token: GithubToken, what: 'issues' | 'contents' | 'pulls' | 'checks') => (token.scopes ? token.scopes.includes('repo') : token[what] !== 'none')
-  const mayWrite = (token: GithubToken, what: 'issues' | 'contents' | 'pulls') => (token.scopes ? token.scopes.includes('repo') : token[what] === 'write')
+  const mayRead = (token: GithubToken, what: 'issues' | 'contents' | 'pulls' | 'checks' | 'actions') => (token.scopes ? token.scopes.includes('repo') : token[what] !== 'none')
+  const mayWrite = (token: GithubToken, what: 'issues' | 'contents' | 'pulls' | 'actions') => (token.scopes ? token.scopes.includes('repo') : token[what] === 'write')
   const writes = (repo: GithubRepo, who: GithubPerson) => ['WRITE', 'MAINTAIN', 'ADMIN'].includes(roleOf(repo, who) ?? '')
 
   /** One page of a list, and in the header `Link` where the next one is. */
@@ -257,6 +272,10 @@ export function moreOfGithub(inside: GithubInside): GithubMore {
 
   const pulls = pullsOfGithub(inside, { stamp, person, paged, sorted, notFound, notFor, mayRead, mayWrite, writes, put, newId: () => ++ids })
   const code = codeOfGithub(inside, { stamp, sha1, fileOf, person, paged, notFound, notFor, mayRead, mayWrite, writes, changesOf: changesIn, pullsOf: pulls.pullsOf })
+  const stores = githubStores(now)
+  const parts = { stores, stamp, person, paged, notFound, notFor, mayRead, mayWrite, writes, commitAt: code.commitAt, newId: () => ++ids }
+  const releases = releasesOfGithub(inside, parts)
+  const runs = runsOfGithub(inside, parts)
 
   // ── where it goes ────────────────────────────────────────────────────────────
 
@@ -282,6 +301,11 @@ export function moreOfGithub(inside: GithubInside): GithubMore {
     if (rest === '') return method === 'GET' ? { status: 200, body: repoBody(repo, token) } : null
     const [, where, below = ''] = /^\/([a-z-]+)(\/.*)?$/.exec(rest) ?? []
     const text = decodeURIComponent(below).replace(/^\//, '')
+    // only the files of a release go to the host for uploads, and nothing else is there
+    const isUpload = request.host === 'uploads.github.com'
+    if (where === 'releases') return releases.answer(repo, request, below, token, isUpload)
+    if (isUpload) return notFound()
+    if (where === 'actions') return runs.answer(repo, request, below, token)
     const said = code.answer(repo, request, where ?? '', below, token)
     if (said) return said
     if (where === 'contents') return contents(repo, request, text, token)
@@ -374,7 +398,7 @@ export function moreOfGithub(inside: GithubInside): GithubMore {
     changes: (token) => pulls.changes(token),
     codeFor: () => {
       const code: GithubCode = {
-        about: null, isPrivate: true, isArchived: false, language: null, branch: 'main', branches: new Map(), guarded: new Set(), git: newGit(), pulls: new Map(), checks: new Map(), statuses: new Map(),
+        about: null, isPrivate: true, isArchived: false, language: null, branch: 'main', branches: new Map(), guarded: new Set(), git: newGit(), pulls: new Map(), checks: new Map(), statuses: new Map(), releases: [], actions: newRuns(),
         asIssue: ({ number }) => { const pull = code.pulls.get(number); return { pull_request: { url: null, merged_at: pull && pull.mergedAt !== null ? stamp(pull.mergedAt) : null }, draft: pull?.isDraft ?? false } },
       }
       return code
@@ -461,5 +485,25 @@ export function moreOfGithub(inside: GithubInside): GithubMore {
       const all = (repo.code.statuses.get(pull.head.sha) ?? []).filter((one) => one.context !== context)
       repo.code.statuses.set(pull.head.sha, [...all, { context, state, at }])
     },
+    release(path, { tag, title, text = '', target, isDraft = false, isPreview = false, by = 'octavia', at = now(), files = [] }) {
+      const [repo, who] = [repoAt(path), inside.person(by)]
+      const one: Release = {
+        id: ++ids, tag, target: target ?? repo.code.branch, name: title ?? null, body: text, isDraft: true, isPreview, isLatest: false, by: who, at, changedAt: at, publishedAt: null,
+        files: files.map(({ name, bytes, type = 'application/octet-stream' }): ReleaseFile => ({ id: ++ids, name: releases.nameOf(name), label: null, type, bytes: bytes ?? new Uint8Array(), state: bytes === null ? 'starter' : 'uploaded', by: who, at, downloads: 0 })),
+      }
+      const no = isDraft ? null : releases.publish(repo, one, who, at)
+      if (no) throw new Error(`${path} cannot publish ${tag}`)
+      repo.code.releases.push(one)
+      return one.id
+    },
+    publish(path, number, by) {
+      const repo = repoAt(path)
+      releases.publish(repo, repo.code.releases.find(({ id }) => id === number)!, inside.person(by))
+    },
+    releases: (path) => repoAt(path).code.releases.map((one) => ({ release: String(one.id), tag: one.tag, title: one.name, text: one.body, isDraft: one.isDraft, isPreview: one.isPreview, isLatest: one.isLatest, target: one.target, by: one.by.login, files: one.files.map(({ name, state }) => (state === 'uploaded' ? name : `${name} (${state})`)) })),
+    run: (path, run) => runs.say(repoAt(path), run),
+    switchWorkflow: (path, workflow, on) => runs.switch(repoAt(path), workflow, on),
+    runs: (path) => runs.all(repoAt(path)),
+    store: (request) => stores.answer(request),
   }
 }

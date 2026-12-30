@@ -2,7 +2,7 @@
 id: github
 name: GitHub
 group: tickets
-short: { en: "Issues, comments, labels, files, branches, pull requests", de: "Issues, Kommentare, Labels, Dateien, Branches, Pull Requests" }
+short: { en: "Issues, files, branches, pull requests, releases, workflow runs", de: "Issues, Dateien, Branches, Pull Requests, Releases, Workflow-Läufe" }
 words:
   en: [repository, code, bug tracker, issue tracker, git, commit, review, open source, software development]
   de: [Repository, Code, Fehlerverfolgung, Git, Commit, Review, Open Source, Softwareentwicklung]
@@ -24,7 +24,14 @@ settings:
     example: .github/workflows/docs.yml
     pattern: "^\\.github/workflows/[^\\s,]+([ ,]+\\.github/workflows/[^\\s,]+)*$"
     optional: true
-addresses: { api: "https://api.github.com" }
+addresses:
+  api: https://api.github.com
+  uploads: https://uploads.github.com
+  # the files of a release and the logs of a run lie in stores, and only a link that ends after a minute opens them:
+  # https://docs.github.com/en/actions/reference/runners/self-hosted-runners#accessible-domains-by-function
+  files: https://*.githubusercontent.com
+  logs: https://*.blob.core.windows.net
+stores: [files, logs]
 headers: { Accept: application/vnd.github+json, X-GitHub-Api-Version: "2026-03-10" }
 # "no more than 80 content-generating requests per minute", and 900 points in all: https://docs.github.com/en/rest/using-the-rest-api/rate-limits-for-the-rest-api
 pace: { at_once: 5, per_second: 10 }
@@ -59,6 +66,8 @@ rights:
   "contents:write": { title: { en: Change files and branches, de: Dateien und Branches ändern }, includes: ["contents:read"] }
   "pull_requests:read": { title: { en: Read pull requests, de: Pull Requests lesen } }
   "pull_requests:write": { title: { en: Make pull requests and comment on them, de: Pull Requests anlegen und kommentieren }, includes: ["pull_requests:read"] }
+  "actions:read": { title: { en: Read workflows and their runs, de: Workflows und ihre Läufe lesen } }
+  "actions:write": { title: { en: "Start, repeat and stop workflows", de: "Workflows starten, wiederholen und anhalten" }, includes: ["actions:read"] }
   "checks:read": { title: { en: Read the results of checks, de: Ergebnisse von Prüfungen lesen } }
   "statuses:read": { title: { en: Read the states of commits, de: Status von Commits lesen } }
   "metadata:read": { title: { en: "See repositories, people and labels", de: "Repositorys, Personen und Labels sehen" } }
@@ -99,6 +108,7 @@ choices:
   status: { title: { en: Status, de: Status }, docs: "https://docs.github.com/en/graphql/reference/objects#repository", right: "issues:read", within: { repo: needed } }
   label: { title: { en: Label, de: Label }, docs: "https://docs.github.com/en/graphql/reference/objects#repository", right: "issues:read", within: { repo: needed } }
   milestone: { title: { en: Milestone, de: Meilenstein }, docs: "https://docs.github.com/en/graphql/reference/objects#repository", right: "issues:read", within: { repo: needed } }
+  workflow: { title: { en: Workflow, de: Workflow }, docs: "https://docs.github.com/en/rest/actions/workflows#list-repository-workflows", right: "actions:read", within: { repo: needed } }
 
 # the headings on the page of the system
 parts:
@@ -106,6 +116,8 @@ parts:
   files: { en: Files, de: Dateien }
   branches: { en: Branches and commits, de: Branches und Commits }
   pulls: { en: Pull requests, de: Pull Requests }
+  releases: { en: Releases, de: Releases }
+  runs: { en: Workflow runs, de: Läufe von Workflows }
   repositories: { en: Repositories and people, de: Repositorys und Personen }
 
 actions:
@@ -1325,6 +1337,516 @@ actions:
     record: pull/{repo}/{pull}
     code: write-review
     look: { code: reviewed, answer: { list: found } }
+
+  list-releases:
+    version: "1"
+    part: releases
+    added: 2026-12-30
+    title: { en: List releases, de: Releases auflisten }
+    about: { en: "The newest first, also drafts when this account may write there.", de: "Das neueste zuerst, auch Entwürfe, wenn dieses Konto dort schreiben darf." }
+    words:
+      en: [which versions were published, last release, release of a version, drafts of releases]
+      de: [welche Versionen wurden veröffentlicht, letztes Release, Release einer Version, Entwürfe von Releases]
+    docs: https://docs.github.com/en/rest/releases/releases#list-releases
+    changes: false
+    right: *files
+    choices: { repo: repo }
+    input:
+      type: object
+      properties:
+        repo: *repo
+        words: { type: string, title: "Words in the tag or the title, all of them", maxLength: 200 }
+        state: { type: string, title: "Only drafts, or only published ones", enum: [draft, published] }
+      required: [repo]
+    output:
+      type: array
+      items:
+        type: object
+        properties: &release
+          release: &releasenumber { type: string, title: Number of the release }
+          tag: &tag { type: string, title: Tag }
+          title: { type: string, title: Title, nullable: true }
+          isDraft: { type: boolean, title: "A draft, which only those see who may write there" }
+          isPreview: &ispreview { type: boolean, title: A preview that is not finished }
+          from: { type: string, title: "Commit or branch of its tag", nullable: true }
+          by: { type: string, title: Who has made it, nullable: true }
+          publishedAt: &publishedat { type: string, title: Published at, format: date-time, nullable: true }
+          files: { type: integer, title: How many files it has }
+          link: *link
+        required: [release, tag, isDraft, isPreview, files, link]
+    code: list-releases
+    answer: { list: releases, fields: { publishedAt: { time: publishedAt } } }
+
+  read-release:
+    version: "1"
+    part: releases
+    added: 2026-12-30
+    title: { en: Read a release, de: Ein Release lesen }
+    about: { en: "Its text and its files. The files themselves have an action of their own.", de: "Sein Text und seine Dateien. Die Dateien selbst haben eine eigene Aktion." }
+    words:
+      en: [release notes of a version, what is new in a version, files of a release, downloads of a version]
+      de: [Versionshinweise, was ist neu in einer Version, Dateien eines Releases, Downloads einer Version]
+    docs: https://docs.github.com/en/rest/releases/releases#get-a-release
+    changes: false
+    right: *files
+    choices: { repo: repo }
+    input: &onerelease { type: object, properties: { repo: *repo, release: &thisrelease { type: string, title: 'Number of the release, as "list-releases" gives it', maxLength: 20 } }, required: [repo, release] }
+    output:
+      type: object
+      properties:
+        <<: *release
+        text: { type: string, title: "Text, as Markdown" }
+        files:
+          type: array
+          title: Files
+          items:
+            type: object
+            properties:
+              file: &releasefile { type: string, title: Number of the file }
+              name: &filename { type: string, title: Name }
+              title: { type: string, title: "What stands there in place of the name", nullable: true }
+              bytes: &bytes { type: integer, title: Size in bytes }
+              type: { type: string, title: Type, nullable: true }
+              downloads: { type: integer, title: How often somebody has got it }
+            required: [file, name, bytes, downloads]
+        changedAt: { type: string, title: Changed at, format: date-time, nullable: true }
+      required: [release, tag, isDraft, isPreview, text, files, link]
+    record: release/{repo}/{release}
+    code: read-release
+    answer: { fields: { publishedAt: { time: publishedAt }, changedAt: { time: changedAt } }, version: changedAt }
+
+  read-release-file:
+    version: "1"
+    part: releases
+    added: 2026-12-30
+    title: { en: Read a file of a release, de: Eine Datei eines Releases lesen }
+    about: { en: "It comes into the case, at most 50 MB.", de: "Sie kommt in den Fall, höchstens 50 MB." }
+    words:
+      en: [download a file of a release, get the package of a version, release asset]
+      de: [Datei eines Releases herunterladen, Paket einer Version holen]
+    docs: https://docs.github.com/en/rest/releases/assets#get-a-release-asset
+    changes: false
+    right: *files
+    choices: { repo: repo }
+    input: { type: object, properties: { repo: *repo, file: &thisfile { type: string, title: 'Number of the file, as "read-release" gives it', maxLength: 20 } }, required: [repo, file] }
+    output: { type: object, properties: { file: *releasefile, name: *filename, bytes: *bytes, content: &content { type: string, title: The file, format: file } }, required: [file, name, bytes, content] }
+    code: read-release-file
+
+  write-release-notes:
+    version: "1"
+    part: releases
+    added: 2026-12-30
+    title: { en: Write release notes, de: Versionshinweise schreiben }
+    about:
+      en: "From the pull requests that were merged since the release before. GitHub writes them and keeps nothing: read them through, and put them into a draft."
+      de: "Aus den Pull Requests, die seit dem Release davor gemergt wurden. GitHub schreibt sie und behält nichts: Lesen Sie sie durch und setzen Sie sie in einen Entwurf."
+    words:
+      en: [changelog, what was merged since the last version, text for a release, list of the changes]
+      de: [Changelog, was wurde seit der letzten Version gemergt, Text für ein Release, Liste der Änderungen]
+    docs: https://docs.github.com/en/rest/releases/releases#generate-release-notes-content-for-a-release
+    changes: false
+    right: &writesfiles ["contents:write", *meta]
+    choices: { repo: repo }
+    input:
+      type: object
+      properties:
+        repo: *repo
+        tag: &newtag { type: string, title: "Tag of the release, such as v1.2.0. It need not be there yet", minLength: 1, maxLength: 244 }
+        from: &tagfrom { type: string, title: "Branch or commit for a tag that is not there yet. Without it, the main branch", maxLength: 250 }
+        since: { type: string, title: "Tag of the release before. Without it, GitHub finds it", maxLength: 244 }
+      required: [repo, tag]
+    output: { type: object, properties: { title: { type: string, title: Title }, text: { type: string, title: "Text, as Markdown" } }, required: [title, text] }
+    code: write-notes
+
+  make-release:
+    version: "1"
+    part: releases
+    added: 2026-12-30
+    title: { en: Make a draft of a release, de: Den Entwurf eines Releases anlegen }
+    about:
+      en: "Only those who may write there see it, and there is no tag yet. It holds to the commit at which the branch stands now. To publish it is an action of its own."
+      de: "Nur wer dort schreiben darf, sieht ihn, und es gibt noch keinen Tag. Er bleibt bei dem Commit, bei dem der Branch jetzt steht. Veröffentlichen ist eine eigene Aktion."
+    words:
+      en: [prepare a release, new version, draft release, get a version ready]
+      de: [Release vorbereiten, neue Version, Release-Entwurf, Version fertig machen]
+    docs: https://docs.github.com/en/rest/releases/releases#create-a-release
+    changes: true
+    undo: delete-release-draft
+    repeat: look
+    right: *writesfiles
+    choices: { repo: repo }
+    input:
+      type: object
+      properties:
+        repo: *repo
+        tag: *newtag
+        title: { type: string, title: Title, minLength: 1, maxLength: 256 }
+        text: &releasetext { type: string, title: "What is new, as Markdown", maxLength: 60000 }
+        from: *tagfrom
+        isPreview: *ispreview
+      required: [repo, tag, title]
+    output: { type: object, properties: { repo: *inrepo, release: *releasenumber, tag: *tag, commit: *commit, link: *link }, required: [repo, release, tag, commit, link] }
+    bounds: { repo: { of: values } }
+    record: releases/{repo}/{tag}
+    code: make-release
+    look: { code: made-release, answer: { list: found } }
+
+  change-release:
+    version: "1"
+    part: releases
+    added: 2026-12-30
+    title: { en: Change a draft of a release, de: Den Entwurf eines Releases ändern }
+    about: { en: "Only a draft. What is published was read by others already: a person changes it, or there is a new release.", de: "Nur einen Entwurf. Was veröffentlicht ist, haben andere schon gelesen: Ein Mensch ändert es, oder es gibt ein neues Release." }
+    words:
+      en: [edit release notes, another title for a release, another tag, mark as a preview]
+      de: [Versionshinweise bearbeiten, anderer Titel für ein Release, anderer Tag, als Vorschau markieren]
+    docs: https://docs.github.com/en/rest/releases/releases#update-a-release
+    changes: true
+    undo: null
+    repeat: look
+    right: *writesfiles
+    choices: { repo: repo }
+    input:
+      type: object
+      properties:
+        repo: *repo
+        release: *thisrelease
+        title: { type: string, title: Title, minLength: 1, maxLength: 256 }
+        text: *releasetext
+        tag: { type: string, title: "Another tag", minLength: 1, maxLength: 244 }
+        from: { type: string, title: "Branch or commit at which the tag shall stand", maxLength: 250 }
+        isPreview: *ispreview
+      required: [repo, release]
+    output: *nothing
+    bounds: { repo: { of: values } }
+    record: release/{repo}/{release}
+    holds_version: true
+    code: change-release
+    look: { code: changed-release, answer: { list: found } }
+
+  delete-release-draft:
+    version: "1"
+    part: releases
+    added: 2026-12-30
+    title: { en: Delete a draft of a release, de: Den Entwurf eines Releases löschen }
+    about: { en: "Only one that this account has made, with its files. A release that was published stays.", de: "Nur einen, den dieses Konto angelegt hat, mit seinen Dateien. Ein veröffentlichtes Release bleibt." }
+    words:
+      en: [throw a release draft away, take a prepared version back]
+      de: [Release-Entwurf wegwerfen, vorbereitete Version zurücknehmen]
+    docs: https://docs.github.com/en/rest/releases/releases#delete-a-release
+    changes: true
+    asks_first: [{ because: deletes }]
+    undo: null
+    repeat: look
+    right: *writesfiles
+    choices: { repo: repo }
+    input: *onerelease
+    output: *nothing
+    bounds: { repo: { of: values } }
+    record: release/{repo}/{release}
+    code: delete-draft
+    look: { code: gone-release, answer: { list: found } }
+
+  add-release-file:
+    version: "1"
+    part: releases
+    added: 2026-12-30
+    title: { en: Add a file to a draft of a release, de: Eine Datei an den Entwurf eines Releases hängen }
+    about: { en: "At most 50 MB, and nobody sees it before the release is published. GitHub puts points in place of spaces in its name.", de: "Höchstens 50 MB, und niemand sieht sie, bevor das Release veröffentlicht ist. GitHub setzt im Namen Punkte an die Stelle von Leerzeichen." }
+    words:
+      en: [upload a file to a release, attach the package, release asset, add a download]
+      de: [Datei zu einem Release hochladen, Paket anhängen, Download hinzufügen]
+    docs: https://docs.github.com/en/rest/releases/assets#upload-a-release-asset
+    changes: true
+    undo: delete-release-file
+    repeat: look
+    right: *writesfiles
+    choices: { repo: repo }
+    input:
+      type: object
+      properties:
+        repo: *repo
+        release: *thisrelease
+        file: { type: string, title: "A file of the case. Or give the content as a text", format: file }
+        text: { type: string, title: "The content, for a file that is a text", maxLength: 200000 }
+        name: { type: string, title: "Its name, such as shop-1.2.0.zip. Without it, the one of the file", maxLength: 200 }
+        title: { type: string, title: "What shall stand there in place of the name", maxLength: 200 }
+      required: [repo, release]
+    output: { type: object, properties: { file: *releasefile, name: *filename, bytes: *bytes }, required: [file, name, bytes] }
+    bounds: { repo: { of: values } }
+    record: release/{repo}/{release}
+    code: add-release-file
+    look: { code: added-release-file, answer: { list: found } }
+
+  delete-release-file:
+    version: "1"
+    part: releases
+    added: 2026-12-30
+    title: { en: Delete a file of a draft of a release, de: Eine Datei aus dem Entwurf eines Releases löschen }
+    about: { en: "Only while the release is a draft.", de: "Nur solange das Release ein Entwurf ist." }
+    words:
+      en: [remove a file from a release, exchange the package of a version]
+      de: [Datei aus einem Release entfernen, Paket einer Version austauschen]
+    docs: https://docs.github.com/en/rest/releases/assets#delete-a-release-asset
+    changes: true
+    undo: null
+    repeat: look
+    right: *writesfiles
+    choices: { repo: repo }
+    input: { type: object, properties: { repo: *repo, release: *thisrelease, file: *thisfile }, required: [repo, release, file] }
+    output: *nothing
+    bounds: { repo: { of: values } }
+    record: release/{repo}/{release}
+    code: delete-release-file
+    look: { code: gone-release-file, answer: { list: found } }
+
+  publish-release:
+    version: "1"
+    part: releases
+    added: 2026-12-30
+    title: { en: Publish a release, de: Ein Release veröffentlichen }
+    about:
+      en: "The draft goes out with its text and its files, and GitHub makes the tag. A person sees all of it before. Whoever watches the repository hears of it, so nothing takes it back."
+      de: "Der Entwurf geht mit Text und Dateien hinaus, und GitHub setzt den Tag. Ein Mensch sieht vorher alles davon. Wer das Repository beobachtet, erfährt es, darum nimmt es nichts zurück."
+    words:
+      en: [ship a version, release a version, make a release public, new version is out]
+      de: [Version ausliefern, Version freigeben, Release öffentlich machen, neue Version ist da]
+    docs: https://docs.github.com/en/rest/releases/releases#update-a-release
+    changes: true
+    asks_first: [{ because: public }]
+    shows: what-is-published
+    undo: null
+    repeat: look
+    right: *writesfiles
+    choices: { repo: repo }
+    input: { type: object, properties: { repo: *repo, release: *thisrelease, isLatest: { type: boolean, title: "Whether it stands there as the latest one. Without it, GitHub decides by the number of the version" } }, required: [repo, release] }
+    output: { type: object, properties: { repo: *inrepo, release: *releasenumber, tag: *tag, publishedAt: *publishedat, link: *link }, required: [repo, release, tag, link] }
+    bounds: { repo: { of: values } }
+    record: release/{repo}/{release}
+    code: publish
+    answer: { fields: { publishedAt: { time: publishedAt } } }
+    look: { code: is-published, answer: { list: found, fields: { publishedAt: { time: publishedAt } } } }
+
+  list-workflows:
+    version: "1"
+    part: runs
+    added: 2026-12-30
+    title: { en: List workflows, de: Workflows auflisten }
+    about: { en: 'What GitHub runs by itself for a repository, such as its tests. "read-file" shows the file of one, with the inputs that it takes.', de: 'Was GitHub für ein Repository von selbst ausführt, etwa seine Tests. „read-file“ zeigt die Datei eines Workflows mit den Eingaben, die er nimmt.' }
+    words:
+      en: [which actions are there, automation of a repository, ci, build and test, which jobs can be started]
+      de: [welche Actions gibt es, Automatisierung eines Repositorys, CI, Bauen und Testen, was kann gestartet werden]
+    docs: https://docs.github.com/en/rest/actions/workflows#list-repository-workflows
+    changes: false
+    right: &readsruns [&runs "actions:read", *meta]
+    choices: { repo: repo }
+    input: { type: object, properties: { repo: *repo }, required: [repo] }
+    output: { type: array, items: { type: object, properties: { workflow: &workflow { type: string, title: "Its file, such as ci.yml" }, name: *filename, path: *path, isOn: { type: boolean, title: It is switched on }, link: *link }, required: [workflow, name, path, isOn, link] } }
+    code: list-workflows
+    answer: { list: workflows }
+
+  list-workflow-runs:
+    version: "1"
+    part: runs
+    added: 2026-12-30
+    title: { en: List workflow runs, de: Läufe von Workflows auflisten }
+    about: { en: "The newest first.", de: "Der neueste zuerst." }
+    words:
+      en: [did the tests pass, failed builds, last run of a workflow, is the build green, what runs right now]
+      de: [sind die Tests durch, fehlgeschlagene Builds, letzter Lauf eines Workflows, ist der Build grün, was läuft gerade]
+    docs: https://docs.github.com/en/rest/actions/workflow-runs#list-workflow-runs-for-a-repository
+    changes: false
+    right: *readsruns
+    choices: { repo: repo, workflow: workflow }
+    input:
+      type: object
+      properties:
+        repo: *repo
+        workflow: { type: string, title: "Only of this workflow: its file, such as ci.yml", maxLength: 200 }
+        result: { type: string, title: Only with this result, enum: &results [passed, failed, cancelled, skipped, waits, runs] }
+        branch: { type: string, title: Only of this branch, maxLength: 250 }
+        commit: { type: string, title: "Only of this commit, with its whole number", maxLength: 40 }
+        because: { type: string, title: "Only when this has started it, such as push, pull_request or workflow_dispatch", maxLength: 100 }
+        by: { type: string, title: "Who has started it: their name on GitHub", maxLength: 100 }
+        startedSince: { type: string, title: Begun since, format: date-time }
+      required: [repo]
+    output:
+      type: array
+      items:
+        type: object
+        properties: &run
+          run: &runnumber { type: string, title: Number of the run }
+          workflow: *workflow
+          name: { type: string, title: Name of the workflow, nullable: true }
+          title: { type: string, title: What it is about, nullable: true }
+          number: { type: integer, title: Which run of this workflow it is }
+          attempt: { type: integer, title: Which attempt it is }
+          because: { type: string, title: "What has started it, such as push" }
+          by: { type: string, title: Who has started it, nullable: true }
+          result: &result { type: string, title: Result, enum: *results }
+          branch: { type: string, title: Branch, nullable: true }
+          commit: *commit
+          pulls: { type: array, title: Its pull requests, items: { type: integer } }
+          startedAt: { type: string, title: Begun at, format: date-time }
+          changedAt: *changedAt
+          link: *link
+        required: &run_there [run, workflow, number, attempt, because, result, commit, pulls, startedAt, changedAt, link]
+    code: list-runs
+    answer: { list: runs, fields: { startedAt: { time: startedAt }, changedAt: { time: changedAt } } }
+
+  read-workflow-run:
+    version: "1"
+    part: runs
+    added: 2026-12-30
+    title: { en: Read a workflow run, de: Den Lauf eines Workflows lesen }
+    about: { en: "Its jobs, the files that it has left, and the end of the log of each job that failed. For the log of another job, name it.", de: "Seine Jobs, die Dateien, die er hinterlassen hat, und das Ende des Protokolls jedes fehlgeschlagenen Jobs. Für das Protokoll eines anderen Jobs nennen Sie ihn." }
+    words:
+      en: [why did the build fail, error of a test run, log of a job, end of the log, what went wrong in ci]
+      de: [warum ist der Build fehlgeschlagen, Fehler eines Testlaufs, Protokoll eines Jobs, Ende des Logs, was ging in der CI schief]
+    docs: https://docs.github.com/en/rest/actions/workflow-jobs#list-jobs-for-a-workflow-run
+    changes: false
+    right: *readsruns
+    choices: { repo: repo }
+    input:
+      type: object
+      properties:
+        repo: *repo
+        run: &thisrun { type: string, title: 'Number of the run, as "list-workflow-runs" gives it', maxLength: 20 }
+        job: { type: string, title: "Number of the job whose log you want. Without it, those that failed", maxLength: 20 }
+      required: [repo, run]
+    output:
+      type: object
+      properties:
+        <<: *run
+        jobs:
+          type: array
+          title: Jobs
+          items:
+            type: object
+            properties:
+              job: &jobnumber { type: string, title: Number of the job }
+              name: *filename
+              result: *result
+              startedAt: { type: string, title: Begun at, format: date-time, nullable: true }
+              endedAt: { type: string, title: Ended at, format: date-time, nullable: true }
+              failedAt: { type: array, title: Steps that failed, items: { type: string } }
+              link: { type: string, title: Link, format: uri, nullable: true }
+            required: [job, name, result, failedAt]
+        logs:
+          type: array
+          title: The end of the logs
+          items: { type: object, properties: { job: *jobnumber, name: *filename, end: { type: string, title: Its last lines }, isWhole: { type: boolean, title: This is all of it }, bytes: *bytes }, required: [job, name, end, isWhole, bytes] }
+        files:
+          type: array
+          title: Files that it has left
+          items: { type: object, properties: { artifact: &artifact { type: string, title: Number of the file }, name: *filename, bytes: *bytes, isGone: { type: boolean, title: GitHub has deleted it }, until: { type: string, title: Stays until, format: date-time, nullable: true } }, required: [artifact, name, bytes, isGone] }
+      required: [run, workflow, number, attempt, because, result, commit, pulls, startedAt, changedAt, link, jobs, logs, files]
+    record: run/{repo}/{run}
+    code: read-run
+    answer:
+      fields:
+        startedAt: { time: startedAt }
+        changedAt: { time: changedAt }
+        jobs: { each: jobs, fields: { job: job, name: name, result: result, startedAt: { time: startedAt }, endedAt: { time: endedAt }, failedAt: failedAt, link: link } }
+        files: { each: files, fields: { artifact: artifact, name: name, bytes: bytes, isGone: isGone, until: { time: until } } }
+
+  read-artifact:
+    version: "1"
+    part: runs
+    added: 2026-12-30
+    title: { en: Read a file of a workflow run, de: Eine Datei eines Laufs lesen }
+    about: { en: "GitHub packs it as a ZIP file. It comes into the case, at most 50 MB.", de: "GitHub packt sie als ZIP-Datei. Sie kommt in den Fall, höchstens 50 MB." }
+    words:
+      en: [artifact, download the build, report of the tests, result of a run as a file]
+      de: [Artefakt, Build herunterladen, Testbericht, Ergebnis eines Laufs als Datei]
+    docs: https://docs.github.com/en/rest/actions/artifacts#download-an-artifact
+    changes: false
+    right: *readsruns
+    choices: { repo: repo }
+    input: { type: object, properties: { repo: *repo, artifact: { type: string, title: 'Number of the file, as "read-workflow-run" gives it', maxLength: 20 } }, required: [repo, artifact] }
+    output: { type: object, properties: { artifact: *artifact, name: *filename, bytes: *bytes, content: *content }, required: [artifact, name, bytes, content] }
+    code: read-artifact
+
+  start-workflow:
+    version: "1"
+    part: runs
+    added: 2026-12-30
+    title: { en: Start a workflow, de: Einen Workflow starten }
+    about:
+      en: "Only one that people can start by hand (workflow_dispatch). It can do everything that the repository can, with its secrets, so a person says yes before. Nothing takes back what it does."
+      de: "Nur einen, den Menschen von Hand starten können (workflow_dispatch). Er kann alles, was das Repository kann, mit dessen Geheimnissen, darum sagt vorher ein Mensch Ja. Was er tut, nimmt nichts zurück."
+    words:
+      en: [run an action, trigger a build, start a deployment, workflow dispatch, start the tests by hand]
+      de: [Action ausführen, Build auslösen, Deployment starten, Workflow von Hand starten, Tests starten]
+    docs: https://docs.github.com/en/rest/actions/workflows#create-a-workflow-dispatch-event
+    changes: true
+    asks_first: [{ because: starts }]
+    undo: null
+    repeat: look
+    right: &writesruns ["actions:write", *meta]
+    choices: { repo: repo, workflow: workflow }
+    input:
+      type: object
+      properties:
+        repo: *repo
+        workflow: { type: string, title: "Its file, such as ci.yml", minLength: 1, maxLength: 200 }
+        branch: { type: string, title: "Branch or tag from which it runs. Without it, the main branch", maxLength: 250 }
+        inputs:
+          type: array
+          title: Its inputs
+          maxItems: 25
+          items: { type: object, properties: { name: { type: string, title: Name of the input, minLength: 1, maxLength: 200 }, value: { type: string, title: Value, maxLength: 10000 } }, required: [name, value] }
+      required: [repo, workflow]
+    output: { type: object, properties: { run: { type: string, title: "Number of the run. Empty while it is not there yet", nullable: true }, link: *link }, required: [link] }
+    bounds: { repo: { of: values }, workflow: { of: values }, branch: { of: values } }
+    record: workflow/{repo}/{workflow}
+    code: start-workflow
+    look: { code: started-workflow, answer: { list: found } }
+
+  run-again:
+    version: "1"
+    part: runs
+    added: 2026-12-30
+    title: { en: Run a workflow run again, de: Einen Lauf noch einmal starten }
+    about: { en: "Only the jobs that failed, and those that need them. A person says yes before all of it runs once more. GitHub allows it for 30 days.", de: "Nur die Jobs, die fehlgeschlagen sind, und die, die sie brauchen. Bevor alles noch einmal läuft, sagt ein Mensch Ja. GitHub erlaubt es 30 Tage lang." }
+    words:
+      en: [rerun failed jobs, try the build again, repeat the tests, restart a run]
+      de: [fehlgeschlagene Jobs wiederholen, Build noch einmal versuchen, Tests wiederholen, Lauf neu starten]
+    docs: https://docs.github.com/en/rest/actions/workflow-runs#re-run-failed-jobs-from-a-workflow-run
+    changes: true
+    asks_first: [{ because: starts, when: { field: all, is: [true] } }]
+    undo: stop-workflow-run
+    repeat: look
+    right: *writesruns
+    choices: { repo: repo }
+    input: { type: object, properties: { repo: *repo, run: *thisrun, all: { type: boolean, title: "All jobs, and not only those that failed" } }, required: [repo, run] }
+    output: { type: object, properties: { attempt: { type: integer, title: Which attempt it is now }, link: *link }, required: [attempt, link] }
+    bounds: { repo: { of: values } }
+    record: run/{repo}/{run}
+    code: run-again
+    look: { code: ran-again, answer: { list: found } }
+
+  stop-workflow-run:
+    version: "1"
+    part: runs
+    added: 2026-12-30
+    title: { en: Stop a workflow run, de: Einen Lauf anhalten }
+    about: { en: 'What it has done already stays. "run-again" starts it once more.', de: 'Was er schon getan hat, bleibt. „run-again“ startet ihn noch einmal.' }
+    words:
+      en: [cancel a run, abort the build, stop the tests]
+      de: [Lauf abbrechen, Build abbrechen, Tests anhalten]
+    docs: https://docs.github.com/en/rest/actions/workflow-runs#cancel-a-workflow-run
+    changes: true
+    undo: null
+    repeat: look
+    right: *writesruns
+    choices: { repo: repo }
+    input: { type: object, properties: { repo: *repo, run: *thisrun }, required: [repo, run] }
+    output: *nothing
+    bounds: { repo: { of: values } }
+    record: run/{repo}/{run}
+    code: stop-run
+    look: { code: stopped-run, answer: { list: found } }
 
 older:
   read-reviews:

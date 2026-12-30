@@ -52,7 +52,7 @@ test('what the system itself wants a person to look at: each reason in place of 
   expect(read('en', { askedBy: 'system-check', asksFirst: ['public', 'many'] })).toEqual(['Everybody can see this, so a person says yes first.', 'This goes to many people, so a person says yes first.'])
   expect(read('en', { askedBy: 'rule:who-approves', asksFirst: ['deletes'] })).toHaveLength(2)
   expect(read('en', { askedBy: 'system-check' })).toEqual(['Before this change, a person always says yes first.'])
-  for (const reason of ['public', 'many', 'deletes', 'rights', 'costs'] as const) expect(read('de', { askedBy: 'system-check', asksFirst: [reason] })).toEqual([expect.stringMatching(/ sagt zuerst ein Mensch Ja\.$/)])
+  for (const reason of ['public', 'many', 'deletes', 'rights', 'costs', 'starts'] as const) expect(read('de', { askedBy: 'system-check', asksFirst: [reason] })).toEqual([expect.stringMatching(/ sagt zuerst ein Mensch Ja\.$/)])
 })
 
 test('a name from outside turns no text around, and a file without a name is said as one', () => {

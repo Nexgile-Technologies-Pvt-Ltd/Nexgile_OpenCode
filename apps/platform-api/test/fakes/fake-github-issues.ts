@@ -90,7 +90,7 @@ export interface GithubIssueView {
 export interface GithubWrite {
   /** `acme/shop#2`, `acme/shop:docs/start.md` or `acme/shop@agent/new-price`. */
   issue: string
-  what: 'create' | 'edit' | 'comment' | 'field' | 'nest' | 'uncomment' | 'file' | 'branch' | 'commit' | 'pull' | 'review' | 'remark'
+  what: 'create' | 'edit' | 'comment' | 'field' | 'nest' | 'uncomment' | 'file' | 'branch' | 'commit' | 'pull' | 'review' | 'remark' | 'release' | 'run'
   said: string
   by: string
 }
@@ -172,6 +172,7 @@ export interface GithubToken {
   contents: 'read' | 'write' | 'none'
   pulls: 'read' | 'write' | 'none'
   checks: 'read' | 'none'
+  actions: 'read' | 'write' | 'none'
   /** Of a GitHub App that is installed: it is nobody. */
   isInstalled: boolean
 }
@@ -195,7 +196,7 @@ export interface FakeGithubIssues extends SourceFake {
   /** Somebody gives it another name. GitHub leads from the old one to the new one. */
   rename(path: string, name: string): void
   role(path: string, login: string, role: GithubRole | null): void
-  token(value: string, token: { person: string; issues?: 'read' | 'write' | 'none'; contents?: 'read' | 'write' | 'none'; pulls?: 'read' | 'write' | 'none'; checks?: 'read' | 'none'; scopes?: string[]; repositories?: string[]; sso?: boolean; isInstalled?: boolean }): void
+  token(value: string, token: { person: string; issues?: 'read' | 'write' | 'none'; contents?: 'read' | 'write' | 'none'; pulls?: 'read' | 'write' | 'none'; checks?: 'read' | 'none'; actions?: 'read' | 'write' | 'none'; scopes?: string[]; repositories?: string[]; sso?: boolean; isInstalled?: boolean }): void
   revoke(value: string): void
   /** Answers its number. */
   add(path: string, issue: AddGithubIssue): number
@@ -218,7 +219,7 @@ export interface FakeGithubIssues extends SourceFake {
   /** Which ones it has: milestones by their titles, labels by their names. */
   labels(path: string, has: { labels?: string[]; milestones?: string[] }): void
   /** From now on this token of the app may do more, or less. */
-  allow(value: string, may: Partial<Pick<GithubToken, 'issues' | 'contents' | 'pulls' | 'checks'>>): void
+  allow(value: string, may: Partial<Pick<GithubToken, 'issues' | 'contents' | 'pulls' | 'checks' | 'actions'>>): void
   hook(path: string, hook: { url: string; secret: string; form?: boolean }): void
   /** Every webhook of the repository is gone. */
   unhook(path: string): void
@@ -740,7 +741,7 @@ export function createFakeGithubIssues(options: GithubOptions = {}): FakeGithubI
       if (role === null) repoAt(path).people.delete(login.toLowerCase())
       else repoAt(path).people.set(person(login).login.toLowerCase(), role)
     },
-    token: (value, t) => void tokens.set(value, { person: person(t.person), isInstalled: t.isInstalled ?? false, contents: t.contents ?? 'none', pulls: t.pulls ?? 'none', checks: t.checks ?? 'none', issues: t.issues ?? 'read', scopes: t.scopes ?? null, repositories: t.repositories ?? null, sso: t.sso ?? false }),
+    token: (value, t) => void tokens.set(value, { person: person(t.person), isInstalled: t.isInstalled ?? false, contents: t.contents ?? 'none', pulls: t.pulls ?? 'none', checks: t.checks ?? 'none', actions: t.actions ?? 'none', issues: t.issues ?? 'read', scopes: t.scopes ?? null, repositories: t.repositories ?? null, sso: t.sso ?? false }),
     revoke: (value) => void tokens.delete(value),
     add(path, { at = now(), closed, by = 'octavia', ...rest }) {
       const issue = make(repoAt(path), person(by), at)

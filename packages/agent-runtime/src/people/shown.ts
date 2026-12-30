@@ -49,6 +49,7 @@ export const FIRST_WORDS: Record<AskReason, string> = {
   deletes: 'What this takes away is gone for good.',
   rights: 'This changes who may do what.',
   costs: 'This costs money.',
+  starts: 'This starts a program over there, which can do more.',
 }
 
 /** Beside the text of what would go out (`ShownBefore`). */

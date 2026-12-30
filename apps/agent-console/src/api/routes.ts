@@ -17471,7 +17471,7 @@ export interface ApiRoutes {
         reason: string | null
         isAway: boolean
       }>
-      asksFirst: Array<"public" | "many" | "deletes" | "rights" | "costs">
+      asksFirst: Array<"public" | "many" | "deletes" | "rights" | "costs" | "starts">
       hasOpenDocuments: boolean
       isMarked: boolean
       isCalculated: boolean
@@ -17880,7 +17880,7 @@ export interface ApiRoutes {
           reason: string | null
           isAway: boolean
         }>
-        asksFirst: Array<"public" | "many" | "deletes" | "rights" | "costs">
+        asksFirst: Array<"public" | "many" | "deletes" | "rights" | "costs" | "starts">
         hasOpenDocuments: boolean
         isMarked: boolean
         isCalculated: boolean
@@ -18264,7 +18264,7 @@ export interface ApiRoutes {
           reason: string | null
           isAway: boolean
         }>
-        asksFirst: Array<"public" | "many" | "deletes" | "rights" | "costs">
+        asksFirst: Array<"public" | "many" | "deletes" | "rights" | "costs" | "starts">
         hasOpenDocuments: boolean
         isMarked: boolean
         isCalculated: boolean
@@ -18646,7 +18646,7 @@ export interface ApiRoutes {
           reason: string | null
           isAway: boolean
         }>
-        asksFirst: Array<"public" | "many" | "deletes" | "rights" | "costs">
+        asksFirst: Array<"public" | "many" | "deletes" | "rights" | "costs" | "starts">
         hasOpenDocuments: boolean
         isMarked: boolean
         isCalculated: boolean
