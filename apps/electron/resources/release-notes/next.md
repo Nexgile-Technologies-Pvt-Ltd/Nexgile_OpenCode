@@ -31,7 +31,7 @@ This file accumulates release notes for the next unreleased version. PRs that ad
 
 - **Source setup follows your skills first** — When you ask for a new source, the agent checks your skills first and follows one that covers that service instead of the generic setup steps.
 
-- **Pi SDK 1.11.0** — Updated from 1.1.0. Pi connections list newer models and drop retired ones, a connection whose default model is no longer listed gets the new default at the next start, and more temporary provider errors are retried automatically. OpenCode Go answers again: it now needs a session id with each request, which this version sends.
+- **Pi SDK 1.12.0** — Updated from 1.1.0. Pi connections list newer models and drop retired ones, a connection whose default model is no longer listed gets the new default at the next start, and more temporary provider errors are retried automatically. OpenCode Go answers again: it now needs a session id with each request, which this version sends.
 
 - **The setup form suggests each provider's current models** — Best, Balanced and Fast now start with the models the provider recommends today, not the most expensive ones on its list.
 
