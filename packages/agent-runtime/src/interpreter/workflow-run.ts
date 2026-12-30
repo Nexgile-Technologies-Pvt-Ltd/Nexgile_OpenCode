@@ -849,6 +849,14 @@ export class WorkflowRun {
     return 'value' in read && read.value === null ? { ...read, value: 'null' } : (read as Read<string>)
   }
 
+  /** A value that the text can be as a whole, such as a list of names. Null: a text that may be left out, and the run has nothing for it. */
+  named(step: Step, frame: Frame, ...path: Array<string | number>): Read<Json> {
+    const part = this.checked.partOf('template', step, ...path)!
+    const result = evaluateTemplate(part.checked, this.values(frame))
+    if (result.ok) return { value: result.value, rests: this.restsOf(part, frame) }
+    return result.problem.code === 'missing' && path.at(-1) !== 'repository' ? { value: null, rests: this.restsOf(part, frame) } : { problem: notReadable(path, result.problem) }
+  }
+
   /** The same, and null when the whole text is one value that is not there. */
   words(step: Step, frame: Frame, ...path: Array<string | number>): Read<string | null> {
     const part = this.checked.partOf('template', step, ...path)!
