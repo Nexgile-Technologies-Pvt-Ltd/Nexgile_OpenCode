@@ -109,6 +109,8 @@ class Look {
   private readonly why: ReadonlyMap<string, { title: string; why: string }>
   private looked = 0
   private of = 0
+  /** A question has made a new group although others were there. */
+  private hasNewBesideKnown = false
   private end: GroupsReport['end'] = 'all'
 
   constructor(
@@ -127,7 +129,8 @@ class Look {
     const { store } = this.options
     this.of = (await store.inArea(this.areaId, (tx) => countWrong(tx, this.work), 'improve.count')).waiting
     if (this.of === 0) return 'all'
-    const find = strictFinder(await this.options.policyOf(this.areaId), this.options.meanings)
+    const { own, readable } = await this.options.policyOf(this.areaId)
+    const find = strictFinder({ own, readable: [...readable, ...NO_PERSON] }, this.options.meanings)
     const next = async (): Promise<boolean> => {
       this.signal.throwIfAborted()
       if (this.end !== 'all') return false
@@ -165,6 +168,7 @@ class Look {
       if (said === null) return
       const pieces = new Pieces(read.filter(({ kind }) => kind !== 'test').map(({ text }) => text), [], OWN_WORDS)
       const groups: NewGroup[] = []
+      if (known.length > 0 && said.some(({ group }) => group === undefined)) this.hasNewBesideKnown = true
       const names = await this.safeNames(said.map(({ group, name = '' }) => (group === undefined ? name : null)), models, pieces, find)
       for (const [at, one] of said.entries()) {
         const cases = one.cases.flatMap((n) => alike[n - 1]!)
@@ -237,13 +241,15 @@ class Look {
   }
 
   /**
-   * Side by side, two questions can have made two groups of the same thing. Nobody can take two groups apart again, and a model that reads many names now and then joins two that have nothing in
-   * common. So it is asked about each two of them alone once more, and they are joined when it says the same there.
+   * Side by side, two questions can have made two groups of the same thing, and so can a look of today and the one of yesterday, when the model did not see that a group is there already. Nobody
+   * can take two groups apart again, and a model that reads many names now and then joins two that have nothing in common. So it is asked about each two of them alone once more, and they are
+   * joined when it says the same there.
    */
   private async joinAlike(models: Pick<ModelClient, 'call'>): Promise<void> {
     const { store } = this.options
     const groups = (await store.inArea(this.areaId, (tx) => listGroupNames(tx, this.order.package, L.groups), 'improve.names')).filter(({ name }) => !SAYS_NOTHING.has(name))
-    if (this.of <= OF_A_QUESTION || groups.length < 2) return
+    const canBeTwice = this.of > OF_A_QUESTION || (this.order.signs !== undefined && this.hasNewBesideKnown)
+    if (!canBeTwice || groups.length < 2) return
     const ask = async <T>(instructions: string, some: ReadonlyArray<(typeof groups)[number]>, shape: ReturnType<typeof compileSchema>): Promise<T | null> => {
       const text = some.map(({ name, cause }, at) => `${at + 1}. ${name} (${cause})`).join('\n')
       const answer = await models.call({ areaId: this.areaId, releaseDigest: '', role: JUDGE_ROLE, instructions, messages: [{ role: 'user', text }], tools: [], maxOutputTokens: 2_000 }, this.signal)
@@ -264,6 +270,9 @@ class Look {
     }
   }
 }
+
+/** The names of many mistakes begin with one of these, as in "Does not answer the second question", and the finder now and then takes it for somebody called so. */
+const NO_PERSON = ['Does', 'Did', 'Shows']
 
 /** A new name that says the same as one that is there, or as one of the same answer, is that one. */
 function sameAs(one: Omit<NamedGroup, 'id'>, known: readonly NamedGroup[], others: readonly NewGroup[], cases: readonly Read[]): NewGroup {

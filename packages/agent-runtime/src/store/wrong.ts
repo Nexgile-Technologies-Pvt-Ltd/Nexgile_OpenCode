@@ -159,6 +159,10 @@ export async function joinGroups(tx: AreaTx, from: string, into: string, at: Dat
   const sql = sqlOf(tx)
   await sql`select 1 from wrong_groups where area_id = ${tx.area} and id in (${from}::uuid, ${into}::uuid) order by lower(name) for update`
   await sql`update wrong_cases set group_id = ${into}::uuid where area_id = ${tx.area} and group_id = ${from}::uuid`
+  // a model that said "other" for the one knew better for the other
+  await sql`
+    update wrong_groups g set kind = o.kind from wrong_groups o
+    where g.area_id = ${tx.area} and g.id = ${into}::uuid and coalesce(g.kind, 'other') = 'other' and o.area_id = ${tx.area} and o.id = ${from}::uuid and o.kind is not null`
   await sql`
     insert into wrong_group_joins (area_id, from_id, into_id, package, at)
     select area_id, id, ${into}::uuid, package, ${at} from wrong_groups where area_id = ${tx.area} and id = ${from}::uuid on conflict do nothing`
