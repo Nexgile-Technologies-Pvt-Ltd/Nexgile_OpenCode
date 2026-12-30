@@ -45,8 +45,8 @@ export const x: Round = {
       await part(async () => {
         const wanted = given('list')
         const { list } = pick(await read('read-lists', {}), (one: any) => one.listName === wanted, 'a list of this name')
-        await make('add-to-list', { list, person: number }, { unnamed: 'it puts the second account of the person on a list that they have named, and takes it off again' })
-        await read('read-lists', { list }, { within: '1m', has: has('person', number) })
+        const { person: added } = await make('add-to-list', { list, person: number }, { unnamed: 'it puts the second account of the person on a list that they have named, and takes it off again' })
+        await read('read-lists', { list }, { within: '1m', has: has('person', added) })
       })
       const { message } = await make('write-message', { to: number, text: name('a message') })
       await read('read-messages', { with: number }, { within: '2m', has: has('message', message) })
