@@ -5,7 +5,9 @@
  *   flagged and how complete it is. The sentence at the top, the button beside it and the menu are filters; the address keeps them, and the way back.
  * - Nothing is lost: each address that was a tile, and each thing that could be done on the page before, is reached in two presses at most.
  * - Details: everything that left the list, moving, renaming and deleting there, with the mouse and with the keyboard alone.
- * - Roles: a Viewer changes nothing; somebody with one part of the project counts and finds that part alone; another organisation is told nothing.
+ * - Roles: a Viewer changes nothing; somebody with one part of the project counts and finds that part alone; a guest who was given one feature reads that
+ *   page and no list; another organisation is told nothing.
+ * - Two people rename the same feature at the same moment: the second one is told what it is called now, and says which name holds.
  * - When the numbers cannot be read or come late the list is there without them. Another person's feature appears while one looks.
  * - Corner cases: no feature, one, a tree of five levels with filters, names of 200 letters, from right to left and with `<b>`; 1,000 features under a second.
  * - 390 and 320 px, light and dark, axe.
@@ -20,6 +22,7 @@ import { manyFeatures, putFeatures, SHOP } from './support/feature-rows.ts'
 import { openStill, overflow, pressesToEach, rowsShown } from './support/measure.ts'
 import { showTab } from './support/side-panel.ts'
 import { p95 } from './support/spec-editor.ts'
+import { closeGuests, letIn } from './support/specs-guests.ts'
 import { addProjectMember, clientOf, createProject, expect, openShown, reloadShown, specsPaths, test, type GuardedTeam, type SpecsTeam } from './support/specs-fixtures.ts'
 
 const EDITOR = 'editor@acme.test'
@@ -475,4 +478,52 @@ test('Grace of another organisation gets the same answer as for a project that d
   } finally {
     await grace.close()
   }
+})
+
+test('a guest who was given one feature reads its page, and is told nothing of the list, its numbers or another feature', async ({ browser, specsTeam }) => {
+  test.setTimeout(150_000)
+  const team = await specsTeam(browser, [])
+  await turn(team, true)
+  const project = await createProject(team, { name: 'Alpine Outfitters shop', key: 'SHOP' })
+  const ids = await putFeatures(team, project, SHOP.slice(0, 7))
+  try {
+    const { page } = await letIn(browser, team.owner.page, { id: team.orgId, slug: team.orgSlug }, project.id, ids.basket!, { role: 'viewer' })
+    await expect(page.locator('[data-spec-editor-content]')).toContainText('Basket')
+    const answer = await page.request.get(`${stack.web}/api/v1/orgs/${team.orgId}/spec-projects/${project.id}/features/numbers`)
+    expect(answer.status()).toBe(404)
+    await page.goto(`${stack.web}${featuresOf(team, 'SHOP')}`)
+    await expect(page.locator('[data-shell-ready], main, h1').first()).toBeVisible({ timeout: 30_000 })
+    await expect(page.locator('[data-features-list], [data-feature-row]')).toHaveCount(0)
+    await expect(page.locator('body')).not.toContainText(/Vouchers|180/)
+  } finally {
+    await closeGuests()
+  }
+})
+
+test('two people rename one feature at the same moment: the second one is told, and nothing is overwritten in silence', async ({ browser, specsTeam }) => {
+  test.setTimeout(120_000)
+  const team = await specsTeam(browser, [{ email: EDITOR, orgRole: 'editor' }])
+  await turn(team, true)
+  const project = await createProject(team, { name: 'Alpine Outfitters shop', key: 'SHOP' })
+  await addProjectMember(team, project.id, EDITOR, 'editor')
+  await putFeatures(team, project, SHOP.slice(0, 7))
+  const pages = [team.owner.page, team.people[EDITOR]!.page]
+  team.people[EDITOR]!.consoleGuard.allow(/status of 409/)
+  const title = (of: Page) => of.locator('[data-feature-title-input="rename"]')
+  for (const [i, page] of pages.entries()) {
+    await open(page, team, 'SHOP')
+    await row(page, 'basket').locator('[data-feature-details]').click()
+    await details(page).locator('[data-feature-rename]').click()
+    await title(page).fill(`Basket ${i + 1}`)
+  }
+  const [first, second] = pages as [Page, Page]
+  const save = (of: Page) => of.locator('[data-rename-feature-save]').click()
+  await save(first)
+  await expect(row(first, 'basket')).toContainText('Basket 1')
+  await save(second)
+  await expect(second.getByRole('dialog')).toContainText(en('specs.features.rename.changed', { title: 'Basket 1' }))
+  await expect(title(second)).toHaveValue('Basket 2')
+  await expect(row(first, 'basket')).toContainText('Basket 1')
+  await save(second)
+  for (const page of pages) await expect(row(page, 'basket')).toContainText('Basket 2')
 })

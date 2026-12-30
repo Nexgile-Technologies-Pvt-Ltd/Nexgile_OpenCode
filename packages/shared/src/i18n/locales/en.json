@@ -18985,6 +18985,7 @@
   "specs.features.picker.filter": "Filter features",
   "specs.features.picker.full": "{{max}} chosen, the most a spec can change.",
   "specs.features.picker.noMatch": "No feature matches.",
+  "specs.features.rename.changed": "Somebody else named it “{{title}}” in the meantime. Save again to use your name, or cancel to keep theirs.",
   "specs.features.rename.dialogTitle": "Rename feature",
   "specs.features.rename.intro": "The name is the feature's file in a repository; once the feature has been exported it cannot change.",
   "specs.features.rename.save": "Save",
