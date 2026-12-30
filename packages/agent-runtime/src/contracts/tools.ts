@@ -312,8 +312,10 @@ export type ToolOutcome = (
    *
    * `waitsFor`, for the code `AT_WORK`: the system has taken the work and will be done later. Then the run gets the signal
    * a signal for it, and the same call gets the end. At `waitsUntil`, the task is given up.
+   *
+   * `clearInMs`: so long after this the same call can say what the ones before it have done, or do it. Before that, it can only say this again.
    */
-  | { kind: 'not_known'; code: string; message: string; asks?: AskedBack; waitsFor?: string; waitsUntil?: Time }
+  | { kind: 'not_known'; code: string; message: string; asks?: AskedBack; waitsFor?: string; waitsUntil?: Time; clearInMs?: number }
 ) & {
   /** Only from an agent of another platform. */
   exchange?: Exchange

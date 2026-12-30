@@ -7,9 +7,9 @@
  *
  * Who had each one before the first try is written down. So a second try knows what it has done itself, and no record changes hands twice.
  */
-import { BadInput, NotDone, NotYet } from '../../calls/fill.ts'
+import { BadInput, NotAllowed, NotDone, NotYet } from '../../calls/fill.ts'
 import type { Json, JsonObject } from '../../json.ts'
-import { CLOCKS_MS, isText } from '../common.ts'
+import { isText, stillComing } from '../common.ts'
 import type { AppFunction, FunctionParts, PrepareParts } from '../index.ts'
 import type { Show, ShownBefore } from '../shown.ts'
 import { kindOfId, NAMES } from './kinds.ts'
@@ -129,7 +129,8 @@ async function moved(parts: FunctionParts, wanted: ReadonlyArray<Wanted & { from
   }
   if (open.length === 0) return result
   // what was sent a moment ago can still arrive, and whoever gets a record may hear of it each time
-  if (known && now().getTime() - Date.parse(String(known.since)) < CLOCKS_MS) throw new NotYet('Its answer was lost, and nobody can say yet which records have changed hands.')
+  const comes = known ? stillComing(now(), known.since) : 0
+  if (comes > 0) throw new NotYet('Its answer was lost, and nobody can say yet which records have changed hands.', comes)
   await writeDown({ before, since: now().toISOString() } as unknown as JsonObject)
   const byKind = open.toSorted((a, b) => rows[a]!.kind.localeCompare(rows[b]!.kind) || a - b)
   const results = await many(parts, 'PATCH', byKind.map((at) => ({ attributes: { type: rows[at]!.kind }, Id: rows[at]!.id, OwnerId: wanted[at]!.to })), false)
@@ -178,10 +179,12 @@ const byRules: AppFunction = async (parts) => {
     { method: 'POST', path: '/actions/standard/invocableApplyLeadAssignmentRules', body: { inputs: '${input.inputs}' } }, { inputs: some.map((at) => ({ leadId: ids[at]! })) },
     { takes: [400], hasDone: (value) => !Array.isArray(value) || value.some((one) => (one as { isSuccess?: boolean }).isSuccess === true) },
   )
+  let isAllowed = true
   const whyOf = (value: Json | undefined): string | null => {
-    const all = value as Array<{ isSuccess?: boolean; errors?: Array<{ message?: string }> | null; message?: string }>
+    const all = value as Array<{ isSuccess?: boolean; errors?: Array<{ statusCode?: string; message?: string }> | null; message?: string }>
     if (!Array.isArray(all)) throw new TypeError('no results')
     const wrong = all.find(({ isSuccess }) => isSuccess !== true)
+    if (wrong?.errors?.[0]?.statusCode?.startsWith('INSUFFICIENT_ACCESS')) isAllowed = false
     return wrong ? (wrong.errors?.[0]?.message ?? wrong.message ?? 'Salesforce does not say why.') : null
   }
   for (let from = way.step?.from ?? 0; from < ids.length; from += LEADS_AT_ONCE) {
@@ -191,7 +194,8 @@ const byRules: AppFunction = async (parts) => {
     if (step) {
       // one that has changed since then has been through the rules, and does not go there again: a rule can take the next person each time
       some = some.filter((at) => seconds(first.get(short(ids[at]!))?.changedAt ?? '') === step.changed[at - from])
-      if (some.length > 0 && now().getTime() - Date.parse(step.since) < CLOCKS_MS) throw new NotYet('Its answer was lost, and nobody can say yet which leads have been through the rules.')
+      const comes = stillComing(now(), step.since)
+      if (some.length > 0 && comes > 0) throw new NotYet('Its answer was lost, and nobody can say yet which leads have been through the rules.', comes)
     }
     way.step = null
     if (some.length === 0) continue
@@ -203,7 +207,7 @@ const byRules: AppFunction = async (parts) => {
     else if (why !== null) for (const at of some) { const its = whyOf((await send([at])).value); if (its !== null) refuse(at, its) }
   }
   const out = isOut()
-  if (out.size === ids.length) throw new NotDone(Object.keys(way.refused)[0]!)
+  if (out.size === ids.length) throw isAllowed ? new NotDone(Object.keys(way.refused)[0]!) : new NotAllowed(Object.keys(way.refused)[0]!)
   const now_ = await ownedIn(parts, ids, 'leads')
   const had = ownersIn(way.before)
   const handedOver: Moved[] = []

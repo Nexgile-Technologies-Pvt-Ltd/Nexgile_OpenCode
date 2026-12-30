@@ -19,6 +19,8 @@ export interface Decided {
   undo?: string
   /** The fields that the company has added over there. */
   own?: Parameters<typeof entryFromApp>[3]['own']
+  /** The most entries of a list. */
+  limit?: number
   /** For whom the service account of the area does it. */
   who?: string
   /** Another system than Google, with the connection that has its name. */
@@ -33,8 +35,8 @@ export interface Decided {
 /** What stands in place of a decision that a test does not look at. */
 export const FREE = { limit: { max: 'none', reason: 'The team counts them itself' }, approval: { when: 'never', reason: 'Everybody may do this' } }
 
-export function entry(id: string, { action, title, takes, undo, own, who = MIA, app = GOOGLE, connection = app === GOOGLE ? 'office' : app, values = { person: who }, decides }: Decided): [path: string, text: string] {
-  const { part, value } = entryFromApp(ALL_FACTS[app]!, app, action, { connection, title, day: DAY, ...(takes && { takes }), ...(undo !== undefined && { undo }), ...(own && { own }), limit: 20 })!
+export function entry(id: string, { action, title, takes, undo, own, who = MIA, app = GOOGLE, connection = app === GOOGLE ? 'office' : app, values = { person: who }, limit = 20, decides }: Decided): [path: string, text: string] {
+  const { part, value } = entryFromApp(ALL_FACTS[app]!, app, action, { connection, title, day: DAY, ...(takes && { takes }), ...(undo !== undefined && { undo }), ...(own && { own }), limit })!
   const { call, input, ...rest } = value as { call: object; input: { properties: Record<string, unknown>; required?: string[] } }
   const isGiven = (field: string) => !(field in values)
   const properties = Object.fromEntries(Object.entries(input.properties).filter(([field]) => isGiven(field)))
@@ -60,7 +62,7 @@ export const officeFiles = (...own: Array<[path: string, text: string]>): Record
 export const filesOfOffice = (connections: Record<string, { app: string; [more: string]: string }>, ...own: Array<[path: string, text: string]>): Record<string, string> => ({
   'models.yaml': 'models:\n  main: { description: Works in the office. }\n',
   'connections.yaml': JSON.stringify({ connections }),
-  'ontology/objects/paper.yaml': JSON.stringify({ id: 'paper', title: 'Paper', description: 'What lies on a desk.', key: ['number'], fields: { number: { type: 'string' } }, source: { kind: 'service', ref: connections.office!.app }, valid: { from: DAY, until: null }, ...OWNED }),
+  'ontology/objects/paper.yaml': JSON.stringify({ id: 'paper', title: 'Paper', description: 'What lies on a desk.', key: ['number'], fields: { number: { type: 'string' } }, source: { kind: 'service', ref: Object.values(connections)[0]!.app }, valid: { from: DAY, until: null }, ...OWNED }),
   'policies/office.cedar': 'permit (principal is Agent, action, resource);\npermit (principal is Workflow, action, resource);\npermit (principal is Person, action, resource);\n',
   ...Object.fromEntries(own),
 })

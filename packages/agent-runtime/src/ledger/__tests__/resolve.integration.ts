@@ -78,6 +78,27 @@ describe('each fault ends in the state that is true', () => {
     expect(await after('refuses')).toMatchObject({ state: 'failed', by: 'check', code: 'not_there', calls: 2 })
   })
 
+  test('a call that says from when on it can say more is not sent again before that, and the last of the three still does it', async () => {
+    const began = clock.now().getTime()
+    const sentAt: number[] = []
+    const bank = new Bank(clock, true)
+    // the answer of the first one is lost, the second one comes too early to know anything, and the third one does the work
+    const say = (after: { clearInMs?: number }) => ({ ...bank.tools, call: async (a: LedgerAttempt, signal: AbortSignal) => {
+      sentAt.push(Math.round((clock.now().getTime() - began) / 1_000))
+      return sentAt.length === 3 ? bank.tools.call(a, signal) : { saw: 'unclear' as const, code: 'timeout', message: 'Nobody can say it yet.', ...(sentAt.length === 2 && after) }
+    } })
+    const a = await carryOut(w.ledger, await claimed(refund({ keyIsSent: true })), say({ clearInMs: 59_000 }), options())
+    expect([a.state, bank.booked(a), sentAt]).toEqual(['done', 1, [0, 1, 70]])
+    // whatever a system says, nobody waits a day for it
+    sentAt.length = 0
+    const other = await carryOut(w.ledger, await claimed(refund({ keyIsSent: true })), say({ clearInMs: 24 * HOUR }), options())
+    expect([other.state, sentAt[2]! - sentAt[1]!]).toEqual(['done', 5 * 60 + 10])
+    // the last call says it too, 60 + 1 + 60 + 10 seconds after the first one: nobody waits for one that will not come, and somebody looks at once
+    const looks: number[] = []
+    const never = { ...bank.tools, call: async () => ({ saw: 'unclear' as const, code: 'timeout', message: 'Nobody can say it yet.', clearInMs: 60_000 }), look: async () => { looks.push(clock.now().getTime()); return { saw: 'happened' as const, output: null } } }
+    const last = await carryOut(w.ledger, await claimed(refund({ keyIsSent: true })), never, options())
+    expect([last.state, looks.length, looks[0]! - last.sentAt!.getTime()]).toEqual(['done', 1, 131_000])
+  })
   test('twice: done by the answer, and the next look is loud', async () => {
     const bank = new Bank(clock, false)
     bank.faults = ['twice']

@@ -25,8 +25,13 @@ export class KeptClosed extends NotAllowed {}
 /** The system has taken the last request with a good status, and says in its answer that it did nothing. */
 export class NotDone extends Error {}
 
-/** The system has taken the order and is still at it, so nobody knows how it ends. A change is asked again later with the same key. */
-export class NotYet extends Error {}
+/**
+ * The system has taken the order and is still at it, so nobody knows how it ends. A change is asked again later with the same key. `clearInMs`: so long after
+ * this the same call can say it, because what was sent before it has arrived by then or never will. Then the next one waits for that.
+ */
+export class NotYet extends Error {
+  constructor(message: string, readonly clearInMs: number | null = null) { super(message) }
+}
 
 const MISSING = Symbol('missing')
 const ONE = /^\$\{([^{}]*)\}$/
