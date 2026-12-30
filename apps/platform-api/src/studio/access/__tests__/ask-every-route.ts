@@ -15,12 +15,13 @@ export const IN_UNITS = ['studio_projects', 'studio_runtimes', 'studio_texts', '
 
 export function askEveryRoute(s: AccessWorld) {
   let tables: string[] = []
-  /** A project and what the request names, in an organisation without units, and as if nobody had changed what a new project is. */
+  /** A project and what the request names, in an organisation without units, with every new part on, and as if nobody had changed what a new project is. */
   const setUp = async (id: string): Promise<FixtureSetup> => {
     const { admin } = s.w.t
     await admin`delete from studio_access_settings where org_id = ${s.A}`
     for (const table of IN_UNITS) await admin`update ${admin(table)} set unit_id = null where org_id = ${s.A} and unit_id is not null`
     await admin`delete from org_units where org_id = ${s.A}`
+    if ((await admin`delete from org_studio_parts where org_id = ${s.A} returning part`).length > 0) await s.w.deps.flags.reread()
     return (ISOLATION_FIXTURES as Record<string, IsolationFixture>)[id]!.setup!(s.c)
   }
   const send = (id: string, who: Person, input: FixtureRequest): Promise<Answer> => {
