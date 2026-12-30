@@ -194,7 +194,7 @@ describe('versions', () => {
   })
   test('the old one becomes a new one, after somebody has seen both, and it can be left again', async () => {
     const at = await three()
-    expect(await w.shown('go-back-to-version', { ...at, version: '1.0' })).toMatchObject({ parts: [{ title: 'Price.txt' }], versions: [{ version: '3.0', by: ADAM, isNow: true }, { version: '1.0', by: ADAM }] })
+    expect(await w.shown('go-back-to-version', { ...at, version: '1.0' })).toMatchObject({ parts: [{ title: 'Price.txt' }], versions: [{ version: '3.0', by: 'Adam Admin', isNow: true }, { version: '1.0', by: 'Adam Admin' }] })
     const gone = await w.agreed('go-back-to-version', { ...at, version: '1.0' })
     expect(gone).toEqual({ file: at.file, name: 'Price.txt', now: '4.0', version: '3.0' })
     expect(textOf(await w.done('read-file', at))).toBe('One')

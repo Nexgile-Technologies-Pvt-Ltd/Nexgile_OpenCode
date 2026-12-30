@@ -496,6 +496,10 @@ const excelLine = `      books: ${JSON.stringify({ kind: 'app', settings: { app:
 /** Teams in depth (#2136): every action under its headings, but for the notes of a meeting, which are more private. */
 const TEAMS = Object.entries((await loadApp('microsoft-365'))!.actions).flatMap(([id, { part, when_named: isNamed }]) => (['talks', 'messages', 'teams'].includes(part ?? '') && !isNamed ? [id] : []))
 const teamsLine = `      talks: ${JSON.stringify({ kind: 'app', settings: { app: 'microsoft-365', sign_in: { area: { client_id: DEV_ENTRA.connections.clientId } }, fields: { tenant: DEV_ENTRA.domain }, actions: TEAMS, starts: ['message-came'], made_up: apps.url }, secret: { env: 'MICROSOFT_CLIENT' }, test: true })}\n`
+/** SharePoint and Outlook in depth (#2137): every action under these headings, the rights among them, with the account of somebody who looks after the site. */
+const SITES = Object.entries((await loadApp('microsoft-365'))!.actions).flatMap(([id, { part }]) => (['sites', 'list-care', 'lists', 'versions', 'rights', 'files', 'mail', 'mail-folders'].includes(part ?? '') ? [id] : []))
+await apps.do('microsoft', 'site', { site: 'Finance', app: 'fullcontrol', owners: ['olivia', 'adam'], members: ['mia', 'eddie'], visitors: ['victor'] })
+const sitesLine = `      sites: ${JSON.stringify({ kind: 'app', settings: { app: 'microsoft-365', sign_in: { area: { client_id: DEV_ENTRA.connections.clientId } }, fields: { tenant: DEV_ENTRA.domain, sharepoint: 'fabrikam' }, actions: SITES, starts: ['file-came', 'list-item-came'], made_up: apps.url }, secret: { env: 'MICROSOFT_CLIENT' }, test: true })}\n`
 /** One that is a made-up copy, one of which each person has an own account, and one for real work, to which no try goes. */
 const toTryIn = (): string => [
   githubLine('code', { made_up: apps.url }, { test: true }),
@@ -503,6 +507,7 @@ const toTryIn = (): string => [
   githubLine('live', {}, {}),
   excelLine,
   teamsLine,
+  sitesLine,
 ].join('')
 const appsIn = (area: string): string => {
   if (area === 'salesroom') return `${salesLine(apps, MAY_ASK)}\n`
@@ -1643,6 +1648,10 @@ const DEEDS: Record<string, (input: any) => Promise<unknown>> = {
   /** A command of the made-up Microsoft 365, such as `mail`. */
   async microsoft({ command, ...input }: { command: string }) {
     return apps.do('microsoft', command, input)
+  },
+  /** The pages of the made-up SharePoint, with what everybody sees of them. */
+  async microsoftPages() {
+    return (await apps.state('microsoft')).pages
   },
   /** The package `tasks` of the format, with its reads and actions over this connection. A person agrees before a task is ticked off. */
   async tasksRelease({ area, connection = 'with-key' }: { area: string; connection?: string }) {

@@ -58,9 +58,9 @@ export function createSearch(base: GraphBase, files: FilesArea, lists: ListsArea
     return [...document, ...inSites]
   }
 
-  /** `"travel" "limits" path:"https://…" IsDocument:true LastModifiedTime>=2026-12-01`: all parts have to be met. */
+  /** `"travel" "limit"* path:"https://…" IsDocument:true LastModifiedTime>=2026-12-01`: all parts have to be met. */
   function meets(text: string): (hit: Hit) => boolean {
-    const tests = [...text.matchAll(/(?:(\w+)\s*(:|>=|<=|=|>|<)\s*)?(?:"([^"]*)"|(\S+))/g)].map(([, name, sign, quoted, bare]) => {
+    const tests = [...text.matchAll(/(?:(\w+)\s*(:|>=|<=|=|>|<)\s*)?(?:"([^"]*)"(\*)?|(\S+))/g)].map(([, name, sign, quoted, star, bare]) => {
       const value = (quoted ?? bare ?? '').toLowerCase()
       switch (name?.toLowerCase()) {
         // "path" is met by everything whose address begins so
@@ -71,7 +71,13 @@ export function createSearch(base: GraphBase, files: FilesArea, lists: ListsArea
           if (Number.isNaN(asked)) throw wrong('LastModifiedTime is a day such as 2026-12-28.')
           return (hit: Hit) => (sign === '>=' ? at(hit) >= asked : sign === '<=' ? at(hit) <= asked : sign === '>' ? at(hit) > asked : sign === '<' ? at(hit) < asked : at(hit) === asked)
         }
-        case undefined: return (hit: Hit) => ` ${hit.words.toLowerCase().replace(/[^\p{L}\p{N}]+/gu, ' ')}`.includes(` ${value.replace(/[^\p{L}\p{N}]+/gu, ' ').trim()}`)
+        // "exact matches of your words", and with a * behind it also longer ones:
+        // https://learn.microsoft.com/en-us/sharepoint/dev/general-development/keyword-query-language-kql-syntax-reference
+        case undefined: {
+          const words = (words: string) => ` ${words.toLowerCase().replace(/[^\p{L}\p{N}]+/gu, ' ').trim()}`
+          const [asked, isBeginning] = [words(value), star !== undefined || bare?.endsWith('*') === true]
+          return (hit: Hit) => `${words(hit.words)} `.includes(isBeginning ? asked : `${asked} `)
+        }
         default: return (hit: Hit) => hit.words.toLowerCase().includes(`${name}${sign}${value}`)
       }
     })

@@ -54,13 +54,13 @@ test('somebody finds a system by its name, by its kind and by the task in both l
     await search.fill(text)
     await expect(main(page).getByRole('link', { name: `${found} in Todoist` })).toBeVisible()
   }
-  await search.fill('launch a rocket')
+  await search.fill('fly to the moon')
   await expect(main(page)).toContainText('Nothing in the catalogue does that.')
   await expect(voice(page)).toContainText('Nothing in the catalogue does that.')
   await expect(main(page)).toContainText(`0 of ${SUMMARIES.length} systems`)
   // what somebody looked for is the beginning of what they ask for
   await page.getByRole('button', { name: 'Ask for another system' }).click()
-  await expect(page.getByRole('dialog').getByLabel('Which system?')).toHaveValue('launch a rocket')
+  await expect(page.getByRole('dialog').getByLabel('Which system?')).toHaveValue('fly to the moon')
   await page.keyboard.press('Escape')
   await expect(page.getByRole('button', { name: 'Ask for another system' })).toBeFocused()
   await page.getByRole('button', { name: 'Show all systems' }).click()
@@ -445,6 +445,8 @@ test('a system with many actions shows them under headings, and the list can be 
 
   // of the starts, those stand there that belong to the chosen heading
   await show('All').click()
+  await expect(main(page).getByRole('table', { name: 'Starts a run' }).getByRole('link', { name: /./ })).toHaveText(['An entry of a list came or was changed'])
+  await main(page).getByLabel('What it is about').selectOption('Tasks in Planner and To Do')
   await expect(main(page).getByRole('table', { name: 'Starts a run' })).toHaveCount(0)
   await main(page).getByLabel('What it is about').selectOption('Teams: find and read')
   await expect(links).toHaveCount(11)

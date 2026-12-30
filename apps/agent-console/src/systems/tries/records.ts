@@ -2,7 +2,10 @@
 import type { DataSchema } from '@nexgile/agent-spec/schema'
 
 /** More columns than that are too narrow beside the list of actions. */
-const MOST_COLUMNS = 6
+const MOST_COLUMNS = 7
+/** A short list in an entry, such as the people of a group, stands in one cell. */
+const MOST_IN_CELL = 20
+const MOST_VALUES_EACH = 3
 
 type Entry = Readonly<Record<string, unknown>>
 export interface Records {
@@ -20,13 +23,24 @@ export interface Records {
 const isGroup = (value: unknown): value is Entry => typeof value === 'object' && value !== null && !Array.isArray(value)
 const isNothing = (value: unknown): boolean => value === null || value === undefined
 
+/** Nothing stands there, or an empty list. */
+export const isEmpty = (value: unknown): boolean => isNothing(value) || (Array.isArray(value) && value.length === 0)
+const isPlain = (value: unknown): boolean => typeof value !== 'object' || value === null
+/** The entries of a short list, each with its values: "Mia Member" and "member@acme.test". Null: this is no such list. */
+export function shortList(value: unknown): string[][] | null {
+  if (!Array.isArray(value) || value.length > MOST_IN_CELL) return null
+  const all = value.map((one): unknown[] => (isGroup(one) ? Object.values(one) : [one]))
+  if (all.some((values) => values.length > MOST_VALUES_EACH || !values.every(isPlain))) return null
+  return all.map((values) => values.filter((one) => !isNothing(one)).map(String))
+}
+
 function recordsOf(schema: DataSchema, value: unknown, title: string | null): Records | null {
   if (schema.type !== 'array' || schema.items.type !== 'object' || !Array.isArray(value) || value.length === 0) return null
   const entries = value.filter(isGroup)
-  // a list or a group inside of an entry has no room in a cell
-  if (entries.length !== value.length || entries.some((entry) => Object.values(entry).some((one) => typeof one === 'object' && one !== null))) return null
+  // a long list or a group inside of an entry has no room in a cell
+  if (entries.length !== value.length || entries.some((entry) => Object.values(entry).some((one) => !isPlain(one) && shortList(one) === null))) return null
   const names = [...new Set([...Object.keys(schema.items.properties), ...entries.flatMap((entry) => Object.keys(entry))])]
-  const used = names.filter((name) => entries.some((entry) => Object.hasOwn(entry, name) && !isNothing(entry[name])))
+  const used = names.filter((name) => entries.some((entry) => Object.hasOwn(entry, name) && !isEmpty(entry[name])))
   const isSame = (name: string): boolean => entries.length > 1 && entries.every((entry) => Object.hasOwn(entry, name) && entry[name] === entries[0]![name])
   const different = used.filter((name) => !isSame(name))
   // two entries that are the same in everything stay two lines

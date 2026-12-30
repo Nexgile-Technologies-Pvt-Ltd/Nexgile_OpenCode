@@ -1,84 +1,15 @@
 /** Teams in depth (#2136) on the page of Microsoft 365: a team is made, people write and answer in it, and it is archived again, with the made-up account of the area. */
-import type { BrowserContext, Locator, Page } from '@playwright/test'
-import { expectAccessible } from './support/axe.ts'
-import { type Bench, expect, test } from './support/bench.ts'
-import { fits } from './support/fits.ts'
+import type { Locator } from '@playwright/test'
+import { expect, test } from './support/bench.ts'
 import { settled } from './support/settled.ts'
+import { details, done, form, looksRight, main, open, press, told, tries, yes } from './support/tries.ts'
 
-const main = (page: Page) => page.getByRole('main')
-const form = (page: Page) => main(page).getByRole('region', { name: /^Try it: / })
-const tries = (page: Page) => main(page).getByRole('region', { name: 'What came back' }).locator('tbody[data-try-of]')
-const details = (page: Page, action: string) => main(page).getByRole('region', { name: action, exact: true })
-
-async function open(page: Page, bench: Bench, context: BrowserContext, action: string): Promise<void> {
-  await bench.signInAs(context, 'Adam Admin', { workbench: ['administrator'] })
-  await page.goto(`${bench.address}/areas/workbench/connections/ready/microsoft-365/accounts`)
-  const first = page.getByRole('link', { name: 'Connect an account: talks' })
-  await expect(first.or(page.getByRole('link', { name: 'Connect another account: talks' }))).toBeVisible()
-  if (await first.isVisible()) {
-    await first.click()
-    await page.getByRole('button').click()
-    await page.getByRole('link', { name: 'Adam Admin' }).click()
-    await expect(main(page)).toContainText('admin@acme.test')
-  }
-  await page.goto(`${bench.address}/areas/workbench/connections/ready/microsoft-365?connection=talks&action=${action}`)
-  await expect(form(page)).toBeVisible()
-}
-
-/** Tries an action with these values, each field by the beginning of its name. What the example of the action has beside them is taken out first. */
-async function press(page: Page, action: string, fields: Record<string, string>, { empty = [], chosen = {} }: { empty?: string[]; /** What is chosen in a group of round buttons. */ chosen?: Record<string, string> } = {}): Promise<Locator> {
-  await main(page).getByRole('link', { name: action, exact: true }).first().click()
-  await expect(page.getByRole('heading', { name: `Try it: ${action}` })).toBeFocused()
-  await settled(page)
-  const more = form(page).getByRole('button', { name: /more fields? that/ })
-  if (await more.isVisible() && (await more.getAttribute('aria-expanded')) !== 'true') await more.click()
-  for (const [name, value] of [...empty.map((one) => [one, ''] as const), ...Object.entries(fields)]) {
-    const box = form(page).getByLabel(new RegExp(`^${name}`)).first()
-    if ((await box.evaluate(({ tagName }) => tagName, undefined, { timeout: 10_000 })) === 'SELECT') await box.selectOption(value)
-    else await box.fill(value)
-  }
-  for (const [name, one] of Object.entries(chosen)) await form(page).getByRole('group', { name: new RegExp(`^${name}`) }).getByRole('radio', { name: one, exact: true }).check()
-  const before = await tries(page).count()
-  await form(page).getByRole('button', { name: 'Try it', exact: true }).click()
-  await expect(tries(page)).toHaveCount(before + 1)
-  await expect(tries(page).first()).not.toHaveAttribute('data-state', 'works', { timeout: 30_000 })
-  return tries(page).first()
-}
-/** The page takes no answer in the first 0.7 seconds of a question, because nobody has read it yet. */
-async function yes(one: Locator): Promise<Locator> {
-  await expect(one).toHaveAttribute('data-state', 'waits')
-  const button = one.getByRole('button', { name: 'Yes, do it', exact: true })
-  await expect(button).toBeVisible()
-  await one.page().waitForTimeout(800)
-  await button.click()
-  await done(one)
-  return one
-}
-const done = (one: Locator) => expect(one).toHaveAttribute('data-state', 'done', { timeout: 30_000 })
-/** What an answer says in this line. */
-const told = async (one: Locator, name: string): Promise<string> => (await one.locator('dt', { hasText: new RegExp(`^${name}$`) }).first().locator('xpath=following-sibling::dd').first().innerText()).trim()
 const looks = (one: Locator) => one.locator('[data-looks="message"]')
-
-/** On light and dark, on a wide screen and on two phones: nothing is cut off, and axe finds nothing. */
-async function looksRight(page: Page): Promise<void> {
-  const before = page.viewportSize()!
-  for (const colorScheme of ['light', 'dark'] as const) {
-    await page.emulateMedia({ colorScheme })
-    await fits(page)
-    await expectAccessible(page)
-  }
-  await page.emulateMedia({ colorScheme: 'light' })
-  for (const width of [390, 320]) {
-    await page.setViewportSize({ width, height: 700 })
-    await fits(page)
-  }
-  await page.setViewportSize(before)
-}
 
 test('a team with two channels and three people is made, somebody is answered by name, the answer is changed and taken back, and the team is archived', async ({ page, context, bench }) => {
   test.setTimeout(240_000)
   const name = `Month end ${Date.now() % 100_000}`
-  await open(page, bench, context, 'make-team')
+  await open(page, bench, context, 'talks', 'make-team')
   const made = await press(page, 'Make a team', { Name: name, 'Name of its first channel': 'Closing' }, { empty: ['What it is for'] })
   await expect(made).toContainText('because it changes who may do what')
   await yes(made)
@@ -135,7 +66,7 @@ test('a team with two channels and three people is made, somebody is answered by
 })
 
 test('the page says for each action whose account does it and what an administrator has to allow, in both languages', async ({ page, context, bench }) => {
-  await open(page, bench, context, 'read-channel-messages')
+  await open(page, bench, context, 'talks', 'read-channel-messages')
   const read = details(page, 'Read the messages of a channel')
   await expect(read).toContainText('It works with the account of a person and with the one of the area, but not as a program.')
   await expect(read).toContainText('An administrator of Microsoft 365 has to agree first to ChannelMessage.Read.All.')
