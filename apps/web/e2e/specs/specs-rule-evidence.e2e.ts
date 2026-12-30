@@ -144,6 +144,8 @@ test('RUL-1: Number the rules by keyboard, accepted on another page; the code a 
   await editor.keyboard.press('Enter')
   await editor.keyboard.type('Nobody opens it again.')
   await expect(editor.locator('[data-rules-unnumbered="1"]')).toBeVisible({ timeout: 20_000 })
+  // a page that is open in this moment may still ask how many files hold evidence, and is refused
+  team.people[EDITOR]!.consoleGuard.allow(/\/documents\/[0-9a-f-]+\/code-files$/)
   await setFlag('specs.rule_evidence', '--deny-org', team.orgSlug)
   try {
     await openShown(editor, team, featureUrl(team), ready(editor))
