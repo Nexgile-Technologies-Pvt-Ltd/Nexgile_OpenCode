@@ -11,7 +11,7 @@ import { OverThere } from '../../systems/pages/OverThere.tsx'
 import { Notice } from '../../ui/Notice.tsx'
 import { Field } from '../../ui/PageField.tsx'
 import { LongText } from '../../http-services/pages/Fields.tsx'
-import { type Bound, boundsOf, draftForApp, formOfApp, isUnmarkedCopy, listOf, type Rules, rulesIn, withList, withRules, wordsOfApp, worksForMore } from '../app-form.ts'
+import { asksFewer, asksNobodyIn, type Bound, boundsOf, draftForApp, formOfApp, isUnmarkedCopy, listOf, type Rules, rulesIn, waitingIn, withList, withNobodyAsked, withRules, wordsOfApp, worksForMore } from '../app-form.ts'
 import { freeName } from '../names.ts'
 import { type Entry, TickList } from './TickList.tsx'
 
@@ -51,7 +51,7 @@ function Known({ app, form: ofKind, start, ...props }: Omit<AppFormProps, 'app'>
       words={words}
       start={start ?? { name: freeName(app.id, props.taken ?? []), draft }}
       lacks={(draft) => new Map(isUnmarkedCopy(draft) ? [['test', t('connect.app.madeUp.test')]] : [])}
-      looser={(before, now) => (worksForMore(before, now) ? 'connect.app.second' : null)}
+      looser={(before, now) => (worksForMore(before, now) ? 'connect.app.second' : asksFewer(before, now) ? 'connect.app.nobody.second' : null)}
       before={(draft) => <PageOver app={app} draft={draft} />}
       more={(draft, set) => <Allowed app={app} draft={draft} set={set} />}
     />
@@ -77,6 +77,7 @@ function Allowed({ app, draft, set }: { app: AppDescription; draft: Draft; set(n
   const [actions, starts] = [app.actions, app.starts ?? {}].map((all) => Object.entries(all).map(([one, { title }]): Entry => ({ id: one, title: title[language] })))
   const allow = (next: Partial<Rules>): void => set(withRules(draft, { actions: rules.actions ?? new Set(Object.keys(app.actions)), starts: rules.starts ?? new Set(Object.keys(app.starts ?? {})), ...next }))
   const bounds = boundsOf(app, rules)
+  const waiting = waitingIn(app, rules).map((one): Entry => ({ id: one, title: app.actions[one]!.title[language] }))
   return (
     <section aria-labelledby={id} className="space-y-3 rounded-lg border bg-paper p-4">
       <h2 id={id} className="text-title">
@@ -92,6 +93,15 @@ function Allowed({ app, draft, set }: { app: AppDescription; draft: Draft; set(n
       </div>
       {!isAll && <TickList label={t('connect.app.actions')} all={actions!} chosen={rules.actions} set={(next) => allow({ actions: next })} />}
       {!isAll && starts!.length > 0 && <TickList label={t('connect.app.starts')} all={starts!} chosen={rules.starts} set={(next) => allow({ starts: next })} />}
+      {waiting.length > 0 && (
+        <TickList
+          label={t('connect.app.nobody')}
+          hint={t('connect.app.nobody.hint')}
+          all={waiting}
+          chosen={asksNobodyIn(draft)}
+          set={(next) => set(withNobodyAsked(draft, next))}
+        />
+      )}
       {bounds.length > 0 && <Lists bounds={bounds} draft={draft} set={set} />}
     </section>
   )

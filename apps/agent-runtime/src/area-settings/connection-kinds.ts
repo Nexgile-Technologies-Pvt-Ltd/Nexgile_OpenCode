@@ -57,8 +57,16 @@ const wayIn = ({ sign_in: signIn }: JsonObject): [way: string, given: JsonObject
 const peopleOf = (settings: JsonObject): string[] => (wayIn(settings)?.[1]?.acts_for as string[] | undefined) ?? []
 /** The ways whose secret can reach everybody over there, whoever stands on the list. An account of a person or of the area reaches only what somebody has opened to it. */
 const REACHES_ALL: readonly string[] = ['service_account', 'program', 'certificate']
-/** Its key reaches everybody over there, so one administrator alone names nobody else. */
-function appAllowsMore(from: JsonObject, to: JsonObject): Problem[] {
+/** One administrator alone neither names more people behind a key that reaches all of them, nor takes a person out of what waits for a yes. */
+const appAllowsMore = (from: JsonObject, to: JsonObject): Problem[] => [...worksForMore(from, to), ...asksFewer(from, to)]
+function asksFewer(from: JsonObject, to: JsonObject): Problem[] {
+  const before = new Set((from.asks_nobody as string[] | undefined) ?? [])
+  const added = ((to.asks_nobody as string[] | undefined) ?? []).filter((one) => !before.has(one))
+  if (added.length === 0) return []
+  return [{ path: ['settings', 'asks_nobody'], message: `has more in it: nobody would be asked before ${added.slice(0, 3).map((one) => `"${one}"`).join(', ')}${added.length > 3 ? ` and ${added.length - 3} more` : ''} any longer` }]
+}
+/** Its key reaches everybody over there. */
+function worksForMore(from: JsonObject, to: JsonObject): Problem[] {
   const [way] = wayIn(to) ?? []
   // another way leads elsewhere, and that is said already
   if (way === undefined || !REACHES_ALL.includes(way) || wayIn(from)?.[0] !== way) return []

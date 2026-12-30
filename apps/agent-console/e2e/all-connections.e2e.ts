@@ -1085,6 +1085,54 @@ for (const { app, key, fields, read: [action, input] } of WORK) {
   })
 }
 
+test('what waits for the yes of a person can go out without one, action by action, and a second administrator agrees to each one more', async ({ context, bench }) => {
+  const { page, systems: { work }, get } = await open(bench, context, 'tinworks', 'connections/new-connection?kind=app&app=github')
+  const form = main(page)
+  await settled(page)
+  const free = form.getByRole('group', { name: /^Without asking a person first/ })
+  await expect(free).toHaveAccessibleDescription(/wait for the yes of a person/)
+  // nothing is let go by itself
+  for (const box of await free.getByRole('checkbox').all()) await expect(box).not.toBeChecked()
+  await field(page, 'Name of the connection').fill('code')
+  const byKey = form.getByRole('radio', { name: 'Key', exact: true })
+  if (await byKey.count()) await byKey.check()
+  await form.getByLabel(/^Fine-grained personal access token/).first().fill(work.keys.github!)
+  await form.getByText('More, which few need').click()
+  await field(page, 'Address of a made-up copy').fill(work.url)
+  await form.getByRole('checkbox', { name: 'Tests of packages and drafts may use it too' }).check()
+  await free.getByRole('checkbox', { name: 'Publish a release' }).check()
+  await free.getByRole('checkbox', { name: 'Delete a draft of a release' }).check()
+  // what nobody may do needs no yes
+  await form.getByRole('radio', { name: 'Only what is ticked' }).check()
+  await form.getByRole('group', { name: /^Actions/ }).getByRole('checkbox', { name: 'Delete a draft of a release' }).uncheck()
+  await expect(free.getByRole('checkbox', { name: 'Delete a draft of a release' })).toHaveCount(0)
+  await expect(free.getByRole('checkbox', { name: 'Publish a release' })).toBeChecked()
+  await form.getByRole('radio', { name: 'Everything that the system offers here' }).check()
+  await expectAccessible(page)
+  for (const width of [390, 320, 1280]) {
+    await page.setViewportSize({ width, height: 900 })
+    await nothingIsCut(page)
+  }
+  await confirm(page, 'Connect it')
+  await expect(heading(page, 'code')).toBeVisible()
+  const saved = async () => ((await get('connections/code')) as { settings: { asks_nobody?: string[] } }).settings.asks_nobody
+  expect(await saved()).toEqual(['publish-release'])
+  // one less needs nobody, one more a second administrator
+  const second = dialog(page).getByText('Something would go out that waits for the yes of a person now, so another administrator has to agree first.')
+  await free.getByRole('checkbox', { name: 'Publish a release' }).uncheck()
+  await button(page, 'Save').click()
+  await expect(dialog(page)).toBeVisible()
+  await expect(second).toHaveCount(0)
+  await dialog(page).getByRole('button', { name: 'Go back' }).click()
+  await free.getByRole('checkbox', { name: 'Delete a draft of a release' }).check()
+  await button(page, 'Save').click()
+  await expect(second).toBeVisible()
+  await dialog(page).getByRole('button', { name: 'Go back' }).click()
+  await confirm(page, 'Save')
+  await expect(main(page)).toContainText('Wait for another administrator: code')
+  expect(await saved()).toEqual(['publish-release'])
+})
+
 test('Microsoft 365 tells of a new mail by itself: the page makes the secret, the Runtime gives it to Microsoft, and the page of the starts says so', async ({ context, bench }) => {
   const { page, route, systems: { microsoft }, get } = await open(bench, context, 'coppersmith', 'connections/new-connection?kind=app&app=microsoft-365', { roles: ['administrator', 'operator'] })
   await settled(page)

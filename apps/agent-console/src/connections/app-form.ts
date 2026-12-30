@@ -11,6 +11,8 @@ import { type FormWords, INSTALLED, KEY_THERE, OF_APP, partWords } from '../http
 const OF_SYSTEM = 'fields'
 /** The account over there as which a program with a certificate works. */
 const USER = 'user'
+/** What goes out without the yes of a person, although the catalogue wants one first. */
+const ASKS_NOBODY = 'asks_nobody'
 
 export function formOfApp(form: Form, app: AppDescription): Form {
   const own = Object.entries(app.settings ?? {}).map(([name, { optional = false }]) => ({ name, type: 'text' as const, isRequired: !optional, longest: 200 }))
@@ -24,7 +26,7 @@ export function formOfApp(form: Form, app: AppDescription): Form {
     })
   return {
     ...form,
-    fields: [...(own.length === 0 ? [] : [{ name: OF_SYSTEM, type: 'group' as const, isRequired: true, fields: own }]), ...form.fields.filter(({ name }) => !['actions', 'starts'].includes(name))],
+    fields: [...(own.length === 0 ? [] : [{ name: OF_SYSTEM, type: 'group' as const, isRequired: true, fields: own }]), ...form.fields.filter(({ name }) => !['actions', 'starts', ASKS_NOBODY].includes(name))],
     signIn: ways.flatMap((way) => form.signIn.filter((one) => one.way === way).map((one) => ({ ...one, fields: fieldsOf(way, one.fields) }))),
     needsFor: (way) => (ways.includes(way) ? fieldProblems(app, {}, way as SignInWay).map(({ field }) => `${OF_SYSTEM}.${field}`) : []),
     // the key of a service account is a file that nobody locks with a password
@@ -81,8 +83,23 @@ export function rulesIn({ more = {} }: Draft): Rules {
 export function withRules(draft: Draft, rules: Rules): Draft {
   const { actions: _, starts: __, ...more } = draft.more ?? {}
   const lists = Object.fromEntries((['actions', 'starts'] as const).flatMap((kind) => (rules[kind] === null ? [] : [[kind, [...rules[kind]].sort()]])))
-  // no start has the id of an action
-  return heldTo({ ...draft, more: { ...more, ...lists } }, (id) => [rules.actions, rules.starts].some((list) => list === null || list.has(id)))
+  // no start has the id of an action, and what nobody may do asks nobody anyway
+  const free = [...asksNobodyIn(draft)].filter((id) => rules.actions === null || rules.actions.has(id))
+  return heldTo(withNobodyAsked({ ...draft, more: { ...more, ...lists } }, free), (id) => [rules.actions, rules.starts].some((list) => list === null || list.has(id)))
+}
+
+/** The allowed actions before which a person has to say yes. */
+export const waitingIn = ({ actions }: AppDescription, rules: Rules): string[] => Object.entries(actions).flatMap(([id, { asks_first: asks = [] }]) => (asks.length > 0 && (rules.actions === null || rules.actions.has(id)) ? [id] : []))
+export const asksNobodyIn = ({ more = {} }: Draft): ReadonlySet<string> => setOf(more[ASKS_NOBODY]) ?? new Set()
+export function withNobodyAsked(draft: Draft, ids: Iterable<string>): Draft {
+  const { [ASKS_NOBODY]: _, ...more } = draft.more ?? {}
+  const all = [...ids].sort()
+  return { ...draft, more: { ...more, ...(all.length > 0 && { [ASKS_NOBODY]: all }) } }
+}
+/** Whether something would go out without a person that waits for one now. */
+export function asksFewer(before: Draft, now: Draft): boolean {
+  const were = asksNobodyIn(before)
+  return [...asksNobodyIn(now)].some((id) => !were.has(id))
 }
 
 type Only = Readonly<Record<string, Readonly<Record<string, readonly string[]>>>>

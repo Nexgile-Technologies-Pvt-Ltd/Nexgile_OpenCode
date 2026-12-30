@@ -63,6 +63,15 @@ describe('a service account that works in the name of people', () => {
   })
 })
 
+test('what waits for the yes of a person now goes out without it only when a second administrator agrees', () => {
+  const github = (asks_nobody?: string[]): ConnectionSettings => ({ ...agent({}, 'app'), settings: { app: 'github', ...(asks_nobody && { asks_nobody }) } as JsonObject })
+  const more = allowsMore(github(), github(['publish-release']))
+  expect(placesOf(more)).toEqual(['settings.asks_nobody'])
+  expect(more[0]!.message).toBe('has more in it: nobody would be asked before "publish-release" any longer')
+  expect(allowsMore(github(['a']), github(['a', 'b', 'c', 'd', 'e']))[0]!.message).toEndWith('before "b", "c", "d" and 1 more any longer')
+  for (const [from, to] of [[['a', 'b'], ['b']], [['a'], undefined], [['a', 'b'], ['b', 'a']]] as const) expect(allowsMore(github([...from]), github(to && [...to]))).toEqual([])
+})
+
 describe('mailboxes of a program and beside an account', () => {
   const office = (way: string, acts_for?: string[], client_id = 'one'): ConnectionSettings => ({ ...agent({}, 'app'), settings: { app: 'microsoft-365', sign_in: { [way]: { client_id, ...(acts_for && { acts_for }) } } } as JsonObject })
   const [desk, invoices] = ['service-desk@acme.test', 'invoices@acme.test'] as const

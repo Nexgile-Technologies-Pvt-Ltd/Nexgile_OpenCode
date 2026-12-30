@@ -207,6 +207,19 @@ test('a connection of the kind http calls the service at its address, with the s
   await closeLedgerly()
 })
 
+test('a ready system asks a person first where its catalogue says so, and the area can let it go action by action', async () => {
+  const settings = (asks_nobody?: string[]) => ({ app: 'github', sign_in: 'key', ...(asks_nobody && { asks_nobody }) })
+  const save = (more?: string[]) => inSales((tx) => putConnection(tx, { name: 'code', kind: 'app', settings: settings(more), by: 'olivia', at }))
+  const why = async (action: string) => (await connectors.of('sales', 'code'))!.asksFirst!({ operation: { app: 'github', action, version: '1' }, input: { repo: 'acme/shop', release: '7' } })
+  await save()
+  expect([await why('publish-release'), await why('delete-release-draft')]).toEqual([['public'], ['deletes']])
+  // the next call sees it, without a restart
+  await save(['publish-release'])
+  expect([await why('publish-release'), await why('delete-release-draft')]).toEqual([[], ['deletes']])
+  await save()
+  expect(await why('publish-release')).toEqual(['public'])
+})
+
 test('the secret of before is shown to a system only where the settings of now let two be right: never as a second password of one account', async () => {
   const shown: string[] = []
   const server = Bun.serve({ port: 0, hostname: '127.0.0.1', fetch: (request) => (shown.push(request.headers.get('authorization') ?? ''), new Response('{}', { status: 401 })) })

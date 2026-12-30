@@ -2,7 +2,7 @@
 import { expect, test } from 'bun:test'
 import { loadApp } from '@nexgile/agent-connectors/catalogue'
 import { type Draft, type Form, problemsOf, settingsOf } from '../../http-services/form.ts'
-import { boundsOf, draftForApp, formOfApp, isUnmarkedCopy, listOf, rulesIn, withList, withRules, wordsOfApp, worksForMore } from '../app-form.ts'
+import { asksFewer, asksNobodyIn, boundsOf, draftForApp, formOfApp, isUnmarkedCopy, listOf, rulesIn, waitingIn, withList, withNobodyAsked, withRules, wordsOfApp, worksForMore } from '../app-form.ts'
 
 const todoist = (await loadApp('todoist'))!
 const draft = (more: Draft['more'] = {}): Draft => ({ way: 'key', values: {}, pairs: {}, test: false, more: { app: 'todoist', ...more } })
@@ -140,4 +140,22 @@ test('only a made-up copy that nobody has marked for tests is told apart, whatev
   const of = (at: string, test: boolean, way = 'key'): Draft => ({ way, values: { made_up: at }, pairs: {}, test })
   expect([of('http://127.0.0.1:4160', false), of('http://127.0.0.1:4160', false, 'area')].map(isUnmarkedCopy)).toEqual([true, true])
   expect([of('http://127.0.0.1:4160', true), of('  ', false), of('', true), draft()].map(isUnmarkedCopy)).toEqual([false, false, false, false])
+})
+
+test('what waits for a person first can go out without one, action by action, and only while the area allows the action', async () => {
+  const github = (await loadApp('github'))!
+  const form = { fields: ['actions', 'starts', 'asks_nobody', 'at_once'].map((name) => ({ name, type: 'list', isRequired: false })), account: [], signIn: [], secretsOf: () => [] } as unknown as Form
+  // it has a place of its own on the page, so the list of the other settings does not show it again
+  expect(formOfApp(form, github).fields.map(({ name }) => name)).toEqual(['fields', 'at_once'])
+  const empty = draftForApp(form, github)
+  expect(waitingIn(github, { actions: null, starts: null })).toEqual(expect.arrayContaining(['publish-release', 'delete-release-draft']))
+  expect(waitingIn(github, { actions: new Set(['find-issues', 'publish-release']), starts: null })).toEqual(['publish-release'])
+  const free = withNobodyAsked(empty, ['publish-release', 'delete-release-draft'])
+  expect(settingsOf(form, free)).toMatchObject({ app: 'github', asks_nobody: ['delete-release-draft', 'publish-release'] })
+  expect([asksFewer(empty, free), asksFewer(free, empty), asksFewer(free, withNobodyAsked(free, ['publish-release']))]).toEqual([true, false, false])
+  // what nobody may do any more is not named any more
+  const less = withRules(free, { actions: new Set(['publish-release']), starts: new Set() })
+  expect([...asksNobodyIn(less)]).toEqual(['publish-release'])
+  expect(settingsOf(form, withRules(free, { actions: new Set(['find-issues']), starts: new Set() }))).not.toHaveProperty('asks_nobody')
+  expect(settingsOf(form, withNobodyAsked(free, []))).not.toHaveProperty('asks_nobody')
 })
