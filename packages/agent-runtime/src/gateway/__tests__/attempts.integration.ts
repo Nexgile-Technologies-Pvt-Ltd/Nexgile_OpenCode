@@ -371,7 +371,7 @@ describe('a connector that leaves the number of the attempt beside the record', 
     expect(result).toEqual({ kind: 'done', output: { refundId: 'rf-inv-found' }, receipt: expect.any(String), notes: ['It has another "status" than was sent.'] })
     expect(w.finance.writes).toHaveLength(1)
     // it is asked with the very call that was sent, and not longer than a read may take
-    expect(LOOKING).toEqual([{ ...w.finance.writes[0]!, timeoutMs: 30_000, memory: { known: null, write: expect.any(Function) as never } }])
+    expect(LOOKING).toEqual([{ ...w.finance.writes[0]!, timeoutMs: 30_000, memory: { known: null, write: expect.any(Function) as never, turn: expect.any(Function) as never } }])
     expect(LOOKING[0]!.attemptId).toBe((result as { receipt: string }).receipt)
     expect(await endsOf(request)).toMatchObject([{ type: 'action.done', notes: ['It has another "status" than was sent.'] }])
   })

@@ -1,7 +1,7 @@
 /** The actions and starts of a system as a list, and the chosen one in full: its fields, its limits, what a second request does, and an example. */
 import { CatalogueSearch } from '@nexgile/agent-connectors/search'
 import { type ShownExample, type ShownExamples, loadExamples, summaryOf } from '@nexgile/agent-connectors/late'
-import { type ActionDescription, type AppDescription, isList, rightsOf, type StartDescription } from '@nexgile/agent-connectors/schema'
+import { type ActionDescription, type AppDescription, isList, leavesRecord, rightsOf, type StartDescription } from '@nexgile/agent-connectors/schema'
 import { isForPeopleOnly } from '@nexgile/agent-connectors/rights'
 import type { DataSchema } from '@nexgile/agent-spec/schema'
 import { type ComponentType, type ReactNode, useMemo, useRef, useState } from 'react'
@@ -104,6 +104,14 @@ function Listed({ area, app, connections, chosen: connection, uses, known, timeZ
               </div>
             )}
           </div>
+        )}
+        {app.leaves_record && (
+          <p className="max-w-prose text-label break-words">
+            {app.leaves_record.about[language]}{' '}
+            <a href={app.leaves_record.docs} target="_blank" rel="noreferrer" className="underline underline-offset-2">
+              {t('connections.actions.leaves.terms', { system: app.name })}
+            </a>
+          </p>
         )}
         {isNothing && <p>{t('connections.actions.find.none')}</p>}
         {shown.length > 0 && (
@@ -368,7 +376,9 @@ function Details({ heading, app, open, only = {}, isAllowed: isHere, missing }: 
   const { kind, id, one } = open
   const bounds = kind === 'action' ? Object.entries(one.bounds ?? {}).filter(([field]) => !Object.hasOwn(only, field)) : []
   const [first, others] = [bounds.filter(([, { needed }]) => needed), bounds.filter(([, { needed }]) => !needed)].map((some) => some.map(([field]) => field).join(', '))
+  const leaves = kind === 'action' ? leavesRecord(app, one) : null
   const limits = [
+    ...(leaves ? [leaves.hours === 0 ? t('connections.actions.leaves.run') : leaves.hours > 48 ? t('connections.actions.leaves.days', { count: Math.floor(leaves.hours / 24) }) : t('connections.actions.leaves.hours', { count: leaves.hours })] : []),
     ...Object.entries(only).map(([field, values]) => t('connections.actions.limits.only', { field, values: values.map(visible).join(', ') })),
     ...(first ? [t('connections.actions.limits.only.needed', { fields: first })] : []),
     ...(others ? [t('connections.actions.limits.only.possible', { fields: others })] : []),

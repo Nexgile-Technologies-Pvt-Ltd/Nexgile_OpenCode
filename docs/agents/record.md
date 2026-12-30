@@ -94,7 +94,35 @@ Without a setting, for ever. With `recordDays` in the settings of an area, the r
 - One event of the area says how many records were deleted and holds a digest over them. So the check tells a deletion after its time from one that somebody did by hand.
 - **Files can go sooner** than the record, after the [`fileDays`](files.md#how-long-files-stay) of the area or by hand. The record then says `file.deleted`. They never stay for longer than it.
 - A case that [has to stay for a legal case](files.md#hold-a-case-for-a-legal-case) keeps its records until somebody ends the hold, also after their time.
+- **What a system does not allow to keep** goes [after the run](#what-a-system-does-not-allow-to-keep) already.
 - What stays of the run: when it was, on which release, how it ended, what it cost, and the keys of its actions, in the same form as [after a case was forgotten](#delete-the-personal-data-of-one-case). With them, no action is ever done a second time.
+
+## What a system does not allow to keep
+
+The terms of some systems do not allow to keep what they answer, or only for some hours. [Google Maps](visit-systems.md) is one: only the number of a place may stay. The [description of the system](ready-connections.md#what-may-not-be-kept) says so, and names the page of the vendor. Nobody has to set anything.
+
+**When.** Within a minute after the end of the run, or after the hours that the terms give. All runs that belong together count as one: those that this one has started, and those that repeat it. The answers of a run that failed stay for 24 hours more, so that somebody can let it go on.
+
+**What goes**, for every copy that is the same word for word:
+
+- the answer itself, and the bytes of the [observation](observations.md)
+- what later steps made of it, the questions to the next system that quote it, and the thoughts of a model that quote it
+- what [a sign](content-checks.md#signs) stands for, when only these answers had it
+- the files that came with it, such as the picture of a map
+- what the [engine](engine.md) keeps of the run
+
+**What stays:**
+
+- what may be kept, such as the numbers of places: the event `results.left` has them, with the receipt of the answer
+- what the run was asked for, what people decided, and what the run changed in other systems, with all its values: this is the proof of what was done
+- what stood in the record before the system said the same
+- the result of the run. What an agent wrote in its own words stays, also when it quotes an answer. An answer that the run hands on as it came, and a file in the result, go after 24 hours: until then whoever asked for the run can fetch them
+
+The events stay, and the check of the chain holds as before. The record says `results.left` with the system, the page with its terms, and how many answers, entries, steps and files it was. The pages of the Console say "These values left the record after the run" in their place. A [repeat](repeat.md#rules) from a later step cannot take such a result over.
+
+- **A case that has to stay for a legal case** keeps everything until the hold ends.
+- **After a [restore](restore.md)** nothing goes until an operator has opened the area again. Then what came back from the copy goes too.
+- **What this cannot reach:** what a step has written into a business system, a [kept value](kept-values.md), a knowledge base or the memory of an agent. Do not let a package write such answers there.
 
 ## When a person asks for their data
 

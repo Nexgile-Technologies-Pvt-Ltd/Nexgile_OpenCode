@@ -25,7 +25,7 @@ It works in an area that has the [switch](new-parts.md) `connections`. In Studio
 | [Dynamics 365](customer-systems.md#dynamics-365) | 17 | 22 | 8 | A made-up service |
 | [Freshdesk](customer-systems.md#freshdesk) | 14 | 13 | 2 | A made-up service |
 | [GitHub](work-systems.md#github) | 34 | 48 | 9 | A made-up service |
-| Google Maps | 9 | 0 | 0 | A made-up service |
+| [Google Maps](visit-systems.md) | 9 | 0 | 0 | A made-up service |
 | [Google Workspace](google-workspace.md) | 15 | 20 | 1 | A made-up service |
 | [HubSpot](customer-systems.md#hubspot) | 16 | 18 | 5 | A made-up service |
 | [Intercom](customer-systems.md#intercom) | 16 | 21 | 4 | A made-up service |
@@ -625,6 +625,25 @@ actions:
 - `choices` in `examples.yaml` holds what each function asks, with the answer from the vendor's documents, and what it gives. The common list plays it as it plays an action, and looks at refusals, an ended token and pages.
 - `within` names the field by the choice that it takes. The same action says where the project of its state stands: `choices: { project: project, to: state }`.
 - The table of rights in the guide of a system says "Choosing in Studio" beside a right that nothing else needs.
+
+### What may not be kept
+
+The terms of some systems forbid to keep what they answer. The description says it for the whole system, and the Runtime lets it [leave the record after the run](record.md#what-a-system-does-not-allow-to-keep):
+
+```yaml
+leaves_record:
+  after: run                       # or for so long after the end of the run: 48h, 30d
+  stays: [place]                   # fields of the answers that may be kept for ever, such as the numbers of places
+  docs: https://cloud.google.com/maps-platform/terms/maps-service-terms   # where the terms stand, https
+  about: { en: "Google does not allow to keep most results. …", de: "…" }  # the sentence on the page of the system
+actions:
+  read-page:
+    leaves_record: { after: 56d }  # this one by another rule of the same terms
+  find-my-pages:
+    leaves_record: false           # this answer may stay
+```
+
+It holds for the reads of a system: of a change the record has to prove what was done. The entry of a package has no word about it, and nobody can switch it off. Because it belongs to the terms and not to the form of an action, a change of it needs no new version, and holds for old packages too.
 
 ### When a system refuses
 

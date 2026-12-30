@@ -2,7 +2,7 @@
 import { expect, test } from 'bun:test'
 import { readApp } from '../../scripts/read.ts'
 import { asksFirstOf } from '../calls/index.ts'
-import { type AppDescription, AppDescriptionSchema } from '../schema/index.ts'
+import { type AppDescription, AppDescriptionSchema, leavesRecord } from '../schema/index.ts'
 
 const good = readApp('todoist')
 type Change = (app: Record<string, any>) => void
@@ -110,6 +110,9 @@ function withAsks(a: Record<string, any>): Record<string, any>[] {
   ])
 }
 
+/** The terms of the vendor say how long an answer may stay with us. */
+const withTerms = (a: Record<string, any>): Record<string, any> => (a.leaves_record = { after: 'run', stays: ['task'], docs: 'https://todoist.com/terms', about: { en: 'It may not be kept.', de: 'Es darf nicht bleiben.' } })
+
 const REFUSED: Array<[string, Change, string]> = [
   ['a read that asks a person first', (a) => { a.actions['read-task'].asks_first = [{ because: 'public' }] }, 'actions.read-task.asks_first: It changes nothing, so nobody has to say yes.'],
   ['a read that shows what would come of it', (a) => { a.actions['read-task'].shows = 'what-comes' }, 'actions.read-task.shows: It changes nothing, so nobody has to see before what it would do.'],
@@ -121,6 +124,14 @@ const REFUSED: Array<[string, Change, string]> = [
   ['a condition with a value that never comes', (a) => { withAsks(a)[0]!.when.is = ['public'] }, 'asks_first.0.when.is: "shown_to" never says "public".'],
   ['a condition that takes a text for yes or no', (a) => { withAsks(a)[4]!.when.is = ['true'] }, 'asks_first.4.when.is: "loud" never says "true".'],
   ['a condition that says two things', (a) => { withAsks(a)[1]!.when.given = true }, 'Say when: { field: to, more_than: 1 }'],
+  ['terms without the page where they stand', (a) => { delete withTerms(a).docs }, 'leaves_record.docs'],
+  ['terms at an address without encryption', (a) => { withTerms(a).docs = 'http://todoist.com/terms' }, 'Write a full address that begins with "https:".'],
+  ['a time to stay that nobody can count', (a) => { withTerms(a).after = '2 weeks' }, 'leaves_record.after'],
+  ['a time to stay above a year', (a) => { withTerms(a).after = '400d' }, 'leaves_record.after'],
+  ['a field that stays and that no answer has', (a) => { withTerms(a).stays = ['place'] }, 'leaves_record.stays.0: No answer has a field "place".'],
+  ['an answer that leaves, of a system that says nothing of it', (a) => { a.actions['read-task'].leaves_record = { after: '48h' } }, 'actions.read-task.leaves_record: Say it for the system first'],
+  ['a change whose proof would leave', (a) => { withTerms(a); a.actions['make-task'].leaves_record = { after: '48h' } }, 'actions.make-task.leaves_record: It changes something'],
+  ['an action that says yes to it', (a) => { withTerms(a); a.actions['read-task'].leaves_record = true }, 'Write { after: 48h }, or false for an answer that may be kept.'],
   ['a word in one language only', (a) => { delete a.actions['make-task'].title.de }, 'actions.make-task.title.de'],
   ['an address without encryption', (a) => { a.addresses.api = 'http://api.todoist.com' }, 'Write a full address that begins with "https:".'],
   ['a header that has the key nowhere', (a) => { a.sign_in.key.as = { header: 'Authorization', with: 'OAuth' } }, 'Write ${key} once'],
@@ -385,10 +396,25 @@ const TAKEN: Array<[string, Change]> = [
     withInstalled(a)
     Object.assign(withOwnServer(a), { certificate: { token_url: 'https://${settings.host}/installed/${account}/tokens', page: 'https://${settings.host}/apps' }, account: { at: 'files', method: 'GET', path: '/user' }, headers: { 'X-Version': '1' } })
   }],
+  ['terms that let nothing stay, with an action that may be kept and one with a time of its own', (a) => { delete withTerms(a).stays; a.actions['read-task'].leaves_record = false; a.actions['find-tasks'].leaves_record = { after: '30d', stays: ['title'] } }],
   ['an older version beside the new one', (a) => { a.older = { 'read-task': [structuredClone(a.actions['read-task'])] }; a.actions['read-task'].version = '2' }],
 ]
 test.each(TAKEN)('takes %s', (_, change) => {
   expect(said(change)).toBe('taken')
+})
+
+test('an answer leaves the record by what its action says, else by what the system says, and a change never does', () => {
+  const app = structuredClone(good) as unknown as Record<string, any>
+  const of = (action: string) => leavesRecord(app as AppDescription, app.actions[action])
+  expect(of('read-task')).toBeNull()
+  withTerms(app)
+  const all = { hours: 0, stays: ['task'], docs: 'https://todoist.com/terms' }
+  expect([of('read-task'), of('make-task'), of('delete-task')]).toEqual([all, null, null])
+  const rules: Array<[unknown, typeof all | null]> = [[{ after: '48h' }, { ...all, hours: 48 }], [{ after: '56d', stays: [] }, { ...all, hours: 56 * 24, stays: [] }], [false, null]]
+  for (const [says, comes] of rules) {
+    app.actions['read-task'].leaves_record = says
+    expect(of('read-task')).toEqual(comes)
+  }
 })
 
 test('a person is asked for each reason once, by what the input says', () => {

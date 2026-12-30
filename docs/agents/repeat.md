@@ -60,6 +60,8 @@ old run stands in the ledger.
 - An old run that was repeated does not go on any more: "let it go again" and "all failed runs" leave it out (`repeated`).
 - No tries of a draft, no conversations and no runs of agents of another kit.
 - Nobody repeats a run whose personal data was deleted.
+- A repeat takes over no result that [left the record](record.md#what-a-system-does-not-allow-to-keep), because its system does not allow to keep it
+  (`results_left`). The answer names the step. Repeat from that step or from an earlier one, and it is asked anew.
 - **In the name of a person**: it is repeated with the same release and the same values only. That person asked for exactly this.
 
 ## Which release

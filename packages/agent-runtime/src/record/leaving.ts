@@ -29,7 +29,7 @@ const OUTPUT_STAYS_MS = 24 * HOUR_MS
 /** How long nobody looks at a run that is not over: a minute at first, and never more than this. */
 const LONGEST_WAIT_MS = 10 * MINUTE_MS
 
-/** The kinds of events in which a copy can stand that goes. The database takes no other ones (0192_results_leave.sql). */
+/** The kinds of events in which a copy can stand that goes. The database takes no other ones (0194_results_leave.sql). */
 const WITH_COPIES: ReadonlySet<string> = new Set([
   'step.finished', 'rule.decided', 'helper.asked', 'answer.scored', 'plan.made', 'plan.ended', 'job.asked', 'sentences.checked', 'sources.compared', 'code.asked', 'code.ended', 'model.thought', 'content.checked',
 ])
@@ -228,12 +228,12 @@ async function copiesIn({ store, record }: LeavingOptions, areaId: string, runs:
     const asks: Array<{ number: number; requestKey: string; found: Set<number> }> = []
     for await (const kept of record.each({ areaId, runId: id })) {
       const { event, number } = kept
+      if (event.type === 'action.done') receipts.set(event.requestKey, event.receipt)
       if (numbers.has(`${id} ${number}`)) {
         ;(copies.events.get(id) ?? copies.events.set(id, new Set()).get(id)!).add(number)
         continue
       }
       if (event.type === 'file.came' && asked.has(`${id} ${event.requestKey}`)) cameWith.set(id, [...(cameWith.get(id) ?? []), event.file])
-      if (event.type === 'action.done') receipts.set(event.requestKey, event.receipt)
       if (kept.personalDataDeleted || !isKnownForm({ type: event.type, v: event.v }) || personalFieldsOf(event.type, event.v).length === 0) continue
       if (hidden.size > 0) signs.push({ runId: id, number, names: signsIn(JSON.stringify(event)).map(nameOfSign) })
       const found = pieces.in(event as unknown as JsonObject)

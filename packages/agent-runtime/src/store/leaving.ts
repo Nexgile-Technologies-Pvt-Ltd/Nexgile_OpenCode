@@ -1,5 +1,5 @@
 /**
- * What has to leave the record after a run, because the terms of a system do not allow to keep it (0192_results_leave.sql). A row stands for each
+ * What has to leave the record after a run, because the terms of a system do not allow to keep it (0194_results_leave.sql). A row stands for each
  * answer that is still there, and for what is left to do after it. `../record/leaving.ts` does the work.
  */
 import type { Json, RunState } from '../contracts/index.ts'

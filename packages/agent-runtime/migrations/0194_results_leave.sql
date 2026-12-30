@@ -1,4 +1,4 @@
--- 0192_results_leave: what the terms of a system do not allow to keep leaves the record after the run (APP-1, #2146). docs/agents/ready-connections.md#what-may-not-be-kept
+-- 0194_results_leave: what the terms of a system do not allow to keep leaves the record after the run (APP-1, #2146). docs/agents/ready-connections.md#what-may-not-be-kept
 --
 -- A row says that something has to go, and goes itself once that is gone. `leaves` of `action.done` names the system whose terms say so. The job
 -- of the record (`src/record/leaving.ts`) then takes the answer away, and what the steps have copied from it. The chain of the run holds as before.
