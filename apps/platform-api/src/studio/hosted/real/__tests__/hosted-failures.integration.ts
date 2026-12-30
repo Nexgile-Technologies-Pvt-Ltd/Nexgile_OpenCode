@@ -142,17 +142,29 @@ describe('the organisation', () => {
     expect((await all.look(c.members.B.owner, c.orgB.id)).hosted).toMatchObject({ state: 'ready', stopped: null })
   }, 60_000)
 
-  test('is deleted, and nothing of the Runtime is left', async () => {
-    const { w, c } = all
+  test('is deleted and comes back: its Runtime stands still meanwhile, nothing of it is gone, and nobody is told of it', async () => {
+    const { w, c, host, s3 } = all
     const id = await all.ready({}, c.members.B.owner, c.orgB.id)
+    const kept = () => [host.volumes, s3.buckets, s3.users].map((one) => [...one.keys()])
+    const mails = async () => (await w.t.admin`select count(*)::int as many from email_outbox where template like 'studio.hosted%'`)[0].many
+    const [before, told] = [kept(), await mails()]
     await w.t.admin`update organizations set deleted_at = now() where id = ${c.orgB.id}`
     try {
-      await all.run(id, 'ended')
-      expect(await rowOf(id)).toMatchObject({ ended_why: 'organization', ended_by: null, secrets_encrypted: null, door_encrypted: null })
-      expect(all.left()).toEqual([])
+      await all.run(id, 'stopped')
+      await all.run(id, '', all.env, () => host.sandboxes.size === 0)
+      // hours of looks later it is still there: only the job that deletes the organisation ends it (hosted-deletion.integration.ts)
+      for (let turn = 0; turn < 5; turn++) {
+        await all.later(3_600_000)
+        await workOnHosted(all.env, id)
+      }
+      expect((await rowOf(id)).state).toBe('stopped')
+      expect([kept(), before.map((one) => one.length)]).toEqual([before, [1, 1, 1]])
     } finally {
       await w.t.admin`update organizations set deleted_at = null where id = ${c.orgB.id}`
     }
+    await all.run(id, 'ready')
+    expect((await all.look(c.members.B.owner, c.orgB.id)).hosted).toMatchObject({ state: 'ready', stopped: null })
+    expect(await mails()).toBe(told)
   }, 60_000)
 })
 

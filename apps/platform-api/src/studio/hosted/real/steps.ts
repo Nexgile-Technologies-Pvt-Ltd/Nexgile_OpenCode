@@ -6,7 +6,7 @@
  *   goes on from what is written down, and nothing is made twice.
  * - **The machine is told, and says what holds** (`generation`). What a person changes counts up, and is told again until the machine works with it, or says why it cannot.
  * - **It goes on while something else is away.** Studio's own database, the customer's key or the place can be away: a machine that works is left alone. Only a key that the customer took away stops it, and an
- *   organisation that is shut.
+ *   organisation that is shut or deleted.
  * - **The end is proved.** The Runtime has ended only after the place says of each thing that it is not there any more. Three times in the day after, it is looked at once more.
  *
  * Only this file, in the jobs (jobs.ts), makes or deletes something at the place.
@@ -181,17 +181,14 @@ class Work {
     if (row.state === 'ended') return this.lookOnceMore(row)
     if (row.state === 'ending') return this.end(row)
     const organization = await this.inOrg('organization', organizationOf)
-    if (organization === 'gone') {
-      await this.inOrg('ends', (tx) => setState(tx, this.me, row, 'ending', this.now(), { why: 'organization' }))
-      return 0
-    }
     if (row.state === 'leaving') return this.leave(row)
-    const stop = organization === 'shut' ? 'shut' : await this.keyStop(row)
+    // one that is deleted may come back for some days: until then its Runtime stands still, and only the job that deletes the organisation ends it (jobs.ts)
+    const stop = organization === 'open' ? await this.keyStop(row) : 'shut'
     if (stop !== row.stopped) {
       const to = stop ? 'stopped' : row.readyAt ? 'changing' : 'making'
       const now = await this.inOrg('stops', (tx) => setState(tx, this.me, row, to, this.now(), stop ? { stopped: stop } : {}))
       this.env.logger.warn(stop ? 'A hosted Runtime is stopped' : 'A hosted Runtime begins again', { event: stop ? 'studio_hosted_stopped' : 'studio_hosted_goes_on', hosted_id: row.id, org_id: this.orgId, reason: stop ?? row.stopped })
-      if (stop) await this.tellPeople(now, stop)
+      if (stop && organization !== 'gone') await this.tellPeople(now, stop)
       return 0
     }
     if (row.state === 'stopped') return this.rest(row)

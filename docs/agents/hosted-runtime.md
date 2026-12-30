@@ -111,7 +111,7 @@ For the contract, in one sentence: "The Runtime of the customer, with its databa
 3. After 30 days everything is deleted by itself, or earlier when an Owner says so. Until then an Owner can also let it go on.
 4. The page then shows the **proof**: the machine, the volume, its copies, the database, the files, the keys, the names and the connection, each with the time since when it is not there.
 
-When the organisation itself is deleted, the same happens at once and without an export: take it first.
+When the organisation itself is deleted, its Runtime stands still for the seven days in which the organisation may come back. After them everything of it is deleted, without an export: take it first.
 
 ## When something stands in its way
 

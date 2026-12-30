@@ -153,7 +153,7 @@ Each region also needs its `…_RUNNER_…`, `…_BUCKETS_KEY_ID`, `…_BUCKETS_
 
 - **No new orders:** `STUDIO_HOSTED_REAL=off`. Without the switch `studio.gaps.hst` nobody changes one either. In both cases **what is there goes on**, because it does the daily work of a customer.
 - **One customer:** suspend the organisation. Its Runtime stops, and nothing is deleted.
-- **For good:** each customer leaves, or you delete the organisation. Wait until each one has ended, and only then take the region away. **Without the region nobody deletes the machines that are still there.**
+- **For good:** each customer leaves, or you delete the organisation: then its Runtime stands still for seven days, and is deleted after them. Wait until each one has ended, and only then take the region away. **Without the region nobody deletes the machines that are still there.**
 
 ## When something is wrong
 
