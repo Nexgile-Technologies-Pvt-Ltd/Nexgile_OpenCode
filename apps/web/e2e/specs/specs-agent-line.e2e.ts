@@ -163,8 +163,11 @@ test('TIM-4: a question waits in line with its place, gets other words, goes out
     await chat(eddie).getByRole('button', { name: en('specs.agent.chat.newChat'), exact: true }).first().click()
     await expect(lineCard(eddie, 'other')).toHaveAttribute('data-line-place', '2', { timeout: 20_000 })
     await expect(lineCard(eddie, 'other')).toContainText('Your other request waits in line: place 2')
-    await lineCard(eddie, 'other').locator('[data-line-out]').click()
+    await tabTo(eddie, lineCard(eddie, 'other').locator('[data-line-out]'))
+    await eddie.keyboard.press('Enter')
     await expect(lineCard(eddie, 'other')).toHaveCount(0)
+    // the button went with the card: the keyboard goes on from the same place, not from the top of the page
+    await expect(async () => expect(await chat(eddie).evaluate((el) => el.contains(document.activeElement))).toBe(true)).toPass({ timeout: 5_000 })
     await expect(saidOfLine(eddie)).toContainText(en('cloud.line.outDone'))
     const { waiting } = await clientOf(team).call('workspaces.line', { params: { orgId: team.orgId } })
     expect(waiting).toBe(1)
