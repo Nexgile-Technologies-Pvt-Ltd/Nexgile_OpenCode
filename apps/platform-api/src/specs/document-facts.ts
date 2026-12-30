@@ -10,6 +10,9 @@
  * - They are worked out after each new revision (`onDocumentMaterialized('specs.document_facts')`). What a failure, a copy or
  *   a time before this left behind is caught up by whoever counts next (`catchUpDocumentFacts`) and by the job
  *   `specs.document_facts.catch_up`, every 10 minutes.
+ * - **How complete it is** (DPH-6, EAS-1, migration 0586), of a requirements document and a feature: `depth/facts.ts` works it out in
+ *   the same way, with a revision of its own (`depth_revision`). What is said about a case sets that to null, so that whoever counts next
+ *   adds the page up again.
  * - They are the document's, the same for everybody, so they are written by the platform, whoever's change it was. Who may
  *   see which document is the question of whoever counts.
  */
@@ -29,22 +32,21 @@ import { designTemplateType, specTemplateType, type TemplateType } from '@nexgil
 import type { JobRegistry } from '../jobs/registry.ts'
 import type { Logger } from '../observability/logger.ts'
 import { offDocumentMaterialized, onDocumentMaterialized } from './collab/materialize.ts'
+import { caseRowsOf, depthFactsOf, lettersOf, writeDepth } from './depth/facts.ts'
 import { projectTemplateTexts, projectWritingStandard, writtenFeatureTemplate, type SavedStandard } from './templates.ts'
 
 export const DOCUMENT_FACTS_HANDLER = 'specs.document_facts'
 export const DOCUMENT_FACTS_JOB = 'specs.document_facts.catch_up'
 export const DOCUMENT_FACTS_EVERY_SECONDS = 600
 
-/** The letters of the first id of a feature's rules (`REQ-RO-001`). */
-const ID_PREFIX = /(?<![\w-])REQ-([A-Z][A-Z0-9]*(?:-[A-Z][A-Z0-9]*)*)-\d{1,6}(?![\w-])/
-
 /** The kinds that have facts (the partial index of migration 0418 names the same). */
 export type FactKind = 'requirements' | 'bugfix' | 'design' | 'system_design' | 'feature'
 const FACT_KINDS: ReadonlySet<string> = new Set<FactKind>(['requirements', 'bugfix', 'design', 'system_design', 'feature'])
 
-/** A document whose facts are behind its text; `d` is `spec_documents`. */
+/** A document whose facts are behind its text; `d` is `spec_documents`. Each half is the condition of an index (0423, 0587). */
 export const factsBehind = (tx: Pick<OrgTx, 'fragment'>) => tx.fragment`(
-  d.deleted_at is null and d.kind in ('requirements', 'bugfix', 'design', 'system_design', 'feature') and d.facts_revision is distinct from d.revision)`
+  (d.deleted_at is null and d.kind in ('requirements', 'bugfix', 'design', 'system_design', 'feature') and d.facts_revision is distinct from d.revision)
+  or (d.deleted_at is null and d.kind in ('requirements', 'feature') and d.depth_revision is distinct from d.revision))`
 
 /** Whether a document of the project is behind: whoever counts what the facts say catches up first. */
 export const hasFactsBehind = async (tx: OrgTx, projectId: string): Promise<boolean> =>
@@ -123,7 +125,7 @@ function designStarters(title: string, type: SpecType, { templates }: StarterSet
 
 /** What a page of a feature may have begun with: our sections of before, our template (DPH-2), and the project's or its organisation's. */
 function featureStarters({ title, markdown }: Pick<FactSource, 'title' | 'markdown'>, { templates }: StarterSettings): string[] {
-  const prefix = ID_PREFIX.exec(markdown)?.[1]
+  const prefix = lettersOf(markdown)
   const own = templates.get('feature')
   return [
     ...SPEC_LANGUAGES.map((language) => newFeatureMarkdown(title, language)),
@@ -208,6 +210,7 @@ async function catchUpSome(tx: OrgTx, of: { projectId?: string; documentId?: str
     order by d.id limit ${TEXTS_AT_ONCE}
     for no key update of d`
   const settings = new Map<string, StarterSettings>()
+  const caseRows = await caseRowsOf(tx, rows)
   let since = performance.now()
   for (const row of rows) {
     if (performance.now() - since > TURN_MS) {
@@ -221,6 +224,7 @@ async function catchUpSome(tx: OrgTx, of: { projectId?: string; documentId?: str
       update spec_documents set facts_revision = ${row.revision}::bigint, is_written = ${facts.isWritten},
         criterion_ids = (select coalesce(array_agg(x.id order by x.at), '{}') from jsonb_array_elements_text(${JSON.stringify(facts.criterionIds)}::text::jsonb) with ordinality x(id, at))
       where org_id = ${tx.orgId} and id = ${row.id}`
+    await writeDepth(tx, row, depthFactsOf(row, caseRows.get(row.id)))
   }
   return rows.length
 }

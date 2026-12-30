@@ -105,6 +105,7 @@ import type {
   SPECS_DEMAND_ROUTES,
   SPECS_TOPIC_ROUTES,
   SPECS_REQUIREMENT_CASE_ROUTES,
+  SPECS_PAGE_DEPTH_ROUTES,
   SPECS_QUESTION_SET_ROUTES,
   SPECS_SCOPE_ROUTES,
   SPECS_GOALS_ROUTES,
@@ -227,6 +228,7 @@ import { controlHandlers } from './controls/handlers.ts'
 import { demandHandlers } from './demands/handlers.ts'
 import { topicHandlers } from './topics/routes.ts'
 import { requirementCaseHandlers } from './requirement-cases/routes.ts'
+import { pageDepthHandlers } from './depth/routes.ts'
 import { variantHandlers } from './variants/routes.ts'
 import { questionSetHandlers } from './question-sets/routes.ts'
 import { scopeHandlers } from './scope/routes.ts'
@@ -328,6 +330,7 @@ export function specsHandlers(
     typeof SPECS_CONTROL_ROUTES &
     typeof SPECS_TOPIC_ROUTES &
     typeof SPECS_REQUIREMENT_CASE_ROUTES &
+    typeof SPECS_PAGE_DEPTH_ROUTES &
     typeof SPECS_SCOPE_ROUTES &
     typeof SPECS_GOALS_ROUTES &
     typeof SPECS_VARIANT_ROUTES &
@@ -448,6 +451,7 @@ export function specsHandlers(
     ...controlHandlers(deps),
     ...topicHandlers(deps),
     ...requirementCaseHandlers(deps),
+    ...pageDepthHandlers(deps),
     ...scopeHandlers(deps),
     ...goalHandlers(deps),
     ...variantHandlers(deps),

@@ -319,6 +319,7 @@ describe('the specs module sources', () => {
         'specs.features.move specs.document.edit spec_document',
         'specs.features.ofSpec specs.document.read spec',
         'specs.features.setForSpec specs.document.edit spec',
+        'specs.features.numbers specs.document.read spec_project',
         'specs.features.tree specs.document.read spec_project',
         'specs.findings.addPerson specs.document.comment spec_security_finding',
         'specs.findings.get specs.project.view spec_security_finding',

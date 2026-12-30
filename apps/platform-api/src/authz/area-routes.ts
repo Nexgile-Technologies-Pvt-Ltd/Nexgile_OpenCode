@@ -51,6 +51,8 @@ const ROUTES = [
   'specs.contents.tree',
   'specs.contents.search',
   'specs.features.tree',
+  // EAS-1: the numbers of the features that they see
+  'specs.features.numbers',
   'specs.features.ofSpec',
   'specs.features.changes',
   'specs.featureDesigns.list',

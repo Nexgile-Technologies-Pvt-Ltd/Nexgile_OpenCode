@@ -140,7 +140,7 @@ async function unreadThreads(tx: OrgTx, projectId: string, userId: string): Prom
     group by t.document_id, d.spec_id`
 }
 
-interface LinkedSpecRow {
+export interface LinkedSpecRow {
   documentId: string
   id: string
   slug: string
@@ -152,7 +152,8 @@ interface LinkedSpecRow {
   statuses: FinishItemStatus[]
 }
 
-async function linkedSpecs(tx: OrgTx, projectId: string): Promise<LinkedSpecRow[]> {
+/** Each live spec of the project under each feature that it changes. */
+export async function linkedSpecs(tx: OrgTx, projectId: string): Promise<LinkedSpecRow[]> {
   return tx.named('specs.feature_tree.specs')<LinkedSpecRow>`
     select l.document_id as "documentId", s.id, s.slug, s.title, s.type, s.workflow, s.finished_at as "finishedAt", s.updated_at as "updatedAt",
            coalesce(w.statuses, '{}') as statuses

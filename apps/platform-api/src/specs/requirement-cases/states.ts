@@ -52,7 +52,10 @@ export interface CasedPage extends CasesForProject {
   rows: ReadonlyMap<string, StateRow[]>
 }
 
-const keyOf = (anchor: string, caseId: string) => `${anchor} ${caseId}`
+/** What says how a case stands: enough to count it (`depth/facts.ts`). */
+export type CountedRow = Pick<StateRow, 'state' | 'criteria' | 'source' | 'at'>
+
+export const keyOf = (anchor: string, caseId: string) => `${anchor} ${caseId}`
 
 /** The page, its project's list and what was said, in one query. 404 for a document that is gone; a kind without cases has no requirements. */
 export async function readCasedPage(tx: OrgTx, documentId: string): Promise<CasedPage> {
@@ -72,7 +75,7 @@ export async function readCasedPage(tx: OrgTx, documentId: string): Promise<Case
 }
 
 /** Which of the rows counts (the newest first). */
-function countsOf(rows: readonly StateRow[] | undefined): StateRow | null {
+export function countsOf<Row extends CountedRow>(rows: readonly Row[] | undefined): Row | null {
   if (!rows) return null
   const said = rows.find((r) => r.source === 'person')
   const found = rows.find((r) => r.source === 'agent')
@@ -82,7 +85,10 @@ function countsOf(rows: readonly StateRow[] | undefined): StateRow | null {
 }
 
 /** The criteria of an answer that are still in the text. */
-const answeredBy = (row: StateRow): string[] => (row.state === 'answered' ? [...new Set(row.criteria.filter((c) => !c.gone).map((c) => c.anchor))] : [])
+const answeredBy = (row: CountedRow): string[] => (row.state === 'answered' ? [...new Set(row.criteria.filter((c) => !c.gone).map((c) => c.anchor))] : [])
+
+/** What the row that counts says now: an answer is missing again once every criterion that gave it was taken out of the text. */
+export const saysNow = (row: CountedRow): CountedRow['state'] => (row.state === 'answered' && answeredBy(row).length === 0 ? 'missing' : row.state)
 
 const NOTHING = { state: 'unchecked', criteria: [], reason: null, source: null, byName: null, at: null, threadId: null, isOutdated: false } as const
 
@@ -94,14 +100,11 @@ export function statesOf(page: Pick<CasedPage, 'cases' | 'rows'>, requirement: C
     const applies = caseApplies(one.id, words)
     const row = countsOf(page.rows.get(keyOf(requirement.anchor, one.id)))
     if (!row) return { caseId: one.id, applies, ...NOTHING, criteria: [] }
-    const criteria = answeredBy(row)
-    // every criterion that answered it was taken out of the text since
-    const state = row.state === 'answered' && criteria.length === 0 ? 'missing' : row.state
     return {
       caseId: one.id,
-      state,
+      state: saysNow(row),
       applies,
-      criteria,
+      criteria: answeredBy(row),
       reason: row.reason || null,
       source: row.source,
       byName: row.byName,
@@ -141,6 +144,9 @@ function findCased(requirements: readonly CasedRequirement[], place: { anchor: s
 
 const stale = (message: string, details: Record<string, unknown>) => new ApiError('stale_revision', message, { details })
 
+/** The numbers of the page (`depth/facts.ts`) are added up again by whoever counts next. Its document is locked. */
+const countAgain = (tx: OrgTx, documentId: string) => tx.named('specs.case_states.count_again')`update spec_documents set depth_revision = null where org_id = ${tx.orgId} and id = ${documentId}`
+
 /** The page with its document locked: no requirement moves in its text meanwhile. */
 async function lockPage(tx: OrgTx, documentId: string): Promise<CasedPage> {
   await tx.named('specs.case_states.lock')`select 1 from spec_documents where org_id = ${tx.orgId} and id = ${documentId} for no key update`
@@ -172,6 +178,7 @@ export async function putCaseState(tx: OrgTx, ctx: SpecsContext, actor: SpecsCha
       insert into requirement_case_states (id, org_id, project_id, document_id, anchor, anchor_text, case_id, state, reason, thread_id, source, text_sha, decided_by, decided_at, created_at)
       values (${Bun.randomUUIDv7()}, ${tx.orgId}, ${page.projectId}, ${documentId}, ${requirement.anchor}, ${requirement.title}, ${caseId}, ${body.state}, ${reason}, ${body.threadId ?? null}, 'person', ${requirementSha(requirement)}, ${actor.userId}, ${at}, ${at})`
   }
+  await countAgain(tx, documentId)
   await recordSpecsEvent(tx, ctx, {
     projectId: page.projectId,
     ...(page.specId ? { specId: page.specId } : {}),
@@ -243,6 +250,7 @@ export async function recordFoundCases(tx: OrgTx, ctx: SpecsContext, actor: Spec
     select c.id, ${tx.orgId}, ${page.projectId}, ${documentId}, c.anchor, c.text, c."caseId", c.state, c.criteria, c.reason,
       (select t.id from spec_comment_threads t where t.org_id = ${tx.orgId} and t.document_id = ${documentId} and t.id = c."threadId"), 'agent', c.sha, ${actor.userId}, ${at}, ${at}
     from jsonb_to_recordset((${v}::jsonb) -> 'v') as c(id uuid, anchor text, text text, "caseId" text, state text, criteria jsonb, reason text, "threadId" uuid, sha text)`
+  await countAgain(tx, documentId)
   const count = (state: string) => [...rows.values()].filter((r) => r.state === state).length
   await recordSpecsEvent(tx, ctx, {
     projectId: page.projectId,
