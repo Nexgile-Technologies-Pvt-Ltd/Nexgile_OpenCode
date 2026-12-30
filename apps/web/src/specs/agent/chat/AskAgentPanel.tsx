@@ -1413,6 +1413,8 @@ function ChatBody({ props, streaming, open, canSend, queue, chars, tooLong, wait
           ))}
         </ol>
       )}
+      {/* before the long list of an empty chat, else nobody sees it there */}
+      {props.line?.below}
       {props.starters && !props.setup && !state.opening && state.chatId === null && state.messages.length === 0 && (
         <SpecStarters
           draft={state.draft}
@@ -1444,7 +1446,6 @@ function ChatBody({ props, streaming, open, canSend, queue, chars, tooLong, wait
         {/* the place in line is read out from beside its card */}
         {inLine ? '' : openingLiveWords(state.messages, t)}
       </p>
-      {props.line?.below}
       {!isDocked && working}
       {goOn && memory?.memory?.continuedIn && <WentOn chat={memory.memory.continuedIn} onOpen={props.onOpen} />}
       {goOn && !isFull && <GoOnOffer {...goOn} messageCount={state.messages.length} locale={props.locale} />}

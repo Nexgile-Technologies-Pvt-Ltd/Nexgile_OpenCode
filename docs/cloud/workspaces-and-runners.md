@@ -182,8 +182,9 @@ evaluation 91 of 100 estimates were right within a factor of two.
 people who are only in that project, such as guests) say how many workspaces run and may run, how many requests wait, the person's own
 requests with their place and about how long it takes, and the workspaces that are in use (`line/who.ts`). What the list says about others:
 
-- Work that a project shows its people anyway (jobs, long runs, tests, sessions with lost programs, cloud runs) comes with its title and the
-  name of its person, for whoever may open that project. For everybody else it is only "an agent, since 14:05".
+- Work that a project shows its people anyway (jobs, long runs, tests, sessions with lost programs, cloud runs) comes with the name of its person,
+  for whoever may open that project. For everybody else it is only "an agent, since 14:05". Only own work has a title: not everybody in a project
+  may read every page of it.
 - A question to an agent and an answer of Studio's assistant belong to one person. Others see that one is answered, never whose, about what
   or its id. A workspace of Cowork shows its name and owner to whoever may see it in the list of workspaces.
 - A guest gets the numbers and their own requests, not the list.
