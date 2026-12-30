@@ -114,6 +114,7 @@ How much of the time your Runtime is there is **measured from outside, from at l
   than announced counts from the first minute after its end.
 - **Uptime of a month** = good minutes ÷ (good + bad minutes), cut after the second digit, not rounded. Months and days are those of UTC.
 - A **break** begins with the first bad minute, and is over with the first of three good ones in a row. It stands on the page with its beginning, its end, how many minutes count, who saw it, why it was, and what was done.
+  A place looks once in each minute. So a break can stand there up to a minute shorter or longer than it was.
 - A place that was cut off itself sends what it saw later. Then everything is worked out anew, also a break that was none.
 
 **Work it out yourself.** The page gives you the raw measurements of each month as a file. [`scripts/hosted-uptime.py`](../../scripts/hosted-uptime.py) makes the number out of it, needs nothing but Python, and shares no code with us:

@@ -149,7 +149,7 @@ Each region also needs its `…_RUNNER_…`, `…_BUCKETS_KEY_ID`, `…_BUCKETS_
 - **The machine reaches its gateway and nothing else,** not even the inside of the platform, as the runner of a workspace does. The gateway opens the addresses of the customer's list, never a private address, and asks the platform for the list again every few seconds.
 - **Every request goes through the door of the platform.** It knows the Runtime by its name, adds the key of the door, and waits up to a minute when the machine is being changed. A machine answers nobody without that key.
 - **What is written down of it:** the keys and secrets are encrypted with the organisation's key, or with the customer's own on top. No address, log or error message holds one. Nobody of Nexgile can sign in to a Runtime:
-  the way for help is [#2134](https://github.com/Nexgile-Technologies-Pvt-Ltd/Nexgile_OpenCode/issues/2134).
+  the way for help is a [key that the customer gives](#support) for some hours.
 - **A step that fails is tried again,** after 1 second and then more and more rarely, up to every 5 minutes. A machine that does not answer three times gets a new one with the same volume.
 
 ## Measure from two places
