@@ -2,6 +2,7 @@
  * 50 letters with numbers of made-up cards while PCI DSS holds and the program is killed again and again (GRD-1). What Studio hears of each day is what the
  * record of the Runtime holds: no day is lost, none is counted twice, and no number of a card stays anywhere.
  */
+import { SQL } from 'bun'
 import { afterAll, beforeAll, expect, setDefaultTimeout, test } from 'bun:test'
 import { systemClock } from '@nexgile/agent-runtime/clock'
 import { digestOfRules, rulesFile } from '@nexgile/agent-runtime/organization-rules/testing'
@@ -96,5 +97,33 @@ test('50 letters with numbers of cards, and the program is killed at random: eac
   for (const one of letters.heard) expect(holds(one)).toEqual([])
   for await (const { table, text } of letters.rows()) expect([table, holds(text)]).toEqual([table, []])
   expect(holds(JSON.stringify([...studio.proofDays.values()]))).toEqual([])
+  await letters.stop(program)
+})
+
+test('PostgreSQL is away for half a minute: the program goes on, Studio hears of the next change, and the day keeps what it was before and after', async () => {
+  const { t } = letters
+  const program = await letters.start()
+  const mixed = () => [...studio.areasNow.values()].flatMap(({ areas }) => areas).find(({ id }) => id === 'finance')?.facts?.find(({ fact }) => fact === 'mixed_duties')?.value
+  await until('Studio knows how many people check what they do themselves', () => typeof mixed() === 'number', 40_000)
+  const before = mixed() as number
+
+  const name = decodeURIComponent(new URL(t.env.DB_URL!).pathname.slice(1))
+  const outside = new SQL(process.env.TEST_DATABASE_URL!, { max: 1 })
+  try {
+    await outside.unsafe(`alter database "${name}" allow_connections false`)
+    await outside`select pg_terminate_backend(pid) from pg_stat_activity where datname = ${name}`
+    await Bun.sleep(30_000)
+    expect(program.child.exitCode).toBeNull()
+  } finally {
+    await outside.unsafe(`alter database "${name}" allow_connections true`)
+    await outside.end()
+  }
+  const owner = new SQL(t.env.DB_OWNER_URL!, { max: 1 })
+  await owner`insert into people (id, issuer, subject, name, created_at, last_seen_at) values ('new-one', 'x', 'new-one', 'Nora', now(), now())`
+  await owner`insert into area_roles (area_id, person_id, role, source, given_at) values ('finance', 'new-one', 'administrator', 'hand', now()), ('finance', 'new-one', 'auditor', 'hand', now())`
+  await until('Studio hears of one more', () => mixed() === before + 1, 90_000)
+  const [{ facts }] = (await owner`select facts::text as facts from proof_days where area_id = 'finance' order by day desc limit 1`) as [{ facts: string }]
+  expect(JSON.parse(facts)).toMatchObject({ mixed_duties: [before, before + 1] })
+  await owner.end()
   await letters.stop(program)
 })

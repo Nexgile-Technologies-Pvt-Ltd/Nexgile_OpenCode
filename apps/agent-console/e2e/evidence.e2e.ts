@@ -181,3 +181,43 @@ test('whoever has another role has no such page, neither in the navigation nor b
   await expect(main(page).getByRole('heading', { level: 1 })).toBeVisible()
   await expect(main(page).getByRole('table')).toHaveCount(0)
 })
+
+test('while the Runtime takes five seconds, gives no answer or makes a mistake, the page says so, and the days that somebody chose stay', async ({ browser, bench }) => {
+  const context = await browser.newContext({ locale: 'en-GB', viewport: { width: 1280, height: 900 }, reducedMotion: 'reduce' })
+  await happened(bench, context)
+  await bench.signInAs(context, 'Max Bauer', { [AREA!]: ['auditor'] })
+  const page = await context.newPage()
+  const evidence = new RegExp(`/api/v1/areas/${AREA}/evidence(?:\\?|$)`)
+  let does: 'slow' | 'broken' | 'gone' | 'work' = 'slow'
+  await page.route(evidence, async (route) => {
+    if (does === 'broken') return route.fulfill({ status: 500, json: { error: { code: 'internal', message: 'Something broke.', requestId: 'req-17' } } })
+    if (does === 'gone') return route.abort()
+    if (does === 'slow') await new Promise((done) => setTimeout(done, 5_000))
+    return route.fallback()
+  })
+  await page.goto(`${bench.address}/areas/${AREA}/evidence`)
+  const [counts, from] = [table(page, 'What the record counts'), page.getByLabel('From', { exact: true })]
+  await expect(page.getByRole('main').locator('[data-not-yet]')).toBeVisible()
+  await expect(counts).toBeHidden()
+  await expect(counts).toBeVisible({ timeout: 10_000 })
+
+  does = 'broken'
+  const day = `${today().slice(0, 7)}-01`
+  await page.getByLabel('To', { exact: true }).fill(day)
+  await page.getByRole('button', { name: 'Show' }).click()
+  await expect(page.getByRole('main')).toContainText('req-17')
+  await expect(page.getByLabel('To', { exact: true })).toHaveValue(day)
+  await expect(from).toHaveValue(day)
+  await expectAccessible(page)
+  does = 'work'
+  await page.getByRole('button', { name: 'Try again' }).click()
+  await expect(counts).toBeVisible()
+  await expect(page.getByLabel('To', { exact: true })).toHaveValue(day)
+
+  does = 'gone'
+  await page.reload()
+  await expect(page.getByRole('main')).not.toContainText('What the record counts')
+  does = 'work'
+  await expect(counts).toBeVisible({ timeout: 30_000 })
+  await context.close()
+})
