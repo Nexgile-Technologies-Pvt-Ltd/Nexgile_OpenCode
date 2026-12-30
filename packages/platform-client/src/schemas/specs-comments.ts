@@ -74,6 +74,8 @@ export const COMMENT_LIMITS = {
   offerLabelChars: 40,
   /** RVW-1: characters of the words quoted of the other place, and of the ID of a criterion, requirement or heading there. */
   otherQuoteChars: 1000,
+  /** The key of a ticket that a comment names as its other place. */
+  otherTicketChars: 255,
   otherAnchorChars: 200,
   /** RVW-2: characters of the reason why a finding is not a problem. */
   reasonChars: 200,
@@ -147,8 +149,34 @@ export const CommentOffer = z
   .refine((v) => v.change !== 'delete' || v.text === '', { message: 'must be empty: a deletion writes nothing', path: ['text'] })
 export type CommentOffer = z.infer<typeof CommentOffer>
 
-/** RVW-1: the place a finding contradicts or repeats: words of a document, of a knowledge file or a meeting, or lines of code. */
-export const COMMENT_PLACE_TYPES = ['document', 'file', 'code'] as const
+/** RVW-5, SOU-2: a question about a finding with the answers that a person chooses from. */
+export const ANSWER_LIMITS = { answers: 3, questionChars: 200, titleChars: 120, sideChars: 120 } as const
+/** An answer by its place among the answers. */
+export const AnswerNumber = z.number().int().min(0).max(ANSWER_LIMITS.answers - 1)
+/** What an answer does to the text. `keep`: it stays as it is. */
+export const ANSWER_CHANGES = [...SUGGESTION_KINDS, 'keep'] as const
+export type AnswerChange = (typeof ANSWER_CHANGES)[number]
+
+/** SOU-2: what an agent says when it writes a page and its sources do not agree. */
+export const FLAG_LIMITS = {
+  /** Flags that go with one proposed page. */
+  perDocument: 40,
+  /** What the other place says, in one or two sentences. */
+  saysChars: 500,
+  /** What was written for now, and why. */
+  wroteChars: 300,
+  /** Other pages on which the same difference stands. */
+  alsoOn: 50,
+  /** Characters of the words that one of them is about. */
+  alsoQuoteChars: 120,
+  /** Characters of the line that a flag of a proposed page stands at. */
+  lineChars: 400,
+  /** Flags of a page that an agent writes in several pieces. */
+  perPage: 200,
+} as const
+
+/** RVW-1: the place a finding contradicts or repeats: words of a document, of a knowledge file or a meeting, of a copied ticket or of a file that somebody attached to a chat (SOU-2), or lines of code. */
+export const COMMENT_PLACE_TYPES = ['document', 'file', 'code', 'ticket', 'attachment'] as const
 export type CommentPlaceType = (typeof COMMENT_PLACE_TYPES)[number]
 
 const PlaceAnchor = z.string().trim().min(1).max(COMMENT_LIMITS.otherAnchorChars)
@@ -158,7 +186,8 @@ const PlaceLine = z.number().int().min(1).max(10_000_000)
 /**
  * `document`: a document the caller may read, by the ID of a criterion or requirement (`1.2`, `REQ-MRG-001`; the server finds
  * it when only words are quoted) and its words; `offer` changes that place instead of this one. `file`: a knowledge file, such
- * as the notes of a meeting, by the words of the line. `code`: lines of a file of a repository of the project.
+ * as the notes of a meeting, by the words of the line. `code`: lines of a file of a repository of the project. `ticket`: a copied ticket of
+ * the project by its key (`SHOP-14`, `#1234`), or one of its comments, by its words.
  */
 export const CommentPlaceInput = z.discriminatedUnion('type', [
   z
@@ -166,6 +195,7 @@ export const CommentPlaceInput = z.discriminatedUnion('type', [
     .refine((v) => v.offer === undefined || v.quote !== undefined, { message: 'needs the words it changes', path: ['quote'] }),
   z.strictObject({ type: z.literal('file'), fileId: Id, quote: PlaceQuote }),
   z.strictObject({ type: z.literal('code'), repository: z.string().trim().min(1).max(CODE_REPOSITORY_MAX_CHARS).refine(oneLine, { message: 'must be one line' }).optional(), path: CodePath, line: PlaceLine, endLine: PlaceLine.optional() }),
+  z.strictObject({ type: z.literal('ticket'), ticket: z.string().trim().min(1).max(COMMENT_LIMITS.otherTicketChars), comment: z.number().int().min(1).max(100_000).optional(), quote: PlaceQuote }),
 ])
 export type CommentPlaceInput = z.input<typeof CommentPlaceInput>
 
@@ -185,6 +215,8 @@ export const CommentPlace = z.discriminatedUnion('readable', [
     anchor: z.string().max(COMMENT_LIMITS.otherAnchorChars).nullable(),
     fileId: Id.nullable(),
     code: z.strictObject({ repository: z.string().max(CODE_REPOSITORY_MAX_CHARS).nullable(), path: z.string().max(CODE_PATH_MAX_CHARS), line: PlaceLine, endLine: PlaceLine }).nullable(),
+    /** SOU-2: a copied ticket and its address; `comment` is the number of the one of its comments that says it. Absent for any other place. */
+    ticket: z.strictObject({ key: z.string().max(COMMENT_LIMITS.otherTicketChars), comment: z.number().int().min(1).nullable(), url: z.string().max(2000).nullable() }).optional(),
     quote: z.string().max(COMMENT_LIMITS.otherQuoteChars).nullable(),
     /** Of a document: the change that would settle it there instead. */
     offer: CommentOffer.nullable(),
@@ -267,6 +299,44 @@ export const ThreadDifference = z.strictObject({
 })
 export type ThreadDifference = z.infer<typeof ThreadDifference>
 
+/** An answer to a question about a finding, as a person reads it before they choose. */
+export const FlagAnswerView = z.strictObject({
+  title: z.string().min(1).max(ANSWER_LIMITS.titleChars),
+  pro: z.string().max(ANSWER_LIMITS.sideChars),
+  con: z.string().max(ANSWER_LIMITS.sideChars),
+  /** `there`: it changes the words of the other place, a document, and this text stays. */
+  side: z.enum(['here', 'there']),
+  change: z.enum(ANSWER_CHANGES),
+  text: z.string().max(COMMENT_LIMITS.offerChars),
+})
+export type FlagAnswerView = z.infer<typeof FlagAnswerView>
+
+/**
+ * SOU-2: what an agent said of the difference that it raised with the page it wrote. `question` is null where it came without
+ * answers to choose from; its `madeAt` says which one it is, so that an answer that was written again since is not taken. `kept`:
+ * a person decided that the text stays. `alsoOn`: the other places, on this page or another one, where an open flag rests on the same words of
+ * the same place, of those that the reader may open, with the words it is about (`quote`).
+ */
+export const ThreadFlag = z.strictObject({
+  /** What the other place says; of an open question what nobody says. */
+  says: z.string().max(FLAG_LIMITS.saysChars),
+  /** What was written for now, and why; empty when the agent did not say. */
+  wrote: z.string().max(FLAG_LIMITS.wroteChars),
+  question: z
+    .strictObject({
+      madeAt: Timestamp,
+      text: z.string().min(1).max(ANSWER_LIMITS.questionChars),
+      answers: z.array(FlagAnswerView).max(ANSWER_LIMITS.answers),
+      /** The answer that the agent would take. */
+      recommended: AnswerNumber.nullable(),
+    })
+    .nullable(),
+  kept: z.boolean(),
+  alsoOn: z
+    .array(z.strictObject({ threadId: Id, documentId: Id, name: z.string().max(400), quote: z.string().max(FLAG_LIMITS.alsoQuoteChars), projectKey: z.string().max(20), specSlug: z.string().max(200).nullable(), kind: z.string().max(40), docName: z.string().max(400).nullable() }))
+    .max(FLAG_LIMITS.alsoOn),
+})
+export type ThreadFlag = z.infer<typeof ThreadFlag>
 export const SpecCommentThread = z.strictObject({
   id: Id,
   projectId: Id,
@@ -308,6 +378,8 @@ export const SpecCommentThread = z.strictObject({
   offer: CommentOffer.nullable(),
   /** RVW-1: the place it contradicts or repeats. */
   other: CommentPlace.nullable(),
+  /** SOU-2: an agent raised it with the page it wrote. Absent for any other thread, and for whoever may not open the other place. */
+  flag: ThreadFlag.optional(),
   /** RVW-2: somebody resolved it as not a problem: the one of its comments that says why. */
   notAProblem: Id.nullable(),
   /** RVW-4: the suggestion that waits for an open thread, or that settled a resolved one. */

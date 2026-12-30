@@ -13,7 +13,7 @@ import { missingRights, ofProgram, rightsFor, rightsIn, rightsNeeded } from '@ne
 import { type AppFunctions, type AppPrepares, type AppShows, type AskHow, ChangedThere, type Choice, CHOICE_READERS, type ChoiceReaders, FIELD_READERS, type FieldReaders, type FunctionParts, FUNCTIONS, type KindName, MOST_SHOWN, NotAllowed, NotDone, type PrepareParts, PREPARES, type RecordKind, SHOWS } from '@nexgile/agent-connectors/run'
 import { type ActionDescription, type AppAnswer, type AppDescription, type AppRequest, isList, leavesRecord, type Place, referencesIn, rightsOf, type StartDescription } from '@nexgile/agent-connectors/schema'
 import { APPS } from '@nexgile/agent-connectors/all'
-import { isProgram } from '@nexgile/agent-connectors/settings'
+import { isProgram, unsaidFor } from '@nexgile/agent-connectors/settings'
 import { ownIn, withOwn } from '@nexgile/agent-spec/apps'
 import { AppActionCallSchema, AppReadCallSchema, type DataSchema, IdSchema, KeySentAsSchema, type ObjectData, PACKAGE_LIMITS } from '@nexgile/agent-spec/schema'
 import { Turns } from '../../clock/index.ts'
@@ -22,7 +22,7 @@ import { filePlaces } from '../../files/in-input.ts'
 import { lengthOf } from '../../interpreter/index.ts'
 import { SecretUnreadable } from '../../secrets/index.ts'
 import { CallFailure } from '../failure.ts'
-import { failureIn, type Meant, type Means, valueIn, xmlValueIn } from '../http/answer.ts'
+import { failureIn, ofItsKind, type Meant, type Means, valueIn, xmlValueIn } from '../http/answer.ts'
 import { nameIn } from '../http/file.ts'
 import { checked, type HttpRequest } from '../http/request.ts'
 import { envelopeOf, soapHeaders, type SoapMessage } from '../http/soap.ts'
@@ -37,7 +37,7 @@ import { answerFor, type Answered, appFileOf, beforeChange, byFunction, NoRightH
 import { LEAST_OWN_BYTES, MARK_OF_SECRET } from './events.ts'
 import { CompanyFields } from './fields.ts'
 import { choiceProblem, entryFor, isWanted, startOf } from './happened.ts'
-import { actionIn, type Apps, inNameOf, type OpenApp, openAppSchema, placed } from './settings.ts'
+import { actionIn, type Apps, inNameOf, type OpenApp, openAppSchema, otherWays, placed } from './settings.ts'
 import { testApp } from './test.ts'
 import { isGiven, uuidOf, valuesOf } from './values.ts'
 
@@ -180,23 +180,47 @@ export function createAppConnector({ apps = APPS, functions = FUNCTIONS, prepare
   const accounts = new Map<string, { id: string; until: number }>()
 
   /** One call from its settings to its outcome. Whoever minds the limits of a day hears of one that is used up, and of the first call that works again. */
+  /** The calls in which only one kind of calls was used up for the day. The operators are told of the whole system, and whoever needs this kind hears it from the call. */
+  const ofItsKindOnly = new WeakSet<System>()
   async function through(kind: 'read' | 'write', call: Parameters<typeof way.run>[1], work: (system: System) => Promise<ToolOutcome>, signal?: AbortSignal): Promise<ToolOutcome> {
     let app: AppDescription | null = null
+    const opened: { system?: System } = {}
     const outcome = await way.run(kind, call, (system) => {
       app = system.settings.app
+      opened.system = system
       return work(system)
     }, signal)
     const { name } = (app ?? {}) as Partial<AppDescription>
     if (name === undefined || !dayLimits) return outcome
     if (outcome.kind === 'done') await dayLimits.works(call.areaId, call.connection)
     // one that was not sent is told already
-    else if (outcome.kind === 'refused' && outcome.code === DAY_USED_UP) await dayLimits.usedUp(call.areaId, call.connection, name)
+    else if (outcome.kind === 'refused' && outcome.code === DAY_USED_UP && !ofItsKindOnly.has(opened.system!)) await dayLimits.usedUp(call.areaId, call.connection, name)
     return outcome
   }
 
+  /** The systems of the calls that run, each with its sign-in at the interfaces that take a token of their own. */
+  const elsewhere = new WeakMap<System, Map<string, System>>()
+  /** The same system with the token that this address takes. */
+  function signedInAt(system: System, at: string): System {
+    const { app, own_tokens: tokens = {}, addresses } = system.settings
+    if (!Object.hasOwn(tokens, at)) return system
+    const signIn = tokens[at]!
+    if (signIn === null) throw new CallFailure('not_sent', 'not_with_this_sign_in', `The connection signs in as a program with a secret, and ${app.name} does not take that for this. It works with ${otherWays(app, at)}.`)
+    if (!Object.hasOwn(addresses, at)) {
+      const missing = unsaidFor(app, at, system.settings.fields).map((field) => app.settings![field]!.title.en)
+      throw new CallFailure('not_sent', 'setting_missing', `The settings of the connection do not say everything that this needs: ${missing.map((title) => `"${title}"`).join(' and ')}. An administrator fills it in.`)
+    }
+    const known = elsewhere.get(system) ?? new Map<string, System>()
+    elsewhere.set(system, known)
+    let there = known.get(at)
+    if (!there) known.set(at, (there = system.as({ ...system.settings, sign_in: signIn })))
+    return there
+  }
+
   /** One request as the description writes it, to its answer. A refusal behind a good status is a failure here. */
-  async function asked(system: System, request: AppRequest, given: Given, answer: AppAnswer | undefined, sending: Sending): Promise<Answered> {
+  async function asked(main: System, request: AppRequest, given: Given, answer: AppAnswer | undefined, sending: Sending): Promise<Answered> {
     const { page = {}, isRead, files, how = {} } = sending
+    const system = signedInAt(main, request.at ?? 'api')
     const kind = isRead ? 'read' : 'write'
     const { at, path, query, search = new URLSearchParams(query).toString(), headers, body, method } = madeOf(() => requestOf(system.settings.app, request, { ...given, settings: system.settings.fields }, page), kind)
     const base = system.settings.addresses[at]!
@@ -285,13 +309,18 @@ export function createAppConnector({ apps = APPS, functions = FUNCTIONS, prepare
       if (refused) throw refused
       return { ...said, value, notes: status === 202 && isChange ? ['The system has taken the order and does the work later.', ...notes] : notes, file: null }
     }
+    const hasOwnDay = part !== undefined && system.settings.app.pace?.own_day?.includes(part) === true
     return system.ask(request, take, {
-      ...(part !== undefined && { part }), hasKey, ...(isRead && { isRead }), ...(how.spaced && { spaced: how.spaced }), ...(how.mayRepeat && { mayRepeat: true }), ...(how.prepares && { prepares: true }), ...(how.takes && { takesStatus: how.takes }),
+      ...(part !== undefined && { part }), ...(hasOwnDay && { hasOwnDay }), hasKey, ...(isRead && { isRead }), ...(how.spaced && { spaced: how.spaced }), ...(how.mayRepeat && { mayRepeat: true }), ...(how.prepares && { prepares: true }), ...(how.takes && { takesStatus: how.takes }),
       ...(isStore && { withoutSignIn: true }), ...(how.takes?.some(isMoved) && { takesRedirects: true as const }),
       means: (body, status, headers, now) => {
         heard(status, body)
         return means ? means(body, status, headers, now) : meantBy(request.soap ? asRefusal(body, refusals) : body, status, refusals, { isChange, headers, now })
       },
+    }).catch((error: unknown) => {
+      if (!hasOwnDay || !(error instanceof CallFailure) || error.code !== DAY_USED_UP) throw error
+      ofItsKindOnly.add(system)
+      throw ofItsKind(error)
     })
   }
 
@@ -599,8 +628,11 @@ export function createAppConnector({ apps = APPS, functions = FUNCTIONS, prepare
   }
 
   /** The rights for this call, by the names that they have for whoever signs in. Some things only a person can do, whatever an administrator allows. */
-  function neededFor({ settings: { app, way } }: System, one: Needing, input: JsonObject, connection: string): string[] {
+  function neededFor(system: System, one: Needing, input: JsonObject, connection: string): string[] {
+    const { app, way } = system.settings
     const needs = rightsFor(one, input)
+    // said before the first request leaves, so that nothing is done by half
+    for (const [at, { rights_begin: begin }] of Object.entries(app.own_tokens ?? {})) if (needs.some((right) => right.startsWith(begin))) signedInAt(system, at)
     if (!isProgram(way)) return needs
     const names = needs.map((right) => ofProgram(app, right))
     if (!names.includes(null) && !one.person_only) return names as string[]
@@ -864,6 +896,11 @@ export function createAppConnector({ apps = APPS, functions = FUNCTIONS, prepare
         const itself = signed?.subject ?? client_id
         const { name, id, at } = isItself ? { name: itself, id: itself, at: now() } : await whose(system)
         if (app.account.also) await asked(system, app.account.also, { input: {}, run: {} }, undefined, { isRead: true })
+        // that an administrator over there has agreed to the other interface too shows only when it is asked for. One that does not take this way to sign in is
+        // no reason to say that nothing works: each of its actions says so, and the test of the connection names them
+        const needed = rightsNeeded(app, system.settings.allowed)
+        const isTaken = (other: string) => system.settings.own_tokens?.[other] !== null
+        for (const [other, { rights_begin: begin }] of Object.entries(app.own_tokens ?? {})) if (isTaken(other) && needed.some((right) => right.startsWith(begin))) await signedInAt(system, other).scope()
         const closed = asksForEach && app.acts_for ? await closedTo(system, acts_for.slice(0, MOST_ASKED_FOR)) : {}
         return { ...done, output: { name, id, granted: tellsRights(system.settings) ? await system.scope() : null, ...closed }, at: at.toISOString() }
       }, signal)

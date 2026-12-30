@@ -298,9 +298,16 @@ day of its last change.
 the words of a file or a ticket beside them where these say the same, or the reason why it was concluded where no single line says it.
 
 **Only on paper.** What a source promises and no code does gets no criterion. It stands on the page of the run under **Only on paper**, in one
-sentence with its source and its words. An area looks in its own code only, so when all areas are over one more answer reads the chapters and
-tickets that no area read, and looks for each of these promises in all of the code. One that is found there leaves the list. A draft, an open ticket and a
-source that says nothing about now promise nothing.
+sentence with its source and its words. An area looks in its own code only, so the answers after the areas look for each of these promises in all
+of the code. One that is found there leaves the list. A draft, an open ticket and a source that says nothing about now promise nothing.
+
+**Every source beside every page.** An area looks for what is written about its own code, so a sentence of the handbook that no area thinks of would be
+read by nobody. When all areas are over, one more answer therefore gets the files and the done tickets **whole**, with the criteria of the pages
+beside them and the lines of code these rest on, and goes through them sentence by sentence. What does not agree becomes a
+[flag](comments.md#flags) at its line of the page, also on a page that you created meanwhile; what no code does goes to **Only on paper**. One answer
+compares up to 90,000 characters of sources with up to 120,000 characters of pages, those first that share the most words. A longer Knowledge takes
+more answers, at most four, and the page of the run says of the rest that it was not read. A file that not everybody of the project may open is
+compared in an answer of its own, so [Create asks](restricted-sources.md) only for the pages where that answer added a flag.
 
 **What I read**, on the page of the run, names every source that you may open yourself, with what became of it: read, some of its chapters, or
 not, with the reason (a newer one is in its place, withdrawn, its time is over, its text could not be read, the person the run works for may
@@ -440,16 +447,35 @@ Nobody is told of what they did themselves.
 agree, what nobody knows, and what comes next. It is no document that somebody has to keep: **every number is counted when you open it**, from the pages, the open
 points, the rules and the areas, so a decision made anywhere stands in it at once. The code is `apps/platform-api/src/specs/recovery/report*.ts`.
 
+### The page
+
+**Report of the run** is beside **Specs** and **Features** once a run left a report, and the page of the run and the message at its end lead to it. Its first
+sentence says how much needs you, or why the run ended early; then come the lines with one button each, the numbers with links to what they count, what was left
+out, and what comes next. The page reads the report again when something changes in the project, every minute, and every four seconds while the agent works on it.
+
+- Five lines of each group are shown, then a hundred more at a time. What somebody was asked and what is decided is folded below them.
+- A line opens beside the list (`?sheet=line:<id>`). **Decide and go on** opens the next one that waits.
+- **Accept what is not flagged** leads to the pages of the run that wait without a flag ([page by page](ask-the-agent.md)); nothing is accepted by one press here.
+- **What comes next** starts nothing by itself: tests for the pages that somebody took over are asked for in a chat with the agent, the questions are sent after you
+  saw who gets each, and the automations that keep pages and code in step are switched on after a look at each.
+- The code is `apps/web/src/specs/recovery/RunReport*.tsx`; `run-report.ts` holds the report, and sends one decision for a page at a time.
+
+Whoever may not read the whole project, with a [role on a part of it](areas.md) or as a guest, gets the report of the pages that they may open: how much is in these and
+the lines that are about one of them, to read. The rest of the run and its cost, what the code says and where, and lines that rest on other files are not in it, and a run
+that wrote none of their pages is not there (`report-part.ts`).
+
 ### Its lines
 
 | What | From |
 | --- | --- |
-| **Contradicts** | a difference that the tree names, a rule for which no check found words that the code bears out, an open point with two sides on a page of the run |
+| **Contradicts**, **Differs**, **Missing**, **Unclear**, **Written twice** | [a flag](comments.md#flags) at a sentence of a page of the run: one that waits with the page, or a comment on the page that is there, whoever raised it |
+| **Contradicts**, **Differs** | a difference that the tree names; **Contradicts** also a rule for which no check found words that the code bears out, an open point with two sides on a page of the run |
 | **Only on paper** | a promise of a document or a ticket that no area found in the code |
 | **Written twice** | two features that the agent would put together |
 | **Missing**, **Unclear** | a question of an area without an answer: without one that the agent holds for right it is missing, with one it is unclear |
 
-The first three are "documents and code differ", the last two "nobody could say". A question that several areas asked in the same words is one line. Each line has
+**Missing** and **Unclear** are "nobody could say", all others "documents and code differ". A question that several areas asked in the same words is one line, and so
+is a difference that stands on several pages of the run. What became a flag is not named again as a promise, or as a difference of the tree. Each line has
 its sources with the words that they say. A line that rests on a file which you may not open is not shown: the report says how many there are. All of them come out of
 `linesOfRun` in `report-lines.ts`, which is where another kind of line goes in.
 
@@ -476,7 +502,8 @@ that stays, whatever the agent says later.
 - **Take back**: the line waits again.
 
 Everybody of a project reads its open points. So a line from a file that not everybody may open becomes none: its decision is kept at the line, for those who
-see the line, and nobody can be asked about it here. Rules are decided at the rules, and two features are put together where features are.
+see the line, and nobody can be asked about it here. Rules are decided at the rules, and two features are put together where features are. A flag is decided at its
+sentence (`threadId`), with the answers that it has there; whoever was mentioned under it and has not written yet is who was asked.
 
 What was said of a line is kept for the project and not for the run (`recovery_report_lines`, by a digest of what the line is about). So the report of the next run
 says what is **new since the last one**, and what was decided stays decided.
@@ -505,7 +532,8 @@ Below `/api/v1/orgs/:orgId/spec-projects/:projectId/recovery-runs`
 | `POST /:runId/tree/changes` (`Idempotency-Key`), `/undo`, `/asks` (202, `Idempotency-Key`) | up to 50 changes, all of them or none; take the last one back; say it in words. Each answers the tree |
 | `POST /:runId/tree/approval` | approve all of it, or `only` some features; `version` is that of the tree |
 | `GET /:runId/tree/place?repositoryId=&path=&file=` | the files of a place that the tree names, or the text of one |
-| `GET /:runId/report` | [the report](#the-report); 409 `report_not_ready` while the run works, or when it never began |
+| `GET …/recovery-reports` (beside `recovery-runs`) | the newest 50 runs that left a report, of which you may open a page |
+| `GET /:runId/report` | [the report](#the-report); `isPart`: only of the pages that you may open; 409 `report_not_ready` while the run works, or when it never began |
 | `POST /:runId/report/decisions` (`Idempotency-Key`) | decide `line` (`choice` `paper`, `code`, `other`, `nothing`), or take that back (`open`); `seen` is that of the line, and another one is a 409 `version_conflict` with the line as it is |
 | `POST /:runId/report/questions` (`Idempotency-Key`) | ask people, up to 100 lines at once, all or none |
 | `POST /:runId/report/changes` (202, `Idempotency-Key`) | have the agent write the decision of `line` on the page `documentId`, one of the line's `pages`; `change` of the line says how far it is |

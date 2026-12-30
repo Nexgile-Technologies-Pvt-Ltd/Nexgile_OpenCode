@@ -11,7 +11,7 @@ import type { SecretServicesSettings, ServiceName } from './places.ts'
 import type { KeyService } from './service.ts'
 import { vaultService } from './vault.ts'
 
-export { AreaSecrets, FRESH_MS, HOLDS_MS, type AreaSecretsDeps, type OldSecret, type ReadSecret, type SecretsToTry } from './area-secrets.ts'
+export { AreaSecrets, FRESH_MS, HOLDS_MS, type AreaSecretsDeps, type OldSecret, type OutsideLook, type ReadSecret, type SecretsToTry } from './area-secrets.ts'
 export { awsMachine, type AwsIdentity } from './aws.ts'
 export { azureLogin, nameInToken, type AzureIdentity, type AzureParts } from './azure.ts'
 export { EVENT_SECRET, eventSecretName, KeptSecrets, lookAtEventSecret, MOST_OLD_DAYS, newRefused, secretRows, usableAsSecret, type KeptSecret, type SecretKept, type SecretTimes, type ShownConnection, type ShownSecret } from './kept.ts'

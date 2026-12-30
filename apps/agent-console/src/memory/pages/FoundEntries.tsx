@@ -9,7 +9,7 @@ import { visible } from '../../ui/outside.ts'
 import { Pill } from '../../ui/Pill.tsx'
 import { Cell, Row, RowName, Table } from '../../ui/Table.tsx'
 import { dateIn } from '../../ui/time.ts'
-import { aboutText } from '../words.ts'
+import { aboutText, fromProgram } from '../words.ts'
 import { MemoryLines } from './MemoryLines.tsx'
 
 type Found = Answer<'memory.find'>
@@ -42,7 +42,7 @@ export function FoundEntries({ area, search, found }: { area: string; search: st
 function OneFound({ area, entry, timeZone }: { area: string; entry: Found['entries'][number]; timeZone: string }) {
   const texts = useTexts()
   const { t, language } = texts
-  const { found, likeness, by, run } = entry
+  const { found, likeness, by, run, program } = entry
   const at = dateIn(language, Date.parse(entry.at), timeZone)
   const from = by !== null ? t('memories.found.byPerson', { who: by.name ?? by.id, at }) : entry.case !== null ? t('memories.found.fromCase', { key: visible(entry.case), at }) : at
   return (
@@ -64,7 +64,9 @@ function OneFound({ area, entry, timeZone }: { area: string; entry: Found['entri
         <Pill tone={found === 'words' ? 'info' : 'good'}>{t(`memories.found.by.${found}`, { likeness: (likeness ?? 0).toLocaleString(language, { minimumFractionDigits: 2, maximumFractionDigits: 2 }) })}</Pill>
       </Cell>
       <Cell of="from">
-        {run === null ? (
+        {program !== null && by === null ? (
+          <Pill tone="info">{fromProgram(texts, program, timeZone)}</Pill>
+        ) : run === null ? (
           <bdi>{from}</bdi>
         ) : (
           <Link to={areaPath(area, 'runs', run)} className="underline underline-offset-2">

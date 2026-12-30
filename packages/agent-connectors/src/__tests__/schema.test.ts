@@ -252,7 +252,7 @@ const REFUSED: Array<[string, Change, string]> = [
   ['a sender that nobody writes down', (a) => { withToken(a); delete a.settings.sender }, 'starts.task-finished.event.token.email: "settings" has no field "sender".'],
   ['an event by the name of nothing', (a) => { delete withToken(a).account }, 'Say in "account" where the event names it.'],
   ['a service account that nobody knows by its id', (a) => { withServiceAccount(a); delete a.starts['task-finished'].event.account_by }, 'write "account_by: name"'],
-  ['a setting that can be missing in a request', (a) => { withToken(a); a.actions['read-task'].request.query = { x: '${settings.topic}' } }, 'The setting "topic" can be missing, so it can stand nowhere but in "event" of a start, or beside a key or a program when there is another way to sign in.'],
+  ['a setting that can be missing in a request', (a) => { withToken(a); a.actions['read-task'].request.query = { x: '${settings.topic}' } }, 'The setting "topic" can be missing, so it can stand nowhere but in "event" of a start, in "own_tokens" and the address of such an interface, or beside a key or a program when there is another way to sign in.'],
   ['a setting that can be missing in an address', (a) => { withToken(a); a.addresses.api = 'https://${settings.topic}.todoist.com' }, 'The setting "topic" can be missing'],
   ['a setting that can be missing in a page for people', (a) => { withToken(a).page = 'https://${settings.topic}.todoist.com' }, 'The setting "topic" can be missing'],
   ['events that are asked for at an address that is not there', (a) => { withToken(a).renew.request.at = 'files' }, 'starts.task-finished.event.renew.request.at: "addresses" has no "files".'],

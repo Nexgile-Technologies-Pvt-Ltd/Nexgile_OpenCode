@@ -3038,6 +3038,8 @@ bun run admin studio close cnx --org <slug> --reason "<text>" --operator <your e
   them: whoever asked gets a notice and an email, once. If they have left, the Owners and Admins get it.
 - **To take it away from one organisation**: `studio close <group> --org <slug>`. It is off within seconds, whoever turned it on. Where everybody has the group,
   the organisation is named as the one that has not (`denyOrgs`). What they chose is kept, and holds again once it is open.
+- **An organisation that began with a group** ([on from the start](../agents/new-parts.md#on-from-the-start)) has it without a rule: `studio parts` says "began with it", and
+  `studio close <group> --org <slug>` takes it away all the same.
 - **To take it away from everybody at once**: `flags kill studio.gaps.<group>`. It wins over everything here, and `studio open` refuses until
   `flags set studio.gaps.<group> --enabled true`.
 - **What is written down**: each command writes the rules, a `feature_flag_changes` row and `admin.flag_changed`; the audit log of an organisation that was named says

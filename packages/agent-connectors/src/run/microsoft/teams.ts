@@ -7,7 +7,7 @@
  */
 import { BadInput, ChangedThere, NotDone, NotYet } from '../../calls/fill.ts'
 import type { Json, JsonObject } from '../../json.ts'
-import { addressesIn, type Asks, instant, isAddress, sent } from '../asking.ts'
+import { addressesIn, type Asks, instant, isAddress, isSameJson, sent } from '../asking.ts'
 import { isText } from '../common.ts'
 import type { AppFunction, FunctionParts } from '../index.ts'
 import type { Show, ShownBefore, ShowParts } from '../shown.ts'
@@ -212,10 +212,6 @@ function wantedOf({ name, about, isPublic, may }: JsonObject): JsonObject {
   if (Object.keys(wanted).length === 0) throw new BadInput('Say what to change.')
   return wanted
 }
-const isSame = (one: JsonObject, other: JsonObject): boolean => {
-  const inOrder = (value: Json): Json => (isObject(value) ? Object.fromEntries(Object.entries(value).sort(([a], [b]) => (a < b ? -1 : 1)).map(([name, inside]) => [name, inOrder(inside!)])) : value)
-  return JSON.stringify(inOrder(one)) === JSON.stringify(inOrder(other))
-}
 /** `before`: what has to stand there now. Null: whatever does. */
 async function changedTeam(parts: FunctionParts, wanted: JsonObject, before: JsonObject | null): Promise<JsonObject> {
   const team = teamIn(parts.input.team)
@@ -223,8 +219,8 @@ async function changedTeam(parts: FunctionParts, wanted: JsonObject, before: Jso
   const now = factsOf(there, wanted)
   if (there.isArchived === true) throw new BadInput('This team is archived, and nothing in it can be changed. "bring-team-back" opens it again.')
   const first = (parts.known?.before as JsonObject | undefined) ?? now
-  if (!isSame(now, wanted)) {
-    if (before !== null && !isSame(now, before)) throw new ChangedThere('Somebody has changed this team in the meantime, so nothing was changed.')
+  if (!isSameJson(now, wanted)) {
+    if (before !== null && !isSameJson(now, before)) throw new ChangedThere('Somebody has changed this team in the meantime, so nothing was changed.')
     if (parts.known === null) await parts.writeDown({ before: now }, 'before')
     const { name, about, isPublic, may } = wanted
     const settings: Record<string, JsonObject> = {}
@@ -311,8 +307,8 @@ async function changedChannel(parts: FunctionParts, wanted: JsonObject, before: 
   const there = await channelAt(parts, channel)
   const now: JsonObject = { ...(Object.hasOwn(wanted, 'name') && { name: there.displayName }), ...(Object.hasOwn(wanted, 'about') && { about: there.description ?? '' }) }
   const first = (parts.known?.before as JsonObject | undefined) ?? now
-  if (!isSame(now, wanted)) {
-    if (before !== null && !isSame(now, before)) throw new ChangedThere('Somebody has changed this channel in the meantime, so nothing was changed.')
+  if (!isSameJson(now, wanted)) {
+    if (before !== null && !isSameJson(now, before)) throw new ChangedThere('Somebody has changed this channel in the meantime, so nothing was changed.')
     if (parts.known === null) await parts.writeDown({ before: now }, 'before')
     await sent(parts, 'PATCH', CHANNEL, { values: { ...channel }, body: { ...(wanted.name !== undefined && { displayName: wanted.name }), ...(wanted.about !== undefined && { description: wanted.about }) }, how: { mayRepeat: true } })
   } else if (parts.known === null) parts.note('It is like this already, so nothing was changed.')

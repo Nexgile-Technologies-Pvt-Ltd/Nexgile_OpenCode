@@ -230,6 +230,8 @@ export function orgHandlers(
         const actor = actorOf(ctx)
         await requireMayStart(deps.db, actor.userId, (await store.ownEmail(actor.userId)).email)
         const org = await store.createOrg(actor, body)
+        // the page asks for the switches of the organisation as soon as it has the answer: this instance knows then what it begins with
+        await deps.flags.reread()
         return { org: orgJson(org) }
       },
     },
@@ -682,7 +684,8 @@ export function orgHandlers(
         const actor = actorOf(ctx)
         // the one they have stays theirs, whatever their company decided since
         if (!(await store.hasPersonalSpace(actor.userId))) await requireMayStart(deps.db, actor.userId, (await store.ownEmail(actor.userId)).email)
-        const { org } = await store.ensurePersonalSpace(actor)
+        const { org, created } = await store.ensurePersonalSpace(actor)
+        if (created) await deps.flags.reread()
         return { org: orgJson(org) }
       },
     },

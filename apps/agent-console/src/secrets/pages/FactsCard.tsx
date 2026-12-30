@@ -55,6 +55,15 @@ export function FactsCard({ area, one, at, refresh, leaves, gone }: CardProps & 
         <Fact name={t('secrets.value.given')}>{value === null ? t(one.hasValue ? 'secrets.value.outside' : 'secrets.value.missing') : t('secrets.value.by', { who: whoWords(t, value.by), at: moment(value.at) })}</Fact>
         <Fact name={t('secrets.used')}>{usedWords(texts, one.usedAt, now, one.timeZone)}</Fact>
       </dl>
+      {place && one.outside && one.outside.state !== 'answers' && (
+        <Notice kind={one.outside.state === 'held' ? 'info' : 'bad'}>
+          {one.outside.state === 'held'
+            ? t('secrets.outside.held', { place: t(`secrets.place.${place.kind}`), at: moment(one.outside.readAt!), until: moment(one.outside.until!) })
+            : one.outside.state === 'away'
+              ? t('secrets.outside.away', { place: t(`secrets.place.${place.kind}`) })
+              : t('secrets.outside.wrong', { message: visible(one.outside.message!) })}
+        </Notice>
+      )}
       {value?.hasOldKey && <Notice>{t('secrets.value.oldKey')}</Notice>}
       {one.from === 'file' && <p className="text-label text-secondary">{t('secrets.fixed.more')}</p>}
       {maySet && (

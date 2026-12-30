@@ -55,6 +55,7 @@ import type { SkillTryInput } from '../skill-learning/tries.ts'
 import { refuseWhenNotReady } from './readiness.ts'
 import { checkedJobSources } from './sources.ts'
 import { activeJobOfDocument, readJob, type AgentJobBaseVersion, type AgentJobRow } from './store.ts'
+import type { JobTurns } from './turns.ts'
 
 export const DISPATCH_JOB = 'specs.agent_job.dispatch'
 export const WATCHDOG_JOB = 'specs.agent_job.watchdog'
@@ -291,6 +292,12 @@ export interface AgentJobRequestPlan {
    * agent. What it throws counts as `prepare`'s; a runner that is not reached is tried again.
    */
   collect?: (runner: RunnerQuestions) => Promise<string | AgentJobOutcome>
+  /**
+   * DPH-5: the job asks its agent several times, each question from the answers before (turns.ts), instead of one turn: `prompt` is not sent and
+   * the kind's `onResult` not called. It begins anew on another instance when this one stops, so it stores what it has as it goes. Its
+   * questions have no tools and no folder. What it answers ends the job; a `TurnNotAnswered` that it lets through ends it with its problem.
+   */
+  converse?: (turns: JobTurns) => Promise<AgentJobOutcome>
   /**
    * SAG-05: the turn reads nothing but its prompt (Suggest themes), so no working folder is sent even when the project
    * has repositories: the runner runs it in its temporary folder.

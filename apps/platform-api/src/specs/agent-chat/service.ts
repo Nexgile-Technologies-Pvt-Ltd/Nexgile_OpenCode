@@ -36,6 +36,7 @@ import {
   WORK_ITEM_LIMITS,
   type AgentChatAnswers,
   type AgentChatApplied,
+  type RaisedFlags,
   type AgentChatCitation,
   type AgentChatDelivered,
   type AgentChatDelivery,
@@ -91,6 +92,11 @@ import { enqueueLinkCheck } from '../design-docs/jobs.ts'
 import { documentAtPath, documentFileOf, rebuildDocumentLinks } from '../design-docs/store.ts'
 import { noteReview } from '../document-review.ts'
 import type { CommentsEnv } from '../comments.ts'
+import { readLiveDocument } from '../collab/index.ts'
+import { withLater } from '../flags/add.ts'
+import { lookAtFlagsLater } from '../flags/queue.ts'
+import { raiseFlags } from '../flags/raise.ts'
+import { flagsOfProposal, flagsOn } from '../flags/stored.ts'
 import { FOLDERS_FLAG } from '../folders/service.ts'
 import { askAboutCard } from '../restricted/cards.ts'
 import { carryTo, withRestricted } from '../restricted/carry.ts'
@@ -1521,7 +1527,7 @@ function servicesOf(env: AgentChatEnv, input: ApplyInput): ProposalServices {
 }
 
 /** The agent of a chat, for the person who applies what it proposed. */
-const suggesterOf = (input: ApplyInput, chatId: string): SuggestionActor => ({
+const suggesterOf = (input: Pick<ApplyInput, 'actor' | 'messageId'>, chatId: string): SuggestionActor => ({
   userId: input.actor.userId,
   source: 'agent',
   sourceRef: `agent-chat:${chatId}`,
@@ -1541,7 +1547,7 @@ export function sourceInUse(env: Pick<AgentChatEnv, 'flagEnabled'>, who: { orgId
 /** What the first transaction of an apply left to do after its commit. */
 type Rest =
   | { kind: 'done'; message: AgentChatMessageRow }
-  | { kind: 'page'; message: AgentChatMessageRow; made: DocumentMaterialized }
+  | { kind: 'page'; message: AgentChatMessageRow; proposal: DocumentProposal; made: DocumentMaterialized }
   | { kind: 'suggestion'; chat: AgentChatRow; proposal: Extract<AgentChatProposal, { kind: 'suggestion' }> }
   | { kind: 'sections'; chat: AgentChatRow; proposal: DocumentProposal; created: NonNullable<AgentChatApplied['created']> }
   | { kind: 'note'; chat: AgentChatRow; proposal: DocumentProposal }
@@ -1748,7 +1754,9 @@ async function applyChecked(env: AgentChatEnv, input: ApplyInput): Promise<Appli
             const applied: AgentChatApplied = { at, created, withText: true, skipped: text.leftOut.length, ...(text.isChanged ? { textChanged: true as const } : {}), ...(sourcesLeft > 0 ? { sourcesLeft } : {}) }
             const row = await setApplied(tx, message, proposal.id, applied)
             await auditApplied(env, tx, input, chat, proposal, 1, text.leftOut.length, applied)
-            return { kind: 'page', message: row, made: { orgId: tx.orgId, projectId: chat.projectId, specId: created.specId, documentId: created.id, kind: text.kind, revision: 1 } }
+            // SOU-2: looked at again once Create had the time for it, so that a flag is not lost with the program that was making it
+            if (flagsOfProposal(proposal).length > 0) await lookAtFlagsLater(tx, { messageId: message.id, proposalId: proposal.id }, now)
+            return { kind: 'page', message: row, proposal: proposal as DocumentProposal, made: { orgId: tx.orgId, projectId: chat.projectId, specId: created.specId, documentId: created.id, kind: text.kind, revision: 1 } }
           }
           const applied: AgentChatApplied = { at, created, suggestionIds: [], skipped: 0 }
           const row = await setApplied(tx, message, proposal.id, applied)
@@ -1821,7 +1829,8 @@ async function applyChecked(env: AgentChatEnv, input: ApplyInput): Promise<Appli
   if (rest.kind === 'page') {
     // the search, the rules and the counts of the project know it, as after any change of a text
     await runMaterializedHandlers(rest.made, env.logger)
-    return appliedOut(env, rest.message, input.proposalId)
+    const { row } = await makeFlags(env, input, rest.proposal, rest.made.documentId)
+    return appliedOut(env, row ?? rest.message, input.proposalId)
   }
   if (rest.kind === 'suggestion') return applySuggestionRest(env, input, rest.chat, rest.proposal)
   let applied: AgentChatApplied
@@ -1875,6 +1884,56 @@ async function applyChecked(env: AgentChatEnv, input: ApplyInput): Promise<Appli
     { userId: input.actor.userId, name: 'specs.agent_chat.applied' },
   )
   return appliedOut(env, message, input.proposalId)
+}
+
+/**
+ * SOU-2: the flags that waited with a page become comments at their sentences, and its card says how many. Those that cannot be made now wait
+ * for the job (flags/job.ts). `row`: the answer afterwards; null when the page has no flags.
+ */
+async function makeFlags(env: AgentChatEnv, input: Pick<ApplyInput, 'orgId' | 'chatId' | 'messageId' | 'proposalId' | 'actor'>, proposal: DocumentProposal, documentId: string): Promise<{ row: AgentChatMessageRow | null; waiting: number }> {
+  const flags = proposal.flags ?? []
+  const { orgId, actor } = input
+  if (flags.length === 0 || !env.comments || !flagsOn(env, { orgId, userId: actor.userId })) return { row: null, waiting: 0 }
+  let raised: RaisedFlags
+  try {
+    raised = await raiseFlags({ db: env.db, comments: env.comments, now: env.now, readLive: env.comments.readLiveDocument ?? readLiveDocument }, suggesterOf(input, input.chatId), orgId, documentId, `${input.messageId}:${input.proposalId}`, flags)
+  } catch (err) {
+    env.logger.warn('The flags of a new document wait for the next try', { event: 'specs.flags.raise_failed', org_id: orgId, document_id: documentId, err })
+    raised = { made: 0, known: 0, waiting: flags.length }
+  }
+  const row = await env.db.withOrg(
+    orgId,
+    async (tx) => {
+      const message = await readMessage(tx, input.messageId, { lock: true })
+      const now = message?.proposals.find((p) => p.id === input.proposalId)
+      if (!message || !now?.applied?.created) return null
+      return setApplied(tx, message, now.id, withLater({ ...now.applied, flags: raised }, proposal, now))
+    },
+    { name: 'specs.flags.made' },
+  )
+  return { row, waiting: row?.proposals.find((p) => p.id === input.proposalId)?.applied?.flags?.waiting ?? 0 }
+}
+
+/** SOU-2: makes the flags that Create could not make, as the person who pressed it. Those that are there are left as they are. False while some still wait. */
+export async function finishFlags(env: AgentChatEnv, orgId: string, messageId: string, proposalId: string): Promise<boolean> {
+  const found = await env.db.withOrg(
+    orgId,
+    async (tx) => {
+      const message = await readMessage(tx, messageId)
+      const proposal = message?.proposals.find((p) => p.id === proposalId) as DocumentProposal | undefined
+      const created = proposal?.applied?.created
+      const flags = proposal?.applied?.flags
+      if (!message || !created || (flags && flags.waiting === 0)) return null
+      const [chat] = await tx.named('specs.flags.chat')<{ id: string; userId: string }>`
+        select c.id, c.user_id as "userId" from spec_agent_chats c join spec_documents d on d.org_id = c.org_id and d.id = ${created.id} and d.deleted_at is null
+        where c.org_id = ${tx.orgId} and c.id = ${message.chatId}`
+      return chat ? { chat, proposal: proposal!, documentId: created.id } : null
+    },
+    { name: 'specs.flags.unfinished' },
+  )
+  if (!found) return true
+  const { waiting } = await makeFlags(env, { orgId, chatId: found.chat.id, messageId, proposalId, actor: { userId: found.chat.userId } }, found.proposal, found.documentId)
+  return waiting === 0
 }
 
 /**

@@ -89,6 +89,7 @@ export class SecretTests {
         return bot ? bot.about().then(() => works, ofChannel) : cannotTry('The channel is not there any more.')
       }
       case 'event_address': return ofAddress(areaSettings.of(areaId, 'eventAddresses')[name], value)
+      case 'report': return ofSignature(value, 'The next report is signed with the new secret. For as long as the one before holds, it is signed with that one too.')
       case 'start': return ofSignature(value, 'Its sender signs with the new secret from then on. Until then, events with the one before are taken too.')
       case 'memory': {
         const found = await memory.tryKey(areaId, name, value)

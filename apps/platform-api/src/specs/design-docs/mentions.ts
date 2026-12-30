@@ -84,27 +84,40 @@ export async function rebuildDocumentMentions(tx: OrgTx, documentId: string, pro
   const stored = await tx.named('specs.mentions.stored')<StoredMention>`
     select target_kind as kind, target_ref as ref, href from spec_document_mentions
     where org_id = ${tx.orgId} and document_id = ${documentId} order by position`
-  let next: StoredMention[] = []
-  if (mayMention(found)) {
-    const [where] = await tx.named('specs.mentions.where')<{ key: string; slugs: string[] }>`
-      select p.key, array(
-        select s.slug from org_slugs s where s.org_id = p.org_id
-        union select o.slug from organizations o where o.id = p.org_id
-      ) as slugs
-      from spec_projects p where p.org_id = ${tx.orgId} and p.id = ${projectId}`
-    if (where) next = itemMentionsOfLinks(found, new Set(where.slugs), where.key)
-  }
+  const where = mayMention(found) ? await mentionedFrom(tx, projectId) : null
+  const next: StoredMention[] = where ? itemMentionsOfLinks(found, where.slugs, where.key) : []
   const same = next.length === stored.length && next.every((m, i) => m.kind === stored[i]!.kind && m.ref === stored[i]!.ref && m.href === stored[i]!.href)
   if (same) return false
   await tx.named('specs.mentions.clear')`delete from spec_document_mentions where org_id = ${tx.orgId} and document_id = ${documentId}`
-  if (next.length > 0) {
-    const rows = next.map((m, position) => ({ id: Bun.randomUUIDv7(), position, kind: m.kind, ref: m.ref, href: m.href }))
-    await tx.named('specs.mentions.insert')`
-      insert into spec_document_mentions (id, org_id, project_id, document_id, position, target_kind, target_ref, href)
-      select r.id, ${tx.orgId}, ${projectId}, ${documentId}, r.position, r.kind, r.ref, r.href
-      from jsonb_to_recordset((${{ v: rows }}::jsonb) -> 'v') as r(id uuid, position int, kind text, ref text, href text)`
-  }
+  await insertMentions(tx, projectId, new Map([[documentId, next]]))
   return true
+}
+
+/** BIG-1: the mentions of documents that this transaction made, by their links. */
+export async function storeMentionsOfNew(tx: OrgTx, projectId: string, found: ReadonlyMap<string, readonly FoundLink[]>): Promise<void> {
+  const naming = [...found].filter(([, links]) => mayMention(links))
+  const where = naming.length > 0 ? await mentionedFrom(tx, projectId) : null
+  if (where) await insertMentions(tx, projectId, new Map(naming.map(([id, links]) => [id, itemMentionsOfLinks(links, where.slugs, where.key)])))
+}
+
+/** The key of the project, and every name that its organisation has or had in an address. */
+async function mentionedFrom(tx: OrgTx, projectId: string): Promise<{ key: string; slugs: ReadonlySet<string> } | null> {
+  const [where] = await tx.named('specs.mentions.where')<{ key: string; slugs: string[] }>`
+    select p.key, array(
+      select s.slug from org_slugs s where s.org_id = p.org_id
+      union select o.slug from organizations o where o.id = p.org_id
+    ) as slugs
+    from spec_projects p where p.org_id = ${tx.orgId} and p.id = ${projectId}`
+  return where ? { key: where.key, slugs: new Set(where.slugs) } : null
+}
+
+async function insertMentions(tx: OrgTx, projectId: string, mentions: ReadonlyMap<string, readonly StoredMention[]>): Promise<void> {
+  const rows = [...mentions].flatMap(([document, all]) => all.map((m, position) => ({ id: Bun.randomUUIDv7(), document, position, kind: m.kind, ref: m.ref, href: m.href })))
+  if (rows.length === 0) return
+  await tx.named('specs.mentions.insert')`
+    insert into spec_document_mentions (id, org_id, project_id, document_id, position, target_kind, target_ref, href)
+    select r.id, ${tx.orgId}, ${projectId}, r.document, r.position, r.kind, r.ref, r.href
+    from jsonb_to_recordset((${{ v: rows }}::jsonb) -> 'v') as r(id uuid, document uuid, position int, kind text, ref text, href text)`
 }
 
 // ── "Mentioned in" ──────────────────────────────────────────────────────────

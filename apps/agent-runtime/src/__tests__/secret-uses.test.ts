@@ -32,11 +32,13 @@ const ON_PAGES: Array<[of: UseOf, setting: string, value: JsonObject, parts: Arr
   ['channel', 'channels.slack', { name: 'Agents', agents: ['help-desk.clerk'], botToken: 'stored', signingSecret: 'stored' }, ['botToken', 'signingSecret'], ['channel slack']],
   ['channel', 'channels.telegram', { agents: ['help-desk.clerk'], botToken: 'stored' }, ['botToken'], ['channel telegram']],
   ['event_address', 'eventAddresses.nights_returns__k3f9a2xy', { title: 'Returned orders', sign: { form: 'standard' } }, [null], []], // gitleaks:allow: a test value, not a secret (OPS-05)
+  // it is signed with a secret of the area alone, so there is none of its own
+  ['report', 'reports.costs', { what: { time: 'last_week', by: 'agent' }, each: 'monday', at: '07:00', to: { by: 'webhook', address: 'https://bi.example.com/use', secret: { named: 'other-key' } } }, [null], []], // gitleaks:allow: a test value, not a secret (OPS-05)
   ['memory', 'memoryServices.mem0', { address: 'https://api.mem0.ai', key: 'stored', textsLeaveTheNetwork: true }, [null], ['api.mem0.ai']],
 ]
 
 /** The settings file with a secret of the area in every place that takes one. */
-const FILE = `${SOUND.replace(/^( {4})timeZone: Europe\/Berlin\n/m, `$&    features: [connections, settings, mcp, a2a, models, chat, channels, event_addresses, memory, web, computers]
+const FILE = `${SOUND.replace(/^( {4})timeZone: Europe\/Berlin\n/m, `$&    features: [connections, settings, mcp, a2a, models, chat, channels, event_addresses, memory, usage, web, computers]
     secrets: { shop-key: { place: stored } }
     connections:
       shop: { kind: http, settings: { url: https://shop.example.com/v1, sign_in: bearer }, secret: { named: shop-key } }
@@ -51,6 +53,8 @@ const FILE = `${SOUND.replace(/^( {4})timeZone: Europe\/Berlin\n/m, `$&    featu
       orders.returns.sent: { secret: { named: shop-key }, oldSecret: { named: shop-key } }
     eventAddresses:
       nights_returns__k3f9a2xy: { title: Returned orders, sign: { form: standard }, secret: { named: shop-key } }
+    reports:
+      costs: { what: { time: last_month, by: cost_centre }, each: month, to: { by: webhook, address: https://bi.example.com/use, secret: { named: shop-key } } }
     checks:
       content-safety: { places: [input] }
 `)}checks:
@@ -64,7 +68,7 @@ models:
     finance:
       main: { connection: house, model: large }
 `
-const read = (text = SOUND.replace(/^( {4})timeZone: /gm, '$1features: [connections, settings, mcp, a2a, models, chat, channels, event_addresses, memory, web, computers]\n$1timeZone: ')) => parseSettings(text, { folder: '/tmp', env: ENV })
+const read = (text = SOUND.replace(/^( {4})timeZone: /gm, '$1features: [connections, settings, mcp, a2a, models, chat, channels, event_addresses, memory, usage, web, computers]\n$1timeZone: ')) => parseSettings(text, { folder: '/tmp', env: ENV })
 const usesIn = (settings = read()): { uses: SecretUses; kinds: ReturnType<typeof areaSettingKinds> } => {
   const kinds = areaSettingKinds(settings)
   return { kinds, uses: new SecretUses(settings, () => kinds as never) }
@@ -75,7 +79,7 @@ describe('on a page', () => {
     const { kinds, uses } = usesIn()
     const [id, key] = [setting.slice(0, setting.indexOf('.')) as SettingWithSecrets, setting.slice(setting.indexOf('.') + 1)]
     // with secrets of its own there is nobody to tell
-    expect(uses.inValue('finance', setting, own)).toEqual([])
+    expect(uses.inValue('finance', setting, own).map(({ secret }) => secret)).toEqual(of === 'report' ? ['other-key'] : [])
     expect(kinds[id].read('finance', own as never, key)).toMatchObject({ ok: true })
     for (const part of parts) {
       const value = withSecretAt(setting, part, own, NAMED)!
@@ -112,7 +116,7 @@ describe('in the settings file', () => {
     const found = uses.of('finance', [])
     expect(found.map(({ id }) => id)).toEqual([
       'channels.telegram#botToken', 'checks.content-safety#key', 'connections.freight', 'connections.help-desk', 'connections.portals#portal.example.com', 'connections.prices#tariff-key', 'connections.shop', 'connections.to-dos', 'connections.to-dos#events',
-      'connections.to-dos#events.old', 'eventAddresses.nights_returns__k3f9a2xy', 'events.orders.returns.sent', 'events.orders.returns.sent#old', 'modelConnections.house#key',
+      'connections.to-dos#events.old', 'eventAddresses.nights_returns__k3f9a2xy', 'events.orders.returns.sent', 'events.orders.returns.sent#old', 'modelConnections.house#key', 'reports.costs',
     ])
     expect(found.every(({ secret, from }) => secret === 'shop-key' && from === 'file')).toBe(true)
     const { areas: [finance], checks, models } = settings
@@ -144,7 +148,7 @@ test('every kind of place is tried above, and has words of its own', () => {
 const READERS = [
   'apps/agent-runtime/src/area-settings/channels.ts', 'apps/agent-runtime/src/area-settings/connections.ts', 'apps/agent-runtime/src/channel-programs.ts', 'apps/agent-runtime/src/cloud-check-settings.ts', 'apps/agent-runtime/src/connectors-part.ts',
   'apps/agent-runtime/src/event-secrets.ts', 'apps/agent-runtime/src/hash-keys.ts', 'apps/agent-runtime/src/routes/memory-services.ts',
-  'packages/agent-runtime/src/agent-memory/service/settings.ts', 'packages/agent-runtime/src/event-addresses/setting.ts', 'packages/agent-runtime/src/models/settings.ts',
+  'packages/agent-runtime/src/agent-memory/service/settings.ts', 'packages/agent-runtime/src/event-addresses/setting.ts', 'packages/agent-runtime/src/models/settings.ts', 'packages/agent-runtime/src/usage/planned.ts',
 ]
 test('no other part of the settings reads one', async () => {
   const root = join(import.meta.dir, '../../../..')

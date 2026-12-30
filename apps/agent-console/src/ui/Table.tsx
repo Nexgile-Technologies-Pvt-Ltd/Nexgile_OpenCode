@@ -67,8 +67,9 @@ export function Table({ label, columns, look = 'few', isInCard = false, children
 
 const useLook = () => LOOKS[useContext(Around).look]
 
-export const Row = ({ children, ...rest }: { children: ReactNode; [data: `data-${string}`]: string | undefined }) => (
-  <tr role="row" className={`border-t border-subtle align-top ${useLook().row}`} {...rest}>
+/** `isOpen`: what it is about stands beside the table, or below it. */
+export const Row = ({ children, isOpen = false, ...rest }: { children: ReactNode; isOpen?: boolean; [data: `data-${string}`]: string | undefined }) => (
+  <tr role="row" className={`border-t border-subtle align-top ${isOpen ? 'bg-accent-tint' : ''} ${useLook().row}`} {...rest}>
     {children}
   </tr>
 )

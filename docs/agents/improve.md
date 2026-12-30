@@ -2,7 +2,7 @@
 
 An agent gave the steps for the wrong device in twelve tickets. Somebody gave them a low score, somebody else marked them, and nobody has the time to read all of them and to find the one sentence that is missing in the instructions. So the Runtime puts together what went wrong in the same way, and proposes a change for it: it writes several, tries each of them with these very cases and with all tests of the package, and shows what gets better and what gets worse (QUA-5, #2045).
 
-Nothing of it happens by itself. A person asks for the groups, a person asks for a change, a person takes it over or says no, and a second person [approves the release](releases.md).
+A person asks for it, or turns on that [it begins by itself](#it-begins-by-itself). Either way a person takes the change over or says no, and a second person [approves the release](releases.md): no version and no release is ever made without them.
 
 ## Allow it
 
@@ -30,16 +30,71 @@ These say that something went wrong, for the last 14 days or for up to 90:
 | Repairs | Somebody let a step go again by hand, or an action was undone |
 | Approvals | A person said no to what the agent wanted to do |
 | [Tests](test-sets.md) | A test of the package failed the last time |
+| Errors | The work ended with an error, or not in time. Only when the look [begins by itself](#it-begins-by-itself) |
+| Asked again | In a conversation, the next message asks the same once more. The same |
+| Handed over | The next message wants a person, or a person took a computer or a workbench over from the agent. The same |
 
-What a run of a test, a try or another company did is none of it.
+What a run of a test, a try or another company did is none of it. Whether a message asks the same again or wants a person, a program sees by its words when the message comes: in English, German, French, Spanish, Italian and Dutch. It is a sign, and the model reads the words themselves.
 
 - **A model of the area reads them**, the one of the role `judge`, up to 40 at a time, with everything replaced that the [content checks](content-checks.md) find. It sorts them, and gives each group a name and what most likely has to change: the instructions, an example, a limit, a document, a rule, or a system.
 - **The Runtime keeps which case is in which group.** So a group is the same one tomorrow, and the next look only pays for what is new. A group holds cases that belong together, however many there are, and one that is like no other is counted and not shown.
 - **Since when.** A group says with which release it began, when an earlier release worked in these days too and did not do it.
+- **What kind of mistake it is**, the model says with one of nine words: the goal is missed, a wrong tool, a wrong value, something that no source says, outdated knowledge, the tone, too slow, too expensive, or something else.
 - **Two groups become one only when they are the same.** The cases are read in several questions, so one mistake can get two names. The model says which names mean the same, and then looks at each pair once more by itself. When it is not sure, they stay two.
 - **The limit of the money holds.** When it is used up, or the model does not answer, the answer says how many cases nobody has looked at.
 
-**What leaves the Runtime** is the name of the group, numbers, a day, the name of an agent and of a release. A name that holds five words in a row of a case, a number of it, a name, an address or a link is thrown away, whatever the model says. The model is asked once more for other words, and when these say something of a case too, the group gets a name that the program makes. In the record of the area stands who looked, and what it cost: `improve.looked`.
+**What leaves the Runtime** is the name of the group, numbers, days, the name of an agent and of a release. For a look that begins by itself it is also the kind, how many cases there were on each day and in each release, the numbers of the newest runs, and how many runs the agent had. A name that holds five words in a row of a case, a number of it, a name, an address or a link is thrown away, whatever the model says. The model is asked once more for other words, and when these say something of a case too, the group gets a name that the program makes. In the record of the area stands who looked, and what it cost: `improve.looked`.
+
+## It begins by itself
+
+On the step **Tests** of a project, behind "What goes wrong most", stand "Looks that begin by themselves": each agent of the project in each area that lets its work be used. All of them are off until somebody who may change the project turns one on, and says:
+
+| | What you can say | Without a word from you |
+| --- | --- | --- |
+| How often | Every hour, day or week, after so many new low scores, or both, whichever comes first | Every day, or after 20 |
+| At most | An amount for a month, for the looks and the changes together | 20 US dollars |
+| A change is tried by itself for | Findings that are critical, critical or high, medium and worse, all, or none | Critical or high |
+
+- **The first look begins within a minute** after you turn it on. Later ones begin at the full hour, at midnight, or on Monday at midnight, by the clock of whoever set it first. The page names it.
+- **A look takes what is new since the last one.** What it has read before costs nothing again. When nothing is new, no model is asked: the look is one question to the database of the Runtime.
+- **It takes longer than the rhythm:** one time is left out, and the next look takes what came in between. The same when the Runtime was away for a day.
+- **The money of the month.** One look may cost a quarter of it, and one change half. When it is used up, looks and changes stop, and the page says so. Nothing else stops: the agents work, and you can still look and propose with the buttons. On the first day of the next month it goes on.
+- **It is one order after another.** For a project one look and for an agent one change are under way at a time, and at most five orders of this kind for a Runtime, so that those of people have room.
+- **It fails:** the page says why. A Runtime that is away or busy is asked again after 15 minutes, anything else after an hour. A change that no Runtime took is tried three times.
+
+### A finding
+
+Each group of such a look, and of one that you begin with the button, is a **finding** in Studio, under **Findings** on the first page. The same mistake next week is the same finding with more cases, and never a second one, also when the Runtime has deleted the first cases in the meantime. A mistake that was there only once is no finding, unless a judge calls it critical or high.
+
+A finding has a sentence, a kind, its first and last time, its share of all runs, the numbers of its newest five runs with the way to them in the Console, and a **severity**. A program alone works it out, so the same numbers always give the same word:
+
+| What it is | Points |
+| --- | --- |
+| The tone, too slow, too expensive | 1 |
+| Every other kind | 2 |
+| Money: in one of these runs an amount was asked for or moved. Not for the three of the first line | 1 more |
+| More each day: at least three cases in the last three days, and more than one and a half times as many as in the three days before | 1 more |
+| In many runs: at least three cases, and one of ten runs or more | 1 more |
+| Only one or two cases | 1 less |
+
+Up to 1 is low, 2 is medium, 3 and 4 are high, and 5 is critical. When a [judge](quality.md) has called one of the cases worse than that, the word of the judge counts. The page always says why it is so.
+
+| State | What it means |
+| --- | --- |
+| New | Nobody who may change the project has opened it |
+| Seen | Somebody has. This says itself |
+| Being worked on | A proposal waits for a person, or somebody says "I look after it" |
+| Repaired | You took a change over, or you say in which version it is repaired, or that it was repaired somewhere else, such as in a document |
+| Does not matter | You say so, and why. It is left alone, and nothing is tried for it by itself |
+| Back again | It was repaired and is there again, or it did not matter and is more or worse now |
+
+- **What is repaired is watched.** An older release may go on doing it: that is no surprise. When a release that is made of a version with the repair does it too, or one that nobody knew then, the same finding is open again, with all of its history. Repaired somewhere else, the next new case opens it.
+- **What does not matter** opens again when there are twice as many cases and at least five more, or when its severity is higher than it was then.
+- **The history** says what the looks found and what people did, the oldest first: opened, how bad and why, seen, proposed, taken over, refused with the reason, repaired, back again.
+- **A change that was tried for it by itself** stands on its page as every other one does, with "Proposal, tried by itself" and "waits for a person". Two people can do something at once: the second one is told, and nothing is overwritten.
+- **Something that a text cannot repair:** a document, a rule or a tool is missing, or a system fails. Then the finding says what is needed, where, and to whom it goes: the owner of the entry in the project, or whoever answers for the agent.
+
+Findings, their words and their history stay as long as the project, the newest 2,000 of it. Everything on these pages has a [route for programs](studio-for-programs.md) with the same rights: `GET …/studio/findings`, `GET …/improve/findings/:findingId`, `POST …/state`, `GET` and `PUT …/improve/watches`.
 
 ## A proposed change
 
@@ -51,7 +106,9 @@ A proposal names what it changes, and a program lays it over the newest version.
 | Add an example to the instructions | |
 | Tell the agent about an object or a rule that the package has | |
 | Raise how many calls of models or tools one step may make, or how long an answer may be | Twice what it is |
-| Say that a document, a rule or an answer of a system is missing | It changes nothing: a person has to write it |
+| Say better what a tool of the agent is for: the model reads there when to take it. Whoever answers for the entry approves it again | 1,500 characters |
+| Let a search in documents compare by words, by meaning or by both, or give more parts. Which documents it may find stays as it is | Twice as many parts |
+| Say that a document, a rule, a tool or an answer of a system is missing, and where | It changes nothing: a person has to write it |
 
 It cannot touch a right, a policy, an approval, an amount, an address, a connection, a model, a judge or a test. Five edits at most stand in one proposal.
 
@@ -109,11 +166,17 @@ With fewer than three cases the page says that a change can look better by chanc
 - **A [lock](project-locks.md)** on the file of the agent refuses to take a change over. Looking and trying goes on.
 - What people do here stands in the [audit log](../cloud/audit-log.md): `studio.runtime.ordered`, `studio.improvement.taken`, `studio.improvement.refused`, `studio.improvement.allowed`.
 
+### From a round of judging
+
+Somebody [had runs judged](quality.md#judge-the-runs-that-you-choose) and marks were low. **Start the improvement with them** on the page of the round opens this step for the project of the package. The look there finds the low marks of the round beside everything else that went wrong. Without a connected Studio, or when the area does not let its work be used, the page of the round says which of the two is missing. A person without a project of the package is told so by Studio.
+
 ## What you may run into
 
 | You see | What helps |
 | --- | --- |
 | `not_allowed`: the area does not let its work be used | Set `improvesIn` in the area with the real work |
+| The look that begins by itself does not begin | The card says why: the money of the month is used up, the Runtime is away or too old, the area does not allow it any more, or the project has no package name |
+| A finding is "Back again" though you repaired it | Its history names the release. Was it released with the version that has the repair? If the mistake was repaired outside, say "Somewhere else" |
 | No group, though people complain | Nobody has written it down: [marks](quality.md) and judges are what it reads |
 | Many cases that nobody can read | Whoever marked them wrote no reason, their data was deleted, or a [rule of the area](content-checks.md) keeps them from a model |
 | "Nothing that a proposal may do would help" | Read the cause of the group. For a missing document or rule, a person has to write it |
@@ -137,6 +200,8 @@ What these models get wrong: a small part of the ways that they write is left ou
 
 ## For developers
 
+- `packages/agent-spec/src/improve/findings.ts` makes findings out of a report: the severity, what is the same, and what is back. It is a program without a database, a clock or a model.
+- `apps/platform-api/src/studio/improve/looking.ts` is the job that looks around once a minute, `watches.ts` is what people set, and `findings.ts` what they say. `apps/web/src/studio/findings` are the pages, with their browser tests in `apps/web/e2e/studio/findings.e2e.ts`.
 - `packages/agent-spec/src/improve`: the edits and how they are laid over a package, what Studio asks for and what comes back, and the comparison of both sides, which the page counts with too.
 - `packages/agent-runtime/src/improve`: the groups (`groups.ts`), what may leave (`safe-text.ts`), the cases (`cases.ts`), the ways (`writer.ts`), the tries (`try.ts`) and whether the mistake is still there (`mistake.ts`). `apps/agent-runtime/src/studio-improving.ts` takes the orders of Studio.
 - `apps/agent-runtime/src/__tests__/improve-world.ts` is an area in which agents make four mistakes that were planted, and one that no text repairs. `studio-improving.integration.ts` has each of them repaired, `studio-improving-talks.integration.ts` has an agent that people talk with, `studio-improving-bounds.integration.ts` tries what an improvement may not do, and `studio-improving-killed.integration.ts` kills the program in the middle (`KILLS=50 AWAY_MS=30000`).

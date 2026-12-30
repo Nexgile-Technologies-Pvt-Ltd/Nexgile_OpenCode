@@ -775,6 +775,9 @@ describe('the registry', () => {
       'specs.features.numbers': 'specs.full_depth',
       // BIG-2: the pages that an agent wrote and that wait for a person
       ...Object.fromEntries(['ofChat', 'ofRun', 'get'].map((id) => [`specs.pagesToTake.${id}`, 'specs.full_depth'])),
+      // SOU-2: the flags of a page that an agent proposes, and deciding one (the comments they become are there without)
+      'specs.flags.proposed': 'specs.full_depth',
+      'specs.flags.decide': 'specs.full_depth',
       // SWI-1: answering an offer (nothing is offered while it is off, and reading says so)
       'specs.automations.answerOffer': 'specs.full_depth',
       'specs.automations.tryOffer': 'specs.full_depth',

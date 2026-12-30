@@ -45,7 +45,8 @@ microseconds and never waits on the database.
 ([new-parts.md](../agents/new-parts.md#new-parts-of-an-organisation)). `standing(key, orgId)` says how a part stands before the
 organisation says anything: `on` (the steps above say on), `open` (`open` of the rules names the organisation, the environment or
 everybody), or `closed`. What the organisation chose is in `org_studio_parts` and counts only for what is not closed: a part that is
-`on` is off once they turned it off, and one that is `open` is on once they turned it on. So nothing that an organisation says opens what
+`on` is off once they turned it off, and one that is `open` is on once they turned it on. What an organisation began with
+([on from the start](../agents/new-parts.md#on-from-the-start)) stands there too (`from_start`), and is `on` for it without a rule. So nothing that an organisation says opens what
 Nexgile has closed, and `enabled: false` and `denyOrgs` always win. `holds(key, { orgId })` is for a rule that somebody made with a part,
 such as a lock: it holds while the part is on, and also once the organisation turned it off itself.
 

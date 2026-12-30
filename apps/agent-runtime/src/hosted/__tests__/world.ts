@@ -56,7 +56,7 @@ export const OWN_PART = `areas:
 export const specOf = (issuer: string | null, more: Partial<Spec> = {}): Spec => ({
   generation: 1, isPaused: false, address: ADDRESS, seed: SEED, encryptionKeys: [{ id: 'k1', key: KEY }], bucket: null,
   signIn: issuer === null ? null : { issuer, clientId: CLIENT.id, clientSecret: CLIENT.secret, groupsClaim: 'groups', scopes: ['openid', 'profile', 'email', 'groups', 'offline_access'] },
-  studio: { address: 'http://127.0.0.1:1', code: null, keys: [] }, settings: OWN_PART, secrets: {}, ...more,
+  studio: { address: 'http://127.0.0.1:1', code: null, keys: [] }, settings: OWN_PART, secrets: {}, copies: null, begin: { kind: 'new' }, use: 'work', signInBack: null, ...more,
 })
 
 export const go = (port: number, path: string, init: RequestInit & { cookie?: string } = {}): Promise<Response> => {

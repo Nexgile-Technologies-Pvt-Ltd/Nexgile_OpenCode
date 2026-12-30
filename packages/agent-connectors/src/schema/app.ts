@@ -31,7 +31,7 @@ const SettingSchema = z.strictObject({
   example: line(200),
   /** What the value has to look like. It stands in an address, so by default it is one part of the name of a host. */
   pattern: line(200).refine(isPattern, { error: 'This is no pattern.' }).optional(),
-  optional: z.literal(true).describe('Everything works without it, only the system tells nothing by itself. It can stand in "event" of a start, in "own_server", and beside a key or a program when there is another way to sign in: then whoever signs in like that needs it.').optional(),
+  optional: z.literal(true).describe('Everything works without it, only the system tells nothing by itself. It can stand in "event" of a start, in "own_server", in "own_tokens" and the address of such an interface, and beside a key or a program when there is another way to sign in: then whoever signs in like that needs it.').optional(),
 }).describe('Something that an administrator fills in, such as the name of the site.')
 
 /** How the secret of a connection is sent when it is a key. */
@@ -512,6 +512,19 @@ export const AppDescriptionSchema = z
       .describe('Those of the addresses where only files lie. The system gives a link to a file there, and the link holds the right to it: a function follows it, or sends a file to it with PUT, and nothing of our sign-in goes along. Such an address may begin with "*.", when the names of its hosts differ: "https://*.example.com".')
       .optional(),
     settings: z.record(FieldNameSchema, SettingSchema).optional(),
+    own_tokens: z
+      .record(
+        IdSchema,
+        z.strictObject({
+          docs: link.describe('Where the vendor says that this interface wants a token of its own.'),
+          scope: line(500).describe('With what the service of "sign_in" gives a token for this address: "https://${settings.site}.example.com/.default".'),
+          rights_begin: z.string().regex(/^[A-Z][A-Za-z]{1,29}:$/, { error: 'Write a word with a colon behind it, such as "SharePoint:".' }).describe('How "rights" writes the rights of this interface: "SharePoint:Sites.Selected".'),
+          asked_as: line(500).describe('What stands in place of that when a person is asked to agree: "https://${settings.site}.example.com/".'),
+          not_with: z.array(z.enum(['program', 'certificate'])).min(1).describe('Ways to sign in that this interface refuses.').optional(),
+        }),
+      )
+      .describe('Those of the addresses that do not take the token of "api": the vendor has two interfaces with one sign-in (Microsoft Graph and SharePoint). A setting that stands only here can be optional: without it, what needs this interface says so.')
+      .optional(),
     own_server: OwnServerSchema.optional(),
     headers: HeadersSchema
       .describe('What stands in every request, such as the version of the API: { Example-Version: "2" }. A request that says the same header itself counts.')
@@ -536,7 +549,7 @@ export const AppDescriptionSchema = z
       })
       .describe('For the few calls that a system has only in SOAP 1.1, with "as: soap". The rest of it speaks JSON.')
       .optional(),
-    pace: z.strictObject({ at_once: z.int().min(1).max(200).optional(), per_second: z.int().min(1).max(1_000).optional() }).describe('How fast the system lets us ask, when the settings say nothing else.').optional(),
+    pace: z.strictObject({ at_once: z.int().min(1).max(200).optional(), per_second: z.int().min(1).max(1_000).optional(), own_day: z.array(IdSchema).min(1).max(10).describe('The names in "addresses" whose calls the system counts for themselves, each with a limit of its own for the day. When that is used up, only they rest, and the others go on. Two names can have one address.').optional() }).describe('How fast the system lets us ask, when the settings say nothing else.').optional(),
     sign_in: z.strictObject({ key: KeySignInSchema.optional(), channel: z.literal(true).describe('The bot with which people talk in a channel of the area signs in with such a key too, so one account can serve both. The channel has the id of this system.').optional(), consent: ConsentSchema.optional(), program: ProgramSignInSchema.optional(), certificate: CertificateSignInSchema.optional(), service_account: ServiceAccountSchema.optional() }).refine((value) => Object.keys(value).length > 0, { error: 'Say how somebody signs in: "key", "consent", "program", "certificate" or "service_account".' }),
     rights: z.record(line(500), RightSchema),
     acts_for: ActsForSchema.optional(),
@@ -740,7 +753,7 @@ function appProblems(app: z.infer<typeof AppDescriptionSchema>, ctx: Report): vo
     for (const [root = '', name = ''] of referencesIn(one)) {
       if (root !== 'settings') continue
       if (!Object.hasOwn(app.settings ?? {}, name)) say(path, `"settings" has no field "${name}".`)
-      else if (app.settings![name]!.optional && !mayBeMissing) say(path, `The setting "${name}" can be missing, so it can stand nowhere but in "event" of a start, or beside a key or a program when there is another way to sign in.`)
+      else if (app.settings![name]!.optional && !mayBeMissing) say(path, `The setting "${name}" can be missing, so it can stand nowhere but in "event" of a start, in "own_tokens" and the address of such an interface, or beside a key or a program when there is another way to sign in.`)
     }
   }
   const startIsRight = (path: Array<string | number>, start: StartDescription) => {
@@ -760,6 +773,7 @@ function appProblems(app: z.infer<typeof AppDescriptionSchema>, ctx: Report): vo
   }
   if (app.account.is_setting !== undefined) requests(['account', 'is_setting'], `\${settings.${app.account.is_setting}}`)
   if (app.fields_of) rights(['fields_of'], app.fields_of.right)
+  for (const name of app.pace?.own_day ?? []) if (!Object.hasOwn(app.addresses, name)) say(['pace', 'own_day'], `"addresses" has no "${name}".`)
   if (app.parts) {
     const named = new Set(Object.values(app.actions).map(({ part }) => part))
     for (const id of Object.keys(app.parts)) if (!named.has(id)) say(['parts', id], 'No action stands under it.')
@@ -848,11 +862,20 @@ function appProblems(app: z.infer<typeof AppDescriptionSchema>, ctx: Report): vo
   if (isItself !== undefined && !app.sign_in.program && !app.sign_in.certificate) say(['account', 'of_program'], 'No program signs in here.')
   if (Object.values(app.rights).some(({ of_program: name }) => name !== undefined) && !app.sign_in.program && !app.sign_in.certificate && !app.sign_in.channel) say(['rights'], 'No program signs in here, so no right has a name for one.')
   for (const [name, { includes = [] }] of Object.entries(app.rights)) for (const one of includes) if (!Object.hasOwn(app.rights, one) || one === name) say(['rights', name], `There is no other right "${one}".`)
-  requests(['addresses'], app.addresses)
+  // an interface with a token of its own can be left out, so its address can stand on a setting that nobody has filled in
+  const isOfOwn = (name: string): boolean => Object.hasOwn(app.own_tokens ?? {}, name)
+  for (const [name, at] of Object.entries(app.addresses)) requests(['addresses', name], at, isOfOwn(name))
   for (const [name, at] of Object.entries(app.addresses)) if (at.includes('*') && !(app.stores?.includes(name) && ANY_HOST.test(at))) say(['addresses', name], 'Only an address among "stores" can begin with "*.", followed by a name of its own such as "files.example.com".')
   const asKey = app.sign_in.key?.as
   const { in_address: inAddress } = (typeof asKey === 'object' && 'header' in asKey ? asKey : {}) as { in_address?: { at: string[] } }
   for (const one of inAddress?.at ?? []) if (!Object.hasOwn(app.addresses, one) || app.stores?.includes(one)) say(['sign_in', 'key', 'as', 'in_address', 'at'], Object.hasOwn(app.addresses, one) ? `The place for files "${one}" takes no sign-in.` : `"addresses" has no "${one}".`)
+  for (const [name, { rights_begin: begin }] of Object.entries(app.own_tokens ?? {})) {
+    const at = ['own_tokens', name]
+    if (name === 'api' || !Object.hasOwn(app.addresses, name) || app.stores?.includes(name)) say(at, name === 'api' ? 'The address "api" is the one whose token the others do not take.' : Object.hasOwn(app.addresses, name) ? `The place for files "${name}" takes no sign-in.` : `"addresses" has no "${name}".`)
+    if (!app.sign_in.consent && !app.sign_in.certificate && !app.sign_in.program) say(at, 'A token of its own needs a service that gives one: "consent", "program" or "certificate".')
+    if (!Object.keys(app.rights).some((right) => right.startsWith(begin))) say([...at, 'rights_begin'], `No right begins with "${begin}".`)
+  }
+  requests(['own_tokens'], app.own_tokens, true)
   for (const one of app.stores ?? []) if (one === 'api' || !Object.hasOwn(app.addresses, one)) say(['stores'], one === 'api' ? 'The address "api" takes our sign-in, so no store is there.' : `"addresses" has no "${one}".`)
   requests(['rights_page'], app.rights_page)
   const { key, program: { extra, ...program } = {}, ...others } = app.sign_in

@@ -7,6 +7,8 @@ import type { StudioLinkOrder } from '@nexgile/agent-spec/studio-link'
 import type { OrgTx } from '@nexgile/db'
 import { packEncrypted, unpackEncrypted, type DecryptForOrg, type EncryptForOrg } from '../../notifications/email-data.ts'
 import type { OrderKeeper } from '../runtimes/orders.ts'
+import { changeEnded, type FindingsEnv, takeLook } from './findings.ts'
+import type { FindingPlace } from './findings-store.ts'
 import { STATE_LABEL } from './store.ts'
 
 /** The order is held for the answer that may come in this moment. An older message can arrive after a newer one, and what was spent never becomes less. */
@@ -39,23 +41,30 @@ export async function improvingGoesOn<O extends Extract<StudioLinkOrder, { do: '
 
 const UNREADABLE = { failed: 'could_not_run', message: 'The Runtime sent something about the end that Studio cannot read.' } as const
 
-export const groupsKeeper: OrderKeeper = async (tx, { id }, answer) => {
+/** What a look has found changes the findings of the place, in the same transaction: when it is told twice, only the first time counts. */
+export const groupsKeeper = (env: FindingsEnv): OrderKeeper => async (tx, { id }, answer) => {
   if ('failed' in answer) return answer
   const { success, data } = GroupsReportSchema.safeParse(answer.result)
   if (!success) return UNREADABLE
-  await tx.named('studio.improve.look_end')`update studio_wrong_looks set cost_usd = greatest(cost_usd, ${data.costUsd}::numeric) where org_id = ${tx.orgId} and id = ${id}`
+  const [look] = await tx.named('studio.improve.look_end')<FindingPlace & { timeZone: string }>`
+    update studio_wrong_looks w set cost_usd = greatest(cost_usd, ${data.costUsd}::numeric), ended = ${data.end} from studio_runtime_orders o where w.org_id = ${tx.orgId} and w.id = ${id} and o.org_id = w.org_id and o.id = w.id
+    returning w.project_id as "projectId", o.runtime_id as "runtimeId", w.area, coalesce((select s.time_zone from studio_agent_watches s where s.org_id = w.org_id and s.id = w.watch_id), 'UTC') as "timeZone"`
+  if (look) await takeLook(env, tx, look, data)
   return { result: data }
 }
 
 /** The answer of the order has everything that was tried from now on. */
-export const improveKeeper: OrderKeeper = async (tx, { id }, answer) => {
+export const improveKeeper = (env: FindingsEnv): OrderKeeper => async (tx, { id }, answer) => {
   if ('failed' in answer) return answer
   const { success, data } = ImproveReportSchema.safeParse(answer.result)
   if (!success) return UNREADABLE
   const { end, state } = data
   // where something is missing, there is nothing to compare
-  const isMissing = state.best !== null && state.ways?.[state.best]?.edits === null
-  await tx.named('studio.improve.change_end')`
-    update studio_improvements set ended = ${end}, verdict = ${isMissing ? 'missing' : compareChange(state).verdict}, state_encrypted = null, cost_usd = greatest(cost_usd, ${state.spentUsd}::numeric) where org_id = ${tx.orgId} and id = ${id}`
+  const way = state.best === null ? null : (state.ways?.[state.best] ?? null)
+  const verdict = way !== null && way.edits === null ? 'missing' : compareChange(state).verdict
+  const [change] = await tx.named('studio.improve.change_end')<FindingPlace & { groupId: string }>`
+    update studio_improvements w set ended = ${end}, verdict = ${verdict}, state_encrypted = null, cost_usd = greatest(cost_usd, ${state.spentUsd}::numeric)
+    from studio_runtime_orders o where w.org_id = ${tx.orgId} and w.id = ${id} and o.org_id = w.org_id and o.id = w.id returning w.project_id as "projectId", o.runtime_id as "runtimeId", w.area, w.group_id as "groupId"`
+  if (change) await changeEnded(env, tx, change, change.groupId, id, way === null || verdict === 'same' || verdict === 'worse' ? null : { needs: way.missing })
   return { result: data }
 }

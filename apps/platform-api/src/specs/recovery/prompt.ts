@@ -127,9 +127,11 @@ function areaLines(p: AreaPrompt): string[] {
   const { branch } = p
   return [
     ...(branch ? BRANCH_STEPS : AREA_STEPS),
-    p.questions
-      ? '- Once every document is proposed, ask what the code does not answer (step 8) with one ask_questions call, at the very end: at most 8 questions, each naming its document. Ask nothing when nothing is open. There are no comments here.'
-      : '- What the code does not answer (step 8) goes at the end of your answer as a list, each with its document. There are no comments here.',
+    p.sources
+      ? `- What the code does not answer (step 8) is a flag at its line, as said below.${p.questions ? ' Only what belongs to no line is asked with one ask_questions call at the very end, at most 3 questions, each naming its document. Ask nothing when nothing is open.' : ' What belongs to no line goes at the end of your answer.'} There are no comments here.`
+      : p.questions
+        ? '- Once every document is proposed, ask what the code does not answer (step 8) with one ask_questions call, at the very end: at most 8 questions, each naming its document. Ask nothing when nothing is open. There are no comments here.'
+        : '- What the code does not answer (step 8) goes at the end of your answer as a list, each with its document. There are no comments here.',
     `- These tools are there and no others, whatever is named above: propose_document (feature and system_design), read_skill, list_skills${p.onDemand ? ', open_repository' : ''}${p.questions ? ', ask_questions' : ''}, the search and file tools, report_security_finding${p.sources && hasSources(p.sources) ? `, ${sourceTools(p.sources).join(', ')}` : ''}, and, when they are in your list, the tools of the code graph (nxgraph_explore, nxgraph_callers, nxgraph_callees, nxgraph_impact) and code_history.`,
     branch
       ? '- Ask the code graph as steps 5 and 7 say, before you write what else changes the data of a feature. Say that there is no code graph only when a tool answered so.'

@@ -33,6 +33,7 @@ import {
   type WorkItemBefore,
   type WorkItemDetail,
   type WorkItemGroupField,
+  type WorkItemGroups,
   type WorkItemListItem,
   type WorkItemQueryField,
   type WorkItemQueryPage,
@@ -56,6 +57,8 @@ export const TABLE_PAGE = WORK_ITEM_QUERY_LIMITS.pageMax
 export const WRITE_TIMEOUT_MS = 10_000
 /** Sections read on a first look; the others start when their rows scroll into view. */
 export const FIRST_SECTIONS = 4
+/** So many rows fill a window: a list By phase opens with them, and the groups under them follow. */
+export const FILLS_A_WINDOW = 30
 
 /** Where the rows come from: a project's items, or (no project) the person's "My work". */
 export interface TableScope {
@@ -82,6 +85,8 @@ export interface TableStoreOptions {
   readAll?: boolean
   /** Whether the held item keeps its place while its values belong elsewhere (yes; a card of the board goes to its new column). */
   keepsPlace?: boolean
+  /** The groups By phase of every item that is not filtered, when the page asked for them before it was drawn. Taken once, by the first read. */
+  phaseGroups?: () => Promise<WorkItemGroups | null> | null
 }
 
 /** The most pages `readAll` reads of one section (10,000 items of 200). */
@@ -182,6 +187,8 @@ export class TableStore {
   confirmDone: ConfirmDone | null = null
   /** WRK-3: it is asked for lines of Done when without a test, or with a failed one, too. */
   asksForLines = false
+  /** The first read began. */
+  private hasRead = false
   /** WRK-4: the order in which the sections read their first rows (none: as the groups are ordered). */
   readingOrder: ((sections: readonly Section[]) => Section[]) | null = null
   /** The bulk edit saved last, as long as it can be taken back: what gives each item back what it had, and the version it got. */
@@ -269,15 +276,19 @@ export class TableStore {
     const mine = ++this.round
     this.isReadingAll = true
     this.changedMeanwhile.clear()
+    // only the first read takes them: later the items may have changed
+    const ahead = this.hasRead ? null : this.opts.phaseGroups?.()
+    this.hasRead = true
     try {
       let sections: Section[]
       let total: number | null = null
       let truncated = false
       if (q.group && this.scope.projectId) {
-        const g = await this.client.call('specs.workItems.groups', {
+        const isPlain = q.group === 'phase' && !q.extra && Object.keys(q.filters).length === 0
+        const g = (isPlain && (await ahead)) || (await this.client.call('specs.workItems.groups', {
           params: { orgId: this.scope.orgId, projectId: this.scope.projectId },
           query: withTimeZone({ ...q.filters, ...(q.extra ?? {}), groupBy: q.group }) as never,
-        })
+        }))
         if (mine !== this.round) return
         sections = sectionsOfGroups(g.groups, [], this.collapsed)
         total = g.total
@@ -286,7 +297,16 @@ export class TableStore {
         sections = [emptySection()]
       }
       const first = (this.readingOrder?.(sections) ?? sections).filter((s) => !s.collapsed && !s.complete).slice(0, this.opts.firstSections ?? FIRST_SECTIONS)
-      const pages = await Promise.all(first.map((s) => this.list(q, s, null)))
+      const reads = first.map((s) => this.list(q, s, null))
+      const all = Promise.all(reads)
+      if (this.readingOrder && this.state.status === 'loading' && first.length > 1) {
+        // one that fails is told below, or by its own group
+        all.catch(() => undefined)
+        const top = await reads[0]!
+        if (mine !== this.round) return
+        if (top.items.length >= FILLS_A_WINDOW && this.held === null) return await this.openWith(q, sections, first, reads, { total, truncated })
+      }
+      const pages = await all
       if (mine !== this.round) return
       const read = new Map(first.map((s, i) => [s.id, pages[i]!]))
       // the folded sections as they are now: a fold or an opening while the pages were read is kept (WI-4's columns of
@@ -304,10 +324,34 @@ export class TableStore {
     } catch (error) {
       if (mine !== this.round) return
       this.isReadingAll = false
-      // a quiet read again that fails keeps the rows shown
-      if (this.state.status === 'ready') return
+      // a quiet read again that fails keeps the rows shown; a group whose rows were still on their way can be asked for again
+      if (this.state.status === 'ready') return this.setSections((all) => (all.some((s) => s.status === 'loading') ? all.map((s) => (s.status === 'loading' ? { ...s, status: 'error', error } : s)) : all))
       this.set({ status: 'error', error })
     }
+  }
+
+  /** A list that is opened shows its first group as soon as it is there. The groups after it stand under it, out of sight, and come together. */
+  private async openWith(q: TableQuery, sections: readonly Section[], first: readonly Section[], reads: readonly Promise<WorkItemQueryPage>[], counts: Pick<TableSnapshot, 'total' | 'truncated'>): Promise<void> {
+    const mine = this.round
+    const place = new Map(first.map((s, i) => [s.id, i]))
+    const filled = (s: Section, page: WorkItemQueryPage) => withPage(s, page.items, page.nextCursor, (item) => keptInSection(item, q.filters, q.group, s))
+    const top = await reads[0]!
+    this.set({
+      ...counts, status: 'ready', error: null, stray: null, cutOff: false,
+      sections: sections.map((s) => {
+        const now = { ...s, collapsed: this.collapsed.has(s.id) }
+        return place.get(s.id) === 0 ? filled(now, top) : place.has(s.id) ? { ...now, status: 'loading' as const } : now
+      }),
+    })
+    const rest = await Promise.allSettled(reads)
+    if (mine !== this.round) return
+    this.isReadingAll = false
+    this.setSections((all) => all.map((s) => {
+      const answer = rest[place.get(s.id) ?? 0]!
+      if (!place.get(s.id)) return s
+      return answer.status === 'fulfilled' ? filled(s, answer.value) : { ...s, status: 'error', error: answer.reason }
+    }))
+    this.recheckMeanwhile()
   }
 
   /** `readAll`: the pages after the first of each open section, one section after another. */

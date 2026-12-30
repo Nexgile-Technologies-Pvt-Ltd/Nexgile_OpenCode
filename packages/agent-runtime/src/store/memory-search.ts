@@ -3,6 +3,7 @@
  * the area. `read_by` in `agent_memory_state` says how far an entry is. What an agent does not read any more is in no answer, also while its rows
  * are still there. What of it answers a question is decided in `../agent-memory`.
  */
+import { originColumns } from './agent-memory.ts'
 import { all, one, partOf, sqlOf, type AreaTx } from './internal.ts'
 import type { MemoryEntryKey, MemoryEntryListed } from './memory-seen.ts'
 import { byTheIndex, COMPARED_ONE_BY_ONE, comparedWith, numbersOf, sized, TAKEN_AT_LEAST } from './vectors.ts'
@@ -13,10 +14,22 @@ export interface MemoryToRead extends MemoryEntryKey {
   text: string
 }
 
-/** Of which agent. Null: of every one. */
+/** Of which agent. Null: of every one. Both empty: what programs have written. */
 export interface MemoryOfAgent {
   package: string | null
   agent: string | null
+  /** Only of memories about one of these fields. Empty text: those of all cases of the area. */
+  fields?: readonly string[] | null
+  /** Only of these memories. */
+  memories?: readonly string[] | null
+}
+
+/** For `agent_memory_state s`. */
+const ofOwners = (tx: AreaTx, { fields = null, memories = null }: Pick<MemoryOfAgent, 'fields' | 'memories'>) => {
+  const [some, these] = [fields && JSON.stringify(fields), memories && JSON.stringify(memories)]
+  return partOf(tx)`
+    and (${these}::text is null or s.memory_id in (select jsonb_array_elements_text(${these}::text::jsonb)))
+    and (${some}::text is null or exists (select from agent_memories o where o.area_id = s.area_id and o.id = s.memory_id and o.field in (select jsonb_array_elements_text(${some}::text::jsonb))))`
 }
 
 /** The area as a word: each search for a word names it too. No text gets it, because the program cuts words at signs. */
@@ -87,10 +100,10 @@ export async function vectorsOfMemory(tx: AreaTx, memoryId: string, model: strin
 }
 
 /** How many entries agents still read, of all or of one agent, and how many of them have a vector of this model or will never have one. */
-export async function countMemoryRead(tx: AreaTx, model: string | null, { package: name, agent }: MemoryOfAgent, now: Date): Promise<{ entries: number; read: number }> {
+export async function countMemoryRead(tx: AreaTx, model: string | null, { package: name, agent, ...owners }: MemoryOfAgent, now: Date): Promise<{ entries: number; read: number }> {
   return one(await sqlOf(tx)<{ entries: number; read: number }>`
-    select count(*)::int as entries, (count(*) filter (where read_by = ${model}))::int as read from agent_memory_state
-    where area_id = ${tx.area} and until > ${now} and deletion_id is null and (${name}::text is null or package = ${name}) and (${agent}::text is null or agent = ${agent})`)!
+    select count(*)::int as entries, (count(*) filter (where read_by = ${model}))::int as read from agent_memory_state s
+    where s.area_id = ${tx.area} and s.until > ${now} and s.deletion_id is null and (${name}::text is null or s.package = ${name}) and (${agent}::text is null or s.agent = ${agent}) ${ofOwners(tx, owners)}`)!
 }
 
 export interface NearMemory extends MemoryEntryKey {
@@ -99,12 +112,12 @@ export interface NearMemory extends MemoryEntryKey {
 }
 
 /** `entries`: how many there are to compare, as `countMemoryRead` has counted them. Only with pgvector; without it, `readMemoryVectors` gives them all. */
-export async function nearestMemory(tx: AreaTx, { model, vector, most, entries, now, package: name, agent }: MemoryOfAgent & { model: string; vector: ArrayLike<number>; most: number; entries: number; now: Date }): Promise<NearMemory[]> {
+export async function nearestMemory(tx: AreaTx, { model, vector, most, entries, now, package: name, agent, ...owners }: MemoryOfAgent & { model: string; vector: ArrayLike<number>; most: number; entries: number; now: Date }): Promise<NearMemory[]> {
   const [sql, part] = [sqlOf(tx), partOf(tx)]
   const { distance, isOfSize } = comparedWith(tx, vector)
   const from = part`
     from agent_memory_search v join agent_memory_state s on s.area_id = v.area_id and s.memory_id = v.memory_id and s.number = v.number and s.version = v.version
-    where v.area_id = ${tx.area} and v.model = ${model} and ${isOfSize} and s.deletion_id is null and s.until > ${now} and (${name}::text is null or s.package = ${name}) and (${agent}::text is null or s.agent = ${agent})`
+    where v.area_id = ${tx.area} and v.model = ${model} and ${isOfSize} and s.deletion_id is null and s.until > ${now} and (${name}::text is null or s.package = ${name}) and (${agent}::text is null or s.agent = ${agent}) ${ofOwners(tx, owners)}`
   if (entries <= COMPARED_ONE_BY_ONE)
     return all(await sql<NearMemory>`
       with near as materialized (select v.memory_id, v.number, ${distance} as distance ${from})
@@ -115,22 +128,23 @@ export async function nearestMemory(tx: AreaTx, { model, vector, most, entries, 
 }
 
 /** The vectors of the area by this model, for a program that compares them itself: `most` after `after`. */
-export async function readMemoryVectors(tx: AreaTx, { model, after, most, now, package: name, agent }: MemoryOfAgent & { model: string; after: MemoryEntryKey | null; most: number; now: Date }): Promise<Array<MemoryEntryKey & { embedding: Float32Array }>> {
+export async function readMemoryVectors(tx: AreaTx, { model, after, most, now, package: name, agent, ...owners }: MemoryOfAgent & { model: string; after: MemoryEntryKey | null; most: number; now: Date }): Promise<Array<MemoryEntryKey & { embedding: Float32Array }>> {
   const rows = await sqlOf(tx)<MemoryEntryKey & { embedding: Uint8Array }>`
     select v.memory_id as memory, v.number, array_send(v.embedding) as embedding
     from agent_memory_search v join agent_memory_state s on s.area_id = v.area_id and s.memory_id = v.memory_id and s.number = v.number and s.version = v.version
     where v.area_id = ${tx.area} and v.model = ${model} and v.embedding is not null and s.deletion_id is null and s.until > ${now}
-      and (${name}::text is null or s.package = ${name}) and (${agent}::text is null or s.agent = ${agent})
+      and (${name}::text is null or s.package = ${name}) and (${agent}::text is null or s.agent = ${agent}) ${ofOwners(tx, owners)}
       and (${after?.memory ?? null}::text is null or (v.memory_id, v.number) > (${after?.memory ?? null}::text, ${after?.number ?? 0}::int))
     order by v.memory_id, v.number limit ${most}`
   return all(rows).map(({ embedding, ...key }) => ({ ...key, embedding: numbersOf(embedding) }))
 }
 
 /** `asked`: searches for the index of words, each for one word or for several together. At most `most` entries for each. `number` counts them from 1. */
-export async function memoryWithWords(tx: AreaTx, { asked, most, now, package: name, agent }: MemoryOfAgent & { asked: readonly string[]; most: number; now: Date }): Promise<Array<MemoryEntryKey & { asked: number }>> {
+export async function memoryWithWords(tx: AreaTx, { asked, most, now, package: name, agent, ...owners }: MemoryOfAgent & { asked: readonly string[]; most: number; now: Date }): Promise<Array<MemoryEntryKey & { asked: number }>> {
   const words = JSON.stringify(asked.map((one) => `${quoted(areaWord(tx.area))} & (${one})`))
   return all(await sqlOf(tx)<MemoryEntryKey & { asked: number }>`
-    select asked, memory_id as memory, number from memory_with_words(array(select jsonb_array_elements_text(${words}::text::jsonb)), ${most}::int, ${now}::timestamptz, ${name}::text, ${agent}::text)`)
+    select s.asked, s.memory_id as memory, s.number from (select ${tx.area}::text as area_id, w.* from memory_with_words(array(select jsonb_array_elements_text(${words}::text::jsonb)), ${most}::int, ${now}::timestamptz, ${name}::text, ${agent}::text) w) s
+    where true ${ofOwners(tx, owners)}`)
 }
 
 /** These entries as people see them, in any order. What agents do not read any more is not among them. */
@@ -138,7 +152,7 @@ export async function readMemoryEntries(tx: AreaTx, keys: readonly MemoryEntryKe
   if (keys.length === 0) return []
   return all(await sqlOf(tx)<MemoryEntryListed>`
     select m.id, m.package, m.agent, nullif(m.field, '') as field, m.subject, s.number, s.version, e.text, e.person, e.run_id as "runId", c.key as "caseKey",
-      s.changed_at as at, s.until, s.used_at as "usedAt", s.idle_since as "idleSince", memory_is_held(s.area_id, s.memory_id, s.number) as "isHeld"
+      s.changed_at as at, s.until, s.used_at as "usedAt", s.idle_since as "idleSince", memory_is_held(s.area_id, s.memory_id, s.number) as "isHeld", ${originColumns(tx)}
     from (select distinct memory, number from jsonb_to_recordset(${JSON.stringify(keys)}::text::jsonb) as k (memory text, number int)) k
       join agent_memory_state s on s.area_id = ${tx.area} and s.memory_id = k.memory and s.number = k.number
       join agent_memories m on m.area_id = s.area_id and m.id = s.memory_id

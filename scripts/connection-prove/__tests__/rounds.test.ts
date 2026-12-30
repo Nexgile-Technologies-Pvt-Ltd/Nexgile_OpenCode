@@ -11,6 +11,8 @@ import { copyWorld } from './copies-world.ts'
 const STAYS: Readonly<Record<string, readonly string[]>> = {
   // Apollo lets no program delete what is saved, and a credit that was used does not come back
   apollo: ['enrich-company', 'enrich-many', 'enrich-person', 'enrich-person', 'find-companies', 'make-account', 'make-contact', 'make-deal', 'make-task', 'write-down-call'],
+  // a message is there for whoever got it
+  x: ['write-message'],
   // only an administrator of Microsoft 365 deletes a chat or a team
   'microsoft-365': ['make-chat', 'make-team'],
   // a person has made them at the word of the check
@@ -21,9 +23,11 @@ const ONLY_ASKED: Readonly<Record<string, readonly string[]>> = {
   'sap-s4hana': ['purchase-order-changed'], github: ['workflow-run-failed'], 'github-server': ['workflow-run-failed'], dynamics: ['mail-came'], salesforce: ['mail-came'], stripe: ['refund-failed', 'dispute-opened'],
 }
 /** Microsoft lets a program neither open a workbook nor write in Teams: https://learn.microsoft.com/en-us/graph/api/resources/excel */
-const ONLY_A_PERSON = /cell|sheet|table|chart|row|column|calculate|named-ranges|notes-in-workbook|to-do|channel|chat|team|message|member|meeting|answers$|thread|reaction/
+const ONLY_A_PERSON = /^(find-in-site|list-recent-files)$|cell|sheet|table|chart|row|column|calculate|named-ranges|notes-in-workbook|to-do|channel|chat|team|message|member|meeting|answers$|thread|reaction/
+/** SharePoint's own interface takes a program only with a certificate, so the one with a secret tries none of these: https://learn.microsoft.com/en-us/sharepoint/dev/solution-guidance/security-apponly-azuread */
+const ONLY_WITH_CERTIFICATE = /thrown-away|bring-back-file|who-may-open|inherit|give-right|right-away|rights-back|below$|unpublish|in-list$|item-file|^(make|change|delete)-list$|put-list-back|list-column$|list-column-back|list-columns|list-item-came/
 /** The bot of Slack may not search. */
-const NOT_FOR: Readonly<Record<string, (name: string) => boolean>> = { slack: (name) => name === 'find-messages', 'microsoft-365-program': (name) => ONLY_A_PERSON.test(name) }
+const NOT_FOR: Readonly<Record<string, (name: string) => boolean>> = { slack: (name) => name === 'find-messages', 'microsoft-365-program': (name) => ONLY_A_PERSON.test(name) || ONLY_WITH_CERTIFICATE.test(name), 'microsoft-365-certificate': (name) => ONLY_A_PERSON.test(name) }
 
 /** What a check that only reads finds nothing for in the made-up account. */
 const NOT_THERE: Readonly<Record<string, readonly string[]>> = {

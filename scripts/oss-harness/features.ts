@@ -84,7 +84,7 @@ export const FEATURE_GROUPS: readonly FeatureGroup[] = [
     routes: [
       'specs.projects', 'specs.specs', 'specs.connections', 'specs.designMap', 'specs.contents', 'specs.document', 'specs.documentFiles', 'specs.documentMarks', 'specs.activity', 'specs.workflows', 'specs.collab', 'specs.events',
       'specs.suggestions', 'specs.projectDocs', 'specs.designDocs', 'specs.designCategories', 'specs.templates', 'specs.orgTemplates', 'specs.writingStandard', 'specs.requirementCases', 'specs.orgRequirementCases', 'specs.caseStates',
-      'specs.contracts', 'specs.terms', 'specs.orgTerms', 'specs.comments', 'specs.offers', 'specs.reviewWalk', 'specs.commentChecks', 'specs.versions', 'specs.attachments', 'specs.wordTemplate', 'specs.returnedFiles',
+      'specs.contracts', 'specs.terms', 'specs.orgTerms', 'specs.comments', 'specs.flags', 'specs.offers', 'specs.reviewWalk', 'specs.commentChecks', 'specs.versions', 'specs.attachments', 'specs.wordTemplate', 'specs.returnedFiles',
       'specs.checks', 'specs.traceability', 'specs.standards', 'activity',
     ],
     channels: ['specs'],

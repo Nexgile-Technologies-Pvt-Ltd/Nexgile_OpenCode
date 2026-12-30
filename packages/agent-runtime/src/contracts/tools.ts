@@ -110,7 +110,7 @@ export type AskReason = (typeof ASK_REASONS)[number]
 
 /** Why somebody whom an action names gets nothing of it, and what a person reads beside its text. As in the catalogue of ready connections. */
 export const LEFT_OUT_BECAUSE = ['wants_none', 'no_address', 'bounced', 'not_there', 'twice', 'not_allowed', 'closed', 'is_so_already', 'not_checked', 'in_another'] as const
-export const SHOWN_KINDS = ['belongs_to', 'written_down_at', 'from_template', 'with_files', 'takes', 'makes', 'goes_to', 'stands_in', 'seen_by', 'at', 'costs', 'left', 'into'] as const
+export const SHOWN_KINDS = ['belongs_to', 'written_down_at', 'from_template', 'with_files', 'keeps', 'takes', 'makes', 'goes_to', 'stands_in', 'seen_by', 'at', 'costs', 'left', 'into'] as const
 /**
  * What would come of an action, for the person who says yes to it: the finished text with its values, who gets it and who is left out, what it costs. The
  * system says it, and changes nothing for that.
@@ -125,6 +125,10 @@ export type ShownBefore = {
   records?: number
   leftOut?: Array<{ name: string; why: (typeof LEFT_OUT_BECAUSE)[number] }>
   facts?: Array<{ kind: (typeof SHOWN_KINDS)[number]; value: string }>
+  /** Of a change of rights: everybody who may open it before or after, those with a difference first. Null: nothing. */
+  rights?: Array<{ who: string; about?: string; before: string | null; after: string | null }>
+  /** Of a file: the version of now, and the one that people will see. */
+  versions?: Array<{ version: string; by: string | null; at: string | null; comment: string | null; isNow?: true }>
 }
 
 /** The code of an outcome when the system asks something back before it does the work. `asks` has it, when a person can answer. */

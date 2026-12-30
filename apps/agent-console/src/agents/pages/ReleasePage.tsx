@@ -297,6 +297,7 @@ function NotAsked({ area, release: { missingAsks: missing } }: { area: AreaOfMe;
   const { t, language } = useTexts()
   if (missing === null) return null
   const list = new Intl.ListFormat(language)
+  if (missing.designs.length > 0 && !missing.hasNoDomain && missing.domains.length + missing.kinds.length === 0) return <NoDesign area={area} designs={missing.designs} />
   return (
     <Notice title={t('agents.release.asks')}>
       {missing.isOff ? (
@@ -306,10 +307,26 @@ function NotAsked({ area, release: { missingAsks: missing } }: { area: AreaOfMe;
           {missing.hasNoDomain && <li>{t('agents.release.asks.noDomain')}</li>}
           {missing.domains.length > 0 && <li>{t('agents.release.asks.domains', { domains: list.format(missing.domains.map(visible)) })}</li>}
           {missing.kinds.length > 0 && <li>{t('agents.release.asks.kinds', { kinds: list.format(missing.kinds.map((kind) => t(`outside.kind.${kind}`))) })}</li>}
+          {missing.designs.length > 0 && <li>{t('agents.release.designs.names', { count: missing.designs.length, designs: list.format(missing.designs.map(visible)) })}</li>}
         </ul>
       )}
       <p>{t('agents.release.asks.more')}</p>
       {!missing.isOff && maySee({ needs: 'outside_rules.allow_domain' }, area.roles) && (
+        <Link to={areaPath(area.id, 'outside')} className="font-medium underline underline-offset-2">
+          {t('agents.release.asks.go')}
+        </Link>
+      )}
+    </Notice>
+  )
+}
+
+/** It may ask as it wants to, and only the look of its emails is another one. */
+function NoDesign({ area, designs }: { area: AreaOfMe; designs: readonly string[] }) {
+  const { t, language } = useTexts()
+  return (
+    <Notice title={t('agents.release.designs')}>
+      <p className="break-words">{t('agents.release.designs.names', { count: designs.length, designs: new Intl.ListFormat(language).format(designs.map(visible)) })}</p>
+      {maySee({ needs: 'mail_designs.get' }, area.roles) && (
         <Link to={areaPath(area.id, 'outside')} className="font-medium underline underline-offset-2">
           {t('agents.release.asks.go')}
         </Link>

@@ -111,6 +111,7 @@ import { registerCompareFeaturesKind, registerComparisonJobs } from './specs/com
 import { registerRecoveryJobs } from './specs/recovery/jobs.ts'
 import { recoveryPlanEnv, recoveryWorkEnv } from './specs/recovery/routes.ts'
 import { registerRecoveryWork } from './specs/recovery/work.ts'
+import { registerFlagsJob } from './specs/flags/job.ts'
 import { startWorkItemsGauge } from './specs/work-items/metrics.ts'
 import { registerWorkItemJobs, startWorkItems, workItemsEnv } from './specs/work-items/sync.ts'
 import { prSyncEnv, registerPrSyncJobs, repositoryIsBack, startPrSync } from './specs/github/pr-sync.ts'
@@ -158,7 +159,7 @@ import { configureHandoff, registerHandoffClaimCheck } from './handoff/service.t
 import { watchWaitingRuns } from './handoff/stories.ts'
 import { registerHandoffEventSink } from './handoff/sync.ts'
 import { registerAgentChatResolver } from './specs/agent-chat/handlers.ts'
-import { configureAgentChat, agentChatEnvOf } from './specs/agent-chat/env.ts'
+import { configureAgentChat, configuredAgentChatEnv, agentChatEnvOf } from './specs/agent-chat/env.ts'
 import { registerAgentChatTurnJobs, stopAgentChatTurns, withAgentChatTurns } from './specs/agent-chat/turns.ts'
 import { registerAgentChatWorkNoticeJob } from './specs/agent-chat/work-notice.ts'
 import { registerAgentChatDeletionStep, registerAgentChatExportPart, registerAgentChatJobs } from './specs/agent-chat/privacy.ts'
@@ -292,10 +293,13 @@ import { domainsEnv, hostedEnv, hostedPlaces, hostedWatchEnv } from './studio/ho
 import { registerHostedDeletionStep, registerStudioHostedJobs } from './studio/hosted/real/jobs.ts'
 import { registerHostedWatchJobs } from './studio/hosted/watch/jobs.ts'
 import { studioGitEnv } from './studio/git/routes.ts'
+import { registerPartsFromStart } from './studio/parts/from-start.ts'
 import { registerStudioJobs } from './studio/projects/jobs.ts'
 import { closeTextChecks } from './studio/content-rules/text-checks.ts'
 import { closePackageReading } from './studio/reading/index.ts'
 import { registerAllRuntimesWeekly } from './studio/all-runtimes/weekly.ts'
+import { registerLookAround } from './studio/improve/looking.ts'
+import { improveEnv } from './studio/improve/routes.ts'
 import { registerStudioRegistryJobs } from './studio/registry/jobs.ts'
 import { registerStudioSkillSourceJobs } from './studio/skills/from/jobs.ts'
 import { skillsEnv } from './studio/skills/env.ts'
@@ -615,6 +619,9 @@ export async function startPlatform(config: PlatformConfig, logger: Logger, opti
   const studioUnitsOn = (orgId: string): boolean => deps.flags.isEnabled('studio.enabled', { orgId }) && deps.flags.isEnabled('studio.gaps.org', { orgId })
   const removeUnitLeavers = once(() => registerStudioUnitLeavers({ notifier: deps.notifier, enabled: studioUnitsOn }))
   deps.lifecycle.onShutdown('studio.units.leavers', async () => removeUnitLeavers())
+  // RDY-2: a new organisation begins with the parts of Studio that are on from the start
+  const removePartsFromStart = once(() => registerPartsFromStart())
+  deps.lifecycle.onShutdown('studio.parts.from_start', async () => removePartsFromStart())
   // CAG-2: a new organisation's Skills Library gets the skills Nexgile ships (the job runs where workers do)
   const removeSeedHook = once(() => registerBuiltinSeedHook())
   deps.lifecycle.onShutdown('skills_library.seed_hook', async () => removeSeedHook())
@@ -1206,6 +1213,8 @@ export async function startPlatform(config: PlatformConfig, logger: Logger, opti
     registerStudioRegistryJobs(registry, studioRegistryOn)
     // BLD-7: is there a newer version of a skill where it came from
     registerStudioSkillSourceJobs(registry, { env: () => skillsEnv(deps), enabled: studioRegistryOn })
+    // EVA-7: looks at the work of agents, and changes for what they find, that begin by themselves
+    registerLookAround(registry, () => ({ env: improveEnv(deps), logger: deps.logger, enabled: (orgId) => deps.flags.isEnabled('studio.enabled', { orgId }) && deps.flags.isEnabled('studio.gaps.qua', { orgId }) }))
     // OBS-5: the email of each Monday about all Runtimes, for those who want it
     registerAllRuntimesWeekly(registry, () => ({
       db, now: deps.now, notifier: deps.notifier, logger: deps.logger, places: deps.packagePlaces, enabled: (orgId) => deps.flags.isEnabled('studio.enabled', { orgId }) && deps.flags.isEnabled('studio.gaps.obs', { orgId }),
@@ -1360,6 +1369,8 @@ export async function startPlatform(config: PlatformConfig, logger: Logger, opti
     registerRecoveryJobs(registry, () => recoveryPlanEnv(deps))
     registerRecoveryWork(registry, () => recoveryWorkEnv(deps))
     registerReportJobs(registry, () => weighEnv(deps))
+    // SOU-2: the flags of a page that Create could not finish
+    registerFlagsJob(registry, () => configuredAgentChatEnv() ?? agentChatEnvOf(deps))
     registerRuleVerdictJobs(registry, () => ruleVerdictsEnv(deps))
     // RUL-7: what changed in the code since the rules of the features were read, and the agent's reading of it
     registerFeatureRecheckJobs(registry, deps)

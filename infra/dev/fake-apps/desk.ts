@@ -49,6 +49,8 @@ export interface DeskProgram {
   between: ' ' | ','
   /** Seconds, or null for a token without an end. */
   lasts: number | null
+  /** Without PKCE nobody sees its page, also when the program has a secret. */
+  needsChallenge?: boolean
   /** Whether a renewal ends the refresh token before. */
   replacesRefresh?: boolean
   /** The person for whom the program itself signs in (client credentials). Null: this system knows no such way. */
@@ -88,7 +90,7 @@ export class DeskSignIn {
     const scopes = [...new Set((query.get('scope') ?? '').split(between).filter(scope => scope !== ''))]
     if (scopes.length === 0 || scopes.some(scope => !known.includes(scope))) return back({ error: 'invalid_scope' })
     const challenge = query.get('code_challenge')
-    if (challenge !== null && (query.get('code_challenge_method') !== 'S256' || !/^[A-Za-z0-9\-_]{43}$/.test(challenge))) return back({ error: 'invalid_request' })
+    if (challenge === null ? this.program.needsChallenge === true : (query.get('code_challenge_method') !== 'S256' || !/^[A-Za-z0-9\-_]{43}$/.test(challenge))) return back({ error: 'invalid_request' })
     const as = agreedAs(call)
     if (as === null) return agreePage(call, `${title}: allow access`, 'Nexgile Agents', scopes)
     if (as === 'denied') return back({ error: 'access_denied' })

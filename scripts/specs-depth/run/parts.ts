@@ -116,11 +116,41 @@ async function plan({ w, budgetLeft }: StepsOf): Promise<void> {
   const there = items.find((r) => !isOver(r))
   w.part.recoveryId = (there ?? (await w.api.call('specs.recovery.create', { params, body: { budgetUsd: cents(budgetLeft()) } }))).id
   w.save()
-  const run = await whileRun(w, (r) => r.state === 'planning')
+  // one that was paused while it read goes on where it was
+  if ((await runOf(w)).state === 'paused') await goOnWith(w, budgetLeft())
+  const run = await whileRun(w, isPlanned)
   if (run.state === 'failed') throw new Failed(wordsOf(run.error ? REPOSITORY_ERROR_KEYS[run.error] : 'specs.recovery.repository.internal'))
+  if (run.state === 'paused') throw whyPaused(w, run)
+  if (run.treeVersion !== undefined) {
+    // WHL-1: it read the whole product, and its areas are cut once somebody approved the tree
+    const { features } = await w.api.call('specs.recovery.tree.get', { params: { ...params, runId: run.id } })
+    const own = features.filter((f) => f.state === 'in').length
+    if (own === 0) throw new Failed('The tree has no feature: there is no code to write about')
+    w.say(`read: ${own} features, ${run.files} files, $${run.spentUsd.toFixed(2)}`)
+    return
+  }
   const areas = run.areas.waiting + run.areas.running + run.areas.done
   if (areas === 0) throw new Failed('The plan has no area: there is no code to write about')
   w.say(`planned: ${areas} areas, ${run.files} files${run.estimate ? '' : ', no estimate'}`)
+}
+
+/** Its files are being counted, or a run with a tree reads the product. */
+const isPlanned = (run: RecoveryRun): boolean => run.state === 'planning' || run.state === 'reading'
+
+/** Has a paused run go on, with what this program may still spend when it had no money left. */
+async function goOnWith(w: World, leftUsd: number): Promise<void> {
+  const run = await runOf(w)
+  const params = { orgId: w.orgId, projectId: projectOf(w), runId: run.id }
+  if (run.pause === 'budget') await w.api.call('specs.recovery.setBudget', { params, body: { budgetUsd: cents(leftUsd + run.spentUsd) } })
+  if ((await runOf(w)).state === 'paused') await w.api.call('specs.recovery.continue', { params })
+}
+
+/** Why a run that paused by itself does not go on, as its page says it. */
+function whyPaused(w: World, run: RecoveryRun): Error {
+  const why = wordsOf(PAUSE_KEYS[run.pause ?? 'person'])
+  if (run.pause && RUN_LIMITS.has(run.pause)) return new Stopped(why)
+  const last = w.part.requests.findLast((r) => r.ended === 'failed' || r.ended === 'stopped')
+  return new Failed([why, last?.why].filter(Boolean).join(' '))
 }
 
 /** Looks at the long run until `goesOn` says no. When the money is gone or a person stops, the run is paused first. */
@@ -195,22 +225,18 @@ async function longRun({ w, budgetLeft }: StepsOf): Promise<void> {
   const seen = new Map<string, SeenArea>()
   let run = await runOf(w)
   goOn(w)
+  if (run.state === 'paused') {
+    await goOnWith(w, budgetLeft())
+    run = await whileRun(w, isPlanned)
+  }
   if (run.state === 'planned') {
     // WHL-3: one approval of the tree in place of one start for every area
     if (run.treeVersion !== undefined) await w.api.call('specs.recovery.tree.approve', { params, body: { version: run.treeVersion, budgetUsd: cents(budgetLeft() + run.spentUsd) } })
     else await w.api.call('specs.recovery.start', { params })
-  } else if (run.state === 'paused') {
-    if (run.pause === 'budget') await w.api.call('specs.recovery.setBudget', { params, body: { budgetUsd: cents(budgetLeft() + run.spentUsd) } })
-    if ((await runOf(w)).state === 'paused') await w.api.call('specs.recovery.continue', { params })
   }
-  run = await whileRun(w, (r) => r.state === 'running' || r.state === 'planning', () => keepAreas(w, seen))
+  run = await whileRun(w, (r) => r.state === 'running' || isPlanned(r), () => keepAreas(w, seen))
   await keepAreas(w, seen)
-  if (run.state === 'paused') {
-    const why = wordsOf(PAUSE_KEYS[run.pause ?? 'person'])
-    if (run.pause && RUN_LIMITS.has(run.pause)) throw new Stopped(why)
-    const last = w.part.requests.findLast((r) => r.ended === 'failed' || r.ended === 'stopped')
-    throw new Failed([why, last?.why].filter(Boolean).join(' '))
-  }
+  if (run.state === 'paused') throw whyPaused(w, run)
   if (run.state !== 'done') throw new Failed(run.error ? wordsOf(REPOSITORY_ERROR_KEYS[run.error]) : 'The run was stopped')
 }
 
@@ -291,7 +317,8 @@ async function keepReading(w: World, points: MeetingPoints, ms: number, begun: n
   return why
 }
 
-const SUGGESTED_AT_ONCE = 100
+/** Each point is written into a page of its own, so many together do not end before a request does on a busy machine */
+const SUGGESTED_AT_ONCE = 10
 
 async function takeMeeting(w: World): Promise<void> {
   const { params } = await meetingOf(w)

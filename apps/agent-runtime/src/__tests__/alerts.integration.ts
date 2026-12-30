@@ -6,6 +6,7 @@ import { afterAll, beforeAll, beforeEach, describe, expect, setDefaultTimeout, t
 import { isSigned } from '@nexgile/agent-runtime/programs/testing'
 import type { Program, ProgramOptions } from '../program.ts'
 import { type AlertsInstallation, alertsInstallation, endRuns, forgetRuns, mailsOf, releaseForRuns, SECRET } from './alerts-world.ts'
+import { ALL_ON, type Off } from './all-parts.ts'
 import { addKey, addPerson, call, type TestCaller } from './callers.ts'
 import { createInstallation } from './test-program.ts'
 
@@ -79,7 +80,7 @@ describe('an administrator', () => {
     const fresh = await listed()
     expect(fresh).toMatchObject({ seesAll: true, sendsMail: true, canChange: true, locked: false, twoPeople: false, alerts: [] })
     expect(fresh.proposals.map(({ alert }: { alert: string }) => alert)).toEqual(['runs-fail', 'model-away', 'budget-nearly-used', 'bad-finding', 'score-falls', 'connection-away', 'approval-waits'])
-    expect(fresh.kinds).toHaveLength(12)
+    expect(fresh.kinds).toHaveLength(ALL_ON ? 14 : 12)
     const pressed = await Promise.all([ada, max, ada].map((who) => ask('POST', '/alert-proposals', { reason: 'We want to know' }, who)))
     expect(pressed.map(({ status }) => status)).toEqual([200, 200, 200])
     const seven = ['approval-waits', 'bad-finding', 'budget-nearly-used', 'connection-away', 'model-away', 'runs-fail', 'score-falls']
@@ -311,7 +312,7 @@ test('who may do what: whoever looks after the area reads, only an administrator
 
 describe('the settings file', () => {
   /** The same database, with other settings. The first program goes on. */
-  const withText = async (change: (text: string) => string, options: ProgramOptions = {}) => w.t.start({ parts: ({ areaSettingsPart, alerts }) => [areaSettingsPart, alerts], ...QUICK, ...options }, w.t.settings(change))
+  const withText = async (change: (text: string) => string, options: ProgramOptions = {}, off?: Off) => w.t.start({ parts: ({ areaSettingsPart, alerts }) => [areaSettingsPart, alerts], ...QUICK, ...options }, w.t.settings(change, off))
 
   test('sets up alerts that nobody changes on a page when they are locked, and that two people change when it says so', async () => {
     const ofFile = (more: string) => (text: string) => text.replace('    name: Finance\n', `    name: Finance\n    alerts: { of-the-file: { when: { kind: queue_long, runs: 7 }, tell: [{ by: email, roles: [operator] }] } }\n${more}`)
@@ -335,13 +336,13 @@ describe('the settings file', () => {
   })
 
   test('without the part "settings" is the only place, and without the part "alerts" nothing of it is there', async () => {
-    const only = await withText((text) => text.replace('quality, settings]', 'quality]'))
+    const only = await withText((text) => text.replace('quality, settings]', 'quality]'), {}, { finance: ['settings'] })
     expect((await call(only, ada, 'GET', at('/alerts'))).body).toMatchObject({ canChange: false, locked: true })
     expect((await call(only, ada, 'PUT', at('/alerts/new'), { rule: { when: FAILED, tell: [MAIL] }, replaces: null, reason: 'We want to know' })).body.error.reason).toBe('only_in_file')
     await only.stop()
     await save('runs-fail', { when: FAILED, tell: [HOOK()] }, { 0: SECRET })
     await program.stop()
-    program = await w.t.start(QUICK, w.t.settings((text) => text.replaceAll('[alerts, ', '[')))
+    program = await w.t.start(QUICK, w.t.settings((text) => text.replaceAll('[alerts, ', '['), ['alerts']))
     await endRuns(w.t, 'failed', 3)
     for (const [method, path] of [['GET', '/alerts'], ['GET', '/told-alerts'], ['POST', '/alert-proposals'], ['PUT', '/alerts/new']] as const) expect((await ask(method, path, method === 'GET' ? undefined : {})).status).toBe(404)
     await Bun.sleep(1_000)

@@ -212,6 +212,7 @@ export interface PartAnswer {
 
 const NAMES = [
   '- **A name says what people do, or what the product keeps for them**, in words that a customer would use, who has never seen the code: "Shopping cart and quantities", "Returning an order". It is never the name of a folder, a file, a class or a table, and holds no word for how code is built (API, endpoint, controller, service class, repository, schema, migration, helper, module, component, backend) and no name of a library.',
+  '- It is something that people do or a thing that they know, as a table of contents says it, and is understood without the sentence behind it: "Booking an appointment", "Overdue loans". It is no condition ("Loan while a card is blocked"), no rule ("Appointment booked at most once") and nothing that programs do among themselves ("Sessions", "Asking the label service", "Loans moving on").',
   '- When a layer is all that you see of something (its tables, its screen, its routes), name what the layer is about, not the layer.',
   '- When nobody but other programs or developers use the product (a library, a service without pages), they are its people: say what they do with it.',
 ];

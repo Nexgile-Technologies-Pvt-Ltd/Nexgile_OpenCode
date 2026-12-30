@@ -30,6 +30,7 @@ import { STUDIO_TREND_ROUTES } from './schemas/studio-test-trend.ts'
 import { STUDIO_CLASS_ROUTES } from './schemas/studio-classes.ts'
 import { STUDIO_JUDGE_ROUTES } from './schemas/studio-judges.ts'
 import { STUDIO_ROUND_ROUTES } from './schemas/studio-rounds.ts'
+import { STUDIO_FINDING_ROUTES } from './schemas/studio-agent-findings.ts'
 import { STUDIO_IMPROVE_ROUTES } from './schemas/studio-improve.ts'
 import { STUDIO_SYSTEMS_ROUTES } from './schemas/studio-systems.ts'
 import { STUDIO_HOSTED_ROUTES } from './schemas/studio-hosted.ts'
@@ -87,6 +88,7 @@ export const STUDIO_AREA_ROUTES = {
   ...STUDIO_JUDGE_ROUTES,
   ...STUDIO_ROUND_ROUTES,
   ...STUDIO_IMPROVE_ROUTES,
+  ...STUDIO_FINDING_ROUTES,
   ...STUDIO_CLASS_ROUTES,
   ...STUDIO_TRIAL_ROUTES,
   ...STUDIO_HOSTED_ROUTES,

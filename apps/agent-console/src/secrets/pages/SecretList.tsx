@@ -41,8 +41,8 @@ export function SecretList({ secrets, open, timeZone, isShort, pathOf }: SecretL
         {secrets.map((one) => {
           const until = untilWords(texts, one.daysLeft)
           return (
-            <Row key={one.name}>
-              <RowName className={one.name === open ? 'bg-accent-tint' : ''}>
+            <Row key={one.name} isOpen={one.name === open}>
+              <RowName>
                 <Link to={pathOf(one.name)} aria-current={one.name === open || undefined} className="font-semibold underline-offset-2 hover:underline">
                   {titleOf(one)}
                 </Link>

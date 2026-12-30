@@ -117,6 +117,7 @@ areas:
 - **The Runtime reads the place when you save it.** A secret that is not there yet, or that it may not read, is refused with a sentence.
 - **Renewing one in a key service writes the new value there** when you take it, as a new version. For that the Runtime needs the right to write: `update` in Vault, `secretsmanager:PutSecretValue` in AWS, `Set` in Azure, the role "Secret Manager Secret Version Adder" in Google. Without it, the page says so, and the old value goes on. Until then the new value waits in the Runtime, encrypted.
 - **When the service renews by itself**, or somebody does it there, the Runtime reads the new value within a minute, and there is nothing to do here.
+- **When the service does not answer**, the value that was read last goes on until it is 15 minutes old, and the page of the secret says until when that is. After that, calls that need it do not leave, the page says so, and it stands on the page **Problems**. When the service answers again, everything goes on by itself.
 - A variable and a file can only be read. Whoever runs the machine renews them.
 - A secret that is used moves from the Runtime to a place outside only when the same value lies there. The other way, it has to be made anew.
 

@@ -53,7 +53,7 @@ async function booksIn(parts: FunctionParts): Promise<DriveItem[]> {
 interface Version { lastModifiedBy?: DriveItem['lastModifiedBy']; lastModifiedDateTime?: string }
 
 /** The last change of somebody else, when the account of the connection has changed the workbook after it. Null: there is none in this time. */
-async function byOthers(parts: FunctionParts, item: DriveItem, since: number, until: number): Promise<DriveItem | null> {
+export async function byOthers(parts: FunctionParts, item: DriveItem, since: number, until: number): Promise<DriveItem | null> {
   const place = placeIn(parts.input, item.id)
   const { all } = await listed<Version>(parts, below(place, '/versions'), MOST_VERSIONS, { values: place.values, query: { $select: 'id,lastModifiedBy,lastModifiedDateTime' }, page: MOST_VERSIONS })
   for (const { lastModifiedBy, lastModifiedDateTime } of all) {

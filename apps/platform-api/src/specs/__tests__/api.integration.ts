@@ -953,6 +953,9 @@ const MATRIX: Record<string, RouteCase> = {
   'specs.reviewWalk.answer': { action: 'document.suggest', ok: 404, call: (s, who) => api(who, 'POST', `${org()}/documents/${s.designId}/review-walk/answer`, { threadId: s.threadId ?? s.designId, own: { text: 'One day', change: 'insert' } }) },
   'specs.reviewWalk.skip': { action: 'document.suggest', ok: 404, call: (s, who) => api(who, 'POST', `${org()}/documents/${s.designId}/review-walk/skip`, { threadId: s.threadId ?? s.designId }) },
   'specs.reviewWalk.ask': { action: 'document.suggest', ok: 404, call: (s, who) => api(who, 'POST', `${org()}/documents/${s.designId}/review-walk/ask`, { threadId: s.threadId ?? s.designId, userId: P.owner.userId }) },
+  // SOU-2: a comment that is not there is no flag to decide, and a chat of nobody has none (the rest: src/specs/flags/__tests__)
+  // SOU-2: behind specs.full_depth, which is off here (the rest: src/specs/flags/__tests__/flags.integration.ts)
+  'specs.flags.decide': { action: 'document.suggest', ok: 403, call: (s, who) => api(who, 'POST', `${org()}/documents/${s.designId}/comment-threads/${crypto.randomUUID()}/decide`, { madeAt: '2026-12-30T10:00:00.000Z', n: 0 }) },
   'specs.secondLook.get': { action: 'document.read', ok: 200, fresh: { ruleChange: true }, call: (s, who) => api(who, 'GET', `${org()}/documents/${s.featureId}/second-look`) },
   'specs.secondLook.start': { action: 'document.suggest', ok: 409, fresh: { ruleChange: true }, call: (s, who) => api(who, 'POST', `${org()}/documents/${s.featureId}/second-look`) },
   'specs.secondLook.take': { action: 'document.suggest', ok: 404, fresh: { ruleChange: true }, call: (s, who) => api(who, 'POST', `${org()}/documents/${s.featureId}/second-look/take`, { jobId: crypto.randomUUID(), as: 'suggestion', rules: [0] }) },
@@ -1936,7 +1939,9 @@ describe('the permission matrix over HTTP', () => {
             !(id in SPECS_AI_TEST_ROUTES) &&
             !(id in SPECS_RELEASES_ROUTES) &&
             !(id in SPECS_AGENT_CHAT_ROUTES) &&
-            !(id in SPECS_PAGES_TO_TAKE_ROUTES),
+            !(id in SPECS_PAGES_TO_TAKE_ROUTES) &&
+            // SOU-2: the flags of a page that waits belong to the person of the chat too (src/specs/flags/__tests__/flags.integration.ts)
+            id !== 'specs.flags.proposed',
         )
         .sort(),
     )

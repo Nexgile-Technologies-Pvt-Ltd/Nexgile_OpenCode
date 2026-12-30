@@ -30,12 +30,12 @@ describe('the places that use one', () => {
     expect(countWords(t, [use('connection', 'connections.a'), use('connection', 'connections.b'), use('worker', 'connections.c#key-1'), use('worker', 'connections.c#key-2')])).toBe('2 connections, 1 worker')
   })
   test('each kind that has a page leads there, and only whoever may open it', () => {
-    const features = ['connections', 'mcp', 'a2a', 'models', 'channels', 'event_addresses', 'memory', 'settings']
+    const features = ['connections', 'mcp', 'a2a', 'models', 'channels', 'event_addresses', 'memory', 'settings', 'usage']
     const area = { id: 'finance', roles: ['administrator'], features } as unknown as Parameters<typeof pageOf>[0]
     const at = Object.fromEntries(USES_OF.map((of) => [of, pageOf(area, use(of))]))
     expect(at).toEqual({
       connection: 'areas/finance/connections/all/shop', worker: 'areas/finance/connections/all/shop', site: 'areas/finance/connections/all/shop', mcp: 'areas/finance/connections/shop', other_agent: 'areas/finance/connections/a2a/shop',
-      model: 'areas/finance/models', channel: 'areas/finance/channels?open=shop', event_address: 'areas/finance/starts/systems?open=shop', memory: 'areas/finance/memory/where',
+      model: 'areas/finance/models', channel: 'areas/finance/channels?open=shop', event_address: 'areas/finance/starts/systems?open=shop', memory: 'areas/finance/memory/where', report: 'areas/finance/cost',
       // they stand in the settings file alone
       start: null, check: null,
     })
@@ -102,7 +102,7 @@ test('the address says what somebody looks for, and nothing that they did not', 
 test('times, roles and people in words', () => {
   const texts = textsOf('en')
   expect([31, 30, 7, 1, 0, -1, -3, null].map((days) => untilWords(texts, days))).toEqual([
-    null, { words: 'in 30 days', tone: 'info' }, { words: 'in 7 days', tone: 'bad' }, { words: 'tomorrow', tone: 'bad' }, { words: 'today', tone: 'bad' }, { words: '1 day late', tone: 'bad' }, { words: '3 days late', tone: 'bad' }, null,
+    null, { words: 'in 30 days', tone: 'info' }, { words: 'in 7 days', tone: 'info' }, { words: 'tomorrow', tone: 'bad' }, { words: 'today', tone: 'bad' }, { words: '1 day late', tone: 'bad' }, { words: '3 days late', tone: 'bad' }, null,
   ])
   expect([0, 1, 24, 48, 168].map((hours) => keepWords(t, hours))).toEqual(['not at all', '1 hour', '24 hours', '2 days', '7 days'])
   const now = Date.parse('2027-01-05T12:00:00Z')

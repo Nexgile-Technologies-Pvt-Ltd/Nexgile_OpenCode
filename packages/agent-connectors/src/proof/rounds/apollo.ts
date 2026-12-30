@@ -20,7 +20,7 @@ export const apollo: Round = {
       const people = await read('find-people', { domains: [domain] })
       const one = pick(people, (each: any) => each.hasMail, 'a person of this company whose mail address Apollo knows')
       await make('find-companies', { domains: [domain] }, { ...PAID, has: ({ companies }) => companies.some((each: any) => each.domain === domain) })
-      const { company } = await make('enrich-company', { domain }, { ...PAID, has: { isFound: true, domain } })
+      const { company } = pick([await make('enrich-company', { domain }, { ...PAID, has: { isFound: true, domain } })], (one: any) => one.isFound, 'a company that Apollo knows')
       await read('find-people', { companies: [company], onlyWithMail: true })
       await make('enrich-person', { person: one.person }, { ...PAID, has: { isFound: true, person: one.person } })
       // the same person twice in one list is paid for once

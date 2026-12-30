@@ -10,7 +10,8 @@ import type { ProjectEvent } from '@nexgile/spec-editor/collab/events'
 import { render, textOf } from '../../__tests__/fixtures'
 import { useSpecSidePanelRequest } from '../../editor/registries'
 import { COMMENTS_PANEL_ID, openThread, startComment } from '../attach'
-import { CommentsPanelView, plainSnippet, type CommentsPanelViewProps } from '../CommentsPanel'
+import { CommentsPanelView, type CommentsPanelViewProps } from '../CommentsPanel'
+import { plainSnippet } from '../read-markdown'
 import { commentErrorKey, COMMENT_FILTERS, draftKey, inDocumentOrder, inFilter, sessionDrafts, threadLink, threadOfSearch, unsentIn, type CommentFilter } from '../model'
 import { createCommentStore } from '../store'
 import { ANA, BEN, CHEN, comment, DOCUMENT, thread } from './fixtures'
@@ -220,6 +221,11 @@ describe('the store the panel and the highlights share', () => {
       readsAfter([{ ...here, status: 'resolved' }], DOCUMENT),
     ])
     expect(answers).toEqual([1, 1, 0, 0, 0, 0])
+    // SOU-2: the answers of a flag change the text too, here or there, and the flag itself offers nothing
+    const flag = { says: 'x', wrote: '', question: null, kept: false, alsoOn: [] }
+    const flagged = thread({ kind: 'contradicts', flag, other: { ...place, offer: null } })
+    expect(await Promise.all([DOCUMENT, OTHER].map((changed) => readsAfter([flagged], changed)))).toEqual([1, 1])
+    expect(await readsAfter([{ ...flagged, status: 'resolved' }], DOCUMENT)).toBe(0)
     expect(await Promise.all([DOCUMENT, OTHER, undefined].map((changed) => readsAfter([thread()], changed, 'agent_job.changed')))).toEqual([1, 0, 0])
     // QAL-2: what somebody decided about a difference is news where an open one stands
     const differs = thread({ kind: 'differs', difference: { projectKey: 'SC', number: 1, state: 'open' } })

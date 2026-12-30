@@ -8,6 +8,7 @@ import { timesIn } from '../../runs/times.ts'
 import { ConsoleProvider, createConsole, type ConsoleOptions } from '../../state/console.tsx'
 import { createMemory } from '../../state/storage.ts'
 import { ComesOfIt } from '../pages/ComesOfIt.tsx'
+import { WhatChanges } from '../pages/WhatChanges.tsx'
 import type { Approval } from '../words.ts'
 
 type Shows = NonNullable<Approval['shows']>
@@ -18,9 +19,12 @@ function read(shows: Partial<Shows> | null, { language = 'en', ...more }: { lang
   const memory = createMemory()
   memory.set('language', language)
   const window = { location: { pathname: '/agents/', search: '' }, history: {}, addEventListener() {}, removeEventListener() {} } as unknown as ConsoleOptions['window']
+  const times = timesIn(language, 'Europe/Berlin', '2027-01-01T00:00:00Z', '2027-01-31T00:00:00Z')
   return renderToStaticMarkup(
     <ConsoleProvider console={createConsole({ base: 'http://runtime.test/agents/', build: '', memory, window })}>
-      <ComesOfIt area="finance" view={{ shows: shows && { ...NOTHING, ...shows }, files: [], asksFirst: [], ...more }} times={timesIn(language, 'Europe/Berlin', '2027-01-01T00:00:00Z', '2027-01-31T00:00:00Z')} />
+      <ComesOfIt area="finance" view={{ shows: shows && { ...NOTHING, ...shows }, files: [], asksFirst: [], ...more }} times={times} />
+      {/* its code comes later, and nothing comes later here */}
+      {(shows?.rights ?? shows?.versions) && <WhatChanges rights={shows!.rights} versions={shows!.versions} times={times} />}
     </ConsoleProvider>,
   )
 }
@@ -62,4 +66,29 @@ test('every reason and every fact has words in both languages, and nothing where
 
 test('nothing in a text from outside hides', () => {
   expect(read({ parts: [letter({ title: 'a\u202eb', text: '<b>x</b>' })], leftOut: [{ name: 'a\u202eb', why: 'twice' }] })).toMatch(/a\[U\+202E\]b.*&lt;b&gt;x&lt;\/b&gt;.*a\[U\+202E\]b/s)
+})
+
+const POLICY = letter({ to: null, title: 'Travel policy.docx', text: null })
+test('of an older version: which one people see now, which one they will see, and that nothing is lost', () => {
+  const versions = [{ version: '5.0', by: 'Mia Member', at: '2027-01-12T09:00:00Z', comment: 'New limits', isNow: true }, { version: '4.0', by: 'Eddie Editor', at: '2027-01-08T09:00:00Z', comment: null, isNow: false }]
+  const text = textOf(read({ parts: [POLICY], versions, facts: [{ kind: 'keeps', value: '5.0' }, { kind: 'stands_in', value: 'https://x.test' }] }))
+  for (const words of ['What it changes', 'Travel policy.docx', 'Version By When Comment', '5.0 now', 'Mia Member', 'New limits', '4.0', 'Eddie Editor', 'Version 5.0 stays in the history', 'Stands in']) expect(text).toContain(words)
+  expect(text).not.toContain('Stays in the history')
+  const german = textOf(read({ parts: [POLICY], versions, facts: [{ kind: 'keeps', value: '5.0' }] }, { language: 'de' }))
+  for (const words of ['Version Von Wann Kommentar 5.0 jetzt', 'Version 5.0 bleibt im Versionsverlauf']) expect(german).toContain(words)
+})
+
+test('of rights: who may do what before and after, everybody for whom something changes at once', () => {
+  const row = (who: string, before: string | null, after: string | null, about: string | null = null) => ({ who, about, before, after })
+  const rows = [row('Everybody in the company', 'read', null), row('Auditors', null, 'Approve', 'Lee, Kim'), ...Array.from({ length: 20 }, (_, at) => row(`Team ${at + 1}.`, 'change', 'change')), row('Olivia Owner', 'own', 'own')]
+  const text = textOf(read({ parts: [POLICY], rights: { rows, more: 3, moreChanges: 0 } }))
+  for (const words of ['What it changes', 'Who Before After', 'Everybody in the company Before: may read After: nothing', 'Auditors Lee, Kim Before: nothing After: Approve', 'Team 8. Before: may change After: may change', 'Show all 23', 'And 3 more who do not stand here. A right changes for 0 of them.']) expect(text).toContain(words)
+  expect(text).not.toContain('Team 9.')
+  const many = textOf(read({ parts: [POLICY], rights: { rows: rows.map((one) => ({ ...one, after: null })), more: 0, moreChanges: 0 } }, { language: 'de' }))
+  expect(many).toMatch(/Wer Vorher Nachher .*Team 20\..*Olivia Owner Vorher: darf alles Nachher: nichts/)
+  expect(many).not.toContain('Alle 23')
+})
+
+test('what goes into the bin does not "go out"', () => {
+  expect(textOf(read({ parts: [letter({ to: null, title: 'Approvals', text: 'Title\nAmount' })], records: 2 }, { asksFirst: ['deletes'] }))).toMatch(/^What it changes .*Approvals.*Changes 2 records/)
 })

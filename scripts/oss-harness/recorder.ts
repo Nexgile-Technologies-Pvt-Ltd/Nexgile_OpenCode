@@ -81,11 +81,23 @@ export function addUsage(spent: Spent, usage: Usage | null, prices: { input: num
   spent.usd += ((input - cached) * prices.input + cached * prices.cached + output * prices.output) / 1_000_000
 }
 
-/** The request as DeepSeek takes it: its own model name, and the limit of the answer under the name it reads. */
+/**
+ * How the questions begin of the jobs that ask for no thinking (`thinking: 'off'`, `specs/recovery/reading-kind.ts`). To a connection of DeepSeek
+ * itself the product says that; the stack's connection is one to a server of one's own, which has no field for it, and there the model thinks for
+ * minutes and three times the money. So it is said here, and what is measured is what a customer gets.
+ */
+const WITHOUT_THINKING = [
+  'A company wants the documents of its whole product.',
+  'Below is the tree of all features of a product, made from what several readers found',
+  'Several readers each read a part of the documents of a product, or a part of its code.',
+] as const
+const isWithoutThinking = (raw: string, body: Record<string, unknown>): boolean => !(Array.isArray(body.tools) && body.tools.length > 0) && WITHOUT_THINKING.some(begins => raw.includes(begins))
+
+/** The request as DeepSeek takes it: its own model name, the limit of the answer under the name it reads, and that a job does not want it to think. */
 export function upstreamBody(raw: string, model: string): string {
   const body = JSON.parse(raw) as Record<string, unknown>
   const { max_completion_tokens: limit, ...rest } = body
-  return JSON.stringify({ ...rest, model, ...(limit !== undefined && rest.max_tokens === undefined ? { max_tokens: limit } : {}) })
+  return JSON.stringify({ ...rest, model, ...(limit !== undefined && rest.max_tokens === undefined ? { max_tokens: limit } : {}), ...(isWithoutThinking(raw, body) ? { thinking: { type: 'disabled' } } : {}) })
 }
 
 /** Newest text kept to read the usage from, which comes last. */

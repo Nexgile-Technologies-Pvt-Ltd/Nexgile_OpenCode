@@ -216,7 +216,7 @@ describe('what somebody does with what is kept about them', () => {
     const entry = await keep(value, 'Wants paper.\n\n# Not a heading\n> not a quote')
     await ownWith().correct('finance', mia, entry, 'Wants <b>mail</b>.', actorOf(mia))
     await keep(value, 'Sits in Kiel.', { agent: 'other' })
-    const entries = (await ownWith().all('finance', mia)).map((one) => ({ ...one, about: { field: one.about!.field, value: one.about!.is === 'plain' ? one.about!.value : null }, case: one.caseKey, by: one.person === null ? null : { id: one.person, name: 'Mia' }, older: one.older.map((old) => ({ ...old, case: old.caseKey, by: null })) }))
+    const entries = (await ownWith().all('finance', mia)).map((one) => ({ ...one, about: { field: one.about!.field, value: one.about!.is === 'plain' ? one.about!.value : null }, case: one.caseKey, by: one.person === null ? null : { id: one.person, name: 'Mia' }, program: null, older: one.older.map((old) => ({ ...old, case: old.caseKey, by: null, program: null })) }))
     const [en, de] = (['en', 'de'] as const).map((language) => ownAsMarkdown(entries, [], { language, timeZone: 'Europe/Berlin' }))
     for (const text of [en!, de!]) {
       for (const said of ['> Wants \\<b>mail\\</b>.', '> Wants paper.', '> \\# Not a heading', '> > not a quote', '> Sits in Kiel.', value, 'helper (refunds)', 'other (refunds)']) expect(text).toContain(said)
@@ -224,6 +224,13 @@ describe('what somebody does with what is kept about them', () => {
     }
     expect(en).toContain('Written on 4 January 2027 at 10:00 by Mia.')
     expect(de).toContain('Geschrieben am 4. Januar 2027 um 10:00 von Mia.')
+    // what a program has sent names where it has it from, and nobody has a sentence of a case for it
+    const sent = { ...entries[1]!, package: '', agent: '', about: { field: 'person', value: 'mia@acme.test' }, text: 'Speaks <b>Danish</b>.', case: null, by: null, program: { source: 'HR <i>' }, older: [] }
+    const waits = { package: '', agent: '', text: 'Leaves in May.', sentence: null, case: null, program: { source: 'HR' }, at: sent.at, expiresAt: sent.until }
+    const [ofPrograms, vonProgrammen] = (['en', 'de'] as const).map((language) => ownAsMarkdown([sent], [waits], { language, timeZone: 'Europe/Berlin' }))
+    for (const said of ['## From programs', 'Kept for person mia@acme.test.', 'by a program, from HR \\<i>.', 'Found on 4 January 2027 at 10:00 by a program, from HR.']) expect(ofPrograms).toContain(said)
+    for (const said of ['## Von Programmen', 'von einem Programm, aus HR \\<i>.']) expect(vonProgrammen).toContain(said)
+    expect(ofPrograms).not.toContain('The case says')
     expect(ownAsMarkdown([], [], { language: 'en', timeZone: 'UTC' })).toBe('# What is kept about me\n\nNothing is kept.\n')
   })
 })

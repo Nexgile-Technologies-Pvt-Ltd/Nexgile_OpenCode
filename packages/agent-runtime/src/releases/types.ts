@@ -66,6 +66,8 @@ export interface AsksNeed {
   domains: string[]
   /** It asks people outside, and the area allows no domain yet. */
   hasNoDomain: boolean
+  /** Designs of the organisation that it names and that are not here (STP-3). Its emails have the one that the area has chosen. */
+  designs: string[]
 }
 
 /** A knowledge base that a package names and cannot use as it wants to. */

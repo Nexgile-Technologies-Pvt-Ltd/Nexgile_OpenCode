@@ -3,6 +3,7 @@ import type { AlertRule, AlertWhen } from '@nexgile/agent-runtime/alerts'
 import type { SettingProblem } from '@nexgile/agent-runtime/area-settings'
 import { ADDRESS_WORDS, webhookAddress } from '@nexgile/agent-runtime/programs'
 import { type InsideRules, wayTo } from '@nexgile/agent-runtime/http'
+import type { PlannedReport } from '@nexgile/agent-runtime/usage'
 import { howToTurnOn } from '@nexgile/agent-spec/parts'
 import type { AreaFeature } from './features.ts'
 import type { Settings } from './settings.ts'
@@ -30,6 +31,12 @@ export const addressProblems = (tell: AlertRule['tell'], { plain }: { plain: boo
     const url = webhookAddress(way.address, { plain })
     return typeof url === 'string' ? [{ path: ['tell', place, 'address'], message: ADDRESS_WORDS[url] }] : []
   })
+
+/** The same of a report of the use that goes to a program by itself. */
+export function problemsOfPlanned({ to }: Pick<PlannedReport, 'to'>, { plain }: { plain: boolean }): SettingProblem[] {
+  const url = to.by === 'webhook' ? webhookAddress(to.address, { plain }) : null
+  return typeof url === 'string' ? [{ path: ['to', 'address'], message: ADDRESS_WORDS[url] }] : []
+}
 
 /** On the machine of a developer, the programs that are called run on it too. */
 const DEVELOPER_HOSTS = ['localhost', '127.0.0.1', '::1']

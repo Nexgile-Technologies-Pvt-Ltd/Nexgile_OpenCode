@@ -797,6 +797,8 @@ The rules each route declares (PLT-13; the binder refuses a route without one). 
 | `specs.findings.makeWorkItem` (POST /api/v1/orgs/:orgId/security-findings/:findingId/work-item) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | SPC-01 |
 | `specs.findings.removePerson` (DELETE /api/v1/orgs/:orgId/security-findings/:findingId/people/:userId) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | SPC-01 |
 | `specs.findings.update` (PATCH /api/v1/orgs/:orgId/security-findings/:findingId) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | SPC-01 |
+| `specs.flags.decide` (POST /api/v1/orgs/:orgId/documents/:documentId/comment-threads/:threadId/decide) | person | 60 | 1 min | 429 `rate_limited` with `Retry-After` | SPC-01 |
+| `specs.flags.proposed` (GET /api/v1/orgs/:orgId/agent-chats/:chatId/messages/:messageId/proposals/:proposalId/flags) | person | 600 | 1 min | 429 `rate_limited` with `Retry-After` | SPC-01 |
 | `specs.forks.cell` (GET /api/v1/orgs/:orgId/spec-projects/:projectId/forks/cells/:cellId) | person | 600 | 1 min | 429 `rate_limited` with `Retry-After` | RPO-15 |
 | `specs.forks.compare` (POST /api/v1/orgs/:orgId/spec-projects/:projectId/forks/comparisons) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | RPO-15 |
 | `specs.forks.get` (GET /api/v1/orgs/:orgId/spec-projects/:projectId/forks) | person | 600 | 1 min | 429 `rate_limited` with `Retry-After` | RPO-15 |
@@ -1267,6 +1269,7 @@ The rules each route declares (PLT-13; the binder refuses a route without one). 
 | `specs.recovery.report.decide` (POST /api/v1/orgs/:orgId/spec-projects/:projectId/recovery-runs/:runId/report/decisions) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | RPO-7 |
 | `specs.recovery.report.get` (GET /api/v1/orgs/:orgId/spec-projects/:projectId/recovery-runs/:runId/report) | person | 600 | 1 min | 429 `rate_limited` with `Retry-After` | RPO-7 |
 | `specs.recovery.report.order` (PATCH /api/v1/orgs/:orgId/spec-projects/:projectId/recovery-runs/:runId/report/order) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | RPO-7 |
+| `specs.recovery.report.runs` (GET /api/v1/orgs/:orgId/spec-projects/:projectId/recovery-reports) | person | 600 | 1 min | 429 `rate_limited` with `Retry-After` | RPO-7 |
 | `specs.recovery.report.weigh` (POST /api/v1/orgs/:orgId/spec-projects/:projectId/recovery-runs/:runId/report/order) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | RPO-7 |
 | `specs.recovery.setBudget` (PUT /api/v1/orgs/:orgId/spec-projects/:projectId/recovery-runs/:runId/budget) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | RPO-7 |
 | `specs.recovery.sources` (GET /api/v1/orgs/:orgId/spec-projects/:projectId/recovery-runs/:runId/sources) | person | 600 | 1 min | 429 `rate_limited` with `Retry-After` | RPO-7 |
@@ -1846,6 +1849,9 @@ The rules each route declares (PLT-13; the binder refuses a route without one). 
 | `studio.documents.read` (POST /api/v1/orgs/:orgId/studio/projects/:projectId/documents/read) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | #1765 |
 | `studio.documents.read` (POST /api/v1/orgs/:orgId/studio/projects/:projectId/documents/read) | person | 600 | 1 hour | 429 `rate_limited` with `Retry-After` | #1765 |
 | `studio.examples.list` (GET /api/v1/orgs/:orgId/studio/projects/:projectId/examples) | person | 600 | 1 min | 429 `rate_limited` with `Retry-After` | DAT-6 |
+| `studio.findings.get` (GET /api/v1/orgs/:orgId/studio/projects/:projectId/improve/findings/:findingId) | person | 600 | 1 min | 429 `rate_limited` with `Retry-After` | EVA-7 |
+| `studio.findings.list` (GET /api/v1/orgs/:orgId/studio/findings) | person | 600 | 1 min | 429 `rate_limited` with `Retry-After` | EVA-7 |
+| `studio.findings.state` (POST /api/v1/orgs/:orgId/studio/projects/:projectId/improve/findings/:findingId/state) | person | 60 | 1 min | 429 `rate_limited` with `Retry-After` | EVA-7 |
 | `studio.git.connect` (PUT /api/v1/orgs/:orgId/studio/projects/:projectId/git) | person | 60 | 1 min | 429 `rate_limited` with `Retry-After` | STU-11 |
 | `studio.git.decide` (POST /api/v1/orgs/:orgId/studio/projects/:projectId/git/decide) | person | 60 | 1 min | 429 `rate_limited` with `Retry-After` | STU-11 |
 | `studio.git.disconnect` (DELETE /api/v1/orgs/:orgId/studio/projects/:projectId/git) | person | 60 | 1 min | 429 `rate_limited` with `Retry-After` | STU-11 |
@@ -2146,6 +2152,8 @@ The rules each route declares (PLT-13; the binder refuses a route without one). 
 | `studio.versions.restore` (POST /api/v1/orgs/:orgId/studio/projects/:projectId/versions/:version/restore) | person | 60 | 1 min | 429 `rate_limited` with `Retry-After` | STU-2 |
 | `studio.versions.save` (POST /api/v1/orgs/:orgId/studio/projects/:projectId/versions) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | STU-2 |
 | `studio.versions.sittings` (GET /api/v1/orgs/:orgId/studio/projects/:projectId/sittings) | person | 600 | 1 min | 429 `rate_limited` with `Retry-After` | STU-2 |
+| `studio.watches.list` (GET /api/v1/orgs/:orgId/studio/projects/:projectId/improve/watches) | person | 600 | 1 min | 429 `rate_limited` with `Retry-After` | EVA-7 |
+| `studio.watches.set` (PUT /api/v1/orgs/:orgId/studio/projects/:projectId/improve/watches) | person | 60 | 1 min | 429 `rate_limited` with `Retry-After` | EVA-7 |
 | `studioLink.agents` (POST /api/v1/studio-link/agents) | IP address | 6,000 | 1 min | 429 `rate_limited` with `Retry-After` | STU-12 |
 | `studioLink.answer` (POST /api/v1/studio-link/orders/:orderId/answer) | IP address | 6,000 | 1 min | 429 `rate_limited` with `Retry-After` | STU-12 |
 | `studioLink.ask` (POST /api/v1/studio-link/ask) | IP address | 6,000 | 1 min | 429 `rate_limited` with `Retry-After` | STU-12 |
@@ -2695,7 +2703,7 @@ SPC-01, and co-editing (SPC-02: the collaboration socket, which opens with a sin
 | Different sources of a one-page summary | page | 40, 5 for each statement | — | refused (`invalid_input`) | PGE-7 |
 | Terms | project | 500 | — | 422 `limit_reached` (`details.limit`: `terms_per_project`) | DSI-4 |
 | Parity plans | project | 20 | — | 422 `limit_reached` (`details.limit`: `parity_plans_per_project`) | RPL-1 |
-| Features and rules of a parity plan | plan | 20,000 | — | the rest is left out, and the plan says so | RPL-1 |
+| Features and rules of a parity plan | plan | 60,000 | — | the rest is left out, and the plan says so | RPL-1 |
 | Plans for a switch-over | project | 20 | — | 422 `limit_reached` (`details.limit`: `cutover_plans`) | RPL-5 |
 | Steps of a plan for a switch-over | plan | 200 | — | 422 `limit_reached` (`details.limit`: `cutover_steps`) | RPL-5 |
 | Steps one step of a switch-over waits for, and conditions of a decision | step | 50 and 20 | — | 400 `validation_failed` | RPL-5 |

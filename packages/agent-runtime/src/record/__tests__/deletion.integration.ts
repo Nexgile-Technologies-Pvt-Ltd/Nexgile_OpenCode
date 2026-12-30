@@ -410,6 +410,7 @@ const NOT_PERSONAL: Record<string, string> = {
   'wrong_cases.agent': 'of the package',
   'wrong_cases.version': 'of the package',
   'wrong_cases.kind': 'a word of ours',
+  'wrong_cases.severity': 'a word of ours',
   'case_tests.version': 'of the package',
   'case_tests.release_digest': 'of the package',
   'case_tests.state': 'a word of ours',

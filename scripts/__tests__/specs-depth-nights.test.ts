@@ -17,9 +17,11 @@ import { brokenParts, type Night } from '../specs-depth/nights/shape.ts'
 import { comparisonPage, nightsPage, tokensFor } from '../specs-depth/page.ts'
 import { newPart, type RunState } from '../specs-depth/run/state.ts'
 import { parseExport, parseSheet, RUN_PARTS, type RunExport, type RunPart } from '../specs-depth/shape.ts'
-import { sayNight, sayVerdict } from '../specs-depth/nights-command.ts'
+import { sayComparison, sayNight, sayVerdict } from '../specs-depth/nights-command.ts'
 import { NUMBER_IDS, NUMBERS, TARGETS, type NumberId } from '../specs-depth/targets.ts'
+import { spreadsOf } from '../specs-depth/nights/spread.ts'
 import { madeUpNight, manyNights, type Amounts, type NightOptions } from './fixtures/nights.ts'
+import { dice, nightLikeThose, nightsLikeThose } from './fixtures/same-program.ts'
 
 let dir: string
 beforeEach(() => {
@@ -145,7 +147,8 @@ describe('better and worse', () => {
     ['a tenth fewer is what two runs of one program differ by', 'criteriaPerRequirement', both(600, 100), both(540, 100), 'same'],
     ['a fifth fewer is worse', 'criteriaPerRequirement', both(600, 100), both(480, 100), 'worse'],
     ['more sentences without a source are worse', 'unsupported', both(20, 100), both(45, 100), 'worse'],
-    ['a higher price is worse', 'cost', both(6, null), both(8, null), 'worse'],
+    ['a higher price is worse', 'cost', both(6, null), both(10, null), 'worse'],
+    ['a fifth more is what two runs of one program cost', 'cost', both(6, null), both(7.2, null), 'same'],
     ['one wrong statement more is chance', 'wrongStatements', both(2, null), both(3, null), 'same'],
     ['ten more are not', 'wrongStatements', both(2, null), both(12, null), 'worse'],
     ['of 40 mistakes, three fewer found is chance', 'mistakesFound', both(9, 20), both(7, 20), 'same'],
@@ -170,6 +173,54 @@ describe('better and worse', () => {
     const changes = changesOf(a, b)
     expect(changes.some((c) => c.id === 'wrongStatements')).toBe(false)
     expect(changes.find((c) => c.id === 'mistakesFound')).toMatchObject({ to: null, by: null, way: 'other' })
+  })
+
+  test('a product that grew makes no number better or worse, and both ways to count are said', () => {
+    // the invoice product names few sources and the shop all of them: the same in both runs, but the products have other sizes
+    const change = way('criteriaWithSource', [[30, 300], [200, 200]], [[10, 100], [400, 400]])
+    expect(change).toMatchObject({ from: 0.46, to: 0.82, by: 0, way: 'same' })
+    expect(change.even!.from).toBeCloseTo(change.even!.to)
+    const [a, b] = two({ amounts: { criteriaWithSource: [[30, 300], [200, 200]] } }, { amounts: { criteriaWithSource: [[10, 100], [400, 400]] } })
+    const said = '46 % -> 82 %; 64 % -> 64 % with each product as large as in the other run'
+    expect(sayComparison(compareNights(a, b, null))).toContain(`Criteria with a source: ${said}`)
+    expect(comparisonPage(compareNights(a, b, null))).toContain('64 % -&gt; 64 % with each product as large as in the other run')
+  })
+
+  test('a page is one throw, and one page alone makes no number worse', () => {
+    const page = (run: string, name: string, counting: number, of: number) => Array.from({ length: of }, (_, i) => ({ counts: i < counting, words: `${i}`, run, page: name }))
+    const wholePages = [...page('shop', 'a', 10, 10), ...page('shop', 'b', 0, 10), ...page('shop', 'c', 10, 10), ...page('shop', 'd', 0, 10)]
+    const mixedPages = ['a', 'b', 'c', 'd'].flatMap((name) => page('shop', name, 5, 10))
+    expect(spreadsOf(['shop', 'page', 'nobody'], [...wholePages, ...page('page', 'x', 3, 9)])).toEqual([expect.closeTo((4 / 3) * 100), null, null])
+    expect(spreadsOf(['shop'], mixedPages)).toEqual([0])
+    // criteria among requirements: 8 of 1, 2 of 1
+    const criteria = [...page('shop', 'a', 8, 8), ...page('shop', 'b', 2, 2)]
+    expect(spreadsOf(['shop'], criteria, [...page('shop', 'a', 1, 1), ...page('shop', 'b', 1, 1)])).toEqual([36])
+
+    const night = (spread: number | undefined, page: [number, number]) => ({ ...madeUpNight({ at: AT }).numbers.criteriaWithSource!, parts: [{ run: 'shop', n: 50, of: 100, value: 0.5, spread: 10 }, { run: 'page', n: page[0], of: page[1], value: 0, ...(spread === undefined ? {} : { spread }) }] })
+    expect(changeOf('criteriaWithSource', night(undefined, [100, 100]), night(undefined, [0, 100]))).toMatchObject({ way: 'same' })
+    expect(changeOf('criteriaWithSource', night(10, [100, 100]), night(10, [0, 100]))).toMatchObject({ way: 'worse' })
+  })
+
+  test('ten runs of one program, as far apart as two real ones were, name at most one number that is not worse', () => {
+    const alarms = (nights: Night[]) => nights.slice(1).filter((night, i) => changesOf(nights[i]!, night).some((c) => c.way === 'worse')).length
+    const tens = Array.from({ length: 40 }, (_, seed) => alarms(nightsLikeThose(10, dice(seed + 1))))
+    expect(tens[0]).toBeLessThanOrEqual(1)
+    // and not by a lucky throw
+    expect(tens.filter((n) => n > 1).length).toBeLessThanOrEqual(2)
+  })
+
+  test.each([
+    ['casesAnswered', 0.7],
+    ['criteriaWithSource', 0.6],
+    ['criteriaForErrors', 0.4],
+    ['criteriaPerRequirement', 0.65],
+  ] as const)('a program that got worse is named among them all the same: %s times %d', (id, factor) => {
+    const roll = dice(7)
+    const isNamed = Array.from({ length: 25 }, () => {
+      const [before, after] = [nightLikeThose(BEFORE, roll), nightLikeThose(AT, roll, (of, [n, among]) => (of === id ? [Math.round(n * factor), among] : [n, among]))]
+      return changesOf(before, after).some((c) => c.id === id && c.way === 'worse')
+    })
+    expect(isNamed.filter(Boolean).length).toBeGreaterThanOrEqual(20)
   })
 
   test('the run before is the newest one that measured the same thing', () => {
@@ -272,9 +323,9 @@ describe('two runs beside each other', () => {
   })
 
   test('a page that was written from new words is the same page when its name says so', () => {
-    const before = [page('1', 'Match an invoice with its order', 'Finance looks at both.'), page('2', 'Orders in the shop', LONG)]
+    const before = [page('1', 'Match an invoice with its order', 'Finance looks at both and asks whoever bought it when more came than somebody wanted.'), page('2', 'Orders in the shop', LONG)]
     // the product may put on the page of a feature tomorrow what is a page of requirements today
-    const after = [page('8', 'Basket and checkout in the shop', 'Someone puts plants into a cart, types a voucher, chooses when it should arrive.'), { ...page('9', 'Matching an invoice with its order', 'Tolerances decide.'), kind: 'requirements' }]
+    const after = [page('8', 'Basket and checkout in the shop', 'Someone puts plants into a cart, types a voucher, chooses when it should arrive.'), { ...page('9', 'Matching an invoice with its order', 'Tolerances decide whether approval is needed: two percent or ten euros, never above fifty.'), kind: 'requirements' }]
     expect(pairPages(before, after).map(([a, b]) => [a?.id, b?.id])).toEqual([['1', '9'], ['2', undefined], [undefined, '8']])
   })
 

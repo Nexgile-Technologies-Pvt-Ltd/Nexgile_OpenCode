@@ -17,12 +17,28 @@ export interface HostedSpec {
   address: string
   seed: string
   encryptionKeys: Array<{ id: string; key: string }>
-  bucket: { endpoint: string; region: string; name: string; accessKeyId: string; secretAccessKey: string } | null
+  bucket: HostedBucketAt | null
   signIn: { issuer: string; clientId: string; clientSecret: string | null; groupsClaim: string; scopes: string[] } | null
   studio: { address: string; code: string | null; keys: Array<{ name: string; publicKey: string }> }
   settings: string
   secrets: Record<string, string>
+  /** Where its copies lie, and the keys that open them (RDY-7). The first one seals what is new. Null: there are none. */
+  copies: { place: { bucket: HostedBucketAt } | { folder: string }; keys: Array<{ id: string; key: string }> } | null
+  /** What lies on the volume when the machine begins with it. `there`: a database, and when it is gone, the machine says so and makes no other one. */
+  begin: HostedBegin
+  /** `look` and `try`: a machine beside the one that works, with a database that was brought back. */
+  use: 'work' | 'look' | 'try'
+  /** Where the sign-in service sends people back, when it does not know the address of this machine. */
+  signInBack: string | null
 }
+export interface HostedBucketAt {
+  endpoint: string
+  region: string
+  name: string
+  accessKeyId: string
+  secretAccessKey: string
+}
+export type HostedBegin = { kind: 'new' } | { kind: 'there' } | { kind: 'copy'; id: string; base: string; point: string; to: { kind: 'point' } | { kind: 'end' } | { kind: 'at'; at: string } }
 
 export function specOf(row: Pick<HostedRow, 'id' | 'generation' | 'signIn' | 'settings' | 'trusted'>, secrets: HostedSecrets, of: { address: string; isPaused: boolean; region: Pick<HostedRegion, 'buckets'>; studioAddress: string; code: string | null }): HostedSpec {
   const { signIn } = row
@@ -31,7 +47,7 @@ export function specOf(row: Pick<HostedRow, 'id' | 'generation' | 'signIn' | 'se
     generation: row.generation, isPaused: of.isPaused, address: of.address, seed: secrets.seed, encryptionKeys: secrets.keys.map(({ id, key }) => ({ id, key })),
     bucket: buckets && secrets.bucket ? { endpoint: buckets.address, region: buckets.region, name: bucketOf(row.id), ...secrets.bucket } : null,
     signIn: signIn && { issuer: signIn.issuer, clientId: signIn.clientId, clientSecret: secrets.signIn, groupsClaim: signIn.groupsClaim, scopes: signIn.scopes ?? USUAL_SCOPES },
-    studio: { address: of.studioAddress, code: of.code, keys: row.trusted }, settings: row.settings, secrets: secrets.settings,
+    studio: { address: of.studioAddress, code: of.code, keys: row.trusted }, settings: row.settings, secrets: secrets.settings, copies: null, begin: { kind: 'new' }, use: 'work', signInBack: null,
   }
 }
 

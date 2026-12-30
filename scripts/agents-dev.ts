@@ -55,11 +55,13 @@ import { loopbackNoProxy } from './cloud-dev/loopback.ts'
 import { REPO_ROOT } from './cloud-dev/paths.ts'
 import { devModelDir, EMBEDDING_MODEL, hasModelFiles } from '../packages/text-vectors/src/model.ts'
 import { STACK_PORTS } from './cloud-dev/ports.ts'
+import { AREA_PART_NAMES } from '../packages/agent-spec/src/parts/index.ts'
 
 export const AGENTS_DEV_USAGE = `Usage:
   bun run agents:dev [--detach]   start PostgreSQL with the made-up database Stockly, the made-up business systems, the made-up outside services, the made-up MCP servers, the scripted model, the sign-in, the Runtime and the console
   bun run agents:dev --telemetry  the same, and the Runtime sends traces, numbers and its log to the Grafana of this machine (docs/agents/telemetry.md)
   bun run agents:dev --features=files,sealed_box  the same, with these new parts on in the area finance (docs/agents/runtime.md)
+  bun run agents:dev --features=all  with every new part on
   bun run agents:dev --studio     the same, and the Runtime can be connected with the Studio of this machine (docs/agents/local-stack.md)
   bun run agents:dev pair <code>  connect them: Studio makes the code on its page Runtimes
   bun run agents:dev status       what answers now
@@ -87,6 +89,9 @@ export interface AgentsDevArgs {
   code?: string
 }
 
+/** `all` stands for every part that there is. */
+const namedParts = (names: string[]): string[] => (names.includes('all') ? [...AREA_PART_NAMES] : names)
+
 export function parseAgentsDevArgs(argv: readonly string[]): AgentsDevArgs {
   let command: AgentsDevCommand | null = null
   let detach = false
@@ -98,8 +103,8 @@ export function parseAgentsDevArgs(argv: readonly string[]): AgentsDevArgs {
   let code: string | undefined
   for (const arg of argv) {
     if (arg === '--detach') detach = true
-    else if (/^--features=[a-z0-9_]+(,[a-z0-9_]+)*$/.test(arg)) features = arg.slice('--features='.length).split(',')
-    else if (/^--features(=|$)/.test(arg)) throw new Error('--features needs names, such as --features=files,sealed_box')
+    else if (/^--features=[a-z0-9_]+(,[a-z0-9_]+)*$/.test(arg)) features = namedParts(arg.slice('--features='.length).split(','))
+    else if (/^--features(=|$)/.test(arg)) throw new Error('--features needs names, such as --features=files,sealed_box, or --features=all')
     else if (arg === '--yes') yes = true
     else if (arg === '--telemetry') telemetry = true
     else if (arg === '--boxes') boxes = true

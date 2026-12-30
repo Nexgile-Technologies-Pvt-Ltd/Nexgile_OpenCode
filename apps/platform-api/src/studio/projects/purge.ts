@@ -130,6 +130,42 @@ export const PARTS: readonly Part[] = [
         select ctid from studio_improve_decisions where org_id = ${tx.orgId} and project_id = ${id} limit ${rows})) returning 1`,
   },
   {
+    table: 'studio_finding_events', rows: 500,
+    go: (tx, id, rows) => tx.named('studio.projects.purge_finding_events')`
+      delete from studio_finding_events where org_id = ${tx.orgId} and ctid = any(array(
+        select ctid from studio_finding_events where org_id = ${tx.orgId} and project_id = ${id} limit ${rows})) returning 1`,
+  },
+  {
+    table: 'studio_finding_days', rows: 1000,
+    go: (tx, id, rows) => tx.named('studio.projects.purge_finding_days')`
+      delete from studio_finding_days where org_id = ${tx.orgId} and ctid = any(array(
+        select ctid from studio_finding_days where org_id = ${tx.orgId} and project_id = ${id} limit ${rows})) returning 1`,
+  },
+  {
+    table: 'studio_findings', rows: 200,
+    go: (tx, id, rows) => tx.named('studio.projects.purge_findings')`
+      delete from studio_findings where org_id = ${tx.orgId} and ctid = any(array(
+        select ctid from studio_findings where org_id = ${tx.orgId} and project_id = ${id} limit ${rows})) returning 1`,
+  },
+  {
+    table: 'studio_finding_runs', rows: 1000,
+    go: (tx, id, rows) => tx.named('studio.projects.purge_finding_runs')`
+      delete from studio_finding_runs where org_id = ${tx.orgId} and ctid = any(array(
+        select ctid from studio_finding_runs where org_id = ${tx.orgId} and project_id = ${id} limit ${rows})) returning 1`,
+  },
+  {
+    table: 'studio_watch_months', rows: 500,
+    go: (tx, id, rows) => tx.named('studio.projects.purge_watch_months')`
+      delete from studio_watch_months where org_id = ${tx.orgId} and ctid = any(array(
+        select ctid from studio_watch_months where org_id = ${tx.orgId} and project_id = ${id} limit ${rows})) returning 1`,
+  },
+  {
+    table: 'studio_agent_watches', rows: 500,
+    go: (tx, id, rows) => tx.named('studio.projects.purge_agent_watches')`
+      delete from studio_agent_watches where org_id = ${tx.orgId} and ctid = any(array(
+        select ctid from studio_agent_watches where org_id = ${tx.orgId} and project_id = ${id} limit ${rows})) returning 1`,
+  },
+  {
     table: 'studio_runtime_orders', rows: 20,
     go: (tx, id, rows) => tx.named('studio.projects.purge_orders')`
       delete from studio_runtime_orders where org_id = ${tx.orgId} and ctid = any(array(

@@ -46,8 +46,8 @@ const EXCHANGE = {
   repeats: z.literal(true).optional(),
   /** A GET for whose answer the system takes money, so it goes once (`costs`). */
   costs: z.literal(true).optional(),
-  /** Refusals that are an answer to it (`takes`). */
-  takes: z.array(z.int().min(300).max(499)).min(1).optional(),
+  /** Refusals that are an answer to it (`takes`). 500: SharePoint says it also to an order that it understands and refuses, and the function reads which one that was. */
+  takes: z.array(z.int().min(300).max(500)).min(1).optional(),
   /** It only tidies up after the work, such as the end of a session: whatever comes of it, the action is done. */
   tidies: z.literal(true).optional(),
 }
@@ -88,12 +88,14 @@ const StartExampleSchema = z.strictObject({
   event: z.strictObject({ headers: z.record(z.string(), z.string()).optional(), body: wire }).optional(),
   /**
    * `before`, `then` and `nothing` are for a function: what it has to know before it can ask what is new, what it sends after that first request, and
-   * what that one gives while nothing is new.
+   * what that one gives while nothing is new. `first`: what the very first look asks instead, which only takes the mark from which on things are new.
    */
-  ask: z.strictObject({ before: z.array(AskedSchema).min(1).optional(), request: SentSchema, answer: wire, then: z.array(ExchangeSchema).min(1).optional(), nothing: wire.optional() }),
+  ask: z.strictObject({ before: z.array(AskedSchema).min(1).optional(), request: SentSchema, answer: wire, then: z.array(ExchangeSchema).min(1).optional(), nothing: wire.optional(), first: AskedSchema.optional() }),
   /** For a function that keeps something from look to look (`ask.remembers`): what it had kept before this question, and what it keeps after it. */
   remembered: values.optional(),
   remember: values.optional(),
+  /** What it keeps when nothing was new (`ask.nothing`), where that is not `remembered` itself, such as the time of the look. */
+  still: values.optional(),
   /** What is sent so that the system tells what is new (`event.renew`). For a function: its first request, and what it sends after that. */
   renew: z.strictObject({ ...EXCHANGE, then: z.array(ExchangeSchema).min(1).optional() }).optional(),
   /** What the function in `prepare` has made, when a place in `fields` names it. */

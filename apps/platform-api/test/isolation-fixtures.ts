@@ -5116,7 +5116,7 @@ function studioRoundFixture(request: { of?: 'project' | 'talk'; body?: unknown }
 }
 
 /** QUA-5: a fixture of a route about what goes wrong in the work of a project of A, and about its one change or its one decision. `startsWith`: the rest of a request for a change of its one group. */
-function studioImproveFixture(request: { of?: 'project' | 'order' | 'change' | 'decision'; body?: unknown; startsWith?: object } = {}): IsolationFixture {
+function studioImproveFixture(request: { of?: 'project' | 'order' | 'change' | 'decision' | 'finding' | 'organisation'; body?: unknown; startsWith?: object } = {}): IsolationFixture {
   return {
     setup: async (ctx) => {
       const p = await aStudioProject(ctx)
@@ -5155,10 +5155,22 @@ function studioImproveFixture(request: { of?: 'project' | 'order' | 'change' | '
           insert into studio_improve_decisions (org_id, id, project_id, improvement_id, area, group_id, decision, body_encrypted, decided_by, decided_at)
           values (${A(ctx)}, ${decisionId}, ${p.projectId}, ${changeId}, 'secret-real-area', ${groupId}, 'refused', ${await seal('studio-improve-decision', decisionId, { group, edits, missing: null, reason: 'a secret no' })}, ${userId}, now())`
       }
+      const [findingId, eventId, watchId] = [Bun.randomUUIDv7(), Bun.randomUUIDv7(), Bun.randomUUIDv7()]
+      await db`
+        insert into studio_findings (org_id, id, project_id, runtime_id, area, group_id, agent, name_encrypted, kind, cause, severity, because, state, first_at, last_at, cases, is_money, versions, examples, needs_encrypted, opened_at, changed_at)
+        values (${A(ctx)}, ${findingId}, ${p.projectId}, ${runtimeId}, 'secret-real-area', ${groupId}, 'secret-of-a', ${await seal('studio-finding', findingId, 'a secret finding')}, 'value', 'instructions', 'high', '{kind}', 'new', now(), now(), 3, false,
+          '[]', '[]', ${await seal('studio-finding-needs', findingId, { kind: 'document', what: 'a secret need' })}, now(), now())`
+      await db`insert into studio_finding_days (org_id, finding_id, project_id, day, cases) values (${A(ctx)}, ${findingId}, ${p.projectId}, current_date, 3)`
+      await db`
+        insert into studio_finding_events (org_id, id, finding_id, project_id, at, what, details, body_encrypted, by_user)
+        values (${A(ctx)}, ${eventId}, ${findingId}, ${p.projectId}, now(), 'state', '{"state":"seen"}', ${await seal('studio-finding-event', eventId, { why: 'a secret word' })}, ${userId})`
+      await db`
+        insert into studio_agent_watches (org_id, id, project_id, runtime_id, area, package, agent, is_on, every, month_usd, set_by, set_at, next_at)
+        values (${A(ctx)}, ${watchId}, ${p.projectId}, ${runtimeId}, 'secret-real-area', 'secret-package', 'secret-of-a', true, 'day', 20, ${userId}, now(), now() + interval '1 day')`
       const body = request.startsWith ? { lookId, group: groupId, ...request.startsWith } : request.body
-      const of: Record<string, string> = { project: {}, order: { orderId: changeId }, change: { changeId }, decision: { decisionId } }[request.of ?? 'change']
-      const make = (orgId: string): FixtureRequest => ({ params: { orgId, projectId: p.projectId, ...of }, ...(body !== undefined && { body }) })
-      const ids = [...p.ids, lookId, changeId, decisionId, groupId, runtimeId, name, 'secret-area', 'secret-real-area', 'a secret group', 'a secret sentence', 'another secret sentence', 'a secret reason', 'a secret no', 'secret-model']
+      const of: Record<string, string> = { project: {}, organisation: {}, order: { orderId: changeId }, change: { changeId }, decision: { decisionId }, finding: { findingId } }[request.of ?? 'change']
+      const make = (orgId: string): FixtureRequest => ({ params: { orgId, ...(request.of !== 'organisation' && { projectId: p.projectId }), ...of }, ...(body !== undefined && { body }) })
+      const ids = [...p.ids, lookId, changeId, decisionId, groupId, findingId, eventId, watchId, 'a secret finding', 'a secret need', 'a secret word', runtimeId, name, 'secret-area', 'secret-real-area', 'a secret group', 'a secret sentence', 'another secret sentence', 'a secret reason', 'a secret no', 'secret-model']
       return { input: make(A(ctx)), ids, mixed: make(B(ctx)) }
     },
   }
@@ -6116,6 +6128,7 @@ export const ISOLATION_FIXTURES: Record<RouteId, IsolationFixture> = {
   'specs.recovery.tree.undo': recoveryTreeFixture((p, ctx) => ({ params: { orgId: A(ctx), projectId: p.projectId, runId: p.runId }, body: { version: 1 } })),
   'specs.recovery.tree.approve': recoveryTreeFixture((p, ctx) => ({ params: { orgId: A(ctx), projectId: p.projectId, runId: p.runId }, body: { version: 1 } })),
   'specs.recovery.tree.place': recoveryTreeFixture((p, ctx) => ({ params: { orgId: A(ctx), projectId: p.projectId, runId: p.runId }, query: { repositoryId: p.repositoryId, path: 'a-secret-folder/' } })),
+  'specs.recovery.report.runs': recoveryReportFixture((p, ctx) => ({ params: { orgId: A(ctx), projectId: p.projectId } })),
   'specs.recovery.report.get': recoveryReportFixture((p, ctx) => ({ params: { orgId: A(ctx), projectId: p.projectId, runId: p.runId } })),
   'specs.recovery.report.decide': recoveryReportFixture((p, ctx) => ({ params: { orgId: A(ctx), projectId: p.projectId, runId: p.runId }, body: { line: p.line, seen: 'x', choice: 'nothing' } })),
   'specs.recovery.report.ask': recoveryReportFixture((p, ctx) => ({ params: { orgId: A(ctx), projectId: p.projectId, runId: p.runId }, body: { asks: [{ line: p.line, seen: 'x', personId: p.userId }] } })),
@@ -6541,6 +6554,7 @@ export const ISOLATION_FIXTURES: Record<RouteId, IsolationFixture> = {
   'specs.reviewWalk.answer': commentFixture((c, ctx) => ({ params: { orgId: A(ctx), documentId: c.documentId }, body: { threadId: c.threadId, own: { text: 'B was here', change: 'insert' } } })),
   'specs.reviewWalk.skip': commentFixture((c, ctx) => ({ params: { orgId: A(ctx), documentId: c.documentId }, body: { threadId: c.threadId } })),
   'specs.reviewWalk.ask': commentFixture((c, ctx) => ({ params: { orgId: A(ctx), documentId: c.documentId }, body: { threadId: c.threadId, userId: ctx.members.B.owner.userId } })),
+  'specs.flags.decide': commentFixture((c, ctx) => ({ params: { orgId: A(ctx), documentId: c.documentId, threadId: c.threadId }, body: { madeAt: '2026-12-30T10:00:00.000Z', n: 0, reason: 'B was here' } })),
   'specs.comments.markRead': commentFixture((c, ctx) => ({ params: { orgId: A(ctx), threadId: c.threadId } })),
   'specs.events.stream': specFixture((p, ctx) => ({ params: { orgId: A(ctx), projectId: p.projectId } })),
   // SPC-08: A's project and a steering document of it; B's owner gets 404 and nothing is made or changed in A
@@ -7000,6 +7014,8 @@ export const ISOLATION_FIXTURES: Record<RouteId, IsolationFixture> = {
   'specs.agentChats.changes': agentChatFixture((r, ctx) => ({ params: { orgId: A(ctx), chatId: r.chatId } })),
   // LIV-1: the steps of an answer of A's chat
   'specs.agentChats.steps': agentChatFixture((r, ctx) => ({ params: { orgId: A(ctx), chatId: r.chatId, messageId: r.messageId }, query: { limit: '20' } })),
+  // SOU-2: the flags that wait with a page of A's chat
+  'specs.flags.proposed': agentChatFixture((r, ctx) => ({ params: { orgId: A(ctx), chatId: r.chatId, messageId: r.messageId, proposalId: 'p1' } })),
   // LIV-3: a helper of an answer of A's chat
   'specs.agentChats.helper': agentChatHelperFixture(),
   'specs.agentChats.stopHelper': agentChatHelperFixture(),
@@ -8311,6 +8327,11 @@ export const ISOLATION_FIXTURES: Record<RouteId, IsolationFixture> = {
   'studio.signing.update': studioSigningFixture({ reportDays: 1 }),
   'studio.tries.list': studioTryFixture({ ofProject: true }),
   'studio.tries.start': studioProjectFixture({ body: { runtimeId: crypto.randomUUID(), area: 'try-out', version: 1, start: { kind: 'workflow', id: 'by-b' }, models: [null], input: {} } }),
+  'studio.findings.get': studioImproveFixture({ of: 'finding' }),
+  'studio.findings.list': studioImproveFixture({ of: 'organisation' }),
+  'studio.findings.state': studioImproveFixture({ of: 'finding', body: { state: 'seen', version: 1 } }),
+  'studio.watches.list': studioImproveFixture({ of: 'project' }),
+  'studio.watches.set': studioImproveFixture({ of: 'project', body: { runtimeId: Bun.randomUUIDv7(), area: 'finance', agent: 'secret-of-a', isOn: false, every: 'day', afterLow: null, monthUsd: '20', proposeFrom: null, version: 0 } }),
   'studio.improve.allow': studioImproveFixture({ of: 'decision' }),
   'studio.improve.get': studioImproveFixture(),
   'studio.improve.look': studioImproveFixture({ of: 'project', body: { runtimeId: Bun.randomUUIDv7(), area: 'finance', days: 14, usd: '1.00' } }),

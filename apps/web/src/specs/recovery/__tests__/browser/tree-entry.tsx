@@ -1,6 +1,6 @@
 /**
  * Browser fixture of ../tree-approval.browser.test.ts, and the page with the made-up tree to look at: the run view with a service in memory.
- * `?features=400`: a tree of that size; `?as=viewer|editor`; `?rest`: a part is written; `?budget=2`. `window.service` is the service.
+ * `?plan`: the dialog that plans a run, `?plan=areas` with `specs.full_depth` off; `?features=400`: a tree of that size; `?as=viewer|editor`; `?rest`: a part is written; `?budget=2`. `window.service` is the service.
  */
 import { useState } from 'react'
 import { createRoot } from 'react-dom/client'
@@ -11,6 +11,7 @@ import { flagsStore } from '../../../../shell/flags'
 import type { CurrentOrg } from '../../../../shell/OrgRoute'
 import { FirstWeekSaid, type FirstWeekAnswer } from '../../../automations/FirstWeek'
 import { SideSheetHost } from '../../../components/SideSheet'
+import { PlanDialog } from '../../dialogs'
 import { TreeApproval } from '../../TreeApproval'
 import { bigTree, tree, treeId, treeRun, TreeService } from '../tree-fixtures'
 
@@ -18,6 +19,7 @@ setupI18n([initReactI18next])
 flagsStore.isOn = () => true
 
 const query = new URLSearchParams(window.location.search)
+flagsStore.isSetOn = () => query.get('plan') !== 'areas'
 const size = Number(query.get('features') ?? 0)
 const as = query.get('as')
 const budget = query.get('budget')
@@ -58,4 +60,20 @@ function Page() {
   )
 }
 
-createRoot(document.getElementById('root')!).render(<Page />)
+/** The dialog with one repository, and a run that is made of what it sends. */
+function Plan() {
+  const [sent, setSent] = useState<unknown[]>([])
+  const call = (name: string, input: { body?: unknown }) => {
+    if (name === 'specs.repositories.list') return Promise.resolve({ items: [{ id: treeId(0xb1), fullName: 'outdoor/shop', removed: false }], nextCursor: null })
+    setSent((all) => [...all, input.body])
+    return Promise.resolve(service.run)
+  }
+  return (
+    <main>
+      <p data-plan-sent={sent.length}>{JSON.stringify(sent)}</p>
+      <PlanDialog client={{ call } as never} params={{ orgId: org.orgId, projectId: project.id }} may={{ maySetBudget: true }} onClose={() => {}} onStale={() => {}} onPlanned={() => {}} />
+    </main>
+  )
+}
+
+createRoot(document.getElementById('root')!).render(query.has('plan') ? <Plan /> : <Page />)

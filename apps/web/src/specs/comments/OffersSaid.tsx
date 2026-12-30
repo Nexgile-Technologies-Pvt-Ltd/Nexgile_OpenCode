@@ -12,6 +12,9 @@ const COUNTS = [
   ['accepted', 'specs.comments.offers.accepted'],
   ['waits', 'specs.comments.offers.waits'],
   ['back', 'specs.comments.offers.back'],
+  ['kept', 'specs.comments.flags.said.kept'],
+  ['elsewhere', 'specs.comments.flags.said.elsewhere'],
+  ['notElsewhere', 'specs.comments.flags.said.notElsewhere'],
 ] as const
 
 export function OffersSaid({ offers }: { offers: Pick<Offers, 'step' | 'isUndoing' | 'onUndo' | 'onPutAway'> }) {

@@ -404,8 +404,8 @@ export function createDeps(config: PlatformConfig, logger: Logger, overrides: Pa
           encryptForOrg: (tx, c, plaintext) => keys.encryptForOrg(tx, c, plaintext), decryptForOrg: (tx, c, value) => keys.decryptForOrg(tx, c, value),
         }),
         simulate: roundKeeper,
-        groups: groupsKeeper,
-        improve: improveKeeper,
+        groups: groupsKeeper({ now, encryptForOrg: (tx, c, plaintext) => keys.encryptForOrg(tx, c, plaintext), decryptForOrg: (tx, c, value) => keys.decryptForOrg(tx, c, value) }),
+        improve: improveKeeper({ now, encryptForOrg: (tx, c, plaintext) => keys.encryptForOrg(tx, c, plaintext), decryptForOrg: (tx, c, value) => keys.decryptForOrg(tx, c, value) }),
         classify: classesKeeper({
           ...studioEnv({ auditSink, db: ownDb, flags, now }),
           encryptForOrg: (tx, c, plaintext) => keys.encryptForOrg(tx, c, plaintext), decryptForOrg: (tx, c, value) => keys.decryptForOrg(tx, c, value),

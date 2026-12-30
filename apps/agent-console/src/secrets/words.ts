@@ -53,6 +53,7 @@ const PAGES: Readonly<Partial<Record<Use['of'], Needs & { at(area: string, page:
   model: { needs: 'models.list', feature: 'models', at: (area) => areaPath(area, 'models') },
   channel: { needs: 'channels.get', feature: 'channels', at: (area, page) => `${areaPath(area, 'channels')}?${new URLSearchParams({ open: page })}` },
   event_address: { needs: 'event_addresses.get', feature: 'event_addresses', at: (area, page) => pathTo(area, { open: { kind: 'address', address: page, event: '' } }) },
+  report: { needs: 'usage.planned', feature: 'usage', at: (area) => areaPath(area, 'cost') },
   memory: { needs: 'memory.service', feature: 'memory', at: (area) => areaPath(area, 'memory', 'where') },
 }
 /** Null: it has no page, or none that this person may open. */
@@ -85,7 +86,7 @@ export function whoWords(t: Texts['t'], { kind, name }: Who): string {
 export const keepWords = (t: Texts['t'], hours: number): string => (hours === 0 ? t('secrets.keep.not') : hours < 48 ? t('secrets.keep.hours', { count: hours }) : t('secrets.keep.days', { count: Math.round(hours / 24) }))
 
 /** Within so many days somebody has to do something, and from the second number on at once. */
-const [SOON, AT_ONCE] = [30, 7]
+const [SOON, AT_ONCE] = [30, 1]
 /** `in 6 days`, or null when there is time. */
 export function untilWords({ language, t }: Texts, days: number | null): { words: string; tone: PillTone } | null {
   if (days === null || days > SOON) return null

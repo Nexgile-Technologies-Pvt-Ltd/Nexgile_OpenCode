@@ -40,6 +40,15 @@ const WHERE = {
   area: z.object({ name: z.string(), timeZone: z.string() }),
   /** The link is good until then. */
   until: Time.nullable(),
+  /** Of the organisation, as in the email (docs/agents/mail-designs.md). Null: the page looks as it always did. */
+  design: z.object({
+    /** `headerWords`, `buttonWords`: what can be read best on them. */
+    colours: z.object({ header: z.string(), headerWords: z.string(), button: z.string(), buttonWords: z.string() }),
+    /** Its address is the picture itself: `data:image/png;base64,…`. */
+    logo: z.object({ address: z.string(), alt: z.string(), width: z.int() }).nullable(),
+    header: z.string(),
+    footer: z.string(),
+  }).nullable(),
 }
 const Door = z.object({ ...WHERE, /** Where the code goes, with stars in it. */ address: z.string().nullable(), /** This browser has typed the code, and may ask for the page. */ isOpen: z.boolean() })
 const Page = z.object({

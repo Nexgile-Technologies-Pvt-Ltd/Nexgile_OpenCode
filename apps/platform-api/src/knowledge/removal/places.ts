@@ -88,7 +88,7 @@ export const SCANS: readonly Scan[] = [
     rows: 200,
     read: (tx, after, limit) => tx.named('knowledge.places.comments')<ScanRow>`
       select t.id::text as id, t.id::text as object, t.project_id as "projectId", t.document_id as "documentId",
-        jsonb_build_array(t.anchor, t.offer, t.other, (select jsonb_agg(jsonb_build_array(c.body, c.read_places)) from spec_comments c where c.org_id = t.org_id and c.thread_id = t.id),
+        jsonb_build_array(t.anchor, t.offer, t.other, t.flag, (select jsonb_agg(jsonb_build_array(c.body, c.read_places)) from spec_comments c where c.org_id = t.org_id and c.thread_id = t.id),
           (select jsonb_build_array(q.question, q.why, q.answers, q.anchor, q.other_anchor) from spec_review_questions q where q.org_id = t.org_id and q.thread_id = t.id)) as text
       from spec_comment_threads t where t.org_id = ${tx.orgId} and t.id > ${after}::uuid order by t.id limit ${limit}`,
   },
@@ -467,7 +467,7 @@ export const SCANS: readonly Scan[] = [
   },
   {
     kind: 'project',
-    tables: ['spec_projects', 'spec_design_categories', 'repository_creations', 'handover_things', 'uncovered_code', 'release_fixes', 'recovery_areas', 'recovery_runs', 'recovery_features', 'recovery_tree_changes', 'recovery_readings', 'programme_releases', 'programme_release_projects', 'programme_weeks', 'project_topics', 'vendor_risks', 'skill_proposals', 'skill_learning_runs', 'spec_project_phases'],
+    tables: ['spec_projects', 'spec_design_categories', 'repository_creations', 'handover_things', 'uncovered_code', 'release_fixes', 'recovery_areas', 'recovery_runs', 'recovery_features', 'recovery_tree_changes', 'recovery_readings', 'recovery_report_lines', 'programme_releases', 'programme_release_projects', 'programme_weeks', 'project_topics', 'vendor_risks', 'skill_proposals', 'skill_learning_runs', 'spec_project_phases'],
     rows: 200,
     read: (tx, after, limit) => tx.named('knowledge.places.projects')<ScanRow>`
       select p.id::text as id, p.id::text as object, p.id as "projectId", null::uuid as "documentId", jsonb_build_array(p.name, p.description,
@@ -481,6 +481,7 @@ export const SCANS: readonly Scan[] = [
         (select jsonb_agg(jsonb_build_array(f.name, f.sentence, f.sources, f.differences, f.reason)) from recovery_features f where f.org_id = p.org_id and f.project_id = p.id),
         (select jsonb_agg(jsonb_build_array(c.ask, c.answer, c.before)) from recovery_tree_changes c where c.org_id = p.org_id and c.project_id = p.id),
         (select jsonb_agg(g.answer) from recovery_readings g where g.org_id = p.org_id and g.project_id = p.id and g.answer is not null),
+        (select jsonb_agg(jsonb_build_array(l.decision, l.why, l.reason)) from recovery_report_lines l where l.org_id = p.org_id and l.project_id = p.id),
         (select jsonb_agg(jsonb_build_array(e.name, e.note, (select jsonb_agg(x.listed) from programme_release_projects x where x.org_id = e.org_id and x.release_id = e.id)))
           from programme_releases e where e.org_id = p.org_id and e.programme_id = p.id),
         (select jsonb_agg(k.markdown) from programme_weeks k where k.org_id = p.org_id and k.programme_id = p.id),

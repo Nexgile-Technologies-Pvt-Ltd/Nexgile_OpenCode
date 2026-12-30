@@ -190,7 +190,7 @@ export const featuresOf = (pkg: AgentPackage): string[] => Object.entries(NEEDS_
 export const isByMeaning = ({ call }: Pick<Read, 'call'>): boolean => 'search' in call && call.by !== undefined && call.by !== 'words'
 
 /** The emails in its own words, and the people outside the company: of every question and every approval together. Null: it has none. */
-export function asksOf(pkg: AgentPackage): { kinds: MailKind[]; /** Of the addresses that stand in it. */ domains: string[]; asksOutside: boolean } | null {
+export function asksOf(pkg: AgentPackage): { kinds: MailKind[]; /** Of the addresses that stand in it. */ domains: string[]; asksOutside: boolean; /** Of the organisation, by their names. */ designs: string[] } | null {
   const asking = Object.values(pkg.actions).flatMap(({ approval }) => (needsApproval(approval) ? [approval] : []))
   const steps = Object.values(pkg.workflows).flatMap((workflow) => {
     const found: Array<Pick<(typeof asking)[number], 'mail' | 'outside'>> = []
@@ -202,5 +202,5 @@ export function asksOf(pkg: AgentPackage): { kinds: MailKind[]; /** Of the addre
   const people = all.flatMap(({ outside }) => outside?.people ?? [])
   const kinds = new Set(all.flatMap(({ mail }) => mail?.allow ?? []))
   const domains = people.flatMap(({ email }) => (email.includes('${') ? [] : (addressOf(email)?.domain ?? [])))
-  return { kinds: MAIL_KINDS.filter((kind) => kinds.has(kind)), domains: [...new Set(domains)].sort(), asksOutside: people.length > 0 }
+  return { kinds: MAIL_KINDS.filter((kind) => kinds.has(kind)), domains: [...new Set(domains)].sort(), asksOutside: people.length > 0, designs: [...new Set(all.flatMap(({ mail }) => mail?.design ?? []))].sort() }
 }

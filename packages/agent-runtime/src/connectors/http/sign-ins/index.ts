@@ -58,6 +58,7 @@ export interface SigningConnection<S extends SignInSettings> {
   /** The one before `secret`, or before `own`, which goes on for a while. */
   old?: OldSecret | null
   renew?(): Promise<string>
+  tokenFor?(scope: string, refused: string | null): Promise<string>
   scope?: string | null
 }
 
@@ -101,6 +102,24 @@ function behindAddress({ name, below }: NonNullable<KeyInHeader['in_address']>, 
         return { ...request, url: url.href }
       },
     }
+  }
+}
+
+/** At another interface of the vendor, whose token is asked for with the first call there. */
+function elsewhere(connection: string, tokenFor: (refused: string | null) => Promise<string>, asBearer: (token: string) => Pick<Access, 'signed' | 'secrets'>): SignIn {
+  // requests that run at the same time ask once
+  let asking: Promise<string> | null = null
+  const ask = (refused: string | null): Promise<string> => {
+    const mine = readable(connection, tokenFor(refused))
+    asking = mine
+    // whoever comes next asks again
+    mine.catch(() => { if (asking === mine) asking = null })
+    return mine
+  }
+  return async () => {
+    const held = asking ?? ask(null)
+    const token = await held
+    return { ...asBearer(token), scope: null, renewed: async () => ({ ...asBearer(await (asking === held ? ask(token) : (asking ?? ask(token)))), scope: null }) }
   }
 }
 
@@ -174,7 +193,7 @@ export class SignIns {
     return () => onLine(signIn)
   }
 
-  private wayOf<S extends SignInSettings>({ settings, secret, renew, scope }: SigningConnection<S>, { connection }: Asked, parts: Parts, certificate: Certificate | null, system: string): SignIn {
+  private wayOf<S extends SignInSettings>({ settings, secret, renew, tokenFor, scope }: SigningConnection<S>, { connection }: Asked, parts: Parts, certificate: Certificate | null, system: string): SignIn {
     const { sign_in } = settings
     const fixed = (name: string, secret: string, before = '', after = ''): SignIn => async () => ({ signed: (request) => withHeaders(request, { [name]: before + secret + after }), secrets: [secret] })
     /** One that stands in a header. */
@@ -198,6 +217,11 @@ export class SignIns {
     if ('path' in sign_in) return inAddress(settings.url, sign_in.path, word(parts.key), system)
     if ('basic' in sign_in) return fixed('authorization', Buffer.from(`${sign_in.basic.user}:${word(parts.password)}`, 'utf8').toString('base64'), 'Basic ')
     if ('person' in sign_in || 'area' in sign_in) {
+      const { forScope } = ('person' in sign_in ? sign_in.person : sign_in.area) as ConsentSignIn
+      if (forScope !== undefined) return elsewhere(connection, (refused) => {
+        if (!tokenFor) throw new CallFailure('not_sent', 'sign_in_not_possible', `The connection to ${system} has no token for this interface (${forScope}).`)
+        return tokenFor(forScope, refused)
+      }, asBearer)
       let token = usableSecret(secret, system)
       let renewing: Promise<void> | null = null
       const withToken = (): Access => ({ ...asBearer(token), scope })

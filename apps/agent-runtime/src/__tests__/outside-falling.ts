@@ -2,13 +2,14 @@
 import { type Proxy, startProxy } from '@nexgile/agent-runtime/testing'
 import { existsSync, readdirSync, readFileSync } from 'node:fs'
 import { join } from 'node:path'
+import { designFile } from '@nexgile/agent-runtime/mail-designs/testing'
 import { exampleFiles } from '@nexgile/agent-runtime/releases/testing'
 import type { Program } from '../program.ts'
 import { allowDomain } from './asked-outside.ts'
 import { addPerson, call, NOBODY, type TestCaller } from './callers.ts'
 import { installedRelease } from './installed-release.ts'
 import { killAll, killProcess, startProcess, type OwnProcess } from './own-process.ts'
-import { createInstallation, type TestInstallation, withFeatures } from './test-program.ts'
+import { createInstallation, RELEASE_KEY, type TestInstallation, withFeatures } from './test-program.ts'
 
 export const LINK = /\/answer\/finance#([\w-]+)\.(\d+)\.([\w-]+)/
 export const CODE = /\b(\d{3}) (\d{3})\b/
@@ -23,8 +24,8 @@ export interface FallingWorld {
   ask(who: TestCaller, method: string, path: string, body?: unknown, headers?: Record<string, string>): Promise<any>
   /** Every email so far, in the order in which it came. */
   mails: Map<string, string>
-  /** `isOver`: nobody sends it any more, so it is not waited for. */
-  mailTo(address: string, about: RegExp, after?: number, forMs?: number, isOver?: () => Promise<boolean>): Promise<string[]>
+  /** `isOver`: nobody sends it any more, so it is not waited for. `fromLastFall`: the time counts from the last fall, because nobody takes over the run of a fallen program before that. */
+  mailTo(address: string, about: RegExp, after?: number, forMs?: number, isOver?: () => Promise<boolean>, fromLastFall?: boolean): Promise<string[]>
   /** A run of the workflow of this package. Returns its id. */
   begin(number: string): Promise<string>
   /** Until the run is done. Then all its events. While programs fall one after the other, none may live long enough to take over the runs of the ones before. */
@@ -33,7 +34,7 @@ export interface FallingWorld {
    * What somebody outside does: opens the link and types the code of the newest email. Whatever got lost is done again. Null: the link says meanwhile
    * that no answer is needed, or `isOver` says it before their email has gone out.
    */
-  open(address: string, isOver?: () => Promise<boolean>): Promise<{ path: string; browser: TestCaller } | null>
+  open(address: string, isOver?: () => Promise<boolean>, ofRun?: string): Promise<{ path: string; browser: TestCaller } | null>
   /** Two programs work at once. One after the other is killed at a moment that nobody chose, and started again, until so much time is over and so many have fallen. */
   whileFalling<T>(until: { ms: number; falls: number }, work: (falls: () => number) => Promise<T>): Promise<{ result: T; falls: number }>
   /** Neither a code nor a link stands in what the programs have written about themselves. */
@@ -41,7 +42,8 @@ export interface FallingWorld {
   drop(): Promise<void>
 }
 
-export async function fallingWorld({ example, change, system: { name, url } }: { example: string; change?: Record<string, [string, string]>; system: { name: string; url: string } }): Promise<FallingWorld> {
+/** `design`: the emails have this design of the organisation. */
+export async function fallingWorld({ example, change, design, system: { name, url } }: { example: string; change?: Record<string, [string, string]>; design?: string; system: { name: string; url: string } }): Promise<FallingWorld> {
   /** Those that answer now, and all that there were. */
   const running = new Set<OwnProcess>()
   let lastFall = 0
@@ -67,6 +69,13 @@ export async function fallingWorld({ example, change, system: { name, url } }: {
   const operator = await addPerson(first, 'Olga', { finance: ['operator', 'auditor'] })
   await allowDomain(first)
   await outside.rules.allowKinds('finance', { kinds: ['amount'], seen: null, reason: 'They know the price.', actor: { kind: 'person', id: sponsor.id } })
+  if (design !== undefined) {
+    const { mailDesigns } = first.runtime
+    const by = { kind: 'person', id: sponsor.id } as const
+    const taken = await mailDesigns.take('finance', await designFile(RELEASE_KEY.signer, design, 1), by)
+    const chosen = await mailDesigns.choose('finance', { design, seen: null, reason: 'They know our colours.', actor: by })
+    if (taken.kind !== 'taken' || chosen !== 'done') throw new Error(`${taken.kind}, ${chosen}`)
+  }
   await first.stop()
   const database = new URL(t.env.DB_URL!)
   const line = await startProxy({ host: database.hostname, port: Number(database.port || 5432) }, Buffer.from('no statement has these words'))
@@ -91,15 +100,15 @@ export async function fallingWorld({ example, change, system: { name, url } }: {
     throw new Error(`Nobody has answered ${method} ${path}: ${got}`)
   }
   const mails = new Map<string, string>()
-  const mailTo: FallingWorld['mailTo'] = async (address, about, after = 0, forMs = 90_000, isOver) => {
+  const mailTo: FallingWorld['mailTo'] = async (address, about, after = 0, forMs = 90_000, isOver, fromLastFall = false) => {
     const folder = join(t.folder, 'mail')
-    for (const [first, last] = [Date.now(), Date.now() + forMs]; ; await Bun.sleep(100)) {
+    for (const first = Date.now(); ; await Bun.sleep(100)) {
       const wasOver = isOver !== undefined && (await isOver())
       if (existsSync(folder)) for (const name of readdirSync(folder)) if (name.endsWith('.txt') && !mails.has(name)) mails.set(name, readFileSync(join(folder, name), 'utf8'))
       const found = [...mails.values()].filter((mail) => mail.startsWith(`To: ${address}\n`) && about.test(mail))
-      if (found.length > after || wasOver || Date.now() > last) return found
-      // what a program had in its hands when it was killed, another one takes over after five minutes
-      if (Date.now() > first + 15_000) await t.owner`update outside_mails set next_at = now() where ended_at is null and tries > 0`
+      if (found.length > after || wasOver || Date.now() > (fromLastFall ? Math.max(first, lastFall) : first) + forMs) return found
+      // what a program had in its hands when it was killed, another one takes over after five minutes. One whose time has come keeps its place before the others
+      if (Date.now() > first + 15_000) await t.owner`update outside_mails set next_at = now() where ended_at is null and tries > 0 and next_at > now()`
     }
   }
   const eventsOf = async (runId: string) => (await ask(operator, 'GET', `/api/v1/areas/finance/runs/${runId}/events`)).body.events as RunEvent[]
@@ -116,11 +125,13 @@ export async function fallingWorld({ example, change, system: { name, url } }: {
         throw new Error(`${what} is ${body.state}: ${(await eventsOf(runId)).map(({ at, event }) => `${at} ${event.type}`).join(', ')}`)
       }
     },
-    async open(address, isOver) {
-      const [mail] = await mailTo(address, LINK, 0, 120_000, isOver)
+    async open(address, isOver, ofRun) {
+      const [mail] = await mailTo(address, LINK, 0, 120_000, isOver, true)
       if (mail === undefined) {
         if (await isOver?.()) return null
-        throw new Error(`${address} got no email`)
+        const run = await t.owner`select state, started_at, now(), event_count, (select json_agg(e.type || ' ' || e.at) from run_events e where e.area_id = runs.area_id and e.run_id = runs.id) as events from runs where area_id = 'finance' and id = ${ofRun ?? ''}`.catch((err: Error) => err.message)
+        const sent = await t.owner`select p.place, p.state, m.kind, m.tries, m.begun, m.result, m.next_at from outside_mails m join outside_people p on p.area_id = m.area_id and p.id = m.outside_id join questions q on q.area_id = p.area_id and q.id = p.question_id where q.run_id = ${ofRun ?? ''} order by p.place`
+        throw new Error(`${address} got no email. Their run: ${JSON.stringify(run)}, its emails: ${JSON.stringify(sent)}`)
       }
       const [, id, link, secret] = LINK.exec(mail)!
       const [path, of] = [`/api/v1/outside/finance/${id}`, { number: Number(link), secret }]

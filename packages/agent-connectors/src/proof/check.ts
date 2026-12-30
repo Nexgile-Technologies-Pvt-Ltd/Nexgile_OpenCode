@@ -102,7 +102,7 @@ class Ended extends Error {
   constructor(readonly why: Why) { super(why) }
 }
 
-const REFUSED_RIGHTLY: Readonly<Record<string, Why>> = { right_missing: 'right_missing', not_allowed: 'right_missing', person_needed: 'person_needed', action_not_allowed: 'settings', start_not_allowed: 'settings', value_not_allowed: 'settings' }
+const REFUSED_RIGHTLY: Readonly<Record<string, Why>> = { right_missing: 'right_missing', not_allowed: 'right_missing', person_needed: 'person_needed', action_not_allowed: 'settings', start_not_allowed: 'settings', value_not_allowed: 'settings', not_with_this_sign_in: 'other_sign_in' }
 const IS_AWAY = new Set(['timeout', 'connection_lost', 'not_reachable', 'system_away', 'settings_away', 'no_settings'])
 const NOT_LET_IN = new Set(['sign_in_needed', 'no_person_access'])
 /** Nobody can look any more, so waiting brings nothing. */

@@ -3,8 +3,8 @@ import { APPS } from '@nexgile/agent-connectors/all'
 import type { PersonDoes } from '@nexgile/agent-connectors/proof'
 import type { JsonObject } from '../../../packages/agent-runtime/src/contracts/index.ts'
 import {
-  apolloKey, asanaToken, boxToken, calendlyToken, CLICKUP_WORKSPACE, clickupToken, confluenceToken, DEV_ASANA, DEV_BOX, DEV_CONFLUENCE, DEV_DISCORD_BOT, DEV_DOCUSIGN, DEV_DROPBOX, DEV_ENTRA, DEV_GITHUB_SERVER, DEV_GOOGLE_MAPS, DEV_JIRA, DEV_LINKEDIN, DEV_SHOPIFY, DEV_SLACK_APP, DEV_STRIPE, DEV_TELEGRAM_BOT, DEV_TODOIST, DEV_TRELLO,
-  DISCORD_CHANNELS, docusignToken, docusignUser, dropboxToken, type Apps, githubToken, googleMapsKey, jiraToken, linearKey, linkedInPage, linkedInToken, notionToken, PEOPLE, shopifyToken, stripeKey, telegramUser, trelloToken,
+  apolloKey, asanaToken, boxToken, calendlyToken, CLICKUP_WORKSPACE, clickupToken, confluenceToken, DEV_ASANA, DEV_BOX, DEV_CONFLUENCE, DEV_DISCORD_BOT, DEV_DOCUSIGN, DEV_DROPBOX, DEV_ENTRA, DEV_GITHUB_SERVER, DEV_GOOGLE_MAPS, DEV_JIRA, DEV_LINKEDIN, DEV_SHOPIFY, DEV_SLACK_APP, DEV_STRIPE, DEV_TELEGRAM_BOT, DEV_TODOIST, DEV_TRELLO, DEV_X,
+  DISCORD_CHANNELS, docusignToken, docusignUser, dropboxToken, type Apps, githubToken, googleMapsKey, jiraToken, linearKey, linkedInPage, linkedInToken, notionToken, PEOPLE, shopifyToken, stripeKey, telegramUser, trelloToken, xToken,
 } from '../fake-apps.ts'
 import { idOf } from '../fake-apps/core.ts'
 import { DEV_SAP } from '../fake-apps/sap.ts'
@@ -26,6 +26,8 @@ export interface CopySignIn {
   given?: Record<string, string>
   /** Where a token is only made when somebody asks for it. */
   token?(apps: Apps): Promise<string>
+  /** The same account at another interface of the vendor, where a token holds only at one. */
+  others?(apps: Apps, scope: string): Promise<string>
   /** What has to be there first. */
   before?(apps: Apps): Promise<unknown>
   /** More of `given`, where it is only known once the copy runs. */
@@ -39,9 +41,19 @@ const certificate = selfSignedClient()
 const personOf = (key: string) => PEOPLE.find((one) => one.key === key)!
 
 const OFFICE_RIGHTS = APPS['microsoft-365']!.rights
+/** Those of SharePoint's own interface go with a token of their own. */
+const OFFICE_AT = Object.groupBy(Object.keys(OFFICE_RIGHTS), (right) => (right.startsWith('SharePoint:') ? 'sharepoint' : 'graph')) as Record<'sharepoint' | 'graph', string[]>
+const OFFICE_FIELDS = { tenant: DEV_ENTRA.tenantId, sharepoint: 'fabrikam' }
 const OFFICE = { colleague: 'editor@acme.test', site: 'https://fabrikam.sharepoint.com/sites/finance', list: 'Approvals', plan: 'Month end' }
+/** What an administrator has given a program. */
+async function officeProgram(apps: Apps): Promise<void> {
+  await officeBefore(apps)
+  await apps.do('microsoft', 'app', { application_permissions: Object.entries(OFFICE_RIGHTS).flatMap(([name, { of_program = name }]) => of_program ?? []) })
+}
 async function officeBefore(apps: Apps): Promise<void> {
-  await apps.do('microsoft', 'site', { site: 'Finance', app: 'write', members: ['mia'] })
+  // a file that hung on an entry before the check came
+  await apps.do('microsoft', 'list_item', { list: 'Approvals', fields: { Title: 'Offer 12' }, files: [{ name: 'offer.txt', text: 'The offer of the supplier.' }] })
+  await apps.do('microsoft', 'site', { site: 'Finance', app: 'fullcontrol', owners: ['mia'], members: ['adam'] })
   await apps.do('microsoft', 'app', { agreed_for_everybody: Object.keys(OFFICE_RIGHTS).filter((right) => OFFICE_RIGHTS[right]!.by_administrator) })
 }
 /** One white point. */
@@ -76,15 +88,21 @@ export const COPIES: Readonly<Record<string, CopySignIn>> = {
   linear: { secret: linearKey('eddie') },
   hubspot: { secret: deskToken('hubspot', 'mia'), person: (apps, does) => apps.do('hubspot', 'write', { customer: 'kim', text: 'Please help.', subject: markOf(does) }) },
   'microsoft-365': {
-    service: 'microsoft', secret: '', sign_in: { area: { client_id: DEV_ENTRA.connections.clientId } }, fields: { tenant: DEV_ENTRA.tenantId }, given: OFFICE, before: officeBefore, finds: officeFinds,
-    token: (apps) => graphOf(() => apps).asPerson('mia', 'User.Read', ...Object.keys(OFFICE_RIGHTS)),
+    service: 'microsoft', secret: '', sign_in: { area: { client_id: DEV_ENTRA.connections.clientId } }, fields: OFFICE_FIELDS, given: OFFICE, before: officeBefore, finds: officeFinds,
+    token: (apps) => graphOf(() => apps).asPerson('mia', 'User.Read', ...OFFICE_AT.graph),
+    others: async (apps, scope) => (await graphOf(() => apps).accountOf('mia', 'User.Read', ...OFFICE_AT.graph, ...OFFICE_AT.sharepoint)).tokenFor(scope),
   },
   'microsoft-365-program': {
-    system: 'microsoft-365', service: 'microsoft', secret: DEV_ENTRA.connections.clientSecret, sign_in: { program: { client_id: DEV_ENTRA.connections.clientId, acts_for: ['service-desk@fabrikam.test'] } }, fields: { tenant: DEV_ENTRA.tenantId },
+    system: 'microsoft-365', service: 'microsoft', secret: DEV_ENTRA.connections.clientSecret, sign_in: { program: { client_id: DEV_ENTRA.connections.clientId, acts_for: ['service-desk@fabrikam.test'] } }, fields: OFFICE_FIELDS,
+    given: { ...OFFICE, mailbox: 'service-desk@fabrikam.test' }, finds: officeFinds, before: officeProgram,
+  },
+  // SharePoint's own interface takes a program only with a certificate
+  'microsoft-365-certificate': {
+    system: 'microsoft-365', service: 'microsoft', secret: `${certificate.key}\n${certificate.certificate}`, sign_in: { certificate: { client_id: DEV_ENTRA.connections.clientId, acts_for: ['service-desk@fabrikam.test'] } }, fields: OFFICE_FIELDS,
     given: { ...OFFICE, mailbox: 'service-desk@fabrikam.test' }, finds: officeFinds,
     async before(apps) {
-      await officeBefore(apps)
-      await apps.do('microsoft', 'app', { application_permissions: Object.entries(OFFICE_RIGHTS).flatMap(([name, { of_program = name }]) => of_program ?? []) })
+      await officeProgram(apps)
+      await apps.do('microsoft', 'certificate', { pem: certificate.certificate })
     },
   },
   notion: { secret: notionToken('eddie') },
@@ -125,6 +143,11 @@ export const COPIES: Readonly<Record<string, CopySignIn>> = {
   'google-maps': { service: 'google_maps', secret: googleMapsKey(), fields: { project: DEV_GOOGLE_MAPS.project }, given: { start: 'Hafenstraße 4, Köln', end: 'Industriestraße 12, Siegburg' } },
   apollo: { secret: apolloKey('fabrikam'), before: (apps) => apps.do('apollo', 'phones_after', { seconds: 30 }), given: { domain: 'northwind.test', phone: 'yes', sequence: 'After the fair in Bonn', mailbox: personOf('mia').email } },
   linkedin: { secret: linkedInToken('mia'), sign_in: { area: { client_id: DEV_LINKEDIN.clientId } }, given: { page: linkedInPage('fabrikam') }, person: (apps, does) => apps.do('linkedin', 'say', { post: /urn:li:\w+:\d+/.exec(does.link!)![0], text: markOf(does), as: 'kim' }) },
+  x: { secret: xToken('mia'), sign_in: { area: { client_id: DEV_X.clientId } }, given: { other: '@kim_kunde', list: 'Press' }, person: (apps, does) => apps.do('x', 'post', { text: `@fabrikam ${markOf(does)}`, as: 'una' }) },
+  youtube: {
+    service: 'google', secret: '', sign_in: { area: { client_id: 'nexgile' } }, token: (apps) => googleOf(() => apps).asPerson('mia', ...Object.keys(APPS.youtube!.rights)),
+    person: (apps, does) => apps.do('google', 'comment', { video: new URL(does.link!).searchParams.get('v'), text: markOf(does), as: 'una' }),
+  },
   'google-workspace': { service: 'google', secret: '', sign_in: { area: { client_id: 'nexgile' } }, given: { colleague: 'editor@acme.test' }, token: (apps) => googleOf(() => apps).asPerson('mia', 'openid', 'userinfo.email', ...Object.keys(APPS['google-workspace']!.rights)) },
   'google-workspace-program': {
     system: 'google-workspace', service: 'google', secret: '', sign_in: { service_account: { acts_for: ['member@acme.test'] } }, given: { colleague: 'editor@acme.test', mailbox: 'member@acme.test' },

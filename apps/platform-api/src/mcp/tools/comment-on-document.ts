@@ -14,6 +14,7 @@
  * read from the label of the text (`Ambiguity:`, `Gap:`, `Conflict:`, `Duplicate:`) when none is given: a project may keep
  * its own copy of a review skill of before. RVW-3: beside a `kind` that says the same, a label is taken away (`withoutLabel`); and a
  * finding that a person called not a problem (`notAProblem`) is not written again while the words of its passage are the same.
+ * SOU-2: with `question` and `answers` it is a flag (docs/specs/comments.md#flags): a person takes one of the answers with one press.
  *
  * GRN-4.1: a finding that an open thread of the document already makes (`saysTheSame` of
  * `@nexgile/spec-model/skills/review`: the same kind, on the same passage) is not written again: the answer is that thread
@@ -30,6 +31,7 @@ import { ApiError } from '../../http/errors.ts'
 import { McpToolFailure } from '../errors.ts'
 import { checkTurnWrite, withTurnWrite } from '../agent-turn.ts'
 import { documentAccess } from '../../specs/authz.ts'
+import { fullDepthOn } from '../../specs/full-depth.ts'
 import { keepAgentMentions } from '../../specs/agent-chat/limits.ts'
 import { anchorOf, createThread } from '../../specs/comments.ts'
 import { commentMentions } from '@nexgile/platform-client'
@@ -73,7 +75,11 @@ export const commentOnDocumentTool = defineSpecsTool('comment_on_document', asyn
   const mentions = turn ? keepAgentMentions(said, (userId) => where.members.has(userId)) : { body: said, dropped: [] as string[] }
   const q = input.quote
   // GRN-4.1: an open thread that already makes this review finding is answered instead (`existing`), and nothing is written
-  const start = (anchor: CommentAnchorInput) => createThread(commentsEnvOf(deps), changeActorOf(ctx), found.org.id, found.hit.id, { anchor, body: mentions.body, unlessSame: true, kind: input.kind, offer: input.offer, other: input.other ? commentPlaceOf(input.other) : null })
+  // SOU-2: with answers it is a flag that a person decides with one press
+  const ask = input.question !== undefined && input.kind && fullDepthOn(deps.app.flags, found.org.id, ctx.principal.userId)
+    ? { question: input.question, recommended: input.recommended ?? null, answers: (input.answers ?? []).map((a) => ({ title: a.title, pro: a.pro ?? '', con: a.con ?? '', side: a.side ?? ('here' as const), change: a.change, text: a.text ?? '', settles: [] })) }
+    : undefined
+  const start = (anchor: CommentAnchorInput) => createThread(commentsEnvOf(deps), changeActorOf(ctx), found.org.id, found.hit.id, { anchor, body: mentions.body, unlessSame: true, kind: input.kind, offer: input.offer, other: input.other ? commentPlaceOf(input.other) : null, ...(ask ? { ask } : {}) })
   const thread = await withTurnWrite(
     deps,
     ctx,
@@ -108,6 +114,6 @@ export const commentOnDocumentTool = defineSpecsTool('comment_on_document', asyn
   const dropped = mentions.dropped.length > 0 ? ` These mentions were left as plain names (not members of the project, or more than 5): ${mentions.dropped.join(', ')}.` : ''
   return {
     result: { thread: { id: thread.id, url }, ...(mentions.dropped.length > 0 ? { droppedMentions: mentions.dropped } : {}) },
-    text: `Comment thread started on the ${found.hit.kind} document${q ? '' : ' (on the whole document)'}: ${url}${kept}${dropped}`,
+    text: `${ask ? 'Flag set' : 'Comment thread started'} on the ${found.hit.kind} document${q ? '' : ' (on the whole document)'}: ${url}${kept}${dropped}`,
   }
 }, { beforeHold })

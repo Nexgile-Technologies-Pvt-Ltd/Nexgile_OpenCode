@@ -25,6 +25,26 @@ export interface ShownPart {
   raw?: JsonObject
 }
 
+/** One of those who may open something, before and after a change of its rights. */
+export interface ShownRight {
+  /** As people know them: "Mia Member", "Finance Members". */
+  who: string
+  /** What tells them from another one with this name, or who is in a group. */
+  about?: string
+  /** What they may do: `read`, `change`, `own`, or the name that the system has for it. Null: nothing. */
+  before: string | null
+  after: string | null
+}
+/** One version of a file. */
+export interface ShownVersion {
+  version: string
+  by: string | null
+  at: string | null
+  comment: string | null
+  /** The one that people see now. */
+  isNow?: true
+}
+
 export interface ShownBefore {
   /** In whose name everybody sees it. */
   as?: { name: string; handle?: string }
@@ -35,6 +55,10 @@ export interface ShownBefore {
   leftOut?: Array<{ name: string; why: LeftOut }>
   /** In the order in which they are read. A time is one as `2027-01-21T09:00:00Z`, and an amount has its currency: "9150.00 EUR". */
   facts?: Array<{ kind: ShownFact; value: string }>
+  /** For a change of rights: everybody who may open it before or after, those with a difference first. */
+  rights?: ShownRight[]
+  /** For a file that goes back to an older version: the one of now, and that one. */
+  versions?: ShownVersion[]
 }
 
 /** It may ask, and only to read. A `BadInput` says what is wrong with the input, before anybody is asked. */

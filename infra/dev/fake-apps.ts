@@ -71,11 +71,12 @@ import { createStripe } from './fake-apps/stripe.ts'
 import { createSuccessfactors } from './fake-apps/successfactors.ts'
 import { createWorkday } from './fake-apps/workday.ts'
 import { createZendesk } from './fake-apps/zendesk.ts'
+import { createX } from './fake-apps/x.ts'
 import { refuseOutsideDevelopment } from './guard.ts'
 
 export { BadCommand, BadOrder, FAULT_KINDS, FAULTS, madeUpAddress, PEOPLE, SERVICE_NAMES, type Entry, type FaultKind, type FaultOrder, type ServiceName } from './fake-apps/core.ts'
 export { ELSEWHERE_HOST, FREIGHT_HOST, FREIGHT_KEYS, KEY_HEADER as FREIGHT_KEY_HEADER } from './fake-apps/a2a/card.ts'
-export { DEV_GOOGLE } from './fake-apps/google.ts'
+export { DEV_GOOGLE, youtubeChannel } from './fake-apps/google.ts'
 export { DEV_ENTRA, entraId } from './fake-apps/microsoft.ts'
 export { DEV_SIGN_IN, SIGN_IN_HOST } from './fake-apps/oauth.ts'
 export { DEV_SLACK_APP, slackSignature, slackUser } from './fake-apps/slack.ts'
@@ -105,6 +106,7 @@ export { DEV_STRIPE, stripeKey, stripeSignature } from './fake-apps/stripe.ts'
 export { DEV_SUCCESSFACTORS, successfactorsPerson } from './fake-apps/successfactors.ts'
 export { DEV_WORKDAY, workdayPerson } from './fake-apps/workday.ts'
 export { DEV_ZENDESK, zendeskField, zendeskMacro, zendeskSignature } from './fake-apps/zendesk.ts'
+export { DEV_X, X_SCOPES, xAccount, xSigns, xToken } from './fake-apps/x.ts'
 
 export const FAKE_APPS_PORT = 4154
 export const FAKE_APPS_PORT_VARIABLE = 'NEXGILE_DEV_APPS_PORT'
@@ -116,7 +118,7 @@ const LARGEST_BODY = 256 * 1024 * 1024
 const LARGEST_ANSWER = 1024 * 1024
 export const MOST_WORLDS = 1000
 
-const CREATE: Record<ServiceName, (around: Around) => AppService> = { sign_in: createSignIn, slack: createSlack, telegram: createTelegram, discord: createDiscord, teams: createTeams, microsoft: createMicrosoft, google: createGoogle, a2a: createA2a, todoist: createTodoist, zendesk: createZendesk, hubspot: createHubspot, freshdesk: createFreshdesk, intercom: createIntercom, salesforce: createSalesforce, sap: createSap, stripe: createStripe, shopify: createShopify, workday: createWorkday, successfactors: createSuccessfactors, dynamics: createDynamics, jira: createJira, jira_data_center: createJiraDataCenter, confluence: createConfluence, confluence_data_center: createConfluenceDataCenter, github: createGithub, github_enterprise_server: createGithubServer, linear: createLinear, asana: createAsana, trello: createTrello, clickup: createClickup, notion: createNotion, calendly: createCalendly, box: createBox, dropbox: createDropbox, docusign: createDocusign, google_maps: createGoogleMaps, linkedin: createLinkedIn, apollo: createApollo }
+const CREATE: Record<ServiceName, (around: Around) => AppService> = { sign_in: createSignIn, slack: createSlack, telegram: createTelegram, discord: createDiscord, teams: createTeams, microsoft: createMicrosoft, google: createGoogle, a2a: createA2a, todoist: createTodoist, zendesk: createZendesk, hubspot: createHubspot, freshdesk: createFreshdesk, intercom: createIntercom, salesforce: createSalesforce, sap: createSap, stripe: createStripe, shopify: createShopify, workday: createWorkday, successfactors: createSuccessfactors, dynamics: createDynamics, jira: createJira, jira_data_center: createJiraDataCenter, confluence: createConfluence, confluence_data_center: createConfluenceDataCenter, github: createGithub, github_enterprise_server: createGithubServer, linear: createLinear, asana: createAsana, trello: createTrello, clickup: createClickup, notion: createNotion, calendly: createCalendly, box: createBox, dropbox: createDropbox, docusign: createDocusign, google_maps: createGoogleMaps, linkedin: createLinkedIn, apollo: createApollo, x: createX }
 
 /** What a test does with the services in its own process. */
 export interface Apps {

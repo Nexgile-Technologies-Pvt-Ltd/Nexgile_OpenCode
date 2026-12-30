@@ -394,7 +394,7 @@ function armsOf(tx: OrgTx, c: StepContext): Arm[] {
           union all select pl.r, pl.w, cc.case_id, ${placeIfOther(tx.fragment`cc.criterion_id`)}, cc.spec_id, cc.criterion_id, cc.criterion_key from pl join test_case_criteria cc on cc.org_id = ${org} and cc.spec_id = pl.spec and ${isOf(tx.fragment`cc.criterion_id`)}) z
         join test_cases tc on tc.org_id = ${org} and tc.id = z.case_id and tc.deleted_at is null where z.w in ('start', 'down')` },
     { part: 'tests', from: ['feature', 'place'], ways: DOWN, sql: tx.fragment`
-      select z.r, 'test:' || c.id, 'proved_by', 'down', null::text, case when f.ref is distinct from z.ref then coalesce(f.ref, left(f.text, 80)) end, jsonb_build_object('rule', f.id, 'position', f.position, 'fits', ${FITS(tx)})
+      select z.r, 'test:' || c.id, 'proved_by', 'down', null::text, case when z.ref is null or f.ref is distinct from z.ref then coalesce(f.ref, left(f.text, 80)) end, jsonb_build_object('rule', f.id, 'position', f.position, 'fits', ${FITS(tx)})
       from (select n.r, n.w, n.id, null::text as ref, null::text as children from n where n.k = 'feature' union all select pl.r, pl.w, pl.doc, pl.id, pl.children from pl) z
         cross join ${ACCEPTED_LINKS(tx, { retired: true })} where l.org_id = ${org} and f.document_id = z.id and (z.ref is null or f.ref = z.ref or (z.children is not null and starts_with(f.ref, z.children))) and l.project_id = ${c.projectId} and z.w in ('start', 'down')` },
     { part: 'tests', from: ['work_item'], ways: DOWN, sql: tx.fragment`

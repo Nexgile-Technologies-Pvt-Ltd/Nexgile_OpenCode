@@ -2,8 +2,8 @@
 import type { TFunction } from 'i18next'
 import type { LEFT_OUT, ProposedEdit, StepLimit } from '@nexgile/agent-spec/improve'
 import { judgeOf } from '@nexgile/agent-spec/judges'
-import { type PackageJudge, rangeOfScale } from '@nexgile/agent-spec/schema'
-import type { StudioImproveChange, StudioImprovePlace, StudioWrongCause, StudioWrongGroup, StudioWrongLook } from '@nexgile/platform-client'
+import { type PackageJudge, rangeOfScale, type SearchWay } from '@nexgile/agent-spec/schema'
+import type { StudioImproveChange, StudioImprovePlace, StudioMissingKind, StudioWrongCause, StudioWrongGroup, StudioWrongLook } from '@nexgile/platform-client'
 import { formatList, formatNumber, formatPercent } from '../../format'
 import { codeOf, reasonOf, statusOf } from '../../shell/errors'
 import { lockedOf, studioProblem, type StudioProblem } from '../studio-errors'
@@ -18,6 +18,7 @@ export const CAUSES: Readonly<Record<StudioWrongCause, { short: string | null; l
 
 const FROM: Readonly<Record<keyof StudioWrongGroup['from'], string>> = {
   low_score: 'studio.improve.from.lowScore', mark: 'studio.improve.from.mark', repair: 'studio.improve.from.repair', said_no: 'studio.improve.from.saidNo', test: 'studio.improve.from.test',
+  error: 'studio.improve.from.error', asked_again: 'studio.improve.from.askedAgain', handed_over: 'studio.improve.from.handedOver',
 }
 /** "38 low scores and 3 failed tests". Empty: nothing went wrong. */
 export const fromWords = (t: TFunction, counts: StudioWrongGroup['from']): string =>
@@ -51,12 +52,20 @@ export const ENDS: Readonly<Record<Exclude<NonNullable<StudioImproveChange['ende
 export const LEFT: Readonly<Record<(typeof LEFT_OUT)[number], string>> = {
   refused_before: 'studio.improve.left.refusedBefore', from_a_case: 'studio.improve.left.fromACase', does_not_fit: 'studio.improve.left.doesNotFit', package: 'studio.improve.left.package', twice: 'studio.improve.left.twice',
 }
-export const MISSING: Readonly<Record<'document' | 'rule' | 'system', string>> = { document: 'studio.improve.missing.document', rule: 'studio.improve.missing.rule', system: 'studio.improve.missing.system' }
+export const MISSING: Readonly<Record<StudioMissingKind, string>> = { document: 'studio.improve.missing.document', rule: 'studio.improve.missing.rule', system: 'studio.improve.missing.system', tool: 'studio.improve.missing.tool' }
 
 const LIMITS: Readonly<Record<StepLimit, string>> = { max_model_calls: 'studio.improve.limit.modelCalls', max_tool_calls: 'studio.improve.limit.toolCalls', max_answer_tokens: 'studio.improve.limit.answerTokens' }
 export const limitWords = (t: TFunction, limit: StepLimit): string => t(LIMITS[limit])
-/** What an edit does, as a sentence. `titleOf`: the agent, object or rule as its file calls it. */
-export function editWords(t: TFunction, edit: ProposedEdit, titleOf: (kind: 'agent' | 'object' | 'rule', id: string) => string): string {
+/** The part of a package, as its file calls it. */
+export type TitleOf = (kind: 'agent' | 'object' | 'rule' | 'read' | 'action', id: string) => string
+/** `read:find-rules` */
+export function titleOfTool(titleOf: TitleOf, tool: string): string {
+  const [kind, id] = tool.split(':') as ['read' | 'action' | 'rule', string]
+  return titleOf(kind, id)
+}
+const WAYS: Readonly<Record<SearchWay, string>> = { words: 'studio.documents.how.words', meaning: 'studio.documents.how.meaning', both: 'studio.documents.how.both' }
+/** What an edit does, as a sentence. `titleOf`: the agent, object, rule or tool as its file calls it. */
+export function editWords(t: TFunction, edit: ProposedEdit, titleOf: TitleOf): string {
   const agent = titleOf('agent', edit.agent)
   switch (edit.do) {
     case 'say': return t(edit.insteadOf === undefined ? 'studio.improve.edit.say' : 'studio.improve.edit.instead', { agent, text: edit.text })
@@ -66,6 +75,14 @@ export function editWords(t: TFunction, edit: ProposedEdit, titleOf: (kind: 'age
       return t(kind === 'rule' ? 'studio.improve.edit.knowRule' : 'studio.improve.edit.knowObject', { agent, what: titleOf(kind, id) })
     }
     case 'limit': return t('studio.improve.edit.limit', { agent, limit: limitWords(t, edit.limit), to: formatNumber(edit.to) })
+    case 'describe': return t('studio.improve.edit.describe', { tool: titleOfTool(titleOf, edit.tool), text: edit.text })
+    case 'search': {
+      const tool = titleOfTool(titleOf, edit.tool)
+      const by = edit.by && t(WAYS[edit.by])
+      if (edit.limit === undefined) return t('studio.improve.edit.searchBy', { tool, by })
+      const more = { tool, count: edit.limit, number: formatNumber(edit.limit) }
+      return by ? t('studio.improve.edit.searchByAndMore', { ...more, by }) : t('studio.improve.edit.searchMore', more)
+    }
   }
 }
 

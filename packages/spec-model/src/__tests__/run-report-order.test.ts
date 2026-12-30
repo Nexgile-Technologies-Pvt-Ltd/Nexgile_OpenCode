@@ -7,7 +7,7 @@ const score = (o: Partial<LineToWeigh>) => guessedWeight(line(o)).score;
 
 describe('the first guess, before anybody weighed a line', () => {
   test('sources that contradict each other come before a promise on paper, and that before the same written twice', () => {
-    const scores = (['contradicts', 'missing', 'only_on_paper', 'unclear', 'only_in_code', 'twice'] as const).map((kind) => score({ kind }));
+    const scores = (['contradicts', 'differs', 'missing', 'only_on_paper', 'unclear', 'only_in_code', 'twice'] as const).map((kind) => score({ kind }));
     expect(scores).toEqual([...scores].sort((a, b) => b - a));
     expect(new Set(scores).size).toBe(REPORT_LINE_KINDS.length);
   });

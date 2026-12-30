@@ -8,6 +8,7 @@ import {
   type StudioLinkAgents, type StudioLinkAnswer, type StudioLinkAsk, type StudioLinkCase, type StudioLinkDay, type StudioLinkNow, type StudioLinkPair, type StudioLinkProofDay, type StudioLinkTestsWanted, type TextKeys, type OrderProgress,
 } from '@nexgile/agent-spec/studio-link'
 import { RULES_FILE_MOST_BYTES } from '@nexgile/agent-spec/content-rules'
+import { DESIGN_FILE_MOST_BYTES } from '@nexgile/agent-spec/mail-designs'
 import type { Clock } from '../contracts/index.ts'
 import type { Fetch } from '../http/index.ts'
 import { codeOf } from '../telemetry/post.ts'
@@ -17,7 +18,7 @@ const TIMEOUT_MS = 30_000
 /** On top of the time for which Studio holds a question that has no answer yet. */
 const WAIT_MORE_MS = 15_000
 const FILE_TIMEOUT_MS = 10 * 60_000
-const MOST = { short: 64 * 1024, news: 48 * 1024 * 1024, rules: RULES_FILE_MOST_BYTES, file: 64 * 1024 * 1024 } as const
+const MOST = { short: 64 * 1024, news: 48 * 1024 * 1024, rules: RULES_FILE_MOST_BYTES, design: DESIGN_FILE_MOST_BYTES, file: 64 * 1024 * 1024 } as const
 /** The clocks of two servers are never the same. Below this, nothing has to be said or corrected. */
 export const CLOCK_FINE_MS = 60_000
 
@@ -215,6 +216,11 @@ export class StudioClient {
   /** The signed file of a version of the organisation's content rules. The caller checks its signature. */
   contentRules(digest: string, signal?: AbortSignal): Promise<Uint8Array> {
     return this.signed('GET', `/content-rules/${digest}`, { most: MOST.rules, ...(signal && { signal }) })
+  }
+
+  /** The signed file of the version of a design for emails that is in use. The caller checks its signature. */
+  mailDesign(digest: string, signal?: AbortSignal): Promise<Uint8Array> {
+    return this.signed('GET', `/mail-designs/${digest}`, { most: MOST.design, ...(signal && { signal }) })
   }
 
   /** The draft of an order. */

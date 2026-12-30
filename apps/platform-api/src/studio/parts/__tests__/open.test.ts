@@ -35,14 +35,36 @@ describe('how a part stands before the organisation says anything', () => {
   })
 })
 
-async function service(rules: FlagRules | null, choices: Record<string, boolean> = {}) {
-  const map: FlagChoices = new Map([[KEY, new Map(Object.entries(choices))]])
+async function service(rules: FlagRules | null, choices: Record<string, boolean> = {}, fromStart: string[] = []) {
+  const map: FlagChoices = new Map([[KEY, new Map([...new Set([...Object.keys(choices), ...fromStart])].map((orgId) => [orgId, { isOn: choices[orgId] ?? null, fromStart: fromStart.includes(orgId) }]))]])
   const { logger } = createCapturingLogger({ env: 'test', version: 't' })
   const flags = new FlagService({ env: 'production', source: { ...staticFlagSource(new Map(rules ? [[KEY, rules]] : [])), choices: async () => map }, logger })
   await flags.refresh()
   return flags
 }
 const KIM = '0193a5b0-0000-7000-8000-00000000a0a1'
+
+describe('what the organisation began with', () => {
+  test('it is on without a rule and without a choice, and only there', async () => {
+    for (const rules of [null, { enabled: true }, { enabled: true, open: { everybody: true } }] as Array<FlagRules | null>) {
+      const flags = await service(rules, {}, [ACME])
+      expect([ACME, GLOBEX].map((orgId) => flags.isEnabled(KEY, { orgId }))).toEqual([true, false])
+      expect([flags.standing(KEY, ACME), flags.isFromStart(KEY, ACME), flags.isFromStart(KEY, GLOBEX), flags.isFromStart(KEY, null)]).toEqual(['on', true, false, false])
+      expect(flags.isEnabled(KEY)).toBe(false)
+    }
+  })
+  test('they turn it off and on like any other, and a rule made with it holds meanwhile', async () => {
+    const off = await service(null, { [ACME]: false }, [ACME])
+    expect([off.isEnabled(KEY, { orgId: ACME }), off.standing(KEY, ACME), off.holds(KEY, { orgId: ACME })]).toEqual([false, 'on', true])
+    expect((await service(null, { [ACME]: true }, [ACME])).isEnabled(KEY, { orgId: ACME })).toBe(true)
+  })
+  test('what Nexgile shut is shut there too: for them, for this environment, for everybody', async () => {
+    for (const rules of [{ enabled: false }, { enabled: true, denyOrgs: [ACME] }, { enabled: true, environments: ['staging'] }] as FlagRules[]) {
+      const flags = await service(rules, { [ACME]: true }, [ACME])
+      expect([flags.isEnabled(KEY, { orgId: ACME }), flags.standing(KEY, ACME), flags.holds(KEY, { orgId: ACME })]).toEqual([false, 'closed', false])
+    }
+  })
+})
 
 describe('what the organisation chose', () => {
   test('an open part is on once it was turned on, and only there', async () => {
@@ -100,6 +122,8 @@ describe('what operators do with the rules', () => {
     expect(openedFor('cnx', on, { orgs: [ACME] })).toEqual(on)
     expect(closedFor('cnx', on, { orgs: [ACME] }, 'production')).toEqual({ enabled: true })
     expect(at(closedFor('cnx', { enabled: true, percent: 100 }, { orgs: [ACME] }, 'production'), ACME)).toBe('closed')
+    // one that it began with has no rule that could be taken back, so the organisation is named
+    expect(closedFor('cnx', null, { orgs: [ACME, GLOBEX] }, 'production', new Set([ACME]))).toEqual({ enabled: true, denyOrgs: [ACME] })
   })
   test('a part that is off everywhere is not opened behind the back of whoever shut it', () => {
     expect(() => openedFor('cnx', { enabled: false }, { orgs: [ACME] })).toThrow(FlagChangeError)
@@ -108,7 +132,7 @@ describe('what operators do with the rules', () => {
 })
 
 describe('the lists', () => {
-  const row = (more: Partial<PartInOrg>): PartInOrg => ({ orgId: ACME, slug: 'acme', part: 'cnx', standing: 'closed', isOn: false, hasStudio: true, turned: null, asked: null, ...more })
+  const row = (more: Partial<PartInOrg>): PartInOrg => ({ orgId: ACME, slug: 'acme', part: 'cnx', standing: 'closed', isOn: false, fromStart: false, hasStudio: true, turned: null, asked: null, ...more })
   const at = new Date('2026-12-30T10:00:00Z')
   test('for how many organisations a part is open, how many use it, and how many ask for it', () => {
     expect(describeParts([
@@ -124,9 +148,11 @@ describe('the lists', () => {
       row({ standing: 'open', isOn: true, turned: { isOn: true, by: 'owner@acme.test', at, reason: 'For the\nservice desk' } }),
       row({ slug: 'b' }),
       row({ slug: 'c', hasStudio: false, asked: { by: null, at, for: 'Our\ttickets' } }),
+      row({ slug: 'd', standing: 'on', isOn: true, fromStart: true }),
     ])).toEqual([
       'acme\tcnx\tConnect systems\ton\tturned on 2026-12-30T10:00:00.000Z by owner@acme.test: For the service desk',
       'c\tcnx\tConnect systems\tnot open (Studio is off)\tasked for 2026-12-30T10:00:00.000Z by somebody who is gone: Our tickets',
+      'd\tcnx\tConnect systems\ton\tbegan with it',
     ])
     expect(describeWho([row({ slug: 'b' })], true)).toEqual(['b\tcnx\tConnect systems\tnot open'])
   })

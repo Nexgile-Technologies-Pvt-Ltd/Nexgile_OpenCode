@@ -9,6 +9,8 @@
  * resolved as not a problem says so, with the reason. RVW-3: the first page of the open ones is followed by what people called not
  * a problem (`dismissed`, the newest 50), each with the reason and whether its text changed since: the next review reads both at once.
  *
+ * SOU-2: a flag says what the other side says, what was written for now, and the answers to choose from.
+ *
  * SYNC-4: the text the model reads holds each comment too (a client gives the model the text blocks, not the structured
  * result), each inside an `<untrusted_comment>` tag with its author and source (a closing tag in a body made harmless),
  * so that an agent can read what a comment says: a drift comment's `Source:` line, a teammate's question.
@@ -54,6 +56,7 @@ export const listDocumentCommentsTool = defineSpecsTool('list_document_comments'
     kind: t.kind,
     offer: t.offer,
     other: t.other,
+    ...(t.flag ? { flag: { says: t.flag.says, wrote: t.flag.wrote, answers: t.flag.question?.answers.map((a) => a.title) ?? [] } } : {}),
     notAProblem: t.notAProblem === null ? null : (t.comments.find((c) => c.id === t.notAProblem)?.body ?? ''),
     comments: t.comments.map((c) => ({
       id: c.id,
@@ -106,7 +109,7 @@ function aboutDismissed(d: { kind: string | null; quote: string | null; finding:
 }
 
 /** What a finding offers and where the other place is, as the model reads it. */
-function aboutFinding(t: { offer: CommentOffer | null; other: CommentPlace | null; notAProblem: string | null }): string[] {
+function aboutFinding(t: { offer: CommentOffer | null; other: CommentPlace | null; notAProblem: string | null; flag?: { says: string; wrote: string; answers: string[] } }): string[] {
   const out: string[] = []
   if (t.notAProblem) out.push(`  not a problem, because: ${short(t.notAProblem)}`)
   if (t.other) {
@@ -114,6 +117,9 @@ function aboutFinding(t: { offer: CommentOffer | null; other: CommentPlace | nul
     const at = !o.readable ? `a ${o.type === 'code' ? 'file of code' : o.type} you cannot open` : o.code ? `${o.code.repository ? `${o.code.repository}: ` : ''}${o.code.path}, line ${o.code.line}${o.code.endLine > o.code.line ? ` to ${o.code.endLine}` : ''}` : `${o.name}${o.anchor ? `, ${o.anchor}` : ''}${o.document ? ` (document ${o.document.id})` : ''}`
     out.push(`  the other place: ${short(at, 400)}${o.readable && o.quote ? `: "${short(o.quote)}"` : ''}`)
   }
+  if (t.flag?.says) out.push(`  what it says: ${short(t.flag.says, 500)}`)
+  if (t.flag?.wrote) out.push(`  written for now: ${short(t.flag.wrote, 300)}`)
+  if (t.flag && t.flag.answers.length > 0) out.push(`  a person can choose: ${t.flag.answers.map((a) => `"${short(a)}"`).join(', ')}`)
   const offer = t.offer ?? (t.other?.readable ? t.other.offer : null)
   if (offer) out.push(`  it offers "${short(offer.label)}": ${offer.change}${t.offer ? '' : ' in the other place'}${offer.text ? ` "${short(offer.text)}"` : ''}`)
   return out

@@ -214,14 +214,17 @@ test('what is more private than the rest is allowed only when somebody ticks it,
   const office = (await loadApp('microsoft-365'))!
   const everything = { actions: null, starts: null }
   const all = Object.keys(office.actions)
-  expect(toBeNamed(office)).toEqual(['read-meeting-notes'])
-  expect(allowedBy(office, everything)).toEqual(all.filter((id) => id !== 'read-meeting-notes'))
+  // what was said in a meeting, and what works on the rights and the bin of a site or needs a right that nobody has given yet
+  const named = toBeNamed(office)
+  expect(named).toEqual(expect.arrayContaining(['read-meeting-notes', 'give-right', 'delete-site-below', 'list-thrown-away']))
+  expect(named).toEqual(all.filter((id) => office.actions[id]!.when_named === true))
+  expect(allowedBy(office, everything)).toEqual(all.filter((id) => !named.includes(id)))
   expect(allowedBy(office, { actions: set('read-meeting-notes', 'read-cells'), starts: set() })).toEqual(['read-cells', 'read-meeting-notes'].sort((one, other) => all.indexOf(one) - all.indexOf(other)))
   expect([toBeNamed(todoist), allowedBy(todoist, everything)]).toEqual([[], Object.keys(todoist.actions)])
   // the same holds for the yes of a person and for the lists
   const strict = { ...office, actions: { ...office.actions, 'read-meeting-notes': { ...office.actions['read-meeting-notes']!, asks_first: [{ because: 'many' as const }], bounds: { meeting: { of: 'values' as const } } } } }
   expect(waitingIn(strict, everything)).toEqual(waitingIn(office, everything))
   expect(boundsOf(strict, everything)).toEqual(boundsOf(office, everything))
-  const named = { actions: set('read-meeting-notes'), starts: set() }
-  expect([waitingIn(strict, named), boundsOf(strict, named).map(({ id, field }) => [id, field])]).toEqual([['read-meeting-notes'], [['read-meeting-notes', 'meeting']]])
+  const alone = { actions: set('read-meeting-notes'), starts: set() }
+  expect([waitingIn(strict, alone), boundsOf(strict, alone).map(({ id, field }) => [id, field])]).toEqual([['read-meeting-notes'], [['read-meeting-notes', 'meeting']]])
 })

@@ -4,7 +4,7 @@ import { z } from 'zod'
 import { HttpError } from '../http/errors.ts'
 import { Cursor, cursorOf, Id, Time } from '../http/fields.ts'
 import { route } from '../http/routes.ts'
-import { aboutOf, assertHere, CHANGERS, FEATURE, HELD, Memory, OWN, ownPerson, READERS, zoneOf } from './memory-shared.ts'
+import { aboutOf, assertHere, CHANGERS, FEATURE, FromProgram, HELD, Memory, OWN, ownPerson, READERS, zoneOf } from './memory-shared.ts'
 import { namesIn, personOf } from './people.ts'
 
 const LIMIT = 50
@@ -16,16 +16,18 @@ export const Proposal = z.object({
   package: z.string(),
   agent: z.string(),
   about: Memory.about,
-  /** The run in which it was found, and the key of its case. Null: the record of the run is deleted. */
-  run: z.string(),
+  /** The run in which it was found, and the key of its case. Null for the case: the record of the run is deleted. Null for both: a program has sent it. */
+  run: z.string().nullable(),
   case: z.string().nullable(),
   /** What the package says is worth keeping. */
   kind: z.string(),
   text: z.string(),
-  /** The sentence of the case that says it. A value that the area hides is a sign in it. */
-  sentence: z.string(),
+  /** The sentence of the case that says it. A value that the area hides is a sign in it. Null: a program has sent it. */
+  sentence: z.string().nullable(),
   /** Where the sentence stands: a field of the input, or the name of a file. Empty: in the message of a person. */
   place: z.string(),
+  /** The program that has sent it: the name of its access key, where it has it from, and since when it is so. Null: it was found in a case. */
+  program: FromProgram.nullable(),
   /** From then on it is no longer right, as the case says. */
   overAt: Time.nullable(),
   /** The entry that says something else. `now`: how it stands at this moment, or null when it is gone. */
@@ -35,8 +37,8 @@ export const Proposal = z.object({
   expiresAt: Time,
 })
 
-export const proposalOf = ({ id, memory, runId, caseKey, kind, text, sentence, place, overAt, against, at, expiresAt }: ShownProposal): z.input<typeof Proposal> => ({
-  id, memory: memory.id, package: memory.package, agent: memory.agent, about: aboutOf(memory.about), run: runId, case: caseKey, kind, text, sentence, place, overAt, against: against && { number: against.number, now: against.now }, at, expiresAt,
+export const proposalOf = ({ id, memory, runId, caseKey, kind, text, sentence, place, program, overAt, against, at, expiresAt }: ShownProposal): z.input<typeof Proposal> => ({
+  id, memory: memory.id, package: memory.package, agent: memory.agent, about: aboutOf(memory.about), run: runId, case: caseKey, kind, text, sentence, place, program: program && { name: program.name, source: program.source, at: program.saidAt }, overAt, against: against && { number: against.number, now: against.now }, at, expiresAt,
 })
 
 const params = z.object({ area: z.string(), proposal: Id })

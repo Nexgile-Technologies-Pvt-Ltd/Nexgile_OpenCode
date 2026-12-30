@@ -436,6 +436,8 @@ export interface ConversationsOptions {
   room?: WholeRoom | undefined
   /** The headers that the connections of an area pass on from a message (`pass_on`). Left out: none. */
   passesOn?(areaId: string): readonly string[]
+  /** Whether anybody looks at how good the work of the area is. Then it is written down when somebody asks the same once more or wants a person (EVA-7). Left out: nobody does. */
+  looksAtWork?(areaId: string): boolean
   /** Gets a run whose rows are written and that may begin now. */
   onReady(start: RunStart): void
   /** A message waits in the line. */

@@ -48,8 +48,9 @@ API does it for any single document.
 
 A PDF of very much text comes **in volumes**: a zip with several PDFs, each with its own contents and at most about 400 KB of text, some 90
 features of twelve requirements. The first page of each says from which to which it goes. The documents of a spec stay together, a link into
-another volume leads to the web app, and the tables at the end are about the documents of that volume. A Word file is always one: 1,000
-features take about 10 seconds as a Word file and a minute as a PDF.
+another volume leads to the web app, and the tables at the end are about the documents of that volume. The list of a [parity plan](parity.md) is
+divided in the same way: a feature stays with its rules. A Word file is always one: 1,000 features take about 10 seconds as a Word file and
+a minute as a PDF.
 
 Resolved comments stay out, and so do those [for members only](comments.md#only-for-members): a file goes to people outside. Without **Open suggestions** the text is as if none existed.
 

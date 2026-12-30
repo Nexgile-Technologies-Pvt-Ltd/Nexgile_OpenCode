@@ -114,6 +114,68 @@ A month is what finance charges. Whoever answers for an agent wants its last wee
 
 **A report that takes long.** A report over twelve months with five million runs takes some seconds. One with a line for each of thousands of people and each of their agents can take longer than anybody waits for one answer. Then the answer is 202 with `isBeingMade`, and you ask for the same again after the seconds in `retry-after`: it is made only once. It is kept for two minutes after it is done.
 
+## Reports by themselves
+
+A report can go out by itself, each Monday or on the first of a month: by email with its file to people, or to the address of a program. It holds what the page would show at that moment, by the time zone of the area. A report is a [setting of the area](area-settings.md), `reports.<name>`, so it has versions, a reason for each change and, where the area asks for it, a second administrator. It can stand in the settings file too:
+
+```yaml
+areas:
+  finance:
+    features: [usage]
+    reports:
+      week:
+        title: Cost centres of the week
+        what: { time: last_week, beside: before, by: cost_centre, then: agent }
+        each: monday
+        at: "07:00"
+        to: { by: email, roles: [auditor], people: [mia@example.com], as: xlsx, language: en }
+      month:
+        what: { time: last_month, by: cost_centre }
+        each: month
+        to: { by: webhook, address: "https://finance.example.com/use", secret: { named: finance-reports } }
+```
+
+| Field | Is |
+| --- | --- |
+| `title` | What it is called. Without it: what it is by, such as "Use by cost centre and agent" |
+| `what` | The time by its name, what stands beside it, one or two groupings, and the columns, as in [Any days](#any-days). A report has no fixed days: it would say the same each time |
+| `each`, `at` | `monday` or `month` (its first day), and the time of the day in the time zone of the area: `07:00` without it. Where the clock leaves out this hour, it goes out right after it |
+| `to` with `by: email` | Everybody with one of these `roles`, and these `people` by their address: at most 50. `as` is `xlsx` (as without it) or `csv`, `language` is `en` (as without it) or `de`, for the email and for the file |
+| `to` with `by: webhook` | The `address` of a program, and the [secret of the area](named-secrets.md) that signs each call |
+| `on` | `false`: it waits, and nothing is sent |
+
+- **Only to people who may see it.** Administrators, auditors, builders and operators see the use of an area. What single people have used is for administrators and auditors alone, so a report by person goes to no other role. A page refuses an address of somebody who may not see the report. On each day it is asked once more, right before it goes out: whoever has lost the role gets nothing, the record of the area says so, and when nobody is left or a named address is not here any more, the page Problems says it.
+- **It goes out once.** Several programs work together, and one of them sends it. When a program is killed in the middle, another one goes on after a quarter of an hour. Where that happened at the very moment of sending, an email or a call can arrive a second time: then it has the same number (`Message-ID`, or `webhook-id`), so mail programs and your program can tell.
+- **A new one does not go out at once**, and neither does one whose time somebody has changed: at the next Monday, or the next first of a month. After weeks in which no program ran, only the last one goes out.
+- **When it cannot be sent**, it is tried again after 1, 5 and 15 minutes, and after 1, 3, 6 and 12 hours. Then the page Problems says why. An answer such as 404 or a mailbox that does not exist ends it at once. While the record from before is still being counted, it waits: half a report would look like a whole one.
+- **The email** has the runs, the conversations, the people, the cost, the failed runs and the time saved of the whole report as text, a link to the same days on the page, and the file. A file of more than 10 MB is not sent: the email says that it is on the page.
+- What the people of an area have used can be a matter for your works council, also when it goes out by itself. See [Who sees it](#who-sees-it).
+
+**The call of a program** is a `POST` with JSON, signed as [each call of the Runtime](programs.md#a-call-when-something-happens) by the rules of Standard Webhooks:
+
+```json
+{
+  "type": "usage.report",
+  "timestamp": "2027-01-01T06:00:00.000Z",
+  "data": {
+    "area": "finance", "report": "month", "from": "2026-12-01", "to": "2026-12-31", "by": "cost_centre", "then": null, "currency": "USD", "isTest": false,
+    "csv": "from,to,cost_centre,cost_centre_title,runs,…",
+    "link": "https://agents.example.com/api/v1/areas/finance/usage/report?from=2026-12-01&to=2026-12-31&by=cost_centre&format=csv"
+  }
+}
+```
+
+`csv` is the file with commas for a program, as [below](#a-report-for-any-days). Above 1 MB it is `null`: fetch it from `link` with an access key of the role `costs`. Answer with a status from 200 to 299 within 20 seconds, and do the work after it.
+
+**On the page Use**, the card **Reports by themselves** below the table has a row for each report: what stands in it, when it goes out next, to whom, and what became of the last one. Administrators and auditors see the names, everybody else sees how many people get it. An administrator makes one with **+ Report**: the form begins with what the page shows now, of days that are over. A click on the name of a report opens the same form for a change.
+
+- **Send it now** sends the report as it stands in the form, also before anybody has kept it: an email goes to you alone, a program gets the call marked as a test.
+- For the address of a program, **Make a new secret** makes the value up and shows it once. Give it to the program: it checks each call with it. This needs the part `connections` in the area. Without it, write the name of a secret that the settings file has.
+- **Keep** asks for a reason, for the [list of changes](area-settings.md). Nothing goes out at that moment. With **It goes out** a report waits without being lost, and **Take the report away** ends it.
+- Reports of the settings file stand in the same list. Where the file has `locked: [reports]`, no page changes them.
+
+Two routes are for the page: `usage.planned` says which reports there are, when each goes out next and what became of the last one, and `usage.send_planned` sends one now, also one that nobody has saved yet. An email then goes to whoever presses alone, and a program gets it with `isTest`.
+
 ## When one package calls another one
 
 What a run uses in a flow or an agent of [another package](other-packages.md) stands in the line of the package that was called, and once in the total. The report by package shows it at both all the same:
@@ -179,4 +241,5 @@ The month that runs is not over: `isOver` in the JSON says so. Fetch a month fro
 - **Time.** Each call that is written down takes about one millisecond more.
 - **Where it is.** [The tables](database.md) `usage_areas`, `usage_lines`, `usage_days`, `usage_runs` and `usage_gone`. They are in each [backup](restore.md).
 - **Switched off again**, the counting goes on so that no month has a hole, and nobody sees it. Months still go when they are too old, and so do the names of people who left.
-- **In the log:** `usage_counts_the_old_record` when it begins with the old record, `usage_cleaned` when days or names went, `usage_not_looked_at` when the database did not answer. It tries again after 30 seconds.
+- **Reports by themselves** are looked for every 30 seconds by each program: `use_report_times` says when each is due, and `use_report_sends` to whom one went. They are not sent while an area [waits after a restore](restore.md). Emails go through the mail server of the [settings](runtime.md), 60 of one report at a time.
+- **In the log:** `report_sent`, `report_not_sent` with why, and `report_not_made` for those that go out by themselves; `usage_counts_the_old_record` when it begins with the old record, `usage_cleaned` when days or names went, `usage_not_looked_at` when the database did not answer. It tries again after 30 seconds.

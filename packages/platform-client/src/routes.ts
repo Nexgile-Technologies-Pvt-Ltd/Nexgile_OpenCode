@@ -144,6 +144,7 @@ import { SPECS_COMMENT_CHECK_ROUTES } from './schemas/specs-comment-checks.ts'
 import { SPECS_FEATURE_DESIGN_ROUTES } from './schemas/specs-feature-designs.ts'
 import { SPECS_COMMENTS_ROUTES } from './schemas/specs-comments.ts'
 import { SPECS_OFFER_ROUTES } from './schemas/specs-offers.ts'
+import { SPECS_FLAG_ROUTES } from './schemas/specs-flags.ts'
 import { SPECS_APPROVAL_TEMPLATE_ROUTES } from './schemas/specs-approval-templates.ts'
 import { SPECS_CODE_IMPORT_ROUTES } from './schemas/specs-code-imports.ts'
 import { SPECS_CODE_OWNER_ROUTES } from './schemas/specs-code-owners.ts'
@@ -351,6 +352,7 @@ export const ROUTES = {
   ...SPECS_COMMENT_CHECK_ROUTES,
   ...SPECS_FEATURE_DESIGN_ROUTES,
   ...SPECS_OFFER_ROUTES,
+  ...SPECS_FLAG_ROUTES,
   ...SPECS_REVIEW_WALK_ROUTES,
   ...SPECS_MEETINGS_ROUTES,
   ...SPECS_PAGE_ALERT_ROUTES,

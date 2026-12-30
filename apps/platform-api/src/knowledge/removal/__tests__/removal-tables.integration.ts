@@ -128,6 +128,9 @@ const HOLDS_NONE: Record<string, string> = {
   'settled cases that a person takes out of a business system to test an agent with, without personal data, and no knowledge file': `studio_test_sets studio_test_cases`,
   'tests that a Runtime makes out of its own cases, with made-up data, and no knowledge file': `studio_case_tests`,
   'changes of an agent that a model writes after what went wrong in its work, and what people said to them, encrypted, and no knowledge file': `studio_improve_decisions`,
+  'mistakes that come again and again in the work of an agent: a sentence of a model without personal data and the words of people, encrypted, with numbers for each day, and no knowledge file':
+    `studio_findings studio_finding_runs studio_finding_events`,
+  'how often the work of an agent is looked at by itself, and what that cost: no text': `studio_agent_watches`,
   'numbers of tests, with their titles': `studio_test_numbers`,
   'the releases of agent packages, with the reports of their tests, what people wrote when they approved them, and the keys that sign them': `studio_releases studio_release_files studio_signing_keys studio_test_reports`,
   'what the merged work of a project was: the titles of its pull requests, commits and finished tickets, as its code and its tracker hold them, and what an agent makes of them': `past_work past_work_repositories past_work_sources past_work_items past_work_phases past_work_jobs`,
@@ -396,7 +399,7 @@ describe('what the report reads', () => {
     feature_comparison_rows: 'result',
     design_standard_exceptions: 'state',
     spec_suggestions: 'source source_ref source_key kind after_sha256 status',
-    spec_comment_threads: 'status agent_rating rated_skill_ids kind not_a_problem_of asked_problem',
+    spec_comment_threads: 'status agent_rating rated_skill_ids kind not_a_problem_of asked_problem raised_from flag_mark flag_place',
     spec_comments: 'source source_ref mentions verdict',
     spec_review_questions: 'model',
     specs: 'slug type workflow approval_policy approval_steps',
@@ -555,7 +558,8 @@ describe('what the report reads', () => {
     // hashes of lines and paths; the reason a person wrote is read
     release_fixes: 'branch also_on commit_sha change_key places answer main_commit outcome on_main_commit',
     recovery_areas: 'repository_name name paths state commit_sha last_error words branch',
-    recovery_runs: 'state pause error repositories kind model_word way',
+    recovery_runs: 'state pause error repositories kind model_word way report',
+    recovery_report_lines: 'same_key costs weighed_by choice',
     recovery_features: 'code places state changed changed_by',
     recovery_tree_changes: 'changed_by state error',
     // names and paths of files and documents; what an agent found in them is read

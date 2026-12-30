@@ -174,7 +174,10 @@ The page **Quality** of the [Console](console.md#quality) shows all of this, for
 
 The daily sample answers "how good is the work". Another question comes in the middle of a day: a model is new since noon, a customer complains about one kind of letter, or a judge is new and has said nothing yet. So builders, operators and administrators choose runs and judges, and the runs are judged now.
 
-Ask first what a round would look at and what it costs, and then begin it ([the routes](#ask-for-it)). The runs are those that a filter finds or that are named one by one, **as many as you like, up to 500**. Of more, a lot draws as many as you say, and the same filter over the same time draws the same runs again. The round goes on by itself, and whoever began it is told by email when it is over.
+1. On the page **Runs**, filter the list, or tick up to 100 runs of it, and press **Judge these runs**. **Choose runs to judge** on the page **Quality** leads there too.
+2. The next page says how many of the runs can be judged. **As many as you like, up to 500.** Of more, a lot draws as many as you say, and the same filter over the same time draws the same runs again.
+3. Switch the judges on that shall look at them: those of the daily sample are on already. Each says before what it costs with the model that it asks now, about how long it takes, and what is left of the money of the day.
+4. **Judge them.** You can close the page: the round goes on by itself, and you are told by email when it is over.
 
 | Not judged | Why |
 | --- | --- |
@@ -185,9 +188,9 @@ Ask first what a round would look at and what it costs, and then begin it ([the 
 | No agent worked in it | Or none of those that were asked for |
 | Its release cannot be read any more | So nobody knows what the agent was told |
 
-Each of them is counted before you begin, and the round keeps the numbers.
+The page counts each of them before you begin, and the round keeps the numbers.
 
-**What the round shows**, also while it works: how many runs are judged and how long the rest takes, the average of each judge with how often it gave 1 to 5, and beside it the daily sample of the same agents in the 30 days before. A yes or no is shown in percent. Another round can stand beside it, over the runs that both have judged. Reasons that say the same are put together, the most first, and a file with commas has a line for each run and judge.
+**What the round shows**, also while it works: how many runs are judged and how long the rest takes, the average of each judge with how often it gave 1 to 5, and beside it the daily sample of the same agents in the 30 days before. A yes or no is shown in percent. **Compare with** sets another round beside it, over the runs that both have judged. **Why marks were low** puts reasons that say the same together, the most first: one press shows their runs, and each of these can become [a test](case-tests.md). With a connected Studio, [an improvement starts with them](improve.md#from-a-round-of-judging). **Save as CSV** gives a line for each run and judge.
 
 **It stays apart from the daily sample.** Its marks are in no chart, no average and no warning of this page: you have chosen the runs, so they say nothing about all of them. The runs of the round do count under [what goes wrong most](improve.md#what-goes-wrong-most), because a low mark is a low mark.
 
@@ -204,7 +207,7 @@ areas:
     qualityRounds: { money: "20.00" }
 ```
 
-With the part `settings`, an administrator changes it as the [setting](area-settings.md) `qualityRounds`. The daily sample pays nothing for a round, and a round nothing for the sample. The most that a question can cost is set aside before a model is asked, so the rounds never cost more, also when a program is killed in the middle. When the money of the day does not reach, **the answer says so before you begin**. The round then judges as much as it can, waits, and goes on after midnight or as soon as somebody allows more. Judges that are programs cost nothing and go on.
+With the part `settings`, an administrator changes it on the page where the judges are chosen, with **Change the limit**. That is the [setting](area-settings.md) `qualityRounds`. The daily sample pays nothing for a round, and a round nothing for the sample. The most that a question can cost is set aside before a model is asked, so the rounds never cost more, also when a program is killed in the middle. When the money of the day does not reach, **the page says so before you begin**. The round then judges as much as it can, waits, and goes on after midnight or as soon as somebody allows more. Judges that are programs cost nothing and go on.
 
 ### When something is in the way
 

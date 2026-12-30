@@ -26,7 +26,7 @@ describe.skipIf(fixture.isMissing)('the page that asks for the tree', () => {
       const faults: string[] = []
       page.on('pageerror', (error) => faults.push(String(error)))
       if (query) await page.goto(new URL(query, page.url()).href)
-      await page.locator('[data-product-tree]').waitFor()
+      await page.locator(query.startsWith('/?plan') ? '[data-recovery-save]' : '[data-product-tree]').waitFor()
       await work(page)
       expect(faults).toEqual([])
     }, { viewport: { width: 1200, height: 4000 }, ...options })
@@ -83,6 +83,11 @@ describe.skipIf(fixture.isMissing)('the page that asks for the tree', () => {
       // what somebody may not open is a number, never a name
       await put(page, { closed: 2, version: 2 })
       expect(await page.locator('[data-tree-read-closed]').textContent()).toBe('And 2 documents that you may not open. What differs from them is not shown to you.')
+      // the guides of a repository do not look like its code a second time
+      const from = { why: null, id: '01a2273d-97a2-7000-9e62-918f72541c99', name: 'acme/shop' }
+      await put(page, { read: [{ ...from, kind: 'repository', files: 1, read: 1 }, { ...from, kind: 'documents', files: 1, read: 1 }, { ...from, kind: 'documents', id: null, name: 'Wiki', files: 1, read: 1 }], version: 3 })
+      await page.locator('[data-tree-read]', { hasText: 'Wiki' }).waitFor()
+      expect(await page.locator('[data-tree-read]').allTextContents()).toEqual(['acme/shop, 1 fileAll read', 'Guides in acme/shop, 1 fileAll read', 'WikiAll read'])
     })
   }, 60_000)
 
@@ -566,6 +571,29 @@ describe.skipIf(fixture.isMissing)('the page that asks for the tree', () => {
       await sheet.waitFor()
       expect(await sheet.innerText()).toContain('The handbook lets a customer cancel after the payment, the code refuses it.')
     })
+  }, 60_000)
+
+  test('the dialog before it says that the product is read, what that may cost and that nothing is written before the tree is approved; without the switch it is as it was', async () => {
+    const dialogOf = async (query: string) => {
+      let said = ''
+      let sent: unknown
+      await open(query, async (page) => {
+        const plan = dialog(page, 'recovery-plan')
+        said = await plan.innerText()
+        await save(page, 'recovery-plan')
+        await page.locator('[data-plan-sent="1"]').waitFor({ state: 'attached' })
+        sent = JSON.parse((await page.locator('[data-plan-sent]').textContent())!)[0]
+      })
+      return { said, sent }
+    }
+    const [tree, areas] = [await dialogOf('/?plan'), await dialogOf('/?plan=areas')]
+    for (const words of ['Read the product', 'Nothing is written before you approve the tree', 'Without a budget it stops at $2.00 to $25.00']) expect(tree.said).toContain(words)
+    expect(tree.said).not.toMatch(/\bareas?\b/)
+    expect(areas.said).toContain('Files in an area')
+    expect(areas.said).toContain('Plan the areas')
+    expect(areas.said).not.toContain('Read the product')
+    expect(tree.sent).toEqual({ filesPerArea: 100, withTests: false, withCovered: false, withUnused: false })
+    expect(areas.sent).toEqual(tree.sent)
   }, 60_000)
 
   test('400 features: there within a second, and a key is answered within 50 ms', async () => {

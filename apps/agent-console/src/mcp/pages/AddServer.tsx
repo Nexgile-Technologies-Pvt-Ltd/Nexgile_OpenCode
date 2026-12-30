@@ -43,7 +43,7 @@ export function AddServer({ area, known }: { area: AreaOfMe; known: Shown<Server
                 </Notice>
                 <div className="flex flex-wrap gap-3">
                   <LinkButton to={areaPath(area.id, 'changes')}>{t('mcp.changes')}</LinkButton>
-                  <LinkButton to={serversPath(area.id)}>{t('mcp.servers')}</LinkButton>
+                  <LinkButton to={serversPath(area.id)}>{t('connections.servers')}</LinkButton>
                 </div>
               </div>
             )
@@ -61,7 +61,7 @@ export function BackToList({ area }: { area: string }) {
   return (
     <p className="mb-2 text-label">
       <Link to={serversPath(area)} className="inline-flex min-h-6 items-center text-secondary underline-offset-2 hover:underline pointer-coarse:min-h-11">
-        ← {t('mcp.servers')}
+        ← {t('connections.servers')}
       </Link>
     </p>
   )

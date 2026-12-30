@@ -268,7 +268,85 @@ async function formedLines(tx: OrgTx, documentId: string, rows: readonly Feature
 export async function syncProjectRules(tx: OrgTx, projectId: string, at: Date): Promise<void> {
   const rows = await tx.named('specs.feature_rules.project_behind')<{ id: string }>`
     select d.id from spec_documents d where d.org_id = ${tx.orgId} and d.project_id = ${projectId} and d.kind = 'feature' and d.spec_id is null and d.deleted_at is null and ${BEHIND(tx)} order by d.id`
-  for (const { id } of rows) await syncFeatureRules(tx, id, at)
+  const read = await readFirstRules(tx, projectId, rows.map((r) => r.id), at)
+  for (const { id } of rows) if (!read.has(id)) await syncFeatureRules(tx, id, at)
+}
+
+/** So many features, or so many characters of them, are read together. */
+const FIRST_READ = { features: 100, chars: 4_000_000 }
+
+/**
+ * BIG-1: `syncFeatureRules` for those of the features of which no rule was ever stored, as after a copy or an import of a project: nothing
+ * is compared, so 1,000 of them are read with a few statements for each hundred, and not with ten for each. One that has a suggestion is
+ * read by itself: a finished change may have brought its rules (brought-rules.ts). Answers which they were.
+ */
+async function readFirstRules(tx: OrgTx, projectId: string, ids: readonly string[], at: Date): Promise<Set<string>> {
+  const done = new Set<string>()
+  if (ids.length < 2) return done
+  const first = await tx.named('specs.feature_rules.never_read')<{ id: string; chars: number }>`
+    select d.id, length(d.markdown) as chars from spec_documents d
+    where d.org_id = ${tx.orgId} and d.project_id = ${projectId} and d.id = any(${uuidArray(ids)}::uuid[]) and d.rules_revision is null
+      and not exists (select 1 from feature_rules r where r.org_id = d.org_id and r.document_id = d.id)
+      and not exists (select 1 from spec_suggestions g where g.org_id = d.org_id and g.document_id = d.id)
+    order by d.id`
+  for (let from = 0; from < first.length; ) {
+    let [to, chars] = [from, 0]
+    while (to < first.length && to - from < FIRST_READ.features && (to === from || chars + first[to]!.chars <= FIRST_READ.chars)) chars += first[to++]!.chars
+    // the order of the ids, as in `syncProjectRules`: two who read at once never wait for each other
+    const documents = await tx.named('specs.feature_rules.lock_new')<{ id: string; markdown: string; revision: string; createdAt: Date }>`
+      select d.id, d.markdown, d.revision::text as revision, d.created_at as "createdAt" from spec_documents d
+      where d.org_id = ${tx.orgId} and d.id = any(${uuidArray(first.slice(from, to).map((d) => d.id))}::uuid[]) and d.deleted_at is null and d.rules_revision is null
+      order by d.id for no key update`
+    from = to
+    const read = documents.map((d) => ({ ...d, lines: linesOf(d.markdown) }))
+    await writeRules(tx, projectId, read.flatMap(({ id, createdAt, lines }) => {
+      const idOf = lines.map(() => Bun.randomUUIDv7())
+      const places = placesOf(lines, (at_) => idOf[at_]!)
+      return places.map((place, i) => ({ ...newRule(idOf[i]!, place), document_id: id, created_at: createdAt.toISOString() }))
+    }), at)
+    await keyOldEvidence(tx, read.map((d) => d.id))
+    await noteRuleIds(tx, projectId, read.map((d) => ({ documentId: d.id, ids: d.lines.flatMap((r) => writtenRuleId(r) ?? []) })))
+    await tx.named('specs.feature_rules.new_read_at')`
+      update spec_documents d set rules_revision = r.revision, rules_form_revision = case when r.form then r.revision end
+      from jsonb_to_recordset((${{ v: read.map((d) => ({ id: d.id, revision: d.revision, form: d.lines.some((l) => l.kind) })) }}::jsonb) -> 'v') as r(id uuid, revision bigint, form boolean)
+      where d.org_id = ${tx.orgId} and d.id = r.id`
+    for (const d of read) done.add(d.id)
+  }
+  return done
+}
+
+const linesOf = (markdown: string) => rulesWithValues(markdown).map((r) => ({ ...r, text: clean(r.text, FEATURE_RULE_LIMITS.ruleChars), heading: r.heading ? clean(r.heading, 200) : null }))
+type RuleLine = ReturnType<typeof linesOf>[number]
+
+/** What the lines of a page say of the rows of their rules. `idOf`: the row of the requirement in that line, which comes before its criteria. */
+function placesOf(lines: readonly RuleLine[], idOf: (line: number) => string) {
+  const withCriteria = new Set(lines.flatMap((r) => (r.of === undefined ? [] : [r.of])))
+  return lines.map((line, position) => placeOf(line, position, line.of === undefined ? null : idOf(line.of), withCriteria.has(position)))
+}
+const placeOf = (line: RuleLine, position: number, requirementId: string | null, hasCriteria: boolean) => ({
+  ref: line.ref,
+  text: line.text,
+  section: line.section,
+  heading: line.heading,
+  position,
+  text_key: wordingKey(line.text),
+  kind: kindOfRule(line),
+  requirement_id: requirementId,
+  has_criteria: hasCriteria,
+})
+const newRule = (id: string, place: ReturnType<typeof placeOf>): RuleWrite => ({ id, ...place, live_since: null, live_spec_id: null, gone_at: null, retired_at: null, retired_reason: null, retired_spec_id: null, replaced_by: null })
+
+/** `created_at`: since when a new rule is there. */
+async function writeRules(tx: OrgTx, projectId: string, rows: ReadonlyArray<RuleWrite & { document_id: string; created_at: string }>, at: Date): Promise<void> {
+  if (rows.length === 0) return
+  await tx.named('specs.feature_rules.write')`
+    insert into feature_rules (id, org_id, project_id, document_id, ref, text, section, heading, position, live_since, live_spec_id, gone_at, retired_at, retired_reason, retired_spec_id, replaced_by, text_key, kind, requirement_id, has_criteria, created_at, updated_at)
+    select w.id, ${tx.orgId}, ${projectId}, w.document_id, w.ref, w.text, w.section, w.heading, w.position, w.live_since, w.live_spec_id, w.gone_at, w.retired_at, w.retired_reason, w.retired_spec_id, w.replaced_by, w.text_key, w.kind, w.requirement_id, w.has_criteria, w.created_at, ${at}
+    from jsonb_to_recordset(${rows}::jsonb) as w(id uuid, document_id uuid, ref text, text text, section text, heading text, position integer, live_since timestamptz, live_spec_id uuid, gone_at timestamptz, retired_at timestamptz, retired_reason text, retired_spec_id uuid, replaced_by uuid, text_key text, kind text, requirement_id uuid, has_criteria boolean, created_at timestamptz)
+    on conflict (id) do update set ref = excluded.ref, text = excluded.text, section = excluded.section, heading = excluded.heading, position = excluded.position,
+      live_since = excluded.live_since, live_spec_id = excluded.live_spec_id, gone_at = excluded.gone_at, retired_at = excluded.retired_at, retired_reason = excluded.retired_reason,
+      retired_spec_id = excluded.retired_spec_id, replaced_by = excluded.replaced_by, text_key = excluded.text_key, kind = excluded.kind, requirement_id = excluded.requirement_id,
+      has_criteria = excluded.has_criteria, updated_at = excluded.updated_at`
 }
 
 /** How far the rules of a project's features can be relied on, read up to their texts; null while nobody said anything of them (RUL-2). */
@@ -299,7 +377,7 @@ export async function syncFeatureRules(tx: OrgTx, documentId: string, at: Date, 
   const since = locked.isSameText ? locked.createdAt : at
 
   const rows = await ruleRows(tx, documentId)
-  const parsed = rulesWithValues(locked.markdown).map((r) => ({ ...r, text: clean(r.text, FEATURE_RULE_LIMITS.ruleChars), heading: r.heading ? clean(r.heading, 200) : null }))
+  const parsed = linesOf(locked.markdown)
   const links = rows.length > 0 ? await linksOfDocument(tx, documentId) : []
   const waiting = links.filter(isWaiting)
   const wording = waiting.length > 0 ? await wordingsOf(tx, waiting) : () => null
@@ -329,17 +407,7 @@ export async function syncFeatureRules(tx: OrgTx, documentId: string, at: Date, 
   const liveOf = (link: RuleLink) => ({ live_since: (link.finishedAt ?? at).toISOString(), live_spec_id: link.specId })
 
   parsed.forEach((line, position) => {
-    const place = {
-      ref: line.ref,
-      text: line.text,
-      section: line.section,
-      heading: line.heading,
-      position,
-      text_key: wordingKey(line.text),
-      kind: kindOfRule(line),
-      requirement_id: line.of === undefined ? null : rowOf[line.of]!,
-      has_criteria: withCriteria.has(position),
-    }
+    const place = placeOf(line, position, line.of === undefined ? null : rowOf[line.of]!, withCriteria.has(position))
     let row = matched[position]! >= 0 ? present[matched[position]!]! : null
     if (!row) {
       // a line that comes back (an undo, a restored version): the rule it was, live again
@@ -350,7 +418,7 @@ export async function syncFeatureRules(tx: OrgTx, documentId: string, at: Date, 
       const id = Bun.randomUUIDv7()
       rowOf.push(id)
       added.push({ id, text: line.text })
-      writes.set(id, { id, ...place, live_since: null, live_spec_id: null, gone_at: null, retired_at: null, retired_reason: null, retired_spec_id: null, replaced_by: null })
+      writes.set(id, newRule(id, place))
       return
     }
     rowOf.push(row.id)
@@ -409,19 +477,10 @@ export async function syncFeatureRules(tx: OrgTx, documentId: string, at: Date, 
   const changed = [...writes.values()].filter((w) => before.get(w.id) !== JSON.stringify(w))
   // the rows a retired rule points to go in first
   changed.sort((a, b) => Number(a.replaced_by !== null) - Number(b.replaced_by !== null))
-  if (changed.length > 0) {
-    await tx.named('specs.feature_rules.write')`
-      insert into feature_rules (id, org_id, project_id, document_id, ref, text, section, heading, position, live_since, live_spec_id, gone_at, retired_at, retired_reason, retired_spec_id, replaced_by, text_key, kind, requirement_id, has_criteria, created_at, updated_at)
-      select w.id, ${tx.orgId}, ${doc.projectId}, ${doc.id}, w.ref, w.text, w.section, w.heading, w.position, w.live_since, w.live_spec_id, w.gone_at, w.retired_at, w.retired_reason, w.retired_spec_id, w.replaced_by, w.text_key, w.kind, w.requirement_id, w.has_criteria, ${since}, ${at}
-      from jsonb_to_recordset(${changed}::jsonb) as w(id uuid, ref text, text text, section text, heading text, position integer, live_since timestamptz, live_spec_id uuid, gone_at timestamptz, retired_at timestamptz, retired_reason text, retired_spec_id uuid, replaced_by uuid, text_key text, kind text, requirement_id uuid, has_criteria boolean)
-      on conflict (id) do update set ref = excluded.ref, text = excluded.text, section = excluded.section, heading = excluded.heading, position = excluded.position,
-        live_since = excluded.live_since, live_spec_id = excluded.live_spec_id, gone_at = excluded.gone_at, retired_at = excluded.retired_at, retired_reason = excluded.retired_reason,
-        retired_spec_id = excluded.retired_spec_id, replaced_by = excluded.replaced_by, text_key = excluded.text_key, kind = excluded.kind, requirement_id = excluded.requirement_id,
-        has_criteria = excluded.has_criteria, updated_at = excluded.updated_at`
-  }
+  await writeRules(tx, doc.projectId, changed.map((w) => ({ ...w, document_id: doc.id, created_at: since.toISOString() })), at)
   if (reworded.length > 0) await keepReadWords(tx, doc.id, reworded)
   if (rekeyed.length > 0) await rekeyRules(tx, doc.id, rekeyed)
-  if (rows.length === 0 || rows.some((r) => r.goneAt === null && r.textKey === null)) await keyOldEvidence(tx, doc.id)
+  if (rows.length === 0 || rows.some((r) => r.goneAt === null && r.textKey === null)) await keyOldEvidence(tx, [doc.id])
   if (landed.size > 0) {
     await tx.named('specs.feature_rules.landed')`
       update spec_rule_changes set landed_at = ${at}, updated_at = ${at} where org_id = ${tx.orgId} and id = any(${uuidArray([...landed])}::uuid[])`
@@ -437,7 +496,7 @@ export async function syncFeatureRules(tx: OrgTx, documentId: string, at: Date, 
         and not exists (select 1 from spec_rule_changes c where c.org_id = r.org_id and c.rule_id = r.id)`
   }
   // RUL-1: the numbers of ids that somebody wrote are not given to another rule
-  await noteRuleIds(tx, { projectId: doc.projectId, documentId: doc.id }, parsed.flatMap((r) => writtenRuleId(r) ?? []))
+  await noteRuleIds(tx, doc.projectId, [{ documentId: doc.id, ids: parsed.flatMap((r) => writtenRuleId(r) ?? []) }])
   await tx.named('specs.feature_rules.read_at')`update spec_documents set rules_revision = ${locked.revision}::bigint, rules_form_revision = case when ${parsed.some((r) => r.kind)} then ${locked.revision}::bigint end where org_id = ${tx.orgId} and id = ${doc.id}`
   return doc
 }

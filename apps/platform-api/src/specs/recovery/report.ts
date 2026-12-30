@@ -3,7 +3,7 @@
  * agree about, what nobody could say, what was left out and not checked, and what it took. Every number is counted when somebody reads it, from
  * the pages, the lines (report-lines.ts), the rules and the areas of the run, so whatever is decided anywhere stands in it at once.
  */
-import type { Db, OrgTx } from '@nexgile/db'
+import { wholeProject, type Db, type OrgTx } from '@nexgile/db'
 import {
   RECOVERY_REPORT_LIMITS,
   type RecoveryReport,
@@ -22,7 +22,7 @@ import { projectOwners } from '../code-owners/service.ts'
 import type { OpenPointRow } from '../open-points/store.ts'
 import { peopleOf } from '../parity/reads.ts'
 import { countVerdicts } from '../rule-verdicts/store.ts'
-import { isWaiting, linesOfRun, pointsOf, type RunLine } from './report-lines.ts'
+import { isWaiting, linesOfRun, pointsOf, type LinesFor, type RunLine } from './report-lines.ts'
 import { pagesOfReport, type ReportPage } from './report-pages.ts'
 import { changesOf, pagesOfLine } from './report-change-view.ts'
 import { minutesOf, peopleOfFiles, readReportLines, readRunReport, runBefore, type ReportLineRow, type RunReportRow } from './report-store.ts'
@@ -60,6 +60,8 @@ export const toWeigh = (line: RunLine): LineToWeigh => ({ kind: line.kind, title
 
 /** The decision about a line: at its open point, in the report, where it was found, or in the report of an earlier run. */
 function decisionOf(run: RunRow, line: RunLine, row: ReportLineRow | undefined, before: RunLine | undefined): ReportLine['decided'] {
+  // a flag is decided at its sentence and nowhere else, whatever became of the same one in an earlier run
+  if (line.does === 'flag') return line.settled
   const { point } = line
   const isHere = row?.choice != null
   const where = row?.decidedIn === run.id ? 'here' : 'before'
@@ -74,7 +76,8 @@ function decisionOf(run: RunRow, line: RunLine, row: ReportLineRow | undefined, 
   return before?.settled ? { ...before.settled, where: 'before' } : null
 }
 
-function askedOf(point: OpenPointRow | null, row: ReportLineRow | undefined): ReportLine['asked'] {
+function askedOf({ asked, point }: RunLine, row: ReportLineRow | undefined): ReportLine['asked'] {
+  if (asked) return asked
   if (!point?.ownerId || !isWaiting(point.state)) return null
   if (row?.pointId === point.id) return row.askedAt ? { id: point.ownerId, at: row.askedAt } : null
   // somebody else gave the question to a person
@@ -107,20 +110,21 @@ export interface ReportLines {
 
 const RANK = { open: 0, asked: 1, decided: 2 } as const
 
-/** The lines of a run's report as this person may see them. */
-export async function reportLines(tx: OrgTx, run: RunRow, userId: string): Promise<ReportLines> {
-  const pages = await pagesOfReport(tx, run)
-  const areas = await readAreas(tx, run.id)
-  const { lines: found, closed } = await linesOfRun(tx, run, userId, pages, areas)
-  const rows = await readReportLines(tx, run.projectId)
-  const beforeId = await runBefore(tx, run)
-  const before = beforeId ? await readRun(tx, beforeId, { projectId: run.projectId }) : null
-  const old = before ? (await linesOfRun(tx, before, userId, await pagesOfReport(tx, before))).lines : []
+/** The lines of a run's report as this person may see them; `only`: those about these pages, for somebody with a part of the project (report-part.ts). */
+export async function reportLines(tx: OrgTx, run: RunRow, userId: string, { only }: Pick<LinesFor, 'only'> = {}): Promise<ReportLines> {
+  const whole = <T>(read: () => Promise<T>) => (only ? wholeProject(tx, read) : read())
+  const { pages, areas, rows, before, pagesBefore } = await whole(async () => {
+    const beforeId = await runBefore(tx, run)
+    const before = beforeId ? await readRun(tx, beforeId, { projectId: run.projectId }) : null
+    return { pages: await pagesOfReport(tx, run), areas: await readAreas(tx, run.id), rows: await readReportLines(tx, run.projectId), before, pagesBefore: before ? await pagesOfReport(tx, before) : [] }
+  })
+  const { lines: found, closed } = await linesOfRun(tx, run, userId, pages, { areas, only })
+  const old = before ? (await linesOfRun(tx, before, userId, pagesBefore, { only })).lines : []
   const seen = found.map((line) => {
     const last = before ? sameBefore(line, old) : undefined
     return { line, last, row: rows.get(line.same) ?? (last ? rows.get(last.same) : undefined) }
   })
-  const points = new Map((await pointsOf(tx, run.projectId, seen.flatMap((s) => s.row?.pointId ?? []))).map((p) => [p.id, p]))
+  const points = new Map((await whole(() => pointsOf(tx, run.projectId, seen.flatMap((s) => s.row?.pointId ?? [])))).map((p) => [p.id, p]))
   const lines = seen.map(({ line, last, row }): ReportLine => {
     const own = { ...line, same: row?.same ?? line.same, point: (row?.pointId ? points.get(row.pointId) : undefined) ?? line.point }
     const guess = guessedWeight(toWeigh(line))
@@ -130,7 +134,7 @@ export async function reportLines(tx: OrgTx, run: RunRow, userId: string): Promi
       row,
       weight: { score: row?.score ?? guess.score, costs: row?.weighedBy ? row.costs : guess.costs, reason: row?.reason ?? null },
       decided,
-      asked: decided ? null : askedOf(own.point, row),
+      asked: decided ? null : askedOf(own, row),
       isNew: before !== null && !last,
     }
   })
@@ -144,7 +148,7 @@ export const seenOf = (line: ReportLine): string =>
   new Bun.CryptoHasher('sha256').update(JSON.stringify([line.title, stateOf(line), line.decided?.at, line.decided?.text, line.asked?.id, line.asked?.at, line.point ? new Date(line.point.updatedAt).getTime() : null])).digest('hex').slice(0, 24)
 
 type Names = Awaited<ReturnType<typeof peopleOf>>
-const namesOf = (lines: readonly ReportLine[]) => lines.flatMap((l) => [l.decided?.by, l.asked?.id])
+export const namesOf = (lines: readonly ReportLine[]) => lines.flatMap((l) => [l.decided?.by, l.asked?.id])
 
 export function lineJson(line: ReportLine, names: Names, more: { mayKnow?: string; pages?: RecoveryReportLine['pages']; change?: RecoveryReportLine['change'] } = {}): RecoveryReportLine {
   const { decided, asked, row, weight, page } = line
@@ -170,6 +174,7 @@ export function lineJson(line: ReportLine, names: Names, more: { mayKnow?: strin
     decision: decided ? { ...decided, by: names(decided.by) } : null,
     point: line.point?.number ?? null,
     does: line.does,
+    threadId: line.threadId ?? null,
     mayKnow: more.mayKnow ? names(more.mayKnow) : null,
     pages: more.pages ?? [],
     change: more.change ?? null,
@@ -256,50 +261,66 @@ export interface ReportViewer {
   mayAsk: boolean
 }
 
+/** How many of each group wait, were asked and are decided. */
+export function countLines(lines: readonly ReportLine[]): RecoveryReport['counts'] {
+  const count = (group: RecoveryReportLine['group']) => {
+    const own = lines.filter((l) => groupOf(l) === group).map(stateOf)
+    const of = (state: RecoveryReportLine['state']) => own.filter((s) => s === state).length
+    return { open: of('open'), asked: of('asked'), decided: of('decided') }
+  }
+  return { differs: count('differs'), nobody: count('nobody') }
+}
+
+/** What is in the pages; one that was deleted since is in no number but its own. */
+export function writtenOf(pages: readonly ReportPage[]): Omit<RecoveryReport['written'], 'parts'> {
+  const there = pages.filter((p) => !p.isGone)
+  const sum = (of: keyof ReportPage['counts']) => there.reduce((n, p) => n + p.counts[of], 0)
+  return {
+    features: there.filter((p) => p.kind === 'feature').length,
+    designs: there.filter((p) => p.kind === 'system_design').length,
+    requirements: sum('requirements'),
+    criteria: sum('criteria'),
+    edges: sum('edges'),
+    taken: there.filter((p) => p.documentId !== null).length,
+    waiting: there.filter((p) => p.documentId === null).length,
+    gone: pages.length - there.length,
+  }
+}
+
+export async function productOf(tx: OrgTx, run: Pick<RunRow, 'projectId'>): Promise<string> {
+  const [project] = await tx.named('specs.recovery.report_project')<{ name: string }>`select name from spec_projects where org_id = ${tx.orgId} and id = ${run.projectId}`
+  return project?.name ?? ''
+}
+
 export async function reportJson(db: Db, tx: OrgTx, run: RunRow, viewer: ReportViewer, at: Date): Promise<RecoveryReport> {
   if (!hasReport(run)) throw reportRefused('report_not_ready', 'There is a report once the run has ended or is paused.', { state: run.state })
   const all = await reportLines(tx, run, viewer.userId)
   const { lines, closed, before, pages, areas } = all
   const row = await readRunReport(tx, run.id)
   const early = await earlyOf(tx, run, row, areas)
-  const [project] = await tx.named('specs.recovery.report_project')<{ name: string }>`select name from spec_projects where org_id = ${tx.orgId} and id = ${run.projectId}`
   const map = await tx.named('specs.recovery.report_parts')<{ parts: number | null }>`select case when map ->> 'state' = 'drawn' then coalesce((map -> 'drawn' ->> 'parts')::int, jsonb_array_length(map -> 'parts')) end as parts from recovery_runs where org_id = ${tx.orgId} and id = ${run.id}`
-  const there = pages.filter((p) => !p.isGone)
-  const sum = (of: keyof ReportPage['counts']) => there.reduce((n, p) => n + p.counts[of], 0)
+  const written = writtenOf(pages)
   const shown = lines.slice(0, L.lines)
   const knows = await whoKnows(db, tx, run, shown, areas)
   const people = await peopleOf(tx, [...namesOf(shown), ...knows.values()])
   const changes = await changesOf(tx, shown)
-  const count = (group: RecoveryReportLine['group']) => {
-    const own = lines.filter((l) => groupOf(l) === group)
-    return { open: own.filter((l) => stateOf(l) === 'open').length, asked: own.filter((l) => stateOf(l) === 'asked').length, decided: own.filter((l) => stateOf(l) === 'decided').length }
-  }
-  const criteria = sum('criteria')
+  const { criteria } = written
   const spent = run.spentUsd
   return {
     runId: run.id,
     projectId: run.projectId,
-    product: project?.name ?? '',
+    product: await productOf(tx, run),
+    isPart: false,
     state: run.state as RecoveryReport['state'],
     early,
     endedAt: run.endedAt?.toISOString() ?? null,
     minutes: await minutesOf(tx, run.id, run.endedAt ?? at),
     costUsd: spent > 0 ? spent + (row?.order?.costUsd ?? 0) : null,
-    written: {
-      features: there.filter((p) => p.kind === 'feature').length,
-      designs: there.filter((p) => p.kind === 'system_design').length,
-      requirements: sum('requirements'),
-      criteria,
-      edges: sum('edges'),
-      parts: map[0]?.parts ?? null,
-      taken: there.filter((p) => p.documentId !== null).length,
-      waiting: there.filter((p) => p.documentId === null).length,
-      gone: pages.length - there.length,
-    },
+    written: { ...written, parts: map[0]?.parts ?? null },
     checked: (await countVerdicts(tx, [run.id])).get(run.id) ?? null,
     missing: await missingOf(tx, run, viewer.userId, all),
     leftOut: await leftOutOf(tx, run, areas),
-    counts: { differs: count('differs'), nobody: count('nobody') },
+    counts: countLines(lines),
     lines: shown.map((l) => lineJson(l, people, { mayKnow: knows.get(l.id), pages: pagesOfLine(l, pages), change: changes.get(l.id) })),
     more: lines.length - shown.length,
     closed,

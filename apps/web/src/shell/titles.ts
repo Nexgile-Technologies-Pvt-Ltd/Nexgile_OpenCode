@@ -41,8 +41,9 @@ export const ROUTE_TITLE_KEYS: Readonly<Record<ShellRouteName | 'notFound', stri
   // The list, or the connection that is open: TriesPage
   connectionTries: null,
   connectionTry: null,
-  // The same: TryLinkPage
+  // The same: TryLinkPage, ImproveLinkPage
   tryLink: null,
+  improveLink: null,
   // The same: ReadyProjectRedirect
   readyProject: null,
   // The list or the project that is open: GivenProjectsPage

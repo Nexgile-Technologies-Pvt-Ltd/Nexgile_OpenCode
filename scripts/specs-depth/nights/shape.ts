@@ -29,7 +29,10 @@ export interface NightPart {
 }
 
 /** A {@link DepthNumber} without its sentences, which stand in `Night.evidence`. */
-export type NightNumber = Omit<DepthNumber, 'evidence' | 'title' | 'meaning' | 'id' | 'by'>
+export interface NightNumber extends Omit<DepthNumber, 'evidence' | 'title' | 'meaning' | 'id' | 'by' | 'parts'> {
+  /** `spread`: how much `n` varies between two runs of one program (`spreadsOf`). A night from before this was counted has none. */
+  parts: Array<DepthNumber['parts'][number] & { spread?: number }>
+}
 
 export interface Commit {
   sha: string

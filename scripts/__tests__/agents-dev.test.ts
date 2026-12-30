@@ -12,6 +12,7 @@ import { createServer } from 'node:net'
 import { tmpdir } from 'node:os'
 import { join, resolve } from 'node:path'
 import { parseBoxesSettings } from '../../apps/agent-runtime/src/boxes-settings.ts'
+import { AREA_FEATURES } from '../../apps/agent-runtime/src/features.ts'
 import { parseSettings } from '../../apps/agent-runtime/src/settings.ts'
 import { DEV_SLACK_APP } from '../../infra/dev/fake-apps.ts'
 import { CHAT_HOSTS, COMPANY_CONNECTIONS, COMPANY_HOSTS } from '../../infra/dev/fake-document-company/connections.ts'
@@ -158,6 +159,7 @@ describe('the arguments', () => {
     expect(() => parseAgentsDevArgs(['8KZW-3M4T-Q0XR-7HJN'])).toThrow('unknown argument')
     expect(() => parseAgentsDevArgs(['stop', '--studio'])).toThrow('goes with a start')
     expect(parseAgentsDevArgs(['--features=files,sealed_box'])).toEqual({ command: 'start', detach: false, yes: false, telemetry: false, features: ['files', 'sealed_box'] })
+    expect(parseAgentsDevArgs(['--features=all']).features).toEqual([...AREA_FEATURES])
     for (const help of ['help', '--help', '-h']) expect(parseAgentsDevArgs([help]).command).toBe('help')
   })
 
@@ -399,7 +401,7 @@ describe('what a part gets from the shell', () => {
     for (const file of ['scripts/agents-dev.ts', 'scripts/agents-dev/cluster.ts', 'scripts/agents-dev/processes.ts', 'scripts/cloud-dev/local-postgres.ts', 'infra/dev/fake-business/stockly.ts', 'infra/dev/fake-business/ledgerly.ts', 'infra/dev/fake-warehouses/core.ts', 'infra/dev/fake-drawn-site.ts', 'infra/dev/fake-website.ts', 'infra/dev/fake-web/portal.ts', 'infra/dev/fake-web/searches.ts']) {
       const imports = [...readFileSync(join(ROOT, file), 'utf8').matchAll(/^import .* from '([^']+)'$/gm)].map(m => m[1] as string)
       expect(imports.length).toBeGreaterThan(0)
-      for (const from of imports) expect(from).toMatch(/^(bun|node:[a-z_/]+|\.\/agents-dev\/[a-z]+\.ts|\.\/[a-z]+\.ts|\.\/fake-(?:drawn-site|website)\.ts|\.\.?\/cloud-dev\/(env|local-postgres|loopback|paths|ports)\.ts|\.\.\/infra\/dev\/fake-business\/(stockly|ledgerly|servicely)\.ts|\.\.\/infra\/dev\/fake-warehouses\/core\.ts|\.\.\/infra\/dev\/fake-website\.ts|\.\.\/infra\/dev\/fake-web\/(portal|searches)\.ts|\.\.\/infra\/dev\/fake-document-company\/connections\.ts|\.\.\/infra\/dev\/fake-memories\/hosts\.ts|\.\.\/infra\/dev\/fake-apps\/(slack|telegram|microsoft\/entra)\.ts|\.\.\/packages\/text-vectors\/src\/model\.ts)$/)
+      for (const from of imports) expect(from).toMatch(/^(bun|node:[a-z_/]+|\.\/agents-dev\/[a-z]+\.ts|\.\/[a-z]+\.ts|\.\/fake-(?:drawn-site|website)\.ts|\.\.?\/cloud-dev\/(env|local-postgres|loopback|paths|ports)\.ts|\.\.\/infra\/dev\/fake-business\/(stockly|ledgerly|servicely)\.ts|\.\.\/infra\/dev\/fake-warehouses\/core\.ts|\.\.\/infra\/dev\/fake-website\.ts|\.\.\/infra\/dev\/fake-web\/(portal|searches)\.ts|\.\.\/infra\/dev\/fake-document-company\/connections\.ts|\.\.\/infra\/dev\/fake-memories\/hosts\.ts|\.\.\/infra\/dev\/fake-apps\/(slack|telegram|microsoft\/entra)\.ts|\.\.\/packages\/agent-spec\/src\/parts\/index\.ts|\.\.\/packages\/text-vectors\/src\/model\.ts)$/)
       expect(imports).not.toContain('./local-dev.ts')
     }
     // words and addresses only: the program beside it plays the systems with parts of platform-api's tests
@@ -893,6 +895,7 @@ describe('the settings that the Runtime gets', () => {
     const featuresIn = (features?: string[]) => read(runtimeSettings(ports, 'a-client', null, features)).areas.map((area) => area.features)
     expect(featuresIn()).toEqual([[], []])
     expect(featuresIn(['sealed_box', 'files'])).toEqual([['files', 'sealed_box'], []])
+    expect(featuresIn(parseAgentsDevArgs(['--features=all']).features)).toEqual([[...AREA_FEATURES], []])
     expect(() => featuresIn(['made_up'])).toThrow('areas.finance.features.0')
   })
 

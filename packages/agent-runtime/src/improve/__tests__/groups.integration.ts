@@ -12,6 +12,7 @@ import { saidNoIn } from './said-no.ts'
 
 setDefaultTimeout(60_000)
 const DAY = 86_400_000
+const NONE = { low_score: 0, mark: 0, repair: 0, said_no: 0, test: 0, error: 0, asked_again: 0, handed_over: 0 }
 const now = new Date('2026-12-28T09:00:00Z')
 const daysAgo = (days: number) => new Date(now.getTime() - days * DAY)
 
@@ -104,8 +105,8 @@ describe('the groups', () => {
     const seen = await look()
     expect(seen).toMatchObject({ end: 'all', looked: { low_score: 0, mark: 0, repair: 0, said_no: 7, test: 0 }, alone: 1, waiting: 0, unreadable: 0, model: 'made-up-judge' })
     expect(seen.groups).toEqual([
-      { id: expect.any(String), name: TOPICS.device, cause: 'instructions', cases: 4, from: { low_score: 0, mark: 0, repair: 0, said_no: 4, test: 0 }, agent: 'refunds', since: { version: '1.8.0', isNew: true }, last: '2026-12-27' },
-      { id: expect.any(String), name: TOPICS.code, cause: 'document', cases: 2, from: { low_score: 0, mark: 0, repair: 0, said_no: 2, test: 0 }, agent: 'refunds', since: { version: '1.8.0', isNew: true }, last: '2026-12-25' },
+      { id: expect.any(String), name: TOPICS.device, cause: 'instructions', cases: 4, from: { ...NONE, said_no: 4 }, agent: 'refunds', since: { version: '1.8.0', isNew: true }, last: '2026-12-27' },
+      { id: expect.any(String), name: TOPICS.code, cause: 'document', cases: 2, from: { ...NONE, said_no: 2 }, agent: 'refunds', since: { version: '1.8.0', isNew: true }, last: '2026-12-25' },
     ])
     // the model saw that a person said no, to what, and why
     expect(asked[0]!.text).toContain('A person said no to “Book a refund”: It gave the steps for Windows')

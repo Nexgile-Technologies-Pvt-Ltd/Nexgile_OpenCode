@@ -3,11 +3,13 @@
  * roles there. So this says which areas for tests this person has, which models have a role there, and whether they may give one to another.
  */
 import { getStudioLink } from '@nexgile/agent-runtime/store'
+import { takesOrder } from '@nexgile/agent-spec/studio-link'
 import { hasFeature } from './features.ts'
 import type { Caller } from './http/caller.ts'
 import { rolesOf } from './runs/may-see.ts'
 import type { Runtime } from './runtime.ts'
 import { hasName } from './area-settings/names.ts'
+import { improvesInOf } from './studio-improving.ts'
 
 export type WhyNoTry = 'none' | 'not_taken' | 'not_connected'
 export interface PlaceToTry {
@@ -38,4 +40,14 @@ export async function placesToTry({ settings, areaSettings, store }: Pick<Runtim
     }]
   })
   return { studio: { address: settings.studio.address, runtime: link.runtimeId }, whyNot: null, areas }
+}
+
+/** Where Studio puts together what went wrong in the work of this area, and proposes a change for it (docs/agents/improve.md). */
+export async function placeToImprove({ settings, areaSettings, store }: Pick<Runtime, 'settings' | 'areaSettings' | 'store'>, area: string): Promise<{ studio: { address: string; runtime: string } | null; whyNot: WhyNoTry | 'not_allowed' | null }> {
+  if (settings.studio === null) return { studio: null, whyNot: 'none' }
+  if (!takesOrder(settings.studio.orders, 'improve')) return { studio: null, whyNot: 'not_taken' }
+  const link = await store.asAdministrator(getStudioLink, 'studio.link')
+  if (!link) return { studio: null, whyNot: 'not_connected' }
+  if (improvesInOf({ settings, areaSettings }, area) === null) return { studio: null, whyNot: 'not_allowed' }
+  return { studio: { address: settings.studio.address, runtime: link.runtimeId }, whyNot: null }
 }

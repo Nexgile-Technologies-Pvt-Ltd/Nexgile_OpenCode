@@ -227,6 +227,9 @@ describe('the rest of the page', () => {
     const text = textOf(html)
     for (const words of ['80 of 100 files of code are in an area.', '15 files of tests and what belongs to them: tests, src/__tests__', '5 binary', 'Files at the root, app/csd/', 'was cut', 'acme/bank', 'does not work any more']) expect(text).toContain(words)
     expect(render(createElement(LeftOut, { repositories: [] }))).toBe('')
+    // a run with a tree has no areas (WHL-1)
+    expect(textOf(html)).toContain('What is in no area')
+    expect(textOf(render(createElement(LeftOut, { repositories: [repository()], tree: true })))).toContain('Files that are not read, and why')
   })
 
   test('files that are probably never used are named, with the page on which a person puts them back (DBR-8)', () => {

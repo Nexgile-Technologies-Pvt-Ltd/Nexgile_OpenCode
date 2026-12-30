@@ -7,7 +7,7 @@ import { getSecret, listAreaEvents, listTroubles, putSecret } from '../../store/
 import { createTestStore, type TestStore } from '../../store/testing/index.ts'
 import { ManualClock } from '../../testing/index.ts'
 import { madeUpGoogle, madeUpVault } from '../../testing/key-services.ts'
-import { AreaSecrets, keyServices, KeptSecrets, localSecrets, type Looks, MOST_BYTES, NamedSecrets, type PlaceOfNamed, rowOfNamed, rowOfNext, secretServicesSettings } from '../index.ts'
+import { AreaSecrets, FRESH_MS, HOLDS_MS, keyServices, KeptSecrets, localSecrets, type Looks, MOST_BYTES, NamedSecrets, type PlaceOfNamed, rowOfNamed, rowOfNext, secretServicesSettings } from '../index.ts'
 
 const KEYS = readRuntimeKeys([{ id: 'k-2027', key: Buffer.alloc(32, 7).toString('base64') }, { id: 'k-2026', key: Buffer.alloc(32, 6).toString('base64') }])
 const ADAM: AreaActor = { kind: 'person', id: 'adam' }
@@ -233,7 +233,7 @@ describe('a new value', () => {
 describe('a secret in a key service', () => {
   const VAULT: PlaceOfNamed = { vault: 'secret/data/finance/ledger#key' }
   const GOOGLE: PlaceOfNamed = { google: 'finance-ledger' }
-  const lies = (source: 'vault' | 'google', reference: string) => inFinance((tx) => putSecret(tx, { name: rowOfNamed('shop-key'), source, reference, by: 'settings', at: clock.now() }))
+  const lies = (source: 'vault' | 'google' | 'environment', reference: string) => inFinance((tx) => putSecret(tx, { name: rowOfNamed('shop-key'), source, reference, by: 'settings', at: clock.now() }))
 
   test('is renewed there, and the one before goes on here beside it', async () => {
     for (const [place, source, reference, first] of [[VAULT, 'vault', 'secret/data/finance/ledger#key', 'vault-value-1'], [GOOGLE, 'google', 'finance-ledger', 'google-value-1']] as const) {
@@ -285,7 +285,54 @@ describe('a secret in a key service', () => {
     expect((await events()).filter(([type]) => type === 'secret.renewed')).toHaveLength(1)
   })
 
-  test('is looked at before anybody uses it', async () => {
+  test('says on its page whether the service answers, and how long the value that was read last goes on', async () => {
+    const look = (from = secrets) => from.lookOutside('finance', 'shop-key')
+    expect(await look()).toBeNull()
+    vault.secrets['finance/ledger'] = { key: 'vault-value-1' }
+    await lies('vault', VAULT.vault)
+    const readAt = clock.now()
+    expect(await look()).toEqual({ state: 'answers' })
+    vault.service.fault = { status: 503 }
+    await clock.advance(10 * 60_000)
+    const held = { state: 'held' as const, readAt, until: new Date(readAt.getTime() + HOLDS_MS) }
+    expect(await look()).toEqual(held)
+    expect(await read()).toBe('vault-value-1')
+    // within the same half minute nobody asks the service again, and the page says the same
+    expect(await look()).toEqual(held)
+    await clock.advance(5 * 60_000)
+    expect(await look()).toEqual({ state: 'away' })
+    expect(await read().catch(({ code }) => code)).toBe('away')
+    vault.service.fault = 'none'
+    expect(await look()).toEqual({ state: 'answers' })
+    // it answers, and has no such value any more: that is no reason to wait
+    delete vault.secrets['finance/ledger']
+    await clock.advance(FRESH_MS)
+    expect(await look()).toEqual({ state: 'wrong', message: expect.stringContaining('There is no "secret/data/finance/ledger" in Vault') })
+    // whoever looks is no program that uses it
+    expect((await one())!.usedAt).toEqual(new Date(readAt.getTime() + 10 * 60_000))
+  })
+
+  test('and whose service takes too long does not keep whoever opens the page', async () => {
+    let answers = Promise.withResolvers<string>()
+    const slow = new AreaSecrets({ store: t.store, clock, keys: KEYS, env: {}, services: { vault: { read: () => answers.promise } } as never, log: { warn: () => {} } })
+    await lies('vault', VAULT.vault)
+    expect(await slow.lookOutside('finance', 'shop-key')).toEqual({ state: 'away' })
+    answers.resolve('vault-value-1')
+    expect(await read(slow)).toBe('vault-value-1')
+    answers = Promise.withResolvers()
+    const readAt = clock.now()
+    await clock.advance(FRESH_MS)
+    expect(await slow.lookOutside('finance', 'shop-key')).toEqual({ state: 'held', readAt, until: new Date(readAt.getTime() + HOLDS_MS) })
+    answers.resolve('vault-value-1')
+  })
+
+  test('that the Runtime cannot read is wrong on its page at once', async () => {
+    await lies('environment', 'NOT_SET')
+    expect(await secrets.lookOutside('finance', 'shop-key')).toEqual({ state: 'wrong', message: 'The variable "NOT_SET" is not set.' })
+    await lies('environment', 'SHOP_KEY')
+    expect(await secrets.lookOutside('finance', 'shop-key')).toEqual({ state: 'answers' })
+    await give('typed here', 'other-key')
+    expect(await secrets.lookOutside('finance', 'other-key')).toBeNull()
   })
 })
 

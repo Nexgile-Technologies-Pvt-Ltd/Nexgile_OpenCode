@@ -63,6 +63,13 @@ export class MadeUpPlatform {
   /** What the agent answers next */
   readonly answers: Answer[] = []
   areas: Area[] = []
+  /** WHL-1: the features that a long run finds before it writes, for one approval; null: it is cut by folders */
+  tree: string[] | null = null
+  /** How often it is looked at while it reads, and whether its budget ends there */
+  reads = 1
+  pausesWhileReading = false
+  /** The versions of the tree that were approved */
+  readonly approved: number[] = []
   /** How a long run ends: `done`, or why it pauses */
   pause: string | null = null
   meeting: { points: Array<{ id: string; text: string; ticked: boolean; page: string }>; stops: number } = { points: [], stops: 0 }
@@ -159,12 +166,23 @@ export class MadeUpPlatform {
     },
     'specs.recovery.list': () => ({ items: this.run ? [{ id: 'run-1', state: this.run.state }] : [] }),
     'specs.recovery.create': ({ body }) => {
-      this.run = { state: 'planned', started: false, budgetUsd: body.budgetUsd }
+      this.run = { state: this.tree ? 'reading' : 'planned', started: false, budgetUsd: body.budgetUsd }
       return { id: 'run-1' }
+    },
+    'specs.recovery.tree.get': () => ({ version: 3, features: [...this.tree!, 'Left out by somebody'].map((name, i) => ({ id: `f-${i}`, name, state: i < this.tree!.length ? 'in' : 'out' })) }),
+    'specs.recovery.tree.approve': ({ body }) => {
+      this.approved.push(body.version)
+      this.run!.budgetUsd = body.budgetUsd
+      this.startRun()
+      return { version: body.version }
     },
     'specs.recovery.get': () => this.recoveryRun(),
     'specs.recovery.start': () => this.startRun(),
-    'specs.recovery.continue': () => this.startRun(),
+    'specs.recovery.continue': () => {
+      if (!this.tree || this.run!.started) return this.startRun()
+      this.run!.state = 'reading'
+      return this.recoveryRun()
+    },
     'specs.recovery.setBudget': ({ body }) => {
       this.run!.budgetUsd = body.budgetUsd
       this.pause = null
@@ -268,11 +286,17 @@ export class MadeUpPlatform {
         this.chats.set(`area-${this.areasDone}`, [{ ...this.message(`area-${this.areasDone}`, { pages: (next.pages ?? []).map((p) => ({ ...p, kind: 'feature' })) }), id: `area-${this.areasDone}-m` }])
       } else r.state = this.pause ? 'paused' : 'done'
     }
-    const left = this.areas.length - this.areasDone
+    if (r.state === 'reading' && this.reads-- <= 0) {
+      r.state = this.pausesWhileReading ? 'paused' : 'planned'
+      if (this.pausesWhileReading) this.pause = 'budget'
+      this.pausesWhileReading = false
+    }
+    const left = r.started || !this.tree ? this.areas.length - this.areasDone : 0
     return {
       id: 'run-1', state: r.state, pause: r.state === 'paused' ? this.pause : null, error: null, areasMark: String(this.areasDone), spentUsd: this.areas.slice(0, this.areasDone).reduce((sum, a) => sum + (a.usd ?? 0), 0), files: 12, estimate: {},
       areas: { waiting: left, running: 0, done: this.areasDone, failed: 0, left_out: 0 }, allowed: r.state === 'running' ? ['pause', 'stop'] : ['start'],
       ...(this.hasDepth() ? { withSources: true as const } : {}),
+      ...(this.tree && r.state !== 'reading' && !(r.state === 'paused' && !r.started) ? { treeVersion: 3 } : {}),
     }
   }
 

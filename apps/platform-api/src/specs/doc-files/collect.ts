@@ -17,7 +17,6 @@
  * - A PDF of more text than its maker can hold is several volumes (BIG-1, `volumes.ts`), each with what belongs to its own documents.
  * - Where the code does something else today (QAL-2) stands below each such place, and as a list at the end (`code-today.ts`).
  */
-import { mkdir } from 'node:fs/promises'
 import { join } from 'node:path'
 import type { Db, OrgTx } from '@nexgile/db'
 import { ATTACHMENT_IMAGE_TYPES, COMMENT_MENTION, DOCUMENT_FILE_LIMITS, isAttachmentVideoType, type CommentAnchor, type DocumentFileFormat, type DocumentFilePart, type DocumentFileSet, type RequirementSource, type CodeToday } from '@nexgile/platform-client'
@@ -187,7 +186,6 @@ export async function collectFile(env: CollectEnv, orgId: string, userId: string
   const made: Collected[] = []
   for (const [i, own] of volumes.entries()) {
     const at = `volume-${i + 1}`
-    await mkdir(join(folder, at))
     made.push(await collectParts(env, orgId, userId, projectId, request, { ...scope, parts: own }, { number: i + 1, all: volumes.length }, join(folder, at), t))
   }
   const sum = (of: (c: Collected) => number) => made.reduce((n, c) => n + of(c), 0)

@@ -10,7 +10,7 @@ import type { Verdict } from './gate.ts'
 import { type Nights } from './nights/keep.ts'
 import type { PageData } from './nights/page-app.ts'
 import { PRODUCT_TITLES, type Night } from './nights/shape.ts'
-import { sayValue } from './say.ts'
+import { sayEven, sayValue } from './say.ts'
 import { NUMBERS } from './targets.ts'
 
 const HERE = join(import.meta.dir, 'nights')
@@ -120,7 +120,7 @@ export function comparisonPage({ before, after, changes, pages, same }: Comparis
     .map((c) => {
       const { unit } = after.numbers[c.id]!
       const by = c.by === null || !Number.isFinite(c.by) || c.by === 0 ? '' : `${c.by > 0 ? '+' : '−'}${Math.round(Math.abs(c.by) * 100)} %`
-      return `<tr><td><b>${NUMBERS[c.id].title}</b></td><td>${sayValue({ unit, value: c.from })}</td><td><b>${sayValue({ unit, value: c.to })}</b></td><td class="quiet">${by}</td><td>${chip[c.way]}</td></tr>`
+      return `<tr><td><b>${NUMBERS[c.id].title}</b></td><td>${sayValue({ unit, value: c.from })}</td><td><b>${sayValue({ unit, value: c.to })}</b></td><td class="quiet">${by}${c.even ? `<span class="small" style="display: block">${escaped(sayEven(c, unit))}</span>` : ''}</td><td>${chip[c.way]}</td></tr>`
     })
   const shown = pages?.slice(0, PAGES_SHOWN) ?? []
   const body = `<main class="stack">

@@ -6,21 +6,23 @@
  * real work say whether it does them. Nothing here changes the project but `takeChange`, which a person presses, and nothing reaches a Runtime from here:
  * the version needs a release, which somebody else approves (STU-8). What people refused stays, and goes with every later order.
  */
-import { type ChangedFile, EditsSchema, GroupsReportSchema, IMPROVE_LIMITS, type ImproveReport, ImproveReportSchema, type ImproveOrder, type ImproveState, type ProposedEdit, type Way } from '@nexgile/agent-spec/improve'
-import { filePath } from '@nexgile/agent-spec/schema'
+import { type ChangedFile, EditsSchema, filesOfEdits, type GroupsOrder, GroupsReportSchema, IMPROVE_LIMITS, LATER_WORDS, type ImproveReport, ImproveReportSchema, type ImproveOrder, type ImproveState, type ProposedEdit, type Way, WENT_WRONG } from '@nexgile/agent-spec/improve'
 import type { OrgTx } from '@nexgile/db'
 import {
   STUDIO_IMPROVE_LIMITS as L, STUDIO_PROJECT_LIMITS, type StudioImproveChange, type StudioImproveChangeLook, type StudioImproveChangeNew, type StudioImprove, type StudioImproveDecision, type StudioImprovePlace, type StudioWrongLook, type StudioWrongLookNew,
 } from '@nexgile/platform-client'
 import type { AuditAction, AuditDetailsOf } from '../../audit/catalogue.ts'
 import { ApiError } from '../../http/errors.ts'
-import { packEncrypted, unpackEncrypted, type DecryptForOrg } from '../../notifications/email-data.ts'
+import type { DecryptForOrg } from '../../notifications/email-data.ts'
 import { holdProject, knownVersion, openProject, saveVersion, type StudioActor, type StudioEnv } from '../projects/service.ts'
 import { person, readFiles, type ProjectRow } from '../projects/store.ts'
 import { runRelease } from '../releases/run.ts'
 import { lastReport } from '../releases/store.ts'
-import { makeOrder, readOrder, stopOrder, type OrderEnv, type OrderFailure } from '../runtimes/orders.ts'
+import { LINK_OF_FINDINGS, makeOrder, readOrder, stopOrder, type OrderEnv, type OrderFailure } from '../runtimes/orders.ts'
 import { runTests } from '../tests/run.ts'
+import { changeDecided, knownTo } from './findings.ts'
+import { findFinding, findingsOfGroups, NAME_LABEL } from './findings-store.ts'
+import { open, seal } from './sealed.ts'
 import * as db from './store.ts'
 import { openState } from './told.ts'
 
@@ -38,13 +40,6 @@ const WHY: Partial<Record<OrderFailure, string>> = {
   key_taken_back: 'The Runtime was disconnected in the middle.',
 }
 
-async function seal(env: Pick<ImproveEnv, 'encryptForOrg'>, tx: OrgTx, label: string, id: string, value: unknown): Promise<Uint8Array> {
-  return packEncrypted(await env.encryptForOrg(tx, { label, id }, JSON.stringify(value)))
-}
-async function open<T>(env: Pick<ImproveEnv, 'decryptForOrg'>, tx: OrgTx, label: string, id: string, value: Uint8Array): Promise<T> {
-  return JSON.parse(new TextDecoder().decode(await env.decryptForOrg(tx, { label, id }, unpackEncrypted(new Uint8Array(value))))) as T
-}
-
 function record<A extends AuditAction>(env: Pick<ImproveEnv, 'audit'>, tx: OrgTx, by: StudioActor, action: A, projectId: string, details: AuditDetailsOf<A>): Promise<void> {
   return env.audit.record({ orgId: tx.orgId, actor: by.audit, action, target: { type: 'studio_project', id: projectId }, outcome: 'success', ...by.meta, details }, tx)
 }
@@ -57,21 +52,25 @@ async function answered(env: ImproveEnv, tx: OrgTx, { id, order, failed }: Pick<
 
 // ── the page ─────────────────────────────────────────────────────────────────
 
-async function lookJson(env: ImproveEnv, tx: OrgTx, row: db.LookRow | null): Promise<StudioWrongLook | null> {
+async function lookJson(env: ImproveEnv, tx: OrgTx, projectId: string, row: db.LookRow | null): Promise<StudioWrongLook | null> {
   if (!row) return null
   const { result, message } = await answered(env, tx, row)
   const report = GroupsReportSchema.safeParse(result)
+  const groups = report.success ? report.data.groups : []
+  const findings = groups.length === 0 ? new Map<string, string>() : await findingsOfGroups(tx, { projectId, runtimeId: row.runtimeId, area: row.area }, groups.map(({ id }) => id))
   return {
-    ...db.orderJson(row, message), days: row.days,
+    ...db.orderJson(row, message), days: row.days, agent: row.agent, isByItself: row.isByItself,
     progress: row.cases === null ? null : { looked: row.looked ?? 0, of: row.cases },
-    report: report.success ? (({ end, looked, groups, alone, waiting, unreadable }) => ({ end, looked, groups, alone, waiting, unreadable }))(report.data) : null,
+    report: report.success
+      ? (({ end, looked, alone, waiting, unreadable }) => ({ end, looked, groups: groups.map(({ more: _, ...group }) => ({ ...group, findingId: findings.get(group.id) ?? null })), alone, waiting, unreadable }))(report.data)
+      : null,
   }
 }
 
 async function changeJson(env: ImproveEnv, tx: OrgTx, row: db.ChangeRow, message: string | null = null): Promise<{ change: StudioImproveChange; about: db.AboutChange }> {
   const about = await open<db.AboutChange>(env, tx, db.ABOUT_LABEL, row.id, row.about)
-  const { version, ways, isOwn, ended, verdict, decision } = row
-  return { change: { ...db.orderJson(row, message), version, group: about.group, ways, isOwn, ended, verdict, decision }, about }
+  const { version, ways, isOwn, isByItself, ended, verdict, decision } = row
+  return { change: { ...db.orderJson(row, message), version, group: about.group, ways, isOwn, isByItself, ended, verdict, decision }, about }
 }
 
 async function decisionJson(env: ImproveEnv, tx: OrgTx, { id, changeId, decision, version, body, by, byName, at }: db.DecisionRow): Promise<StudioImproveDecision> {
@@ -86,7 +85,7 @@ export async function improvePage(env: ImproveEnv, tx: OrgTx, projectId: string)
   const changes = await db.newestChanges(tx, projectId)
   return {
     package: name, places: await db.placesOf(env, tx, name),
-    now: now?.order === 'done' ? null : await lookJson(env, tx, now), look: await lookJson(env, tx, done),
+    now: now?.order === 'done' ? null : await lookJson(env, tx, projectId, now), look: await lookJson(env, tx, projectId, done),
     changes: (await Promise.all(changes.map((row) => changeJson(env, tx, row, row.order === 'failed' ? (WHY[row.failed ?? 'lost'] ?? null) : null)))).map(({ change }) => change),
     decisions: await Promise.all((await db.listDecisions(tx, projectId)).map((row) => decisionJson(env, tx, row))),
     newestVersion: project.version,
@@ -96,13 +95,13 @@ export async function improvePage(env: ImproveEnv, tx: OrgTx, projectId: string)
 // ── a look at what goes wrong ────────────────────────────────────────────────
 
 /** What this Runtime lets be used, as it said itself. It looks into its settings again when it has the order. */
-async function placeOf(env: ImproveEnv, tx: OrgTx, name: string, runtimeId: string, area: string): Promise<StudioImprovePlace> {
+export async function placeOf(env: Pick<ImproveEnv, 'now'>, tx: OrgTx, name: string, runtimeId: string, area: string): Promise<StudioImprovePlace> {
   const place = (await db.placesOf(env, tx, name)).find((one) => one.runtimeId === runtimeId && one.area === area)
   if (!place) throw conflict('not_allowed', `This Runtime does not let the work of the area "${area}" be used to improve an agent. An administrator of the area allows it with the setting "improvesIn".`)
   return place
 }
 
-async function namedPackage(tx: OrgTx, projectId: string): Promise<string> {
+export async function namedPackage(tx: OrgTx, projectId: string): Promise<string> {
   const name = await db.packageNameOf(tx, projectId)
   if (name === null) throw conflict('no_package', 'This project does not say the name of its package, so nobody knows which work is its own. Write "name" into "agent-package.yaml".')
   return name
@@ -122,6 +121,22 @@ async function failedTests(tx: OrgTx, project: ProjectRow): Promise<Array<{ id: 
   }).slice(0, IMPROVE_LIMITS.tests)
 }
 
+interface NewOrderOf {
+  projectId: string
+  runtimeId: string
+  /** With the real work. */
+  area: string
+  testArea: string
+  version: number
+  /** Studio begins it by itself. */
+  watchId: string | null
+}
+export async function orderLook(env: ImproveEnv, tx: OrgTx, actor: StudioActor, { area, testArea, watchId, groups, ...order }: NewOrderOf & { groups: GroupsOrder }): Promise<string> {
+  const { orderId } = await makeOrder(env, tx, actor, { do: 'groups', area: testArea, from: area, ...order, groups })
+  await db.insertLook(tx, order.projectId, { id: orderId, area, days: groups.days, usd: groups.usd, agent: groups.agent ?? null, watchId })
+  return orderId
+}
+
 export async function startLook(env: ImproveEnv, tx: OrgTx, actor: StudioActor, projectId: string, { runtimeId, area, days, usd }: StudioWrongLookNew): Promise<StudioWrongLook> {
   const project = await openProject(tx, projectId)
   const name = await namedPackage(tx, projectId)
@@ -129,9 +144,10 @@ export async function startLook(env: ImproveEnv, tx: OrgTx, actor: StudioActor, 
   const tests = await failedTests(tx, project)
   await db.takeTurns(tx, projectId)
   if (await db.isUnderWay(tx, projectId, null)) throw conflict('under_way', 'Somebody is looking at what goes wrong already. Wait for it, or stop it.')
-  const { orderId } = await makeOrder(env, tx, actor, { do: 'groups', runtimeId, area: testArea, from: area, projectId, version: project.version, groups: { package: name, days, usd, tests } })
-  await db.insertLook(tx, projectId, { id: orderId, area, days, usd })
-  return (await lookJson(env, tx, await db.findLook(tx, projectId, orderId)))!
+  // a Runtime from before EVA-7 tells the names of the groups, and nothing of which a finding can be made
+  const later = (await db.linkOf(tx, runtimeId)) >= LINK_OF_FINDINGS && { signs: [...WENT_WRONG], known: await knownTo(env, tx, { projectId, runtimeId, area }, IMPROVE_LIMITS.known) }
+  const orderId = await orderLook(env, tx, actor, { projectId, runtimeId, area, testArea, version: project.version, watchId: null, groups: { package: name, days, usd, tests, ...later } })
+  return (await lookJson(env, tx, projectId, await db.findLook(tx, projectId, orderId)))!
 }
 
 // ── a change ─────────────────────────────────────────────────────────────────
@@ -150,25 +166,49 @@ async function saidBefore(env: ImproveEnv, tx: OrgTx, projectId: string, area: s
   }
 }
 
-export async function startChange(env: ImproveEnv, tx: OrgTx, actor: StudioActor, projectId: string, { lookId, group: groupId, version, usd, ways, own: sent }: StudioImproveChangeNew): Promise<StudioImproveChange> {
+/** A change for one group is written and tried, or the one that a person has written. */
+export async function orderChange(env: ImproveEnv, tx: OrgTx, actor: StudioActor, { projectId, runtimeId, area, testArea, version, watchId, package: name, group, ways, usd, own }: NewOrderOf & { package: string; group: db.GroupOfChange; ways: number; usd: string; own: ProposedEdit[] | null }): Promise<string> {
+  const before = await saidBefore(env, tx, projectId, area, group.id)
+  // a Runtime from before EVA-7 refuses an order with a word that it does not know
+  const knowsMore = (await db.linkOf(tx, runtimeId)) >= LINK_OF_FINDINGS
+  const { orderId } = await makeOrder(env, tx, actor, {
+    do: 'improve', runtimeId, area: testArea, from: area, projectId, version, improve: { package: name, group: group.id, ways, usd, ...before, ...(knowsMore && { knows: [...LATER_WORDS] }), ...(own && { own }) },
+  })
+  const about: db.AboutChange = { group, own }
+  await db.insertChange(tx, projectId, { id: orderId, area, groupId: group.id, ways, isOwn: own !== null, usd, about: await seal(env, tx, db.ABOUT_LABEL, orderId, about), watchId })
+  return orderId
+}
+
+/** What a change is for, and where its cases are. */
+interface ForChange {
+  runtimeId: string
+  area: string
+  about: db.GroupOfChange
+}
+async function groupOfLook(env: ImproveEnv, tx: OrgTx, projectId: string, lookId: string, groupId: string): Promise<ForChange> {
+  const look = await db.findLook(tx, projectId, lookId)
+  const group = (await lookJson(env, tx, projectId, look))?.report?.groups.find(({ id }) => id === groupId)
+  if (!look || !group) throw new ApiError('not_found', `There is no such group any more. What somebody saw is deleted after ${L.keptDays} days. Look again at what goes wrong.`)
+  const { name, cause, cases } = group
+  return { runtimeId: look.runtimeId, area: look.area, about: { id: groupId, name, cause, cases } }
+}
+async function groupOfFinding(env: ImproveEnv, tx: OrgTx, projectId: string, findingId: string): Promise<ForChange> {
+  const row = await findFinding(tx, projectId, findingId)
+  if (!row) throw new ApiError('not_found', 'This project has no such finding.')
+  return { runtimeId: row.runtimeId, area: row.area, about: { id: row.groupId, name: await open<string>(env, tx, NAME_LABEL, row.id, row.name), cause: row.cause, cases: row.cases } }
+}
+
+export async function startChange(env: ImproveEnv, tx: OrgTx, actor: StudioActor, projectId: string, { lookId, group, findingId, version, usd, ways, own: sent }: StudioImproveChangeNew): Promise<StudioImproveChange> {
   await openProject(tx, projectId)
   await knownVersion(tx, projectId, version)
   const own = sent ? EditsSchema.safeParse(sent) : null
   if (own?.success === false) throw new ApiError('validation_failed', undefined, { details: own.error.issues.map(({ path, message }) => ({ path: ['body', 'own', ...path].join('.'), message })) })
-  const look = await db.findLook(tx, projectId, lookId)
-  const group = (await lookJson(env, tx, look))?.report?.groups.find(({ id }) => id === groupId)
-  if (!look || !group) throw new ApiError('not_found', `There is no such group any more. What somebody saw is deleted after ${L.keptDays} days. Look again at what goes wrong.`)
+  const { runtimeId, area, about } = findingId === undefined ? await groupOfLook(env, tx, projectId, lookId!, group!) : await groupOfFinding(env, tx, projectId, findingId)
   const name = await namedPackage(tx, projectId)
-  const { testArea } = await placeOf(env, tx, name, look.runtimeId, look.area)
+  const { testArea } = await placeOf(env, tx, name, runtimeId, area)
   await db.takeTurns(tx, projectId)
-  if (await db.isUnderWay(tx, projectId, groupId)) throw conflict('under_way', 'A change for this group is being tried already. Wait for it, or stop it.')
-  const before = await saidBefore(env, tx, projectId, look.area, groupId)
-  const { orderId } = await makeOrder(env, tx, actor, {
-    do: 'improve', runtimeId: look.runtimeId, area: testArea, from: look.area, projectId, version, improve: { package: name, group: groupId, ways: own ? 1 : ways, usd, ...before, ...(own && { own: own.data }) },
-  })
-  const { cause, cases } = group
-  const about: db.AboutChange = { group: { id: groupId, name: group.name, cause, cases }, own: own?.data ?? null }
-  await db.insertChange(tx, projectId, { id: orderId, area: look.area, groupId, ways: own ? 1 : ways, isOwn: own !== null, usd, about: await seal(env, tx, db.ABOUT_LABEL, orderId, about) })
+  if (await db.isUnderWay(tx, projectId, about.id)) throw conflict('under_way', 'A change for this group is being tried already. Wait for it, or stop it.')
+  const orderId = await orderChange(env, tx, actor, { projectId, runtimeId, area, testArea, version, watchId: null, package: name, group: about, ways: own ? 1 : ways, usd, own: own?.data ?? null })
   return (await changeJson(env, tx, (await db.findChange(tx, projectId, orderId))!)).change
 }
 
@@ -191,8 +231,7 @@ const proposalOf = (state: ImproveState | null): Way | null => (state === null |
 
 /** The files of a version that these edits need, with the change in them. Null: they do not fit there. */
 async function changedIn(tx: OrgTx, projectId: string, version: number, edits: ProposedEdit[]): Promise<ChangedFile[] | null> {
-  const paths = [...new Set(edits.flatMap((edit) => [filePath('agents', edit.agent), ...(edit.do === 'know' ? [filePath(edit.what.startsWith('rule:') ? 'rules' : 'objects', edit.what.split(':')[1])] : [])]))]
-  const files = (await readFiles(tx, projectId, version, paths)).map(({ path, content }): [string, string] => [path, content])
+  const files = (await readFiles(tx, projectId, version, filesOfEdits(edits))).map(({ path, content }): [string, string] => [path, content])
   return runTests({ task: 'change', files, edits })
 }
 
@@ -242,6 +281,7 @@ async function decide(env: ImproveEnv, tx: OrgTx, by: Person, projectId: string,
   const verdict = row.verdict === 'missing' ? null : row.verdict
   if (said.decision === 'taken') await record(env, tx, by, 'studio.improvement.taken', projectId, { changeId: row.id, version: said.version, verdict: verdict ?? 'unknown' })
   else await record(env, tx, by, 'studio.improvement.refused', projectId, { changeId: row.id })
+  await changeDecided(env, tx, by, { projectId, runtimeId: row.runtimeId, area: row.area }, row.groupId, row.id, said.decision === 'taken' ? { version: said.version } : { why: said.reason })
   return decisionJson(env, tx, (await db.decisionOf(tx, projectId, row.id))!)
 }
 

@@ -1,10 +1,10 @@
 /**
- * Which parts an area has at this moment (RDY-1, docs/agents/new-parts.md): those that the settings file names, and those that an administrator
- * turned on in the Console. Everything that asks looks at `features` of the area. So the lists of a program that works are its own, and they
+ * Which parts an area has at this moment (RDY-1, docs/agents/new-parts.md): those that the settings file names, those that an administrator turned on in
+ * the Console, and those that it began with when it was made, until an administrator turns them off (RDY-2). Everything that asks looks at `features` of the area. So the lists of a program that works are its own, and they
  * grow and shrink where they stand when a change comes in: whoever holds one, holds the one of now.
  */
 import { partsUnder } from '@nexgile/agent-spec/parts'
-import { AREA_FEATURES, type AreaFeature } from '../features.ts'
+import { AREA_FEATURES, type AreaFeature, isFeature } from '../features.ts'
 
 type WithParts = { areas: ReadonlyArray<{ id: string; features: AreaFeature[] }> }
 
@@ -15,6 +15,8 @@ export const withOwnParts = <Given extends WithParts>(settings: Given): Given =>
 export interface PartsNow {
   /** What the settings file names. No page changes that. */
   inFile(areaId: string): readonly AreaFeature[]
+  /** What the area began with when it was made, and the settings file does not name. A page turns it off, and on again. */
+  fromStart(areaId: string): readonly AreaFeature[]
   /**
    * Whether an administrator has turned this part off, or one that it stands on. What it has waits then until it goes on again, so nobody takes it for
    * something that the area does not want any more and puts it away. A part that nobody ever turned on, or that left the settings file, does not wait.
@@ -24,11 +26,14 @@ export interface PartsNow {
   take(areaId: string, value: unknown, changed: ReadonlySet<string>): void
 }
 
-export function partsNow({ areas }: WithParts): PartsNow {
+/** `began`: what each area began with, as the store says it. A name that this version does not know is one of a newer version, and does nothing here. */
+export function partsNow({ areas }: WithParts, began: ReadonlyMap<string, readonly string[]> = new Map()): PartsNow {
   const files = new Map(areas.map(({ id, features }) => [id, [...features]] as const))
+  const starts = new Map(areas.map(({ id, features }) => [id, (began.get(id) ?? []).filter(isFeature).filter((name) => !features.includes(name)).sort()] as const))
   const turnedOnce = new Map<string, ReadonlySet<string>>()
   return {
     inFile: (areaId) => files.get(areaId) ?? [],
+    fromStart: (areaId) => starts.get(areaId) ?? [],
     rests: (areaId, name) => turnedOnce.get(areaId)?.has(name) === true && !areas.some(({ id, features }) => id === areaId && features.includes(name)),
     take(areaId, value, changed) {
       const area = areas.find(({ id }) => id === areaId)

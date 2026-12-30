@@ -51,7 +51,7 @@ export const RECOVERY_REPORT_LIMITS = {
 const L = RECOVERY_REPORT_LIMITS
 
 /** Equal to `REPORT_LINE_KINDS` and `REPORT_COSTS` of `@nexgile/spec-model/run-report-order`; a test keeps them so. */
-export const RECOVERY_REPORT_KINDS = ['contradicts', 'only_on_paper', 'only_in_code', 'twice', 'missing', 'unclear'] as const
+export const RECOVERY_REPORT_KINDS = ['contradicts', 'differs', 'only_on_paper', 'only_in_code', 'twice', 'missing', 'unclear'] as const
 export type RecoveryReportKind = (typeof RECOVERY_REPORT_KINDS)[number]
 export const RECOVERY_REPORT_COSTS = ['safety', 'law', 'money', 'often'] as const
 export type RecoveryReportCost = (typeof RECOVERY_REPORT_COSTS)[number]
@@ -72,7 +72,7 @@ export const RECOVERY_REPORT_REFUSALS = [
   'report_not_ready',
   /** The line is not in the report any more: the code does it after all, or what it rests on is gone. */
   'report_line_gone',
-  /** It is decided where it stands: in the list of the run's rules, or by putting two features together. */
+  /** It is decided where it stands: at its sentence, in the list of the run's rules, or by putting two features together. */
   'report_line_elsewhere',
   /** Not everybody of the project may open the file that says it, so nobody can be asked about it here. */
   'report_line_closed',
@@ -121,7 +121,17 @@ export const RecoveryReportLine = z.strictObject({
   /** What the documents say until somebody decides; null: nothing. */
   now: z.string().max(L.sideChars).nullable(),
   /** The page it is about. `documentId` null: nobody took it over yet, or it was deleted since. */
-  page: z.strictObject({ title: z.string(), documentId: Id.nullable(), name: z.string().nullable(), isGone: z.boolean() }).nullable(),
+  page: z
+    .strictObject({
+      title: z.string(),
+      kind: z.enum(['feature', 'system_design']),
+      documentId: Id.nullable(),
+      name: z.string().nullable(),
+      isGone: z.boolean(),
+      /** Where it waits to be taken over; null once it was, or while nobody wrote it. */
+      proposal: z.strictObject({ messageId: Id, proposalId: z.string() }).nullable(),
+    })
+    .nullable(),
   /** The part of the product that it was found in. */
   about: z.string().nullable(),
   /** The answers that the agent offers, the one it recommends first. */
@@ -144,14 +154,16 @@ export const RecoveryReportLine = z.strictObject({
       why: z.string().nullable(),
       by: Person.nullable(),
       at: Timestamp.nullable(),
-      /** Where: here, at its open point, in the chat of its area, in the list of the run's rules, in the list of features, or in the report of an earlier run. */
-      where: z.enum(['here', 'point', 'chat', 'rules', 'features', 'before']),
+      /** Where: here, at its open point, in the chat of its area, in the list of the run's rules, in the list of features, at its sentence on the page, or in the report of an earlier run. */
+      where: z.enum(['here', 'point', 'chat', 'rules', 'features', 'page', 'before']),
     })
     .nullable(),
   /** The open point that it became. */
   point: z.number().int().min(1).nullable(),
-  /** `decide`: it is decided here. Else where it is: the run's rules, or the features. */
-  does: z.enum(['decide', 'rules', 'features']),
+  /** `decide`: it is decided here. Else where it is: at its sentence (`flag`), in the run's rules, or the features. */
+  does: z.enum(['decide', 'flag', 'rules', 'features']),
+  /** The comment in which a flag is decided, on the page of the line. Null for one on a page that nobody took over yet, and for every other line. */
+  threadId: Id.nullable(),
   /** Who may know it: whoever owns the code, or brought the file. */
   mayKnow: Person.nullable(),
   /** The pages on which the agent can write what is decided: those that the line may be about, and that somebody took over. */
@@ -207,6 +219,8 @@ export const RecoveryReport = z.strictObject({
   projectId: Id,
   /** The name of the project. */
   product: z.string(),
+  /** The reader may not read the whole project: it is the report of the pages that they may open, without the numbers of the rest and without the code. */
+  isPart: z.boolean(),
   state: z.enum(['done', 'stopped', 'paused', 'failed']),
   early: z.enum(RECOVERY_REPORT_EARLY).nullable(),
   /** Null while the run is only paused. */
@@ -248,6 +262,13 @@ export const RecoveryReport = z.strictObject({
   allowed: z.array(z.enum(['decide', 'ask', 'order'])),
 })
 export type RecoveryReport = z.infer<typeof RecoveryReport>
+
+/** A run that left a report. */
+export const RecoveryReportRun = z.strictObject({ runId: Id, createdAt: Timestamp, endedAt: Timestamp.nullable() })
+export type RecoveryReportRun = z.infer<typeof RecoveryReportRun>
+/** Those of a project, the newest first: for somebody with a part of the project those that wrote a page which they may open. */
+export const RecoveryReportRuns = z.strictObject({ items: z.array(RecoveryReportRun).max(50) })
+export type RecoveryReportRuns = z.infer<typeof RecoveryReportRuns>
 
 export const DecideReportLineBody = z
   .strictObject({
@@ -295,6 +316,7 @@ const REPORT = '/api/v1/orgs/:orgId/spec-projects/:projectId/recovery-runs/:runI
 const session = { auth: 'session', scope: 'org' } as const
 
 export const SPECS_RECOVERY_REPORT_ROUTES = {
+  'specs.recovery.report.runs': defineRoute({ id: 'specs.recovery.report.runs', method: 'GET', path: '/api/v1/orgs/:orgId/spec-projects/:projectId/recovery-reports', params: Params.omit({ runId: true }), response: RecoveryReportRuns, ...session }),
   'specs.recovery.report.get': defineRoute({ id: 'specs.recovery.report.get', method: 'GET', path: REPORT, params: Params, response: RecoveryReport, ...session }),
   'specs.recovery.report.decide': defineRoute({ id: 'specs.recovery.report.decide', method: 'POST', path: `${REPORT}/decisions`, params: Params, body: DecideReportLineBody, response: RecoveryReport, idempotency: 'supported', ...session }),
   'specs.recovery.report.ask': defineRoute({ id: 'specs.recovery.report.ask', method: 'POST', path: `${REPORT}/questions`, params: Params, body: AskReportLinesBody, response: RecoveryReport, idempotency: 'supported', ...session }),

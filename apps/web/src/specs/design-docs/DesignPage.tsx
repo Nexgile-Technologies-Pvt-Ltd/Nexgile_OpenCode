@@ -17,7 +17,7 @@
  */
 import { LoadingStatus } from '../../shell/LoadingState'
 import { SpecsIcon } from '../components/SpecsIcon'
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import { memo, useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import type { DesignComponentEntry, DesignDocumentSummary, DocumentLinkList, MissingHere, SpecProjectDetail } from '@nexgile/platform-client'
 import { designBlockNameKey } from '@nexgile/spec-model/design-blocks'
@@ -28,6 +28,7 @@ import { useFlag } from '../../shell/flags'
 import type { CurrentOrg } from '../../shell/OrgRoute'
 import { platform } from '../../shell/platform'
 import { navigateShell } from '../../shell/router'
+import { useFilling } from '../components/filling-list'
 import { ShellLink, SkeletonRows, SpecsProblemNotice } from '../components/parts'
 import { FileCode2, FileSearch, FileText, Palette, Plus, Table2 } from 'lucide-react'
 import { SPECS_PANEL } from '../components/SpecsScreen'
@@ -59,6 +60,9 @@ import { UsedBy } from './UsedBy'
 
 type ListState = { status: 'loading' } | { status: 'ready'; items: DesignDocumentSummary[]; missingHere: MissingHere | null } | { status: 'error'; error: unknown }
 
+/** Of each list that many rows are drawn in the first moment (BIG-1): together they fill a tall window. */
+const ROWS_AT_ONCE = 20
+
 /** The fixed scopes, each listed even without documents. */
 const FIXED_SCOPES = ['overview', 'service', 'module'] as const
 
@@ -78,18 +82,7 @@ export function categoryGroups(items: readonly DesignDocumentSummary[]): Array<{
 export function DesignLists({ orgSlug, projectKey, orgId, items, client }: { orgSlug: string; projectKey: string; orgId: string; items: DesignDocumentSummary[]; client: Pick<SpecsClient, 'call'> }) {
   const { t } = useTranslation()
   const group = (id: string, title: string, docs: DesignDocumentSummary[], attrs: Record<string, string>) => (
-    <section key={id} aria-labelledby={`design-scope-${id}`} className={`${SPECS_PANEL} flex min-w-0 flex-col gap-2 p-4 sm:p-5`} {...attrs}>
-      <h2 id={`design-scope-${id}`} className="break-words text-label-lg font-semibold">{title}</h2>
-      {docs.length === 0 ? (
-        <p className="text-label-sm text-foreground/70">{t('specs.designDocs.page.noneInScope')}</p>
-      ) : (
-        <ul className="flex flex-col divide-y divide-border rounded-md border border-border">
-          {docs.map(doc => (
-            <DesignRow key={doc.id} orgSlug={orgSlug} projectKey={projectKey} orgId={orgId} doc={doc} client={client} />
-          ))}
-        </ul>
-      )}
-    </section>
+    <DesignGroup key={id} id={id} title={title} docs={docs} attrs={attrs} orgSlug={orgSlug} projectKey={projectKey} orgId={orgId} client={client} />
   )
   // MAP-4: a project may have features without having a design of one
   const ofFeatures = items.filter(d => d.scope === 'feature')
@@ -103,9 +96,40 @@ export function DesignLists({ orgSlug, projectKey, orgId, items, client }: { org
   )
 }
 
+interface DesignGroupProps {
+  id: string
+  title: string
+  docs: DesignDocumentSummary[]
+  attrs: Record<string, string>
+  orgSlug: string
+  projectKey: string
+  orgId: string
+  client: Pick<SpecsClient, 'call'>
+}
+
+function DesignGroup({ id, title, docs, attrs, orgSlug, projectKey, orgId, client }: DesignGroupProps) {
+  const { t } = useTranslation()
+  const drawn = useFilling(docs.length, ROWS_AT_ONCE)
+  return (
+    <section aria-labelledby={`design-scope-${id}`} className={`${SPECS_PANEL} flex min-w-0 flex-col gap-2 p-4 sm:p-5`} {...attrs}>
+      <h2 id={`design-scope-${id}`} className="break-words text-label-lg font-semibold">{title}</h2>
+      {docs.length === 0 ? (
+        <p className="text-label-sm text-foreground/70">{t('specs.designDocs.page.noneInScope')}</p>
+      ) : (
+        <ul className="flex flex-col divide-y divide-border rounded-md border border-border">
+          {docs.slice(0, drawn).map(doc => (
+            <DesignRow key={doc.id} orgSlug={orgSlug} projectKey={projectKey} orgId={orgId} doc={doc} client={client} />
+          ))}
+        </ul>
+      )}
+    </section>
+  )
+}
+
 /** DOC-3: the project's decisions in date order (the service's), each with its status and date. */
 export function DecisionLog({ orgSlug, projectKey, items }: { orgSlug: string; projectKey: string; items: DesignDocumentSummary[] }) {
   const { t } = useTranslation()
+  const drawn = useFilling(items.length, ROWS_AT_ONCE)
   return (
     <section aria-labelledby="design-decision-log" className={`${SPECS_PANEL} flex min-w-0 flex-col gap-2 p-4 sm:p-5`} data-design-scope="decision">
       <h2 id="design-decision-log" className="text-label-lg font-semibold">{t('specs.designDocs.page.decisionLog')}</h2>
@@ -113,7 +137,7 @@ export function DecisionLog({ orgSlug, projectKey, items }: { orgSlug: string; p
         <p className="text-label-sm text-foreground/70">{t('specs.designDocs.page.noDecisions')}</p>
       ) : (
         <ol className="flex flex-col divide-y divide-border rounded-md border border-border" data-decision-log="">
-          {items.map(doc => (
+          {items.slice(0, drawn).map(doc => (
             <li key={doc.id} className="flex flex-wrap items-baseline gap-x-3 gap-y-1 p-3" data-decision={doc.name}>
               <span className="text-label-sm tabular-nums text-foreground/70" data-decision-date={doc.decision?.date ?? ''}>
                 {doc.decision?.date ? formatDay(doc.decision.date) : t('specs.designDocs.page.noDate')}
@@ -148,6 +172,7 @@ function byName(entries: readonly DesignComponentEntry[] | null): DesignComponen
 export function ComponentList({ orgSlug, projectKey, entries }: { orgSlug: string; projectKey: string; entries: readonly DesignComponentEntry[] | null }) {
   const { t } = useTranslation()
   const names = byName(entries)
+  const drawn = useFilling(names.length, ROWS_AT_ONCE)
   return (
     <section aria-labelledby="design-components" className={`${SPECS_PANEL} flex min-w-0 flex-col gap-2 p-4 sm:p-5`} data-design-components="">
       <h2 id="design-components" className="text-label-lg font-semibold">{t('specs.designDocs.page.components')}</h2>
@@ -157,7 +182,7 @@ export function ComponentList({ orgSlug, projectKey, entries }: { orgSlug: strin
         <p className="text-label-sm text-foreground/70">{t('specs.designDocs.page.noComponents')}</p>
       ) : (
         <ul className="flex flex-col divide-y divide-border rounded-md border border-border">
-          {names.map(list => {
+          {names.slice(0, drawn).map(list => {
             const first = list[0]!
             return (
               <li key={first.name} className="flex flex-wrap items-baseline gap-x-3 gap-y-1 p-3" data-design-component={first.name}>
@@ -230,7 +255,7 @@ export function IntegrationList({ orgSlug, projectKey, entries }: { orgSlug: str
   )
 }
 
-function DesignRow({ orgSlug, projectKey, orgId, doc, client }: { orgSlug: string; projectKey: string; orgId: string; doc: DesignDocumentSummary; client: Pick<SpecsClient, 'call'> }) {
+const DesignRow = memo(function DesignRow({ orgSlug, projectKey, orgId, doc, client }: { orgSlug: string; projectKey: string; orgId: string; doc: DesignDocumentSummary; client: Pick<SpecsClient, 'call'> }) {
   const { t } = useTranslation()
   const [links, setLinks] = useState<{ status: 'closed' } | { status: 'loading' } | { status: 'ready'; list: DocumentLinkList } | { status: 'error'; error: unknown }>({ status: 'closed' })
   const toggle = async () => {
@@ -273,7 +298,7 @@ function DesignRow({ orgSlug, projectKey, orgId, doc, client }: { orgSlug: strin
       )}
     </li>
   )
-}
+})
 
 /** MAP-2: the page begins with the map of the system, and the documents are its view Text. */
 function DesignView(props: { org: CurrentOrg; project: SpecProjectDetail; client: SpecsClient }) {

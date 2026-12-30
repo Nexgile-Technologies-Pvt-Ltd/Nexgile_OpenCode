@@ -215,6 +215,8 @@ async function runnersStep(ctx: DeletionStepContext): Promise<StepResult> {
     for (const volumeRef of w.volumeRefs) {
       if (deps.snapshots) {
         for (const snap of await deps.snapshots.listSnapshots(volumeRef)) {
+          // The disk that new workspaces start from belongs to the organisation, not to the workspace that built it (MCH-3)
+          if (snap.reason === 'environment' && ctx.request.subjectType !== 'org') continue
           await deps.snapshots.deleteSnapshot(snap.id)
           snapshots++
         }

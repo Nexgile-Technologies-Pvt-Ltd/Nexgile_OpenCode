@@ -20,6 +20,7 @@ import { useIsWide } from '../../ui/use-is-wide.ts'
 import { useKeptBar } from '../../ui/use-kept-bar.ts'
 import { Said, useHeard } from '../../ui/Voice.tsx'
 import { afterOf, type Arranged, arrangedBy, arrangedOf, isSameLook, ROWS_BY, wordsOf } from '../arranged.ts'
+import { judgePath, MOST_TICKED } from '../../quality/rounds/address.ts'
 import { besideTime } from '../cards.ts'
 import { addressOf, BAD, type Beside, besideOf, type Filter, filterOf, HAS, isMore, queryOf, valuesOf, withFields, withTime } from '../filter.ts'
 import { filterWords, timeWords } from '../find-words.ts'
@@ -118,6 +119,7 @@ export function FindRuns({ area }: Pick<ConsolePageProps, 'area'>) {
   const pale = isPale && old.is === 'known' ? { numbers: old.numbers, name: besideTime(texts, old.time) } : null
   const isBeside = useIsWide(BESIDE)
   const look = { rows: by, sort, order, columns: columns.shown.map((column) => ({ ...column })) }
+  const mayJudge = isHere({ feature: 'quality' }, area) && maySee({ needs: 'quality_rounds.start' }, area.roles)
   const ask = isHere({ feature: 'run_questions' }, area) && !isEmpty && <OpenPage page={ASK} area={area} filter={filter} choices={choices} isBeside={isBeside} pathOf={(next: Filter) => pathOf(next, { view: '' })} />
   const beside = open !== null && <OpenPage key="run" page={BESIDE_LIST} area={area} run={open} isBeside={isBeside} seesAll={seesAll} hasScores={cardsFor(area).includes('scores')} timeZone={timeZone} onOpen={openBeside} pathOf={(only: Filter) => pathOf(only, { view: '', more: {} })} />
   return (
@@ -142,7 +144,10 @@ export function FindRuns({ area }: Pick<ConsolePageProps, 'area'>) {
       <div className="mb-4 flex flex-wrap items-start gap-x-4 gap-y-3">
         <RunFilter filter={filter} choices={choices} has={HAS.filter((one) => one !== 'score' || cardsFor(area).includes('scores'))} seesAll={seesAll} timeZone={timeZone} onFilter={(next) => go(next)} />
         <Search key={filter.search ?? ''} search={filter.search ?? ''} onSearch={(search) => go(withFields(filter, { search }))} />
-        <p className="ms-auto inline-flex min-h-9 items-center text-label whitespace-nowrap text-secondary tabular-nums">{count}</p>
+        <div className="ms-auto flex flex-wrap items-center gap-x-4 gap-y-2">
+          <p className="inline-flex min-h-9 items-center text-label whitespace-nowrap text-secondary tabular-nums">{count}</p>
+          {mayJudge && (found?.runs ?? 0) > 0 && <LinkButton to={judgePath(area.id, { filter })}>{t('runs.find.judge')}</LinkButton>}
+        </div>
       </div>
       {found && !found.isComplete && (
         <div className="mb-4">
@@ -253,7 +258,7 @@ export function FindRuns({ area }: Pick<ConsolePageProps, 'area'>) {
               )}
             </Notice>
           )}
-          <Compare area={area.id} compared={compared} onNone={() => setCompared(new Set())} />
+          <Compare area={area.id} compared={compared} mayJudge={mayJudge} filter={filter} onNone={() => setCompared(new Set())} />
           <ListPages
             label={t('runs.list.pages')}
             back={before ? { text: t(sort === 'at' && order === 'desc' ? 'runs.list.newest' : 'runs.rows.first'), go: () => go(filter) } : null}
@@ -323,7 +328,7 @@ function Search({ search, onSearch }: { search: string; onSearch(search: string)
 }
 
 /** Stays at the lower edge of the window, so that nobody has to look for it after a long list. */
-function Compare({ area, compared, onNone }: { area: string; compared: ReadonlySet<string>; onNone(): void }) {
+function Compare({ area, compared, mayJudge, filter, onNone }: { area: string; compared: ReadonlySet<string>; mayJudge: boolean; filter: Filter; onNone(): void }) {
   const { t } = useTexts()
   const ids = [...compared]
   const bar = useKeptBar()
@@ -339,6 +344,7 @@ function Compare({ area, compared, onNone }: { area: string; compared: ReadonlyS
           ) : (
             <p className="text-secondary">{t(ids.length === 1 ? 'runs.find.compare.one' : 'runs.find.compare.many')}</p>
           )}
+          {mayJudge && (ids.length <= MOST_TICKED ? <LinkButton to={judgePath(area, { filter, runs: ids })}>{t('runs.find.judge.chosen', { count: ids.length })}</LinkButton> : <p className="text-secondary">{t('runs.find.judge.tooMany', { most: MOST_TICKED })}</p>)}
           <Button onClick={onNone}>{t('runs.find.compare.none')}</Button>
         </div>
       )}

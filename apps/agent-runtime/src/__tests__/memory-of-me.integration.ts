@@ -74,7 +74,8 @@ describe('what is kept about me', () => {
 
     const kept = [...(await events('memory.corrected')), ...(await events('memory.entry_deleted')), ...(await events('memory.deleted_together'))].filter(({ actor }) => actor.kind === 'person' && actor.id === me.id)
     expect(kept.map(({ type }) => type)).toEqual(['memory.corrected', 'memory.entry_deleted', 'memory.deleted_together'])
-    for (const text of ['room', 'wheelchair', 'deaf']) expect([JSON.stringify(kept).includes(text), JSON.stringify(t.lines).includes(text)]).toEqual([false, false])
+    // a number in hexadecimal can have "deaf" in it
+    for (const text of ['room', 'wheelchair', 'Is deaf']) expect([JSON.stringify(kept).includes(text), JSON.stringify(t.lines).includes(text)]).toEqual([false, false])
   })
 
   test('the address with the number of another person\'s entry is the address of nothing', async () => {

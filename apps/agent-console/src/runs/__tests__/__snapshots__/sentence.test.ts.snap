@@ -1517,6 +1517,11 @@ exports[`every event has a sentence in every language en 1`] = `
     With: text Ada Example wants letters on paper."
 ,
   
+"memory.used: “Letter reader” wanted to keep something for later cases, and nothing was kept: the person does not want anything to be remembered about them.
+    (plain)
+    With: text Ada Example wants letters on paper."
+,
+  
 "memory.used: “Letter reader” wanted to keep something for later cases, and nothing was kept: somebody had changed entry 3.1 in the meantime.
     (plain)
     With: text Ada Example wants letters on paper."
@@ -4608,6 +4613,11 @@ exports[`every event has a sentence in every language de 1`] = `
 ,
   
 "memory.used: „Letter reader“ wollte etwas für spätere Fälle behalten, und nichts wurde behalten: etwas in diesem Fall wurde mit dem eigenen Zugang einer Person gelesen.
+    (plain)
+    Mit: text Ada Example wants letters on paper."
+,
+  
+"memory.used: „Letter reader“ wollte etwas für spätere Fälle behalten, und nichts wurde behalten: die Person möchte nicht, dass etwas über sie behalten wird.
     (plain)
     Mit: text Ada Example wants letters on paper."
 ,

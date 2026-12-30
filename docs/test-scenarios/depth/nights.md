@@ -32,8 +32,21 @@ A run is compared with the newest one before it that had the same switches on.
 A model never writes the same twice. So a number is called worse when one of these holds:
 
 1. It met its target in the run before, and does not any more.
-2. It lost more than 15 percent of itself, and more than chance explains: more than 1.64 standard errors of what was counted.
+2. It lost more than 15 percent of itself, and more than chance explains: more than 2.8 standard errors of a difference.
    So 10 of 20 mistakes after 12 of 20 is no alarm, and 700 of 1,000 criteria with a source after 900 is one.
+
+How far chance goes was read off two runs of one commit on 30 December 2026. They named a source for 43 and for 71 percent of
+their criteria, and no page was worse. That is why three things are counted in:
+
+- **A page is one throw.** The agent names a source for every criterion of a page or for none, so 500 criteria on 25 pages say
+  as much as 25, not as 500. Each night keeps how far its pages are apart (`spread`).
+- **A product may grow.** The shop has sources and the invoice product has few, so the number moves when one of them is longer.
+  The comparison takes every product as large in one run as in the other, and says both values where they differ.
+- **Money and time** vary by a tenth from run to run.
+
+Ten made-up runs drawn from the pages of those two raise one wrong alarm at most (`scripts/__tests__/specs-depth-nights.test.ts`),
+and a program that answers a third fewer cases is named every time. Of 40 planted mistakes, only a fall by more than half is
+sure to be seen in one night: look at its line over several nights.
 
 Pages, requirements, criteria, open questions and comments are never better or worse: more of them is not good by itself.
 
@@ -46,6 +59,7 @@ Pages, requirements, criteria, open questions and comments are never better or w
 | A number with a target, a wrong statement or a source is worse than at the last stable release | It waits |
 | A number that the last release had is missing, a part of the last run failed, or the run is older than 7 days | It waits |
 | There is no run at all, and a key is set | It waits |
+| It costs or takes more than 15 percent more than at the last release, by chance or not | It waits |
 | A target was missed at the last release already, or a loss may be chance | It passes, and says so |
 | No key for a model is set, so nobody can measure | It passes, and says so |
 
@@ -83,5 +97,6 @@ stand on every page of numbers. `night --write` adds a run.
 | `scripts/specs-depth/nights/night.ts` | `makeNight`: a run as numbers |
 | `scripts/specs-depth/nights/keep.ts` | `keepNight`, `readNights`, `readResults`, `commitsBetween` |
 | `scripts/specs-depth/nights/change.ts` | `changesOf`: what is worse, and how far chance goes |
+| `scripts/specs-depth/nights/spread.ts` | `spreadsOf`: how far the pages of a night are apart |
 | `scripts/specs-depth/nights/page-app.ts` | the page, as it runs in the browser |
 | `scripts/specs-depth/page.ts`, `compare.ts`, `gate.ts` | `nightsPage` and `comparisonPage`, `compareNights`, `judgeRelease` |

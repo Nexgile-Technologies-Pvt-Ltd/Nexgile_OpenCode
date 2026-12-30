@@ -306,6 +306,7 @@ describe('the open comment', () => {
       isOld: () => false,
       onTake: async () => [],
       onAccept: async () => [],
+      onDecide: async () => [],
       onTakeBack: noop,
       onUndo: noop,
       onPutAway: noop,

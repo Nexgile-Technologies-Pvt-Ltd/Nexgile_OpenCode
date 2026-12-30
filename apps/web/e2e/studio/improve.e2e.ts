@@ -244,7 +244,7 @@ test('what is missing, not complete, about few cases, without a proposal or brok
   const project = await makeProject(page.request, org, 'Answers from your help texts', answers())
   const runtime = await ImproveRuntime.connect(page.request, org)
   const [mac, screen, room, language] = fourGroups()
-  const few = wrongGroup('Two people were called by a wrong name', { cases: 2, from: { low_score: 0, mark: 2, repair: 0, said_no: 0, test: 0 } })
+  const few = wrongGroup('Two people were called by a wrong name', { cases: 2, from: { low_score: 0, mark: 2, repair: 0, said_no: 0, test: 0, error: 0, asked_again: 0, handed_over: 0 } })
   const look = await lookedAt(page.request, org, project, runtime, [mac, screen, room, language, few], { end: 'money', waiting: 7, unreadable: 2, alone: 1 })
   await page.goto(improvePath(org, project))
   await isShown(page)

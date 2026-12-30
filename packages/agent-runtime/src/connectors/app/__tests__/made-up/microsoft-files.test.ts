@@ -29,9 +29,10 @@ describe('libraries', () => {
     }
   })
   test('only of a site that has said yes, and in which the person is', async () => {
+    await w.signInForSites('mia')
     expect(await w.ask('find-libraries', { site: FINANCE })).toMatchObject({ kind: 'refused', code: 'not_allowed' })
     const library = await finance('read')
-    await w.signIn('nora')
+    await w.signInForSites('nora')
     expect(await w.ask('find-libraries', { site: FINANCE })).toMatchObject({ kind: 'refused', code: 'not_allowed' })
     expect(await w.ask('find-files', { library })).toMatchObject({ kind: 'refused', code: 'not_allowed' })
   })

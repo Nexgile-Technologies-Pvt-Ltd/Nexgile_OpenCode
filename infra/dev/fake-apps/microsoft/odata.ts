@@ -193,6 +193,12 @@ export function selected(item: Record<string, unknown>, select: string | null): 
   return Object.fromEntries(Object.entries(item).filter(([key]) => key === 'id' || key.startsWith('@') || names.has(key.toLowerCase())))
 }
 
+/** What is expanded comes along, also when `$select` does not name it: https://learn.microsoft.com/en-us/graph/query-parameters#expand */
+export function chosenIn(query: URLSearchParams): string | null {
+  const [select, expand] = [query.get('$select'), query.get('$expand')]
+  return select === null || expand === null ? select : `${select},${expand.replace(/\([^)]*\)/g, '')}`
+}
+
 export function countIn(query: URLSearchParams, name: '$top' | '$skip', usual: number, least: number, most: number): number {
   const text = query.get(name)
   if (text === null) return usual

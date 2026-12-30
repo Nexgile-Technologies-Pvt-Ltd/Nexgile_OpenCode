@@ -5,7 +5,7 @@
  */
 import type { RecoveryReport, RecoveryReportLine } from '@nexgile/platform-client'
 import { N } from '@nexgile/spec-editor'
-import { kindWords, leftOutFiles, leftOutWords, missingWords, reportHead, sideWords, type ReportSay } from '@nexgile/spec-model/run-report-words'
+import { decidedWords, kindWords, leftOutFiles, leftOutWords, missingWords, reportHead, sideWords, type ReportSay } from '@nexgile/spec-model/run-report-words'
 import type { JSONContent } from '@tiptap/core'
 
 export interface ReportWords extends ReportSay {
@@ -32,13 +32,14 @@ const table = (head: readonly string[], rows: ReadonlyArray<readonly (readonly L
 
 const sideLine = (side: RecoveryReportLine['sides'][number], words: ReportWords): Line => [text(`${sideWords(side, words)}: `, true), text(side.says ?? words.t('specs.recovery.report.saysNothing'))]
 
-function stateWords(line: RecoveryReportLine, { t, day }: ReportWords): Line[] {
+function stateWords(line: RecoveryReportLine, words: ReportWords): Line[] {
+  const { t, day } = words
   const somebody = (p: { name: string | null } | null) => p?.name ?? t('specs.workItems.formerMember')
   if (line.asked) return [[text(t(`${F}.asked`, { name: somebody(line.asked.person), day: day(line.asked.at) }))]]
   const d = line.decision
   if (!d) return [[text(t(`${F}.open`))]]
   return [
-    [text(d.text ?? t('specs.recovery.report.decided.nothing'), true)],
+    [text(d.text ?? decidedWords(d, words), true)],
     ...(d.why ? [[text(d.why)]] : []),
     ...(d.by && d.at ? [[text(t(`${F}.byOn`, { name: somebody(d.by), day: day(d.at) }))]] : []),
   ]

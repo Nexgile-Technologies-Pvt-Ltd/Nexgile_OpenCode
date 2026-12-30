@@ -95,6 +95,7 @@ import { answerProblemKey, isEmptyAnswer, problemIsAt, problemPlace, questionToA
 import type { ChangesClient } from './changes'
 import { changeCounts, changeHref, changeLabel, plainClick } from './answer-changes'
 import { appliedLine, applyLabel, confirmCopy, createdHref, isWrittenPage, itemChangeLine, itemChangesNote, linkedParts, madeLinks, mayApply, mayTakeBack, pressProposal, proposalLine, takenBackLine, type ConfirmedProposal, type FeedbackProposal } from './proposals'
+import { ProposalFlags } from './ProposalFlags'
 import { ProposedStructure } from './ProposedStructure'
 import { cardStanding, type CardAnswers } from './questions'
 import { QuestionsCard } from './QuestionsCard'
@@ -707,6 +708,7 @@ function ProposalCard({
   testsWrite,
   problem,
   locale,
+  orgId,
   onApply,
   onTakeBack,
   onAskConfirm,
@@ -724,6 +726,7 @@ function ProposalCard({
   /** TST-2: the person may create test cases (Create drafts). */
   testsWrite?: boolean | null | undefined
   locale: string
+  orgId?: string | undefined
   onApply(messageId: string, proposalId: string): void
   onTakeBack?: AskAgentViewProps['onTakeBack']
   onAskConfirm?: AskAgentViewProps['onAskConfirm']
@@ -810,6 +813,7 @@ function ProposalCard({
           </div>
         </details>
       )}
+      {proposal.kind === 'document' && !applied && orgId && <ProposalFlags message={message} proposal={proposal} orgId={orgId} />}
       {/* KB-4: a note that links work items proposed with it: they are created first for the links to open them */}
       {proposal.kind === 'document' && proposal.documentType === 'note' && !applied && agentChatProposalLinks(proposal.markdown).length > 0 && (
         <p className="text-label-sm text-foreground/70" data-proposal-links="">
@@ -1050,6 +1054,7 @@ function Message({ message, props }: { message: AgentChatMessage; props: AskAgen
             testsWrite={props.state.testsWrite}
             problem={problemIsAt(props.state.problem, message.id, p.id) ? props.state.problem : null}
             locale={props.locale}
+            orgId={props.orgId}
             onApply={props.onApply}
             onTakeBack={props.onTakeBack}
             onAskConfirm={props.onAskConfirm}
@@ -2104,7 +2109,7 @@ export function AskAgent({ store, place, onCiteHere, readiness, sendOptions, chi
         {...(changes?.onFollow ? { onFollow: changes.onFollow } : {})}
         questionRef={boxRef}
         {...(layout ? { layout } : {})}
-        {...(pick ? { orgId: pick.orgId } : {})}
+        {...(pick || changes ? { orgId: (pick ?? changes)!.orgId } : {})}
         referencesOn={referencesOn}
         filesOn={filesOn}
         onOpenPicker={(at) => setPicking({ at })}

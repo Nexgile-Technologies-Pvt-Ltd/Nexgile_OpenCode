@@ -5,6 +5,7 @@ import { join, resolve } from 'node:path'
 import { CLOUD_CHANNELS } from '../../packages/protocol/src/cloud-availability.ts'
 import { ROUTES } from '../../packages/platform-client/src/routes.ts'
 import { SPEC_PROJECT_KEY_PATTERN } from '../../packages/platform-client/src/schemas/specs.ts'
+import { buildComparePrompt, buildReadPartPrompt, buildTreePrompt, buildTreeRepairPrompt } from '../../packages/spec-model/src/product-reading.ts'
 import { countLine, coverageByGroup, emptyCoverage, personChannels, personRoutes, readJson, troubleIn } from '../oss-harness/coverage.ts'
 import { FEATURE_GROUPS, groupOfChannel, groupOfRoute, isOfOtherPlan, OPERATOR_PAGES, pageFile, pagesFor } from '../oss-harness/features.ts'
 import { buildOrKeep, imageBuildEnv, proxyCaDockerfile, stackStep } from '../oss-harness/machine.ts'
@@ -199,6 +200,25 @@ describe('the recorder', () => {
 
   it('sends DeepSeek its own names', () => {
     expect(JSON.parse(upstreamBody('{"model":"scripted-0dee5eef","max_completion_tokens":5}', 'deepseek-flash'))).toEqual({ model: 'deepseek-flash', max_tokens: 5 })
+  })
+
+  it('says for the jobs that want no thinking that the model should not think, as a connection of DeepSeek itself does (WHL-1)', () => {
+    const sent = (content: unknown, over: object = {}) => JSON.parse(upstreamBody(JSON.stringify({ model: 'x', messages: [{ role: 'user', content }], ...over }), 'deepseek-flash')).thinking
+    const language = 'English'
+    const questions = [
+      buildReadPartPrompt({ kind: 'code', items: [], part: 1, of: 2, language }),
+      buildReadPartPrompt({ kind: 'documents', items: [], part: 1, of: 1, language }),
+      buildTreePrompt({ findings: [], pages: [], folders: [], repositories: [], language }),
+      buildTreeRepairPrompt({ tree: { features: [], shared: [], leftOut: [] } as never, names: [], without: [], language }),
+      buildComparePrompt({ features: [], language }),
+    ]
+    for (const question of questions) {
+      expect(sent(question)).toEqual({ type: 'disabled' })
+      expect(sent([{ type: 'text', text: question }])).toEqual({ type: 'disabled' })
+    }
+    // an agent with tools, such as a chat in which somebody quotes such a question, thinks as before
+    expect(sent(questions[0], { tools: [{ type: 'function' }] })).toBeUndefined()
+    expect(sent('Write the page about returns.', { tools: [] })).toBeUndefined()
   })
 
   it('adds the key, passes the answer on, counts it, and stops at the budget', async () => {

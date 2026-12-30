@@ -8,7 +8,8 @@ import { dirname, relative, resolve } from 'node:path'
 import { runInNewContext } from 'node:vm'
 import { Glob } from 'bun'
 import { build, type Rollup } from 'vite'
-import { APP_BOUNDARIES, localeSplitChunk, SPECS_BOUNDARIES, STUDIO_BOUNDARIES, namedAs, shellModules, splitMessages, studioTextsNobodyNames, textsBuiltUnseen, webLocaleSplit, type GraphModule } from '../locale-split'
+import { namedAs } from '../../../../scripts/build/keys-in-code'
+import { APP_BOUNDARIES, localeSplitChunk, SPECS_BOUNDARIES, STUDIO_BOUNDARIES, shellModules, splitMessages, studioTextsNobodyNames, textsBuiltUnseen, webLocaleSplit, type GraphModule } from '../locale-split'
 
 const FIXTURE = resolve(import.meta.dir, 'fixtures/locale-split')
 

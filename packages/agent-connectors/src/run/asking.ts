@@ -1,6 +1,6 @@
 /** How the functions of the office suites ask, and what they read of an input. */
 import { BadInput } from '../calls/fill.ts'
-import type { Json, JsonObject } from '../json.ts'
+import { isObject, type Json, type JsonObject } from '../json.ts'
 import type { AppRequest } from '../schema/index.ts'
 import { isText } from './common.ts'
 import type { AskedAnswer, AskHow, FunctionParts } from './index.ts'
@@ -44,6 +44,11 @@ export function jsonIn({ file }: Pick<AskedAnswer, 'file'>): JsonObject {
     throw new TypeError('This is no JSON.')
   }
 }
+
+/** Whatever the order of the fields is. */
+export const isSameJson = (one: Json | undefined, other: Json | undefined): boolean => JSON.stringify(inOrder(one ?? null)) === JSON.stringify(inOrder(other ?? null))
+const inOrder = (value: Json): Json =>
+  isObject(value) ? Object.fromEntries(Object.entries(value).sort(([a], [b]) => (a < b ? -1 : 1)).map(([name, inside]) => [name, inOrder(inside!)])) : value
 
 export const textsIn = (value: Json | undefined): string[] => (Array.isArray(value) ? value.filter(isText) : [])
 

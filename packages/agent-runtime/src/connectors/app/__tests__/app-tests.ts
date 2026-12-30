@@ -167,7 +167,7 @@ export function appTests(app: AppDescription, examples: Examples, code: Pick<App
   function connected(play: Play, given: Record<string, string> = fields, sign_in: Json = way, hasEvents = true): { connector: AppConnector; seen: Seen[]; url: string; settings: JsonObject } {
     const { url, seen } = stage.scene((one, count) => (isTokenAsk(one) ? { body: { access_token: SECRET, token_type: 'bearer', expires_in: 3600 } } : play(one, count)), guarded)
     const settings: JsonObject = { app: app.id, sign_in, ...(Object.keys(given).length > 0 && { fields: given }), only: onlyOf(app, examples), ...(Object.values(app.actions).some((one) => one.when_named) && { actions: Object.keys(app.actions), starts: Object.keys(app.starts ?? {}) }), made_up: url }
-    return { connector: createAppConnector({ apps: { [app.id]: app }, ...code, now: () => NOW, eventsOf: async () => (hasEvents ? EVENTS : null), connectionOf: async () => ({ settings, secret: certified ? `${certified.key}\n${certified.certificate}` : SECRET, scope: null }) }), seen, url, settings }
+    return { connector: createAppConnector({ apps: { [app.id]: app }, ...code, now: () => NOW, eventsOf: async () => (hasEvents ? EVENTS : null), connectionOf: async () => ({ settings, secret: certified ? `${certified.key}\n${certified.certificate}` : SECRET, scope: null, ...(app.own_tokens && { tokenFor: async () => SECRET }) }) }), seen, url, settings }
   }
 
   const callOf = (id: string, { version }: ActionDescription, input: JsonObject, more: Partial<ToolCall> = {}): ToolCall => ({
@@ -188,13 +188,13 @@ export function appTests(app: AppDescription, examples: Examples, code: Pick<App
   const isAsked = (seen: Seen, { request }: { request: SentExample }): boolean => Object.keys(addresses).some((at) => strict(app, addresses, at, seen, request) === null)
   /** Whose account it is, a function hears from the connector, which asks the system once for all of them. A function that asks by itself has it in its examples. */
   const { request: who, answer: whose } = examples.account
-  const asks = (part: unknown): boolean => (Array.isArray(part) ? part.some(asks) : typeof part === 'object' && part !== null && ((part as Partial<SentExample>).path === who.path && (part as Partial<SentExample>).method === who.method ? true : Object.values(part).some(asks)))
+  const asks = (part: unknown): boolean => (Array.isArray(part) ? part.some(asks) : typeof part === 'object' && part !== null && ((part as Partial<SentExample>).path === who.path && (part as Partial<SentExample>).method === who.method && Bun.deepEquals((part as Partial<SentExample>).query ?? {}, who.query ?? {}) ? true : Object.values(part).some(asks)))
   const account: NonNullable<ActionExample['before']> = asks([examples.actions, examples.starts ?? {}]) ? [] : [{ request: who, answer: whose }]
   /** What is asked before `mine`, such as which fields there are. */
   const early = (example: Pick<ActionExample, 'before'>, seen: Seen, mine: readonly SentExample[] = []) => (mine.some((request) => isAsked(seen, { request })) ? undefined : [...(example.before ?? []), ...(examples.fields_of?.asks ?? []), ...(examples.fields_of?.others ?? []), ...account].find((one) => isAsked(seen, one)))
   /** The files that the input of an example names: their names are their numbers. */
   const filesOf = (files: ActionExample['files'] = {}): ReadonlyMap<string, SentFile> => new Map(Object.entries(files).map(([name, { type, text }]) => {
-    const bytes = Buffer.from(text, 'utf8')
+    const bytes = text.startsWith(BYTES) ? Buffer.from(text.slice(BYTES.length), 'base64') : Buffer.from(text, 'utf8')
     return [name, { id: name, name, mediaType: type, size: bytes.length, digest: createHash('sha256').update(bytes).digest('hex'), read: () => piecesOf(bytes) }]
   }))
   /** The call of an example, with what its function has written down before. */
@@ -261,8 +261,10 @@ export function appTests(app: AppDescription, examples: Examples, code: Pick<App
   describe.each(Object.entries(app.actions))('%s', (id, action) => {
     const example = exampleOf(action, examples.actions[id]!.find((one) => !isList(action) || (one.output as Json[]).length > 0) ?? examples.actions[id]![0]!)
     const input = example.input as JsonObject
+    /** What the action itself asks. A function can ask for the columns of a list as its own work. */
+    const itsOwn = (one: ActionExample): SentExample[] => (action.request ? [one.request] : exchangesOf(one).map(({ request }) => request))
     /** The system answers what is asked first. `play` gets the rest. */
-    const connect = (play: Play, one = example, mine: readonly SentExample[] = [one.request]) => {
+    const connect = (play: Play, one = example, mine: readonly SentExample[] = itsOwn(one)) => {
       let count = 0
       return connected((seen) => {
         const first = early(one, seen, mine)
@@ -284,7 +286,7 @@ export function appTests(app: AppDescription, examples: Examples, code: Pick<App
     const isChange = (one: ExchangeExample): boolean => action.changes && !isQuestion(one) && one.prepares !== true && (one.status ?? 200) < 400
     /** What is known when nobody answers the first request, or answers something else. */
     const unclear = !action.changes || isChange(example) ? 'not_known' : 'not_sent'
-    const requests = (seen: Seen[]) => seen.filter((one) => !isTokenAsk(one) && !early(example, one, [example.request]))
+    const requests = (seen: Seen[]) => seen.filter((one) => !isTokenAsk(one) && !early(example, one, itsOwn(example)))
 
     test.concurrent('a good answer gives what the examples say, for exactly their requests', async () => {
       for (const raw of examples.actions[id]!) {
@@ -303,7 +305,9 @@ export function appTests(app: AppDescription, examples: Examples, code: Pick<App
         if (one.written) expect(examples.actions[id]!.some(({ known }) => known !== undefined)).toBeTrue()
         // whoever keeps the files of a system gets no word of the sign-in, and everybody else has to
         for (const { path, query, headers, body } of requests(seen)) {
-          const isStore = (app.stores ?? []).some((at) => path.startsWith(`${baseOf(addresses[at]!, path)}/`))
+          // the files of a system can lie at the host of an interface that wants a token of its own
+          const isOwn = Object.entries(app.own_tokens ?? {}).some(([at, { rights_begin: begin }]) => path.startsWith(`${addresses[at]!}/`) && rightsFor(action, one.input as JsonObject).some((right) => right.startsWith(begin)))
+          const isStore = !isOwn && (app.stores ?? []).some((at) => path.startsWith(`${baseOf(addresses[at]!, path)}/`))
           expect({ path, isSignedIn: JSON.stringify(headers).includes(SECRET) || JSON.stringify(headers).includes('Basic ') || (keyInPath !== '' && path.includes(`${keyInPath}/`)) || query.some(([, value]) => value === SECRET) || (app.soap !== undefined && body?.includes(`>${SECRET}</${app.soap.session[1]}>`) === true) }).toEqual({ path, isSignedIn: !isStore })
         }
       }

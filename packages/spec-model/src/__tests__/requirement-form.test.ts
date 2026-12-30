@@ -4,6 +4,8 @@ import { parseRequirementsMd } from '../ears.ts';
 import { changedRuleId, replaceRuleIds, ruleIdsOf, rulesWithoutId, settleCriterionNumbers, settleRuleIds, writeCriterionNumbers, writeRuleIds } from '../feature-rule-ids.ts';
 import { keepUnlinkedRules, matchFeatureRules, parseFeatureRules, statementsOf, type FeatureRule } from '../feature-rules.ts';
 import { parseRequirements } from '../grammar/spec/requirements.ts';
+import { numbersToGive } from '../feature-numbers.ts';
+import { countedCriteria } from '../requirement-form.ts';
 import { buildSpecAgentJobPrompt } from '../agent-jobs.ts';
 import { documentPartsOf } from '../document-parts.ts';
 import { compareRequirements, requirementItemsOf } from '../requirement-changes.ts';
@@ -436,5 +438,56 @@ describe('ids that change', () => {
     const page = `## Requirements\n\n### REQ-MAT-001: T\n\n#### Acceptance Criteria\n\n1. As ac-mat-001.2 says, and AC-MAT-002.1.\n- **AC-MAT-001.2:** Two, see docs/AC-MAT-001.2 and AC-MAT-0010.2.\n`;
     expect(replaceRuleIds(page, ids)).toBe(`## Requirements\n\n### REQ-MAT-014: T\n\n#### Acceptance Criteria\n\n1. As AC-MAT-014.2 says, and AC-MAT-001.1.\n- **AC-MAT-014.2:** Two, see docs/AC-MAT-001.2 and AC-MAT-0010.2.\n`);
     expect(['AC-MAT-001.12', 'req-mat-001', 'AC-MAT-003.1', '#prices', '1.2'].map((id) => changedRuleId(id, ids))).toEqual(['AC-MAT-014.12', 'REQ-MAT-014', 'AC-MAT-003.1', '#prices', '1.2']);
+  });
+});
+
+describe('criteria that carry the number of their requirement (`1.1.`)', () => {
+  const page = (criteria: string, label = '#### Acceptance Criteria') => `# Bills\n\n## Requirements\n\n### Requirement 1: Compare the amount\n\n${label}\n${criteria}\n`;
+  const list = page('1. WHEN a bill is read THEN THE system SHALL compare it\n2. WHEN it is higher THEN THE system SHALL mark it');
+
+  test.each([
+    ['as a model wrote them', '1.1. WHEN a bill is read THEN THE system SHALL compare it\n1.2. WHEN it is higher THEN THE system SHALL mark it'],
+    ['bold', '**1.1.** WHEN a bill is read THEN THE system SHALL compare it\n**1.2.** WHEN it is higher THEN THE system SHALL mark it'],
+    ['bold, with the dot after it', '**1.1**. WHEN a bill is read THEN THE system SHALL compare it\n**1.2**. WHEN it is higher THEN THE system SHALL mark it'],
+    ['bullets', '- 1.1 WHEN a bill is read THEN THE system SHALL compare it\n- 1.2 WHEN it is higher THEN THE system SHALL mark it'],
+    ['without a sign', '1.1 WHEN a bill is read THEN THE system SHALL compare it\n1.2 WHEN it is higher THEN THE system SHALL mark it'],
+    ['with a bracket and a colon', '1.1) WHEN a bill is read THEN THE system SHALL compare it\n1.2: WHEN it is higher THEN THE system SHALL mark it'],
+  ])('%s: they are the numbered list that they are meant to be', (_, criteria) => {
+    expect(countedCriteria(page(criteria))).toBe(list);
+    expect(parseRequirementsMd(page(criteria)).requirements[0]!.criteria.map((c) => [c.id, c.text, c.line])).toEqual(parseRequirementsMd(list).requirements[0]!.criteria.map((c) => [c.id, c.text, c.line]));
+    expect(parseRequirements(page(criteria))).toEqual(parseRequirements(list));
+    expect(sourceAnchorsOf(page(criteria), 'requirements').map((a) => a.id)).toEqual(sourceAnchorsOf(list, 'requirements').map((a) => a.id));
+  });
+
+  test('below a label, in German and French, with empty lines, lines that go on and `\\r\\n`, and for each requirement', () => {
+    expect(countedCriteria('**Akzeptanzkriterien:**\r\n\r\n3.1. WENN a\r\n   oder b\r\n\r\n3.2. WENN c\r\n')).toBe('**Akzeptanzkriterien:**\r\n\r\n1. WENN a\r\n   oder b\r\n\r\n2. WENN c\r\n');
+    expect(countedCriteria(`#### Critères d'acceptation\n2.1. QUAND a\n\n### Exigence 3 : B\n\n#### Critères d’acceptation\n3.1. QUAND b`)).toBe(`#### Critères d'acceptation\n1. QUAND a\n\n### Exigence 3 : B\n\n#### Critères d’acceptation\n1. QUAND b`);
+  });
+
+  test.each([
+    ['a sentence that begins with a number', page('1. The fee is\n1.1. EUR a day')],
+    ['an amount at the start', page('1.1 EUR are paid for each day')],
+    ['a list that does not begin with one', page('1.2. WHEN a\n1.3. WHEN b')],
+    ['prose, and a table of contents', '# Bills\n\n1.1. Scope\n1.2. Terms\n\n## 1.1. Scope'],
+    ['code', page('```\n1.1. a\n1.2. b\n```')],
+    ['three levels', page('1.1.1. a\n1.1.2. b')],
+    ['a list of today', list],
+  ])('%s stays as it is', (_, markdown) => {
+    expect(countedCriteria(markdown)).toBe(markdown);
+  });
+
+  test('the count ends where it breaks: what does not go on is not changed', () => {
+    expect(countedCriteria(page('1.1. WHEN a\n1.2. WHEN b\n1.5. EUR\n2.3. EUR'))).toBe(page('1. WHEN a\n2. WHEN b\n1.5. EUR\n2.3. EUR'));
+  });
+
+  test('on the page of a feature they are its criteria, with their numbers', () => {
+    const rules = parseFeatureRules('# Bills\n\n## Requirements\n\n### REQ-BIL-004: Compare\n\n#### Acceptance Criteria\n4.1. WHEN a bill is read THEN THE system SHALL compare it\n4.2. WHEN it is higher THEN THE system SHALL mark it\n');
+    expect(rules.map((r) => [r.kind, r.ref, r.text])).toEqual([
+      ['requirement', 'REQ-BIL-004', 'Compare'],
+      ['criterion', 'AC-BIL-004.1', 'WHEN a bill is read THEN THE system SHALL compare it'],
+      ['criterion', 'AC-BIL-004.2', 'WHEN it is higher THEN THE system SHALL mark it'],
+    ]);
+    const given = numbersToGive('# Bills\n\n## Requirements\n\n### REQ-BIL-004: Compare\n\n#### Acceptance Criteria\n4.1. WHEN a\n4.2. WHEN b\n', { rules: [], elsewhere: new Map(), now: 0 });
+    expect([given.requirements, [...given.criteria]]).toEqual([[], []]);
   });
 });

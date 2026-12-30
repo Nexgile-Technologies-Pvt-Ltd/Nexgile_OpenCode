@@ -4,10 +4,10 @@
  */
 import { addAreaEvent } from '../record/index.ts'
 import {
-  type AreaActor, countMemoryProposals, decideMemoryProposal, getMemory, getMemoryProposal, type HeldProposal, listMemoryEntries, listMemoryProposals, listProposingAgents, type MemoryDecision, type MemoryProposalRow, type ProposalsOf,
+  type AreaActor, countMemoryProposals, decideMemoryProposal, getMemory, getMemoryProposal, type HeldProposal, listMemoryEntries, listMemoryProposals, listProposingAgents, type MemoryDecision, type MemoryProposalRow, noteSent, type ProposalsOf, readSent,
 } from '../store/index.ts'
 import { shownMemory, type ShownMemory } from './desk.ts'
-import { type AgentMemoryOptions, MOST_ENTRIES, writeEntry } from './memory.ts'
+import { type AgentMemoryOptions, hasObjected, MOST_ENTRIES, writeEntry } from './memory.ts'
 
 export interface ShownProposal extends Omit<MemoryProposalRow, 'memory'> {
   memory: ShownMemory
@@ -54,12 +54,14 @@ export class ProposalDesk {
       if (waits.decision !== null) return own ? { is: 'gone' } : { is: 'decided', decision: waits.decision, by: waits.decidedBy! }
       if (waits.expiresAt <= now) return { is: 'gone' }
       if (said.does === 'refuse' && waits.isHeld) return { is: 'held' }
+      // it came in the same moment in which this person said that they want nothing remembered
+      if (said.does !== 'refuse' && memory.field !== null && (await hasObjected(tx, { field: memory.field, subjects: [memory.subject] }))) return { is: 'gone' }
       const done = said.does === 'refuse' ? { is: 'refused' as const } : await this.write(tx, memory.id, waits, said, actor.id, now)
       if (done.is !== 'kept' && done.is !== 'refused') return done
       await decideMemoryProposal(tx, id, { decision: done.is === 'refused' ? 'refused' : said.does === 'replace' ? 'replaced' : 'kept', person: actor.id, at: now })
       await addAreaEvent(tx, clock, {
         type: done.is === 'refused' ? 'memory.proposal_refused' : 'memory.proposal_kept', v: 1, actor,
-        details: { proposal: id, memory: memory.id, package: memory.package, agent: memory.agent, run: waits.runId, ...(done.is === 'kept' && { entry: `${done.number}.${done.version}` }), ...(own && { own }) },
+        details: { proposal: id, memory: memory.id, package: memory.package, agent: memory.agent, ...(waits.runId !== null ? { run: waits.runId } : { source: waits.program!.source }), ...(done.is === 'kept' && { entry: `${done.number}.${done.version}` }), ...(own && { own }) },
       })
       return done
     }, 'memory.answer_proposal')
@@ -73,9 +75,22 @@ export class ProposalDesk {
     if (said.does === 'replace' && (!old || old.version !== said.version)) return { is: 'changed' }
     if (!old && rows.length >= MOST_ENTRIES) return { is: 'full' }
     const longest = new Date(now.getTime() + waits.keepMs)
+    if (waits.program) return this.writeSent(tx, memory, waits, waits.program, old ?? null, person, now, waits.overAt !== null && waits.overAt < longest ? waits.overAt : longest)
     const place = await writeEntry(tx, memory, {
-      text: waits.text!, by: { runId: waits.runId, requestKey: waits.requestKey, agreedBy: person }, at: now, until: waits.overAt !== null && waits.overAt < longest ? waits.overAt : longest,
+      text: waits.text!, by: { runId: waits.runId!, requestKey: waits.requestKey, agreedBy: person }, at: now, until: waits.overAt !== null && waits.overAt < longest ? waits.overAt : longest,
     }, old ?? null)
+    return { is: 'kept', memory, ...place }
+  }
+
+  /** What a program has sent keeps the key that the program has for it, so the next one that it sends changes this entry. */
+  private async writeSent(
+    tx: Parameters<typeof writeEntry>[0], memory: string, waits: HeldProposal, { accessKey, source, saidAt, kind, digest }: NonNullable<HeldProposal['program']>, old: { number: number; version: number } | null, person: string, now: Date, until: Date,
+  ): Promise<ProposalDeed> {
+    // meanwhile somebody can have deleted the entry that it changes, or a program has one under this key
+    const stands = old === null ? ((await readSent(tx, [digest])).get(digest)?.entry ?? null) : null
+    if (stands && stands.memory === memory && stands.until > now) return { is: 'changed' }
+    const place = await writeEntry(tx, memory, { text: waits.text!, by: { accessKey, agreedBy: person }, source, saidAt, ...(kind !== null && { kind }), at: now, until }, old)
+    await noteSent(tx, [{ memory, number: place.number, digest, source, key: waits.requestKey, said: waits.said, until }])
     return { is: 'kept', memory, ...place }
   }
 }

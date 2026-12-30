@@ -866,7 +866,7 @@ describe('in a page that exists', () => {
       t.over(0.02)
     }, 'Write three more requirements into the document Payments')
     const m = await ended(P.editor, a)
-    expect(m).toMatchObject({ status: 'done', work: { endedWhy: 'done', pages: [{ documentId: requirementsId, proposalId: null, unit: 'requirements', written: 3, planned: 3, left: [] }] } })
+    expect(m).toMatchObject({ status: 'done', work: { endedWhy: 'done', pages: [{ title: 'Payments', documentId: requirementsId, proposalId: null, unit: 'requirements', written: 3, planned: 3, left: [] }] } })
     const small = await asked(P.editor, async (t) => {
       const made = await t.call('suggest_spec_change', { document: requirementsId, kind: 'replace', quote: { exact: 'I want pay an invoice' }, text: 'I want to pay an invoice', note: 'Plain words' })
       expect(made.isError, made.text).toBe(false)

@@ -76,4 +76,7 @@ export const PLAIN_NAME: Record<WentWrong, string> = {
   repair: 'Something had to be repaired by hand',
   said_no: 'A person said no to what the agent wanted to do',
   test: 'A test of the package failed',
+  error: 'The work ended with an error',
+  asked_again: 'Somebody asked the same once more',
+  handed_over: 'Somebody wanted a person in place of the agent',
 }

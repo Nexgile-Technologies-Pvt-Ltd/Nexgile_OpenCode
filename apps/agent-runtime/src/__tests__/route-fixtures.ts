@@ -35,8 +35,10 @@ import { OFFERED, WORKER_CONNECTION } from './worker-calls.ts'
 import { wrongAnswer } from './wrong-answer.ts'
 
 export interface RouteFixture {
-  /** Roles in the area; or any role there, also one that a package names; or everybody who is signed in; or anyone; or only the key of an action worker; or only the key of an agent of another kit. `own`: everybody who is signed in, for what is theirs. */
-  who: readonly Role[] | 'any_role' | 'own' | 'signed_in' | 'anyone' | 'worker' | 'outside_agent'
+  /** Roles in the area; or any role there, also one that a package names; or everybody who is signed in; or anyone; or only the key of an action worker; or only the key of an agent of another kit; or only the key of a program that uses what agents remember. `own`: everybody who is signed in, for what is theirs. */
+  who: readonly Role[] | 'any_role' | 'own' | 'signed_in' | 'anyone' | 'worker' | 'outside_agent' | 'memory'
+  /** For `memory`: what the key has to be allowed to do. */
+  does?: 'read' | 'write'
   /** Where an answer may stay in a cache on its way. Every other one says `no-store`. */
   cache?: string
   /** False: an access key may not, whatever its role. */
@@ -418,6 +420,12 @@ async function rememberedIn({ runtime }: Program, field = 'customerId', value: s
   await fillMemory({ store, clock, content, keys: settings.encryptionKeys }, 'finance', [{ package: 'refund', agent: 'letter-reader', about: { field, value }, text: 'Wants letters on paper.', keepMs: 86_400_000 }])
   return (await runtime.memory.list('finance', { text: value, package: null, agent: null, after: null, limit: 1 })).memories[0]!.id
 }
+/** What a program has sent about a customer, by the id of the entry. */
+async function sentIn({ runtime }: Program): Promise<string> {
+  const [sent] = await runtime.programMemories.put('finance', { kind: 'access_key', id: 'key-of-the-crm' }, { read: ['customer'], write: ['customer'] }, [{ owner: { kind: 'customer', value: crypto.randomUUID() }, kind: 'agreement', text: '30 days to pay', key: crypto.randomUUID(), source: 'CRM', at: null, until: null }])
+  if (sent!.is !== 'kept') throw new Error(`It was not kept: ${JSON.stringify(sent)}`)
+  return `/api/v1/areas/finance/memory-entries/${sent!.entry.memory}~${sent!.entry.number}`
+}
 /** In the settings of the area: the input `employee` names a person by their address. Without it, nothing is about whoever asks. */
 export const withPeopleInMemory = (text: string): string => text.replace(/^( {4})timeZone: /gm, '$1memory: { people: { employee: email } }\n$1timeZone: ')
 /** What an agent remembers about the caller themselves. Without a caller, about somebody. */
@@ -586,6 +594,9 @@ export const ROUTE_FIXTURES: Record<string, RouteFixture> = {
   // whoever begins to look at an area is there in the first moments of the program, or a little later
   'usage.get': { who: ['builder', 'operator', 'auditor', 'administrator'], costsKey: true, status: 200, request: async ({ runtime }) => (await runtime.usage.ready('finance'), { path: '/api/v1/areas/finance/usage?by=model' }) },
   'usage.report': { who: ['builder', 'operator', 'auditor', 'administrator'], costsKey: true, status: 200, request: async ({ runtime }) => (await runtime.usage.ready('finance'), { path: '/api/v1/areas/finance/usage/report?by=model&then=day' }) },
+  'usage.planned': { who: ['builder', 'operator', 'auditor', 'administrator'], costsKey: true, status: 200, request: async () => ({ path: '/api/v1/areas/finance/usage/planned' }) },
+  // to a person, because nothing listens at the address of a program here
+  'usage.send_planned': { who: ['administrator'], keys: false, status: 200, request: async ({ runtime }) => (await runtime.usage.ready('finance'), { path: '/api/v1/areas/finance/usage/planned/week/send', body: { rule: { what: { time: 'last_week', by: 'agent' }, each: 'monday', to: { by: 'email', roles: ['auditor'] } } } }) },
   // an access key has no conversation
   'run_questions.list': { who: 'any_role', keys: false, status: 200, request: at(QUESTIONS) },
   'run_questions.ask': {
@@ -979,6 +990,12 @@ export const ROUTE_FIXTURES: Record<string, RouteFixture> = {
   'memory.hold': { who: ['operator'], keys: false, status: 204, request: async (program) => ({ path: `/api/v1/areas/finance/memory/${await rememberedIn(program)}/hold`, body: { reason: 'A case at court.' } }) },
   'memory.end_hold': { who: ['operator'], keys: false, status: 204, request: async (program) => ({ path: `/api/v1/areas/finance/memory/${await heldMemory(program)}/hold/end`, body: { reason: 'The case is over.' } }) },
   'memory.find': { who: ['operator', 'auditor'], status: 200, request: at('/api/v1/areas/finance/memory-found?search=mail') },
+  'memory_entries.put': { who: 'memory', does: 'write', status: 200, request: async () => ({ path: '/api/v1/areas/finance/memory-entries', body: { entries: [{ owner: { customer: 'cus-1001' }, kind: 'agreement', text: '30 days to pay', key: crypto.randomUUID(), source: 'CRM' }] } }) },
+  'memory_entries.list': { who: 'memory', does: 'read', status: 200, request: at('/api/v1/areas/finance/memory-entries?ownerKind=customer&owner=cus-1001') },
+  'memory_entries.find': { who: 'memory', does: 'read', status: 200, request: at('/api/v1/areas/finance/memory-entries-found?search=pay') },
+  'memory_entries.get': { who: 'memory', does: 'read', status: 200, request: async (program) => ({ path: await sentIn(program) }) },
+  'memory_entries.change': { who: 'memory', does: 'write', status: 200, request: async (program) => ({ path: await sentIn(program), body: { version: 1, text: '14 days to pay' } }) },
+  'memory_entries.delete': { who: 'memory', does: 'write', status: 204, request: async (program) => ({ path: await sentIn(program) }) },
   'memory.proposals': { who: ['operator', 'auditor'], status: 200, request: at('/api/v1/areas/finance/memory-proposals') },
   'memory.answer_proposal': { who: ['operator'], keys: false, status: 200, request: async (program) => ({ path: `/api/v1/areas/finance/memory-proposals/${await proposedIn(program)}`, body: { does: 'keep' } }) },
   'memory.growth': { who: ['operator', 'auditor'], status: 200, request: at('/api/v1/areas/finance/memory-growth') },
@@ -1140,6 +1157,15 @@ export const ROUTE_FIXTURES: Record<string, RouteFixture> = {
   'outside_rules.allow_domain': { who: ['administrator'], keys: false, status: 200, request: async () => ({ path: `/api/v1/areas/finance/outside/domains/${crypto.randomUUID()}.test`, body: { packages: null, seen: null, reason: 'Customers answer.' } }) },
   'outside_rules.forbid_domain': { who: ['administrator'], keys: false, status: 200, request: async () => ({ path: '/api/v1/areas/finance/outside/domains/other.test/forbid', body: { reason: 'No customers there any more.' } }) },
   'outside_rules.allow_kinds': { who: ['administrator'], keys: false, status: 200, request: async () => ({ path: '/api/v1/areas/finance/outside/kinds', body: { kinds: ['amount'], seen: null, reason: 'They know the price.' } }) },
+  'mail_designs.get': { who: ['administrator', 'operator', 'builder', 'auditor'], status: 200, request: at('/api/v1/areas/finance/mail-designs') },
+  'mail_designs.choose': { who: ['administrator'], keys: false, status: 200, request: async () => ({ path: '/api/v1/areas/finance/mail-designs/choice', body: { design: null, seen: null, reason: 'Our own look.' } }) },
+  'mail_designs.allow_front': { who: ['administrator'], keys: false, status: 200, request: async () => ({ path: '/api/v1/areas/finance/mail-designs/fronts', body: { address: `https://www.northwind.test/${crypto.randomUUID()}`, reason: 'Our page.' } }) },
+  'mail_designs.forbid_front': { who: ['administrator'], keys: false, status: 200, request: async () => ({ path: '/api/v1/areas/finance/mail-designs/fronts/forbid', body: { address: 'https://www.northwind.test/other', reason: 'It is gone.' } }) },
+  // these two need the role in every area of the program
+  'mail_designs.take': { who: ['administrator'], keys: false, status: 403, request: async () => ({ path: '/api/v1/areas/finance/mail-designs/versions', body: new Blob(['{}'], { type: 'application/json' }) }) },
+  'mail_designs.remove': { who: ['administrator'], keys: false, status: 403, request: async () => ({ path: '/api/v1/areas/finance/mail-designs/suppliers/remove', body: { reason: 'An old look.' } }) },
+  // that a design is drawn stands in mail-designs.integration.ts
+  'mail_designs.shown': { who: ['administrator', 'operator', 'builder', 'auditor'], status: 404, request: at('/api/v1/areas/finance/mail-designs/suppliers/shown') },
   'outside_people.renew': { who: 'any_role', keys: false, status: 200, onlyFor: ['approver', 'operator'], request: async (program) => ({ path: `/api/v1/areas/finance/outside/people/${await invitedIn(program)}/renew`, body: { link: 1 } }) },
   'outside_people.take_back': { who: 'any_role', keys: false, status: 200, onlyFor: ['approver', 'operator'], request: async (program) => ({ path: `/api/v1/areas/finance/outside/people/${await invitedIn(program)}/take-back`, body: { link: 1 } }) },
   'outside_people.add': { who: 'any_role', keys: false, status: 200, onlyFor: ['approver', 'operator'], request: async (program) => ({ path: `/api/v1/areas/finance/outside/asked/question/${await invitedIn(program, 'aboutId')}/people`, body: { email: 'anna@weber.test', name: 'Anna Weber', language: 'en' } }) },

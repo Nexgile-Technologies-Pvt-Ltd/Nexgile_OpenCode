@@ -19,23 +19,18 @@
 import { z } from 'zod'
 import { defineRoute } from '../define.ts'
 import { Id, Timestamp } from './common.ts'
-import { COMMENT_LIMITS, CommentAnchor } from './specs-comments.ts'
+import { ANSWER_CHANGES, ANSWER_LIMITS, AnswerNumber, COMMENT_LIMITS, CommentAnchor } from './specs-comments.ts'
 import { TakenOffer } from './specs-offers.ts'
-import { OFFER_SIDES, SUGGESTION_KINDS } from './specs-suggestions.ts'
+import { OFFER_SIDES } from './specs-suggestions.ts'
 
 export const REVIEW_WALK_LIMITS = {
   /** Findings of one walk; the others come with the next one. */
   steps: 200,
   /** Characters of the person's own answer. */
   ownChars: 2000,
-  questionChars: 200,
   whyChars: 300,
-  titleChars: 120,
-  sideChars: 120,
-  answers: 3,
+  ...ANSWER_LIMITS,
 } as const
-
-const AnswerNumber = z.number().int().min(0).max(REVIEW_WALK_LIMITS.answers - 1)
 
 export const ReviewWalkAnswer = z.strictObject({
   title: z.string().min(1).max(REVIEW_WALK_LIMITS.titleChars),
@@ -44,7 +39,8 @@ export const ReviewWalkAnswer = z.strictObject({
   con: z.string().max(REVIEW_WALK_LIMITS.sideChars),
   /** `there`: it changes the other place that the finding contradicts. */
   side: z.enum(OFFER_SIDES),
-  change: z.enum(SUGGESTION_KINDS),
+  /** SOU-2: `keep`: the text stays as it is, and the finding is resolved. */
+  change: z.enum(ANSWER_CHANGES),
   text: z.string().max(COMMENT_LIMITS.offerChars),
   /** The other findings that need no answer any more with this one. */
   settles: z.array(Id).max(REVIEW_WALK_LIMITS.steps),

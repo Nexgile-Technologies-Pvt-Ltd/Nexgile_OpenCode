@@ -20,6 +20,7 @@ import type { Answer } from '../../api/client.ts'
 import { type Asked, askedOf, type Column, columnsOf, columnsShown, columnsToAsk, daysAsked, maySeePeople, namesPeople, queryOf } from '../asked.ts'
 import { daysIn, groupedIn, isBeingMade, isUsed, type Report, timeIn } from '../report.ts'
 import { ForPrograms } from './ForPrograms.tsx'
+import { PlannedCard } from './PlannedCard.tsx'
 import { SaveUse } from './SaveUse.tsx'
 import { UseBar } from './UseBar.tsx'
 import { UseTable } from './UseTable.tsx'
@@ -120,7 +121,12 @@ export function Use({ area, me, around }: UseProps) {
             )}
           </KnownPart>
         ),
-        cards: <ForPrograms area={area} heading={box} asked={asked} />,
+        cards: (
+          <>
+            <PlannedCard area={area} me={me} asked={asked} columns={chosen} />
+            <ForPrograms area={area} heading={box} asked={asked} />
+          </>
+        ),
       })}
     </Page>
   )

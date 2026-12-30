@@ -73,6 +73,20 @@ test('what would come of a yes, with a sum of all of it that tells another text 
   expect(other.filter((line, at) => line !== lines[at])).toEqual([expect.stringContaining('SHA-256 of all of it')])
 })
 
+test('versions and rights stand there in words, those who are not shown by their number', () => {
+  const shows: ShownBefore = {
+    parts: [{ title: 'Travel policy.docx' }], facts: [{ kind: 'keeps', value: '5.0' }],
+    versions: [{ version: '5.0', by: 'Mia Member', at: '2027-01-12T09:00:00Z', comment: 'New\nlimits', isNow: true }, { version: '4.0', by: null, at: null, comment: null }],
+    rights: [{ who: 'Everybody', about: 'x@acme.test', before: 'read', after: null }, { who: 'Finance', before: 'change', after: 'change' }, { who: 'Lee', before: null, after: 'Approve' }, ...Array.from({ length: 199 }, (_, at) => ({ who: `P${at}`, before: 'own', after: 'own' }))],
+  }
+  const lines = shownText({ ...request, shows }).split('\n')
+  const from = lines.indexOf('What comes of a yes:')
+  expect(lines.slice(from + 1, from + 7)).toEqual([
+    '  Travel policy.docx', '  Version 5.0, the one of now, by Mia Member, 2027-01-12T09:00:00Z: New\\nlimits', '  Version 4.0', '  Everybody (x@acme.test): may read, afterwards nothing', '  Finance: may change, as before', '  Lee: nothing, afterwards Approve',
+  ])
+  expect(lines.slice(from + 204, from + 206)).toEqual(['  And 2 more, with a change for 0', '  Stays in the history: 5.0'])
+})
+
 test('a file that goes out with something in it that a rule hides, and one that nobody could read', () => {
   const inFiles = [
     { file: 'file_1', found: [{ kind: 'iban' as const, count: 2 }, { kind: 'own' as const, by: 'case numbers\nAmount: 1', count: 1 }] },

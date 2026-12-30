@@ -30,8 +30,10 @@ const turnOn = async (page: Page, name: string, reason = 'We try it') => {
   await expect(dialog(page)).toHaveCount(0)
 }
 const switchOf = (page: Page, name: string) => main(page).getByRole('switch', { name: new RegExp(`: ${name}$`) })
-const turnOff = async (page: Page, name: string, reason = 'Enough for now') => {
+/** `reads`: what stands still. What the page heard earlier can stand there for a moment, and whoever turned it off by that would rightly be asked once more. */
+const turnOff = async (page: Page, name: string, reason = 'Enough for now', reads = 'Nothing is deleted') => {
   await switchOf(page, name).click()
+  await expect(dialog(page)).toContainText(reads)
   await dialog(page).getByLabel(WHY).fill(reason)
   await dialog(page).getByRole('button', { name: 'Turn it off' }).click()
   await expect(dialog(page)).toHaveCount(0)
@@ -248,7 +250,7 @@ test('where two people have to agree, one asks for it and another one says yes, 
   const { get, conversation } = await talking(bench, await browser.newContext(), 'When do you open?', { area })
   // what works with the part is still for as long as the dialog is open: else the page rightly asks to read it once more
   await expect.poll(async () => (await get(`conversations/${conversation}/messages`)).messages.length).toBe(2)
-  await turnOff(theirs, 'Chat', 'Too early')
+  await turnOff(theirs, 'Chat', 'Too early', '1 conversation is open')
   await page.reload()
   await waits(page).getByRole('button', { name: 'Agree: Turn off “Chat”' }).click()
   await expect(dialog(page)).toContainText('1 conversation is open')
@@ -367,4 +369,76 @@ test('on a telephone, in German, in the dark and with a thousand changes everyth
   console.log(`new parts with 1,000 changes: ${p95} ms for 19 of 20 openings`)
   expect(p95).toBeLessThan(1000)
   await context.close()
+})
+
+test('an area that began with parts says so, and an administrator turns one of them off like any other', async ({ context, bench }) => {
+  const { page } = await open(bench, context, 'seedling')
+  await expect(main(page)).toContainText('6 of 32 on')
+  await expect(main(page)).toContainText('This area began with some of the parts.')
+  const card = main(page).getByRole('region', { name: 'On from the start in a new area' })
+  await expect(card).toContainText('6 parts need nothing and send nothing away: “Changing settings”, “Finding runs”, “Limits”, “Reports of the use of agents”, “Schedules on a page”, and “Short tours”.')
+  await expect(card).toContainText('This area began with 6 parts.')
+  await expect(card).toContainText('6 of 32 · Prepared. A new area does not begin with them yet.')
+  await expect(row(page, 'Short tours')).toContainText('On from the start')
+  await expectAccessible(page)
+
+  // whoever is faster than the list of what stands still hears that nothing has happened yet
+  const isStops = (url: URL) => url.pathname.endsWith('/new-parts/tours/stops')
+  let go = () => {}
+  const waits = new Promise<void>((done) => void (go = done))
+  await page.route(isStops, async (route) => { await waits; await route.continue() })
+  await switchOf(page, 'Short tours').click()
+  await dialog(page).getByLabel(WHY).fill('Enough for now')
+  await dialog(page).getByRole('button', { name: 'Turn it off' }).click()
+  await expect(dialog(page).getByRole('alert').filter({ hasText: 'Nothing is switched off yet: what stands still with it is still being read.' })).toBeVisible()
+  go()
+  await expect(dialog(page).getByRole('alert').filter({ hasText: 'Read what stands still, and press once more.' })).toBeVisible()
+  await dialog(page).getByRole('button', { name: 'Turn it off' }).click()
+  await expect(dialog(page)).toHaveCount(0)
+  await page.unroute(isStops)
+  await hears(page, '“Short tours” is off.')
+  await expect(row(page, 'Short tours')).toContainText('Off since')
+  await expect(main(page)).toContainText('5 of 32 on')
+  await page.reload()
+  await expect(row(page, 'Short tours').getByRole('button', { name: 'Turn on … Short tours' })).toBeVisible()
+  // what it began with stays what it began with
+  await expect(card).toContainText('This area began with 6 parts.')
+})
+
+test('in an area for tests somebody turns on every part that can go on, with one press and one reason', async ({ context, browser, bench }) => {
+  const area = 'testbed'
+  const { page } = await open(bench, context, area)
+  await expect(main(page).getByRole('region', { name: 'On from the start in a new area' })).toContainText('In this area nothing went on by itself.')
+  // one that somebody has turned on already is not in it
+  await turnOn(page, 'Short tours')
+  const all = main(page).getByRole('button', { name: 'All on, for this test area' })
+  await all.click()
+  await expect(dialog(page)).toContainText('Nobody does real work in this area. These go on: “Addresses for events on a page”, “Alerts”, ')
+  await expect(dialog(page)).not.toContainText('Short tours')
+  const now = dialog(page).getByRole('button', { name: /^Turn on \d+ parts$/ })
+  const count = Number(/\d+/.exec((await now.textContent())!)![0])
+  expect(count).toBeGreaterThan(20)
+  await expectAccessible(page)
+  await now.click()
+  await expect(dialog(page)).toContainText('Write a reason first.')
+  await dialog(page).getByLabel(WHY).fill('We try an agent with everything')
+  await now.dblclick()
+  await hears(page, `${count} parts are on.`)
+  await expect(dialog(page)).toHaveCount(0)
+  await expect(main(page)).toContainText(`${count + 1} of 32 on`)
+  // nothing is left that it could turn on, so the button is gone, and the keyboard is at the heading
+  await expect(all).toHaveCount(0)
+  await expect(page.getByRole('heading', { level: 1, name: 'New parts' })).toBeFocused()
+  await expect(history(page)).toContainText('We try an agent with everything')
+  // whoever may not turn a part does not see the button, and an area for real work has none for anybody
+  const other = await browser.newContext()
+  const { page: auditors } = await open(bench, other, area, { name: 'Aida', roles: ['auditor'] })
+  await expect(main(auditors)).toContainText('of 32 on')
+  await expect(main(auditors).getByRole('button', { name: /^All on/ })).toHaveCount(0)
+  await other.close()
+  const real = await browser.newContext()
+  const { page: work } = await open(bench, real, 'junction', { name: 'Adam Admin' })
+  await expect(main(work)).toContainText('of 32 on')
+  await expect(main(work).getByRole('button', { name: /^All on/ })).toHaveCount(0)
+  await real.close()
 })

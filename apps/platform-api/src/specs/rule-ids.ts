@@ -23,6 +23,7 @@ import type { SPECS_RULE_ID_ROUTES } from '@nexgile/platform-client'
 import { proposeInsertions, SpecSerializeError, suggestionMark, type CollabDocAdapter, type SpecDocumentKind } from '@nexgile/spec-editor'
 import { highestNumbers, ruleIdsOf, ruleIdText, rulePrefixFor, settleRuleIds, writeRuleIds } from '@nexgile/spec-model/feature-rule-ids'
 import { parseFeatureRules, ruleLead } from '@nexgile/spec-model/feature-rules'
+import { countedCriteria } from '@nexgile/spec-model/requirement-form'
 import { criterionIdFor, formatStableRequirementId, isStableRequirementId, parseStableCriterionId } from '@nexgile/spec-model/requirement-ids'
 import * as Y from 'yjs'
 import type { Handlers } from '../http/bind-routes.ts'
@@ -75,17 +76,26 @@ async function lastNumbers(tx: OrgTx, projectId: string, prefixes: readonly stri
 }
 
 /** Raises the counters to ids that somebody wrote, so that their numbers are not given again. */
-export async function noteRuleIds(tx: OrgTx, doc: Pick<NumberedDocument, 'projectId' | 'documentId'>, ids: readonly string[]): Promise<void> {
-  const highest = highestNumbers(ids)
-  if (highest.size === 0) return
-  const last = await lastNumbers(tx, doc.projectId, [...highest.keys()])
-  // in one order, so that two documents that note the same prefixes never wait for each other
-  for (const [prefix, number] of [...highest].sort(([a], [b]) => (a < b ? -1 : 1))) {
-    if ((last.get(prefix) ?? -1) >= number) continue
-    await tx.named('specs.rule_ids.note')`
-      insert into feature_rule_prefixes as p (org_id, project_id, prefix, last_number, document_id) values (${tx.orgId}, ${doc.projectId}, ${prefix}, ${number}, ${doc.documentId})
-      on conflict (org_id, project_id, prefix) do update set last_number = greatest(p.last_number, excluded.last_number), document_id = coalesce(p.document_id, excluded.document_id), updated_at = now()`
+export async function noteRuleIds(tx: OrgTx, projectId: string, documents: ReadonlyArray<{ documentId: string; ids: readonly string[] }>): Promise<void> {
+  // a prefix belongs to the first document that has it
+  const highest = new Map<string, { number: number; document_id: string }>()
+  for (const { documentId, ids } of documents) {
+    for (const [prefix, number] of highestNumbers(ids)) {
+      const before = highest.get(prefix)
+      highest.set(prefix, { number: Math.max(number, before?.number ?? number), document_id: before?.document_id ?? documentId })
+    }
   }
+  if (highest.size === 0) return
+  const last = await lastNumbers(tx, projectId, [...highest.keys()])
+  // in one order, so that two documents that note the same prefixes never wait for each other
+  const rows = [...highest].filter(([prefix, { number }]) => (last.get(prefix) ?? -1) < number).sort(([a], [b]) => (a < b ? -1 : 1)).map(([prefix, of]) => ({ prefix, ...of }))
+  if (rows.length === 0) return
+  await tx.named('specs.rule_ids.note')`
+    insert into feature_rule_prefixes as p (org_id, project_id, prefix, last_number, document_id)
+    select ${tx.orgId}, ${projectId}, r.prefix, r.number, r.document_id
+    from jsonb_array_elements((${{ v: rows }}::jsonb) -> 'v') with ordinality as x(row, nth) cross join lateral jsonb_to_record(x.row) as r(prefix text, number bigint, document_id uuid)
+    order by x.nth
+    on conflict (org_id, project_id, prefix) do update set last_number = greatest(p.last_number, excluded.last_number), document_id = coalesce(p.document_id, excluded.document_id), updated_at = now()`
 }
 
 /** What `claimRuleIds` found and changed. */
@@ -296,7 +306,7 @@ function sameLines(plain: readonly string[], marked: readonly string[]): Array<s
 export function unnumberedRules(live: LiveDoc, adapter: CollabDocAdapter, kind: SpecDocumentKind): UnnumberedRules {
   const { markdown, blocks, of } = textBlocks(live, adapter, kind)
   const doc = adapter.read(live, kind)
-  const lines = markdown.split(/\r?\n/)
+  const lines = countedCriteria(markdown).split(/\r?\n/)
   const out: UnnumberedRules = { at: [], criteria: [], waiting: 0, ids: ruleIdsOf(markdown) }
   for (const b of blocks) if (b.waiting && isStableRequirementId(b.waiting)) out.ids.push(b.waiting)
   const rules = parseFeatureRules(markdown)

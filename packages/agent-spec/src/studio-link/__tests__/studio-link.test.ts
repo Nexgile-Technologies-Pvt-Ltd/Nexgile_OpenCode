@@ -12,6 +12,7 @@ import seventh from './messages-7.json'
 import ninth from './messages-9.json'
 import tenth from './messages-10.json'
 import eleventh from './messages-11.json'
+import fourteenth from './messages-14.json'
 import twelfth from './messages-12.json'
 
 describe('the messages of the first programs', () => {
@@ -356,7 +357,9 @@ describe('what goes wrong, and a change for it (QUA-5), the messages of the numb
     // the first program begins, a person writes it themselves, and the next program goes on
     for (const order of [groups, improve, { ...improve, improve: { ...improve.improve, ways: 1, own } }, { ...improve, improve: { ...improve.improve, state } }]) expect(readOrder(order)).toEqual({ id: order.id, order: order as never })
     expect(GroupsProgressSchema.parse(looking)).toEqual(looking)
-    expect(GroupsReportSchema.parse(found)).toEqual(found as never)
+    // three signs came later (EVA-7), and stand there as nothing
+    const LATER = { error: 0, asked_again: 0, handed_over: 0 }
+    expect(GroupsReportSchema.parse(found)).toEqual({ ...found, looked: { ...found.looked, ...LATER }, groups: found.groups.map((group) => ({ ...group, from: { ...group.from, ...LATER } })) } as never)
     expect(ImproveProgressSchema.parse({ improve: state })).toEqual({ improve: state } as never)
     const report = { end: 'all', state, models: { writer: 'careful-1', main: 'careful-1' } }
     expect(ImproveReportSchema.parse(report)).toEqual(report as never)
@@ -367,6 +370,22 @@ describe('what goes wrong, and a change for it (QUA-5), the messages of the numb
     const ask = { ...first.ask, link: 11, areas: [{ ...first.ask.areas[0], improves: ['help-desk'] }] }
     expect(StudioLinkAsk.parse(ask)).toEqual(ask as never)
     expect(StudioLinkAsk.parse(first.ask).areas[0]).not.toHaveProperty('improves')
+  })
+})
+
+describe('a look that begins by itself (EVA-7), the messages of the number 14', () => {
+  const { groups, improve, found, agents } = fourteenth
+  test('are read as they were sent', () => {
+    expect(STUDIO_LINK_VERSION).toBeGreaterThanOrEqual(14)
+    for (const order of [groups, improve]) expect(readOrder(order)).toEqual({ id: order.id, order: order as never })
+    expect(GroupsReportSchema.parse(found)).toEqual(found as never)
+    expect(StudioLinkAgents.parse(agents)).toEqual(agents as never)
+  })
+  test('of a side from before are read without what it does not know', () => {
+    expect(GroupsReportSchema.parse(eleventh.found).groups[0]).not.toHaveProperty('more')
+    expect(GroupsReportSchema.parse(eleventh.found).looked).toMatchObject({ low_score: 38, error: 0, asked_again: 0, handed_over: 0 })
+    const { lowWaiting: _, ...before } = agents.areas[0]!.agents[0]!
+    expect(StudioLinkAgents.parse({ days: [], areas: [{ id: 'finance', agents: [before] }] }).areas[0]!.agents[0]).toEqual(before as never)
   })
 })
 

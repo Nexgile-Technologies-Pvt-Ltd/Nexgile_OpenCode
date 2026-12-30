@@ -45,7 +45,7 @@ export interface Turn {
   tools(): Promise<string[]>
   call(tool: string, args: Record<string, unknown>): Promise<Called>
   /** A feature whose rules rest on these; the rules of the team are read first where they ask for it. */
-  propose(doc: { title: string; markdown: string; evidence?: string[]; concluded?: Record<string, string>; sources?: Array<Record<string, unknown>> }): Promise<Called>
+  propose(doc: { title: string; markdown: string; evidence?: string[]; concluded?: Record<string, string>; sources?: Array<Record<string, unknown>>; flags?: Array<Record<string, unknown>> }): Promise<Called>
 }
 /** What the agent does; the text of its answer, or how it ends without one. */
 export type Script = (t: Turn) => Promise<string | void | { error: 'timeout' | 'turn_failed' }>
@@ -182,7 +182,7 @@ export class SourcesWorld {
       place: req.reads?.places[0] ?? null,
       tools: () => this.client(token, async (client) => (await client.listTools()).tools.map((tool) => tool.name).sort()),
       call,
-      propose: async ({ title, markdown, evidence = [], concluded = {}, sources }) => {
+      propose: async ({ title, markdown, evidence = [], concluded = {}, sources, flags }) => {
         const input = {
           type: 'feature',
           title,
@@ -191,6 +191,7 @@ export class SourcesWorld {
           ...(evidence.length > 0 ? { evidence: evidence.map((rule) => ({ rule, path: 'src/refunds/limit.ts', lineFrom: 3, lineTo: 4, quote: 'if (days > 30) refuse()' })) } : {}),
           ...(Object.keys(concluded).length > 0 ? { states: Object.entries(concluded).map(([rule, reason]) => ({ rule, state: 'concluded', reason })) } : {}),
           ...(sources ? { sources } : {}),
+          ...(flags ? { flags } : {}),
         }
         const first = await call('propose_document', input)
         if (first.structuredContent?.code !== 'rules_not_read') return first

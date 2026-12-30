@@ -89,7 +89,7 @@ export const AREA_PARTS = {
   },
   flows: {
     title: { en: 'People outside and repeated runs', de: 'Personen außerhalb und wiederholte Läufe' },
-    does: { en: 'People outside answer by email, without an account. An operator repeats a run from one of its steps. A package works with flows and agents of another one.', de: 'Personen außerhalb antworten per E-Mail, ohne Konto. Wer die Rolle „Betrieb“ hat, wiederholt einen Lauf ab einem seiner Schritte. Ein Paket arbeitet mit Abläufen und Agenten eines anderen.' },
+    does: { en: 'People outside answer by email, without an account, and emails have the design of your organisation. An operator repeats a run from one of its steps. A package works with flows and agents of another one.', de: 'Personen außerhalb antworten per E-Mail, ohne Konto, und E-Mails haben die Gestaltung Ihrer Organisation. Wer die Rolle „Betrieb“ hat, wiederholt einen Lauf ab einem seiner Schritte. Ein Paket arbeitet mit Abläufen und Agenten eines anderen.' },
     needs: [{ kind: 'mail', must: false, why: { en: 'for questions to people outside', de: 'für Fragen an Personen außerhalb' } }],
     leaves: { to: 'places', what: { en: 'Emails go to people outside at the domains that an administrator allows, with the values that may stand in them.', de: 'E-Mails gehen an Personen außerhalb bei den Domains, die jemand mit der Rolle „Verwaltung“ erlaubt, mit den Werten, die darin stehen dürfen.' } },
     tried: { with: 'made_up', on: '2026-12-29', how: { en: 'The emails with a made-up mail server, all else with the real Runtime and its database.', de: 'Die E-Mails mit einem nachgebauten Mailserver, alles andere mit der echten Runtime und ihrer Datenbank.' } },

@@ -105,7 +105,7 @@ export class QualityWorld {
   before: () => Promise<unknown> = async () => {}
 
   constructor() {
-    this.writer.script = ({ system, input }) => ({ says: { answer: this.writes(system, String(input.letter)) } })
+    this.writer.script = ({ system, input }) => ({ says: { answer: this.writes(system, String(input.letter ?? input.question)) } })
     this.judge.script = async ({ asked }) => {
       this.asked.push(asked[0]!)
       await this.before()

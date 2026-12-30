@@ -1,7 +1,7 @@
 /** DPH-1, "Bring this page to the new form": which lines become requirements, what is asked of the agent, and what its answer may do. */
 import { describe, expect, test } from 'bun:test';
 import { EARS_LANGUAGES, type SpecLanguage } from '../ears-languages.ts';
-import { matchFeatureRules, parseFeatureRules } from '../feature-rules.ts';
+import { FEATURE_RULE_MAX_CHARS, matchFeatureRules, parseFeatureRules } from '../feature-rules.ts';
 import { buildNewFormPrompt, hasLineRules, inNewWords, lineRulesOf, newFormKeys, newFormMarkdown, newFormsOf, parseNewFormReply, withNewForms, type NewForm } from '../new-form.ts';
 import { followSourceAnchors, sourceAnchorsOf } from '../source-anchors.ts';
 
@@ -161,9 +161,28 @@ describe('what becomes of a rule', () => {
     expect(one('A paid order is kept', ['A paid order is kept'], { story: 'As a clerk, I want 7 of them, so that it works.' })!.story).toBeNull();
   });
 
-  test('the points below it are criteria of their own in its own words', () => {
-    const [form] = formed(page('- An order has:\n  - at most 200 lines\n  - a name'), () => ({ criteria: ['WHEN there is an order THEN it is good'] }));
-    expect(form!.requirements[0]!.criteria).toEqual(['An order has:', 'at most 200 lines', 'a name']);
+  test('the points below it are criteria of their own in its own words, each with the line it belongs to', () => {
+    const own = (rule: string) => formed(page(rule), () => ({ criteria: ['WHEN there is an order THEN it is good'] }))[0]!;
+    expect(own('- An order has:\n  - at most 200 lines\n  - a name').requirements[0]!.criteria).toEqual(['An order has', 'An order has: at most 200 lines', 'An order has: a name']);
+    expect(own('- **An order has:**\n  - at most [200 lines](https://x.test/a:b)').requirements[0]!.criteria).toEqual(['**An order has**', '**An order has:** at most [200 lines](https://x.test/a:b)']);
+    // a line that says something itself is not repeated, and neither is one that is only a colon or would make a point too long
+    expect(own('- An order is kept\n  - for 30 days').requirements[0]!.criteria).toEqual(['An order is kept', 'for 30 days']);
+    const long = `${'very '.repeat(FEATURE_RULE_MAX_CHARS / 5 - 10)}long`;
+    expect(own(`- An order has a name that is longer than most of them are, and it has besides that:\n  - 7 ${long}`).requirements[0]!.criteria[1]).toBe(`7 ${long}`);
+  });
+
+  test('what hangs on a point goes to the criterion that says it with its line', () => {
+    const md = page('- REQ-ORD-001: The deposit is paid back:\n  - in full when nothing is wrong\n  - never below 0 EUR');
+    const forms = formed(md, () => ({ criteria: ['THE system SHALL pay the deposit back in full when nothing is wrong', 'THE system SHALL never pay back less than 0 EUR'] }));
+    expect(forms[0]!.requirements[0]!.isOwnWords).toBe(true);
+    const [before, after] = [parseFeatureRules(md), parseFeatureRules(accepted(md, forms))];
+    const became = matchFeatureRules(inNewWords(before, after, forms[0]!.moves), after);
+    const now = (text: string) => after[became.indexOf(before.findIndex((r) => r.text === text))]!;
+    expect([now('The deposit is paid back:'), now('in full when nothing is wrong'), now('never below 0 EUR')].map((r) => [r.ref, r.text])).toEqual([
+      ['AC-ORD-001.1', 'The deposit is paid back'],
+      ['AC-ORD-001.2', 'The deposit is paid back: in full when nothing is wrong'],
+      ['AC-ORD-001.3', 'The deposit is paid back: never below 0 EUR'],
+    ]);
   });
 
   test('short lines become whole criteria, and the page knows which of them each one was', () => {

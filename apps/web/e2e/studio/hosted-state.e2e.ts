@@ -146,7 +146,7 @@ test('an Owner gives a key, an administrator says yes in the Runtime, the suppor
       await support.emulateMedia({ colorScheme })
       await expectNoSeriousViolations(support)
     }
-    for (const width of [390, 320]) {
+    for (const width of [640, 390, 320]) {
       await support.setViewportSize({ width, height: 800 })
       await expectNoSidewaysScroll(support, `a look inside at ${width} px`)
     }
@@ -293,7 +293,7 @@ test('the card with the month beside the promise, and from it to the break and w
     await expectNoSeriousViolations(page)
     await shot(page, `state-${colorScheme}`)
   }
-  for (const width of [390, 320]) {
+  for (const width of [640, 390, 320]) {
     await page.setViewportSize({ width, height: 800 })
     await expectNoSidewaysScroll(page, `the state at ${width} px`)
   }
@@ -381,9 +381,11 @@ test('the own address: a secret that is shown once, somebody who was faster, and
   const sent: unknown[] = []
   let isSignedOut = true
   let conflict = true
-  await page.route('**/studio/hosted/state/told', (route) => {
+  let slowBy = 0
+  await page.route('**/studio/hosted/state/told', async (route) => {
     if (isSignedOut) return route.fallback()
     sent.push(route.request().postDataJSON())
+    await new Promise((resolve) => setTimeout(resolve, slowBy))
     if (conflict) {
       conflict = false
       now.watch = { ...now.watch, told: { email: 'first@acme.test', url: null, changedAt: AT, last: null } }
@@ -412,8 +414,13 @@ test('the own address: a secret that is shown once, somebody who was faster, and
   await told.getByRole('button', { name: en('common.save') }).click()
   await expect(told).toContainText(en('studio.hosted.refused.changed'))
   await expect(page.locator('[data-hosted-told="set"]')).toContainText('first@acme.test')
-  await told.getByRole('button', { name: en('common.save') }).click()
+  // pressed twice, and Enter while it works: it goes out once
+  const before = sent.length
+  slowBy = 500
+  await told.getByRole('button', { name: en('common.save') }).dblclick()
+  await page.keyboard.press('Enter')
   await expect(told).toHaveCount(0)
+  expect(sent).toHaveLength(before + 1)
   expect(sent.at(-1)).toEqual({ was: AT, email: 'oncall@acme.test', url: 'https://hooks.acme.example/nexgile' })
   await expect(dialog(page, 'told-secret').locator('[data-told="secret"]')).toContainText('whsec_made-up-for-a-test')
   await expectNoSeriousViolations(page)

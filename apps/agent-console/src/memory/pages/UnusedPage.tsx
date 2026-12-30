@@ -15,7 +15,7 @@ import { Page } from '../../ui/Page.tsx'
 import { Pill } from '../../ui/Pill.tsx'
 import { ReasonDialog } from '../../ui/ReasonDialog.tsx'
 import { momentIn } from '../../ui/time.ts'
-import { aboutText, begunText } from '../words.ts'
+import { aboutText, begunText, whoseText } from '../words.ts'
 import { SOON_MS } from './AroundMemory.tsx'
 import { NotDone } from './entry.tsx'
 
@@ -141,7 +141,7 @@ function OneUnused({ area, entry, timeZone, stays, onKeep, isFull }: OneUnusedPr
         <Link to={areaPath(area, 'memory', entry.memory)} className="underline underline-offset-2">
           <bdi>{aboutText(texts, entry.about)}</bdi>
         </Link>{' '}
-        · {t('memory.of', { agent: entry.agent, package: entry.package })} · {entry.usedAt === null ? t('memories.unused.never', { at: moment(entry.at) }) : t('memories.unused.last', { at: moment(entry.usedAt) })}
+        · {whoseText(texts, entry)} · {entry.usedAt === null ? t('memories.unused.never', { at: moment(entry.at) }) : t('memories.unused.last', { at: moment(entry.usedAt) })}
       </p>
       {entry.isHeld ? (
         <p className="mt-2">

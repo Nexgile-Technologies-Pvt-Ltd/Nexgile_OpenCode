@@ -19,7 +19,7 @@ import { builtInFeatureTemplate } from './feature-template.ts';
 import { featureRuleSectionOf, isNotLiveHeading, matchFeatureRules, parseFeatureRules, plainRuleText, requirementBlocksOf, ruleKey, ruleSimilarity, type FeatureRule, type RequirementBlock, type RuleChangeAction } from './feature-rules.ts';
 import { parseRequirements } from './grammar/spec/requirements.ts';
 import { hasTemplatePlaceholder } from './placeholders.ts';
-import { splitCriterionId } from './requirement-form.ts';
+import { countedCriteria, splitCriterionId } from './requirement-form.ts';
 import { criterionIdFor, isStableRequirementId, parseStableCriterionId } from './requirement-ids.ts';
 import { wordsOf } from './source-anchors.ts';
 import { STARTER_TEXTS } from './starter-texts.ts';
@@ -65,7 +65,7 @@ const apart = () => {
  * What the template left there and nobody filled in is none.
  */
 export function requirementsOfChange(markdown: string): OwnRequirement[] {
-  const lines = linesOf(markdown);
+  const lines = linesOf(countedCriteria(markdown));
   const requirementId = apart();
   const criterionId = apart();
   return parseRequirements(markdown).requirements.flatMap((r) => {

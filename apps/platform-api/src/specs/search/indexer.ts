@@ -86,8 +86,8 @@ async function lockObject(tx: OrgTx, id: string): Promise<void> {
   await tx.named('specs.search.lock')`select pg_advisory_xact_lock(hashtextextended(${`spec-search:${id}`}, 0))`
 }
 
-/** Writes the difference between `stored` and `desired` (see the file comment); `whole` is the language of their document. */
-async function applyChunks(tx: OrgTx, projectId: string, stored: readonly Stored[], desired: readonly Placed[], whole: TextLanguage | null): Promise<IndexWrite> {
+/** Writes the difference between `stored` and `desired` (see the file comment); `whole` is the language of their document, or of each object's by its id. */
+async function applyChunks(tx: OrgTx, projectId: string, stored: readonly Stored[], desired: readonly Placed[], whole: TextLanguage | null | ReadonlyMap<string, TextLanguage | null>): Promise<IndexWrite> {
   const org = desired.length > 0 ? await orgSearchConfigs(tx) : []
   const keyOf = (objectId: string, hash: string) => `${objectId}:${hash}`
   const kept = new Map<string, Stored[]>()
@@ -102,7 +102,7 @@ async function applyChunks(tx: OrgTx, projectId: string, stored: readonly Stored
   const changed = new Set<string>()
   for (const p of desired) {
     const match = kept.get(keyOf(p.objectId, p.chunk.textHash))?.shift()
-    const reading = readChunk(p, whole, org)
+    const reading = readChunk(p, whole instanceof Map ? (whole.get(p.objectId) ?? null) : (whole as TextLanguage | null), org)
     for (const c of reading.configs) used.add(c)
     if (!match) {
       inserts.push({ ...p, reading })
@@ -270,6 +270,19 @@ export async function indexDocument(tx: OrgTx, documentId: string, contracts: Co
   // the language of a contract is that of what people wrote in it, and not of its keys
   const prose = contract?.passages ? contract.passages.map((p) => p.text).join('\n') : doc.markdown
   return applyChunks(tx, doc.projectId, stored, desired, detectLanguage(prose))
+}
+
+/**
+ * BIG-1: `indexDocument` for project documents that this transaction made: the chunks of hundreds of them in as many statements as for one.
+ * Nobody else has them yet, so none is locked, and none has a chunk. No API contracts, which belong to specs.
+ */
+export async function indexNewDocuments(tx: OrgTx, projectId: string, ids: readonly string[]): Promise<IndexWrite> {
+  if (ids.length === 0) return NO_WRITE
+  const documents = await tx.named('specs.search.new_documents')<{ id: string; kind: SpecDocumentKind; markdown: string }>`
+    select id, kind, markdown from spec_documents
+    where org_id = ${tx.orgId} and project_id = ${projectId} and id = any(${`{${ids.join(',')}}`}::uuid[]) and spec_id is null and deleted_at is null and kind not in ('knowledge', 'contract')`
+  const desired = documents.flatMap((d) => documentChunks(d.markdown, d.kind).map((chunk) => ({ objectType: 'document' as const, objectId: d.id, documentId: d.id, specId: null, chunk })))
+  return applyChunks(tx, projectId, [], desired, new Map(documents.map((d) => [d.id, detectLanguage(d.markdown)])))
 }
 
 interface ThreadSource {

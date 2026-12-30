@@ -7295,6 +7295,22 @@ export const AUDIT_ACTIONS = {
     description: 'A person took a no to a change after real work back, so the same may be proposed again.',
     sample: { decisionId: '01a2273d-97a2-7000-9e62-918f72541c97' },
   },
+  // EVA-7: no row holds what a finding is called or why somebody says that it does not matter
+  'studio.finding.state_set': {
+    targetType: 'studio_project',
+    details: z.strictObject({ findingId: Uuid, state: z.enum(['seen', 'working', 'repaired', 'dismissed']), was: z.enum(['new', 'back', 'seen', 'working', 'repaired', 'dismissed']) }),
+    description: 'Somebody said how it stands with a mistake that an agent makes again and again: they have seen it, they are at it, it is repaired, or it does not matter.',
+    sample: { findingId: '01a2273d-97a2-7000-9e62-918f72541c97', state: 'dismissed', was: 'seen' },
+  },
+  'studio.watch.set': {
+    targetType: 'studio_project',
+    details: z.strictObject({
+      runtimeId: Uuid, area: z.string().max(100), agent: z.string().max(100), isOn: z.boolean(), every: z.enum(['hour', 'day', 'week']).nullable(), afterLow: Count.nullable(), monthUsd: z.string().max(20),
+      proposeFrom: z.enum(['critical', 'high', 'medium', 'low']).nullable(),
+    }),
+    description: 'Somebody set how often the real work of an agent is looked at by itself, how much that may cost in a month in US dollars, and from which severity on a change is made and tried for what is found.',
+    sample: { runtimeId: '01a2273d-97a2-7000-9e62-918f72541c97', area: 'finance', agent: 'refunds', isOn: true, every: 'day', afterLow: 20, monthUsd: '20', proposeFrom: 'high' },
+  },
   // STU-8: releases. No row holds what somebody wrote, a file or a key: a key is its public id alone.
   'studio.release.asked': {
     targetType: 'studio_project',

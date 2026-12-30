@@ -262,7 +262,7 @@ function OneProgram({ area, me, held, form, isRefused, refresh, onDone }: OnePro
         <>
           <div>
             <h3 className="mb-1 text-label font-medium">{addressLabel}</h3>
-            <CopyText text={held.address} name={addressLabel} label={t('channels.address.copy')} copied="channels.address.copied" notCopied="keys.copied.not" />
+            <CopyText text={held.address} name={addressLabel} label={t('channels.address.copy')} copied="channels.address.copied" notCopied="shell.copied.not" />
           </div>
           <Reach held={held} hasLine={OVER_SOCKET in draft.yes} isTold={form.tellsAddress === true} />
         </>

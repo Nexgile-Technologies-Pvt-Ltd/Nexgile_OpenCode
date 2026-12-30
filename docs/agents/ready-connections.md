@@ -9,7 +9,7 @@ It works in an area that has the [switch](new-parts.md) `connections`. In Studio
 ## The systems
 
 <!-- systems: written by `bun run catalogue` in packages/agent-connectors -->
-34 systems with 833 actions, of which 369 only read and 464 change something, and 95 starts.
+36 systems with 924 actions, of which 403 only read and 521 change something, and 99 starts.
 
 | System | Actions that only read | Actions that change something | Starts | Tried with |
 | --- | --- | --- | --- | --- |
@@ -34,7 +34,7 @@ It works in an area that has the [switch](new-parts.md) `connections`. In Studio
 | [Jira Data Center](work-systems.md#jira) | 8 | 9 | 4 | A made-up service |
 | [Linear](work-systems.md#linear) | 8 | 11 | 4 | A made-up service |
 | [LinkedIn](visit-systems.md#linkedin) | 5 | 5 | 1 | A made-up service |
-| [Microsoft 365](microsoft-365.md) | 42 | 84 | 4 | A made-up service |
+| [Microsoft 365](microsoft-365.md) | 60 | 127 | 6 | A made-up service |
 | [Notion](work-systems.md#notion) | 8 | 12 | 3 | A made-up service |
 | [Salesforce](customer-systems.md#salesforce) | 43 | 54 | 10 | A made-up service |
 | [SAP S/4HANA](finance-systems.md#sap-s4hana) | 13 | 11 | 2 | A made-up service |
@@ -46,6 +46,8 @@ It works in an area that has the [switch](new-parts.md) `connections`. In Studio
 | Todoist | 3 | 6 | 1 | A made-up service |
 | [Trello](work-systems.md#trello) | 6 | 15 | 4 | A made-up service |
 | [Workday](people-systems.md#workday) | 10 | 2 | 2 | A made-up service |
+| [X](social-systems.md#x) | 8 | 5 | 1 | A made-up service |
+| [YouTube](social-systems.md#youtube) | 8 | 9 | 1 | A made-up service |
 | [Zendesk](customer-systems.md#zendesk) | 9 | 7 | 2 | A made-up service |
 <!-- /systems -->
 

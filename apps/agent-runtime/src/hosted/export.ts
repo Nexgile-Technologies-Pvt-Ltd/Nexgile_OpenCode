@@ -133,13 +133,13 @@ export async function* exportOf(of: ExportOf, sum: (done: ExportSum) => void = (
 }
 
 export interface StoredFiles {
-  list(): AsyncIterable<{ path: string; bytes: number; read(): Promise<Uint8Array> }>
+  list(): AsyncIterable<{ path: string; bytes: number; at: Date; read(): Promise<Uint8Array> }>
 }
 
 /** The files in a bucket below `prefix`, or in a folder. */
 export const inBucket = (bucket: Bucket, prefix: string): StoredFiles => ({
   async *list() {
-    for await (const { key, bytes } of bucket.list(prefix)) yield { path: key.slice(prefix.length), bytes, read: () => bucket.read(key) }
+    for await (const { key, bytes, at } of bucket.list(prefix)) yield { path: key.slice(prefix.length), bytes, at, read: () => bucket.read(key) }
   },
 })
 export const inFolder = (folder: string): StoredFiles => ({
@@ -147,8 +147,8 @@ export const inFolder = (folder: string): StoredFiles => ({
     if (!existsSync(folder)) return
     for (const one of (await readdir(folder, { recursive: true, withFileTypes: true })).filter((file) => file.isFile()).map((file) => join(file.parentPath, file.name)).sort()) {
       // one that was deleted in the meantime takes nothing
-      const bytes = await stat(one).then(({ size }) => size, () => null)
-      if (bytes !== null) yield { path: relative(folder, one), bytes, read: () => readFile(one) }
+      const found = await stat(one).catch(() => null)
+      if (found) yield { path: relative(folder, one), bytes: found.size, at: found.mtime, read: () => readFile(one) }
     }
   },
 })

@@ -1,5 +1,5 @@
 /** What the routes and the parts of the program share. */
-import type { MemoryDesk, OwnMemory, ProposalDesk } from '@nexgile/agent-runtime/agent-memory'
+import type { MemoryDesk, OwnMemory, ProgramMemories, ProposalDesk } from '@nexgile/agent-runtime/agent-memory'
 import type { KeptDesk } from '@nexgile/agent-runtime/kept-values'
 import type { AlertDesk } from '@nexgile/agent-runtime/alerts'
 import type { SettingsDesk } from '@nexgile/agent-runtime/area-settings'
@@ -25,6 +25,7 @@ import type { PostgresLedger } from '@nexgile/agent-runtime/ledger'
 import type { PageDesk } from '@nexgile/agent-runtime/knowledge'
 import type { Identities } from '@nexgile/agent-runtime/identity'
 import type { Network } from '@nexgile/agent-runtime/http'
+import type { MailDesigns } from '@nexgile/agent-runtime/mail-designs'
 import type { ModelTests } from '@nexgile/agent-runtime/models'
 import type { BaseSearching, KnowledgeBases, KnownQuestions, Measurements } from '@nexgile/agent-runtime/knowledge-bases'
 import type { KnowledgeFacts } from '@nexgile/agent-runtime/knowledge-facts'
@@ -50,7 +51,7 @@ import type { Tries } from '@nexgile/agent-runtime/tries'
 import type { AppAsker, AppEventDoor, EventDoor, ScheduleDesk, Starts } from '@nexgile/agent-runtime/triggers'
 import type { Store } from '@nexgile/agent-runtime/store'
 import type { StudioTrust } from '@nexgile/agent-runtime/studio-trust'
-import type { UsageDesk } from '@nexgile/agent-runtime/usage'
+import type { ReportSender, UsageDesk } from '@nexgile/agent-runtime/usage'
 import type { StudioLink, StudioRules, WantedTests } from '@nexgile/agent-runtime/studio-link'
 import type { WorkerExchange, WorkerFiles } from '@nexgile/agent-runtime/workers'
 import type { LibraryRelease } from '@nexgile/agent-spec/program-libraries'
@@ -100,6 +101,8 @@ export interface Runtime {
   readonly newParts: PartsInProgram
   /** The rules of the whole organisation (SAF-1). `areaSettings` has them in its answers already. */
   readonly organizationRules: OrganizationRules
+  /** How the emails of the organisation look (STP-3). */
+  readonly mailDesigns: MailDesigns
   /** With whom in Studio this Runtime is connected, and the keys of releases that people trust on a page (FIN-6). */
   readonly studioTrust: StudioTrust
   readonly store: Store
@@ -134,6 +137,7 @@ export interface Runtime {
   readonly memoryProposals: ProposalDesk
   /** The part of it that is about whoever is signed in, for themselves. */
   readonly ownMemory: OwnMemory
+  readonly programMemories: ProgramMemories
   /** What workflows keep between their runs, for the same people. */
   readonly kept: KeptDesk
   /** Whether code may run in an area, and the only way for it to run: in a sealed box. */
@@ -236,6 +240,8 @@ export interface Runtime {
   readonly usage: UsageDesk
   /** Makes the reports of the use for any days. */
   readonly useReports: UseReports
+  /** Sends those that go out by themselves. */
+  readonly reportSender: ReportSender
   readonly quality: QualityDesk
   /** The runs that people have judged at once (EVA-4). */
   readonly qualityRounds: RoundDesk

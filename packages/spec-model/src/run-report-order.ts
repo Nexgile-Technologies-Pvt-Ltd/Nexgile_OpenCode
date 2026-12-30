@@ -15,8 +15,8 @@ import { escapeUntrustedData } from './untrusted.ts';
 export const REPORT_COSTS = ['safety', 'law', 'money', 'often'] as const;
 export type ReportCost = (typeof REPORT_COSTS)[number];
 
-/** `contradicts`: two sources say different things. `only_on_paper`, `only_in_code`: one of the two says nothing. `twice`: the same is written down two times. `missing`, `unclear`: nobody could say. */
-export const REPORT_LINE_KINDS = ['contradicts', 'only_on_paper', 'only_in_code', 'twice', 'missing', 'unclear'] as const;
+/** `contradicts`: two sources say different things. `differs`: the code does something else than is written. `only_on_paper`, `only_in_code`: one of the two says nothing. `twice`: the same is written down two times. `missing`, `unclear`: nobody could say. */
+export const REPORT_LINE_KINDS = ['contradicts', 'differs', 'only_on_paper', 'only_in_code', 'twice', 'missing', 'unclear'] as const;
 export type ReportLineKind = (typeof REPORT_LINE_KINDS)[number];
 
 export const REPORT_ORDER_LIMITS = {
@@ -50,7 +50,7 @@ export interface LineWeight {
 }
 
 /** Where a line stands before anybody weighed it: two that contradict each other before one that stands on paper only, and that before a page that is there twice. */
-const FIRST: Readonly<Record<ReportLineKind, number>> = { contradicts: 45, missing: 40, only_on_paper: 35, unclear: 30, only_in_code: 25, twice: 5 };
+const FIRST: Readonly<Record<ReportLineKind, number>> = { contradicts: 45, differs: 43, missing: 40, only_on_paper: 35, unclear: 30, only_in_code: 25, twice: 5 };
 
 /** Words that speak for a cost, in the languages in which most projects are written. A guess: the agent reads the line itself. */
 const SPEAKS_FOR: Readonly<Record<ReportCost, RegExp>> = {
@@ -94,6 +94,7 @@ const shown = (s: string, max: number): string => escapeUntrustedData(cut(oneLin
 
 const KIND_WORDS: Readonly<Record<ReportLineKind, string>> = {
   contradicts: 'two sources say different things',
+  differs: 'the code does something else than what is written',
   only_on_paper: 'a document promises it, and no code does it',
   only_in_code: 'the code does it, and no document says it',
   twice: 'the same is written down two times',

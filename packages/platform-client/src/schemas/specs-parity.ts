@@ -36,7 +36,7 @@ export const PARITY_LIMITS = {
   /** Parity plans of one project (422 `limit_reached`, `parity_plans_per_project`). */
   plansPerProject: 20,
   /** Items of one plan: the features and rules of both sides. Those past it are left out, and the plan says so. */
-  itemsPerPlan: 20_000,
+  itemsPerPlan: 60_000,
   /** Features or rules of the new side one item is paired with. */
   pairsPerItem: 20,
   /** Items decided, or agreed to, in one request. */

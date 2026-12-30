@@ -8,7 +8,8 @@ import { inMakerFolder, runMaker } from '../../../doc-files/run-maker.ts'
 import { pdfFile, plainText } from '../../../doc-files/__tests__/pdf-files.ts'
 import { wordFile } from '../../../doc-files/__tests__/word-files.ts'
 import { fileWords, translator } from '../../doc-files/words.ts'
-import { parityDocument } from '../document.ts'
+import { VOLUME_CHARS } from '../../doc-files/parity.ts'
+import { parityDocument, parityVolumes } from '../document.ts'
 
 setDefaultTimeout(60_000)
 
@@ -127,9 +128,9 @@ describe('parityDocument', () => {
 })
 
 /** The file as the job makes it, in the maker's own process. */
-async function made(format: 'docx' | 'pdf', items: readonly ParityItem[]): Promise<Uint8Array> {
+async function made(format: 'docx' | 'pdf', items: readonly ParityItem[], json = parityDocument(plan(), items, words, number)): Promise<Uint8Array> {
   return inMakerFolder(async (folder) => {
-    await Bun.write(join(folder, 'document-1.json'), JSON.stringify({ text: { json: parityDocument(plan(), items, words, number) }, changes: null, comments: [], pictures: {}, links: {}, videos: [] }))
+    await Bun.write(join(folder, 'document-1.json'), JSON.stringify({ text: { json }, changes: null, comments: [], pictures: {}, links: {}, videos: [] }))
     const job: DocFileJob = {
       format,
       head: { title: 'Alt nach neu', subtitles: ['Neuer Laden'], version: '', state: '', project: 'Neuer Laden', date: '23 December 2026', label: null, language: 'de-DE', words: fileWords(t), appendices: [] },
@@ -156,12 +157,59 @@ describe('the file', () => {
     expect(JSON.stringify(pdf.bookmarks)).toContain('Zahlung')
   })
 
-  test('200 features with 4,000 rules are made in both formats', async () => {
-    const many = Array.from({ length: 200 }, (_, f) => [{ ...pay, id: `f${f}`, old: entity({ name: `Funktion ${f}` }) }, ...Array.from({ length: 20 }, (_, r) => ({ ...limit, id: `f${f}r${r}`, parentId: `f${f}`, old: entity({ ref: `REQ-${f}-${r}`, text: `Höchstens ${r} Stück` }) }))]).flat()
-    const [docx, pdf] = await Promise.all([made('docx', many), made('pdf', many)])
-    const word = wordFile(docx)
-    expect(word.text).toContain('REQ-199-19 Höchstens 19 Stück')
-    expect(word.text.match(/REQ-\d+-\d+ /g)).toHaveLength(4000)
-    expect(pdf.length).toBeGreaterThan(100_000)
+  test('1,000 features with 12,000 rules: one Word file, and a PDF in volumes that each fit into its maker', async () => {
+    const many = Array.from({ length: 1_000 }, (_, f) => [{ ...pay, id: `f${f}`, old: entity({ name: `Funktion ${f}` }) }, ...Array.from({ length: 12 }, (_, r) => ({ ...limit, id: `f${f}r${r}`, parentId: `f${f}`, old: entity({ ref: `REQ-${f}-${r}`, text: `Höchstens ${r} Stück` }) }))]).flat()
+    const word = wordFile(await made('docx', many))
+    expect(word.text).toContain('REQ-999-11 Höchstens 11 Stück')
+    expect(word.text.match(/REQ-\d+-\d+ /g)).toHaveLength(12_000)
+    const volumes = parityVolumes(parityDocument(plan(), many, words, number), VOLUME_CHARS)
+    expect(volumes.length).toBeGreaterThan(1)
+    // the largest one, whose maker is ended when it takes more than 1 GB
+    const largest = volumes.toSorted((a, b) => JSON.stringify(b.json).length - JSON.stringify(a.json).length)[0]!
+    expect((await made('pdf', many, largest.json)).length).toBeGreaterThan(100_000)
+    expect(volumes.flatMap((v) => JSON.stringify(v.json).match(/REQ-\d+-\d+ /g) ?? [])).toHaveLength(12_000)
+  })
+})
+
+describe('the volumes of a large PDF', () => {
+  const feature = (f: number, rules: number) => [{ ...pay, id: `f${f}`, old: entity({ name: `Funktion ${f}` }) }, ...Array.from({ length: rules }, (_, r) => ({ ...limit, id: `f${f}r${r}`, parentId: `f${f}`, old: entity({ ref: `REQ-${f}-${r}`, text: 'Höchstens' }) }))]
+  const whole = (items: readonly ParityItem[]) => parityDocument(plan(), items, words, number)
+  const size = (json: unknown) => JSON.stringify(json).length
+
+  test('a plan that fits is one volume, as it is', () => {
+    const json = whole([...feature(1, 3), fax, wish, wishRule])
+    expect(parityVolumes(json, 1_000_000).map((v) => v.json)).toEqual([json])
+    expect(parityVolumes({ type: 'doc' }, 100)).toHaveLength(1)
+  })
+
+  test('a feature stays with its rules, no heading stands alone at an end, and each volume says what it goes on with', () => {
+    const items = [...Array.from({ length: 12 }, (_, f) => feature(f, 3)).flat(), ...Array.from({ length: 5 }, (_, f) => ({ ...wish, id: `w${f}` }))]
+    const json = whole(items)
+    const most = Math.ceil(size(json) / 4)
+    const volumes = parityVolumes(json, most)
+    expect(volumes.length).toBeGreaterThan(3)
+    for (const [i, v] of volumes.entries()) {
+      const content = v.json.content!
+      expect(content.at(-1)!.type).not.toBe('heading')
+      expect(content[0]).toMatchObject({ type: 'heading', attrs: { level: 1 } })
+      expect(size(v.json)).toBeLessThan(most * 1.1 + 200)
+      if (i > 0) expect(v.first).not.toBe('')
+      for (const f of JSON.stringify(v.json).matchAll(/REQ-(\d+)-0 /g)) expect(JSON.stringify(v.json)).toContain(`REQ-${f[1]}-2 `)
+    }
+    expect([volumes[0]!.first, volumes[1]!.first.startsWith('Funktion '), volumes.at(-1)!.last]).toEqual(['The two systems', true, 'On the new system only'])
+    // nothing is lost and nothing stands twice, but for the heading that a volume goes on with
+    const again = volumes.flatMap((v, i) => (i > 0 && v.first.startsWith('Funktion ') ? v.json.content!.slice(1) : v.json.content!))
+    expect(again).toEqual(json.content!)
+  })
+
+  test('one table that is larger than a volume is divided between its rows, each part below the names of its columns', () => {
+    const json = whole(feature(7, 90))
+    const table = json.content!.find((b) => JSON.stringify(b).includes('REQ-7-0 '))!
+    const volumes = parityVolumes(json, Math.ceil(size(table) / 3))
+    const tables = volumes.flatMap((v) => v.json.content!.filter((b) => JSON.stringify(b).includes('REQ-7-')))
+    expect(tables.length).toBeGreaterThan(2)
+    for (const own of tables) expect(own.content![0]).toEqual(table.content![0])
+    expect(tables.flatMap((own) => own.content!.slice(1))).toEqual(table.content!.slice(1))
+    expect(volumes.at(-1)).toMatchObject({ first: 'Funktion 7', last: 'Funktion 7' })
   })
 })

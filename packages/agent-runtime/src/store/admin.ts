@@ -3,6 +3,7 @@
  * each of them: a new one is added there by hand, with its reason.
  */
 import type { Json, JsonObject } from '../contracts/json.ts'
+import type { StudioLinkMailDesign } from '@nexgile/agent-spec/studio-link'
 import { type Talk, talkColumns, type TalkRow, toTalk } from './a2a-talks.ts'
 import { toArea, type AreaRow } from './areas.ts'
 import { appendTo } from './area-events.ts'
@@ -17,13 +18,18 @@ import type { StudioDay } from './studio.ts'
 import type { Stop } from '../contracts/stops.ts'
 import type { DoorGrant } from './door.ts'
 import type { KeyUseRow } from './encrypted.ts'
+import type { KeyMemory } from './program-memory.ts'
 import { type CallError, type FunctionName, NO_WORKER, WORKERS_CHANNEL, type WorkerGrant } from './workers.ts'
 
-/** Makes an area, or changes its name, zone and settings: they come from the settings of the installation at each start. */
-export async function putArea(tx: AdminTx, area: { id: string; name: string; timeZone: string; settings?: Json; at: Date }): Promise<void> {
+/**
+ * Makes an area, or changes its name, zone and settings: they come from the settings of the installation at each start. `partsFromStart`: the parts that it
+ * begins with when it is made now. One that is there already keeps what it began with.
+ */
+export async function putArea(tx: AdminTx, area: { id: string; name: string; timeZone: string; settings?: Json; partsFromStart?: readonly string[]; at: Date }): Promise<void> {
   const settings = JSON.stringify(area.settings ?? {})
   await sqlOf(tx)`
-    insert into areas (id, name, time_zone, settings, created_at) values (${area.id}, ${area.name}, ${area.timeZone}, ${settings}::text::jsonb, ${area.at})
+    insert into areas (id, name, time_zone, settings, parts_from_start, created_at)
+    values (${area.id}, ${area.name}, ${area.timeZone}, ${settings}::text::jsonb, array(select jsonb_array_elements_text(${JSON.stringify(area.partsFromStart ?? [])}::text::jsonb)), ${area.at})
     on conflict (id) do update set name = excluded.name, time_zone = excluded.time_zone, settings = excluded.settings, closed_at = null
       where (areas.name, areas.time_zone, areas.settings) is distinct from (excluded.name, excluded.time_zone, excluded.settings) or areas.closed_at is not null`
 }
@@ -36,6 +42,12 @@ export async function closeArea(tx: AdminTx, areaId: string, at: Date): Promise<
 export async function listAreas(tx: AdminTx): Promise<AreaRow[]> {
   return (await sqlOf(tx)<Parameters<typeof toArea>[0]>`
     select id, name, time_zone as "timeZone", settings::text as settings, created_at as "createdAt", closed_at as "closedAt" from areas order by id`).map(toArea)
+}
+
+/** The parts that each area began with when it was made. Those that began with none are not named. */
+export async function listPartsFromStart(tx: AdminTx): Promise<Map<string, string[]>> {
+  const rows = await sqlOf(tx)<{ area: string; parts: string }>`select id as area, to_json(parts_from_start)::text as parts from areas where parts_from_start <> '{}'`
+  return new Map(rows.map(({ area, parts }) => [area, JSON.parse(parts) as string[]]))
 }
 
 /** The number of the newest change of each area that is open. */
@@ -353,6 +365,8 @@ export interface FoundKey {
   role: KeyRole
   /** Only for the role `worker`. */
   worker: WorkerGrant | null
+  /** What a key of the role `memory` reads and writes. */
+  memory: KeyMemory | null
   /** Only for the role `agent`. */
   agent: DoorGrant | null
   /** Only for a program that comes with a token of the sign-in service. */
@@ -364,11 +378,11 @@ export interface FoundKey {
 /** The key of a program, while it holds. The key is looked up by its hash, and says itself for which area it is. */
 export async function findAccessKey(tx: AdminTx, keyHash: string, now: Date): Promise<FoundKey | null> {
   const row = one(
-    await sqlOf(tx)<Omit<FoundKey, 'worker' | 'agent'> & { worker: string | null; agent: string | null }>`
-      select k.area_id as area, k.id, k.name, k.role, k.worker::text as worker, k.agent::text as agent, k.client_id as "clientId", k.created_by as "createdBy", k.last_used_at as "lastUsedAt" from access_keys k join areas a on a.id = k.area_id
+    await sqlOf(tx)<Omit<FoundKey, 'worker' | 'agent' | 'memory'> & { worker: string | null; agent: string | null; memory: string | null }>`
+      select k.area_id as area, k.id, k.name, k.role, k.worker::text as worker, k.agent::text as agent, k.memory::text as memory, k.client_id as "clientId", k.created_by as "createdBy", k.last_used_at as "lastUsedAt" from access_keys k join areas a on a.id = k.area_id
       where k.key_hash = ${keyHash} and k.revoked_at is null and k.ends_at > ${now} and a.closed_at is null`,
   )
-  return row && { ...row, worker: row.worker === null ? null : (JSON.parse(row.worker) as WorkerGrant), agent: row.agent === null ? null : (JSON.parse(row.agent) as DoorGrant) }
+  return row && { ...row, worker: row.worker === null ? null : (JSON.parse(row.worker) as WorkerGrant), agent: row.agent === null ? null : (JSON.parse(row.agent) as DoorGrant), memory: row.memory === null ? null : (JSON.parse(row.memory) as KeyMemory) }
 }
 
 /** Which of these keys still hold. */
@@ -526,18 +540,25 @@ export interface StudioLinkRow {
   rulesDigest: string | null
   /** The newest version of the organisation's content rules of which Studio has told, whether or not it holds here (SAF-1). */
   contentRules: { number: number; digest: string } | null
+  /** The designs of emails of which Studio has told (STP-3), and the digest of that list. Null: it has told of none yet. */
+  mailDesigns: { digest: string; designs: StudioLinkMailDesign[] } | null
   /** Whether Studio has said with which keys the organisation signs. The list of releases that was kept before that is asked for once more. */
   hasSigningKeys: boolean
 }
 
 export async function getStudioLink(tx: AdminTx): Promise<StudioLinkRow | null> {
   const row = one(
-    await sqlOf(tx)<Omit<StudioLinkRow, 'contentRules'> & { contentRules: string | null }>`
+    await sqlOf(tx)<Omit<StudioLinkRow, 'contentRules' | 'mailDesigns'> & { contentRules: string | null; mailDesigns: string | null; mailDesignsDigest: string | null }>`
       select runtime_id as "runtimeId", name, organization, public_key as "publicKey", private_key as "privateKey", key_id as "keyId", paired_by as "pairedBy", paired_at as "pairedAt",
         heard_at as "heardAt", refused, refused_at as "refusedAt", clock_behind_ms::float8 as "clockBehindMs", releases_digest as "releasesDigest", rules_digest as "rulesDigest",
-        content_rules::text as "contentRules", signing_keys is not null as "hasSigningKeys" from studio_link`,
+        content_rules::text as "contentRules", mail_designs::text as "mailDesigns", mail_designs_digest as "mailDesignsDigest", signing_keys is not null as "hasSigningKeys" from studio_link`,
   )
-  return row && { ...row, privateKey: new Uint8Array(row.privateKey), contentRules: row.contentRules === null ? null : (JSON.parse(row.contentRules) as StudioLinkRow['contentRules']) }
+  if (!row) return null
+  const { mailDesignsDigest: digest, mailDesigns: designs, ...link } = row
+  return {
+    ...link, privateKey: new Uint8Array(row.privateKey), contentRules: row.contentRules === null ? null : (JSON.parse(row.contentRules) as StudioLinkRow['contentRules']),
+    mailDesigns: digest === null || designs === null ? null : { digest, designs: JSON.parse(designs) as StudioLinkMailDesign[] },
+  }
 }
 
 /** Keeps the key of a new pairing. False: there is one already, and somebody has to leave it first. Studio gets the numbers of every day again. */
@@ -593,6 +614,11 @@ export async function putStudioReleases(tx: AdminTx, publicKey: string, list: { 
 /** Studio has told of a newer version of the content rules of the organisation. */
 export async function putStudioContentRules(tx: AdminTx, publicKey: string, rules: NonNullable<StudioLinkRow['contentRules']>): Promise<void> {
   await sqlOf(tx)`update studio_link set content_rules = ${JSON.stringify({ number: rules.number, digest: rules.digest })}::text::jsonb where public_key = ${publicKey}`
+}
+
+/** The designs of which Studio has told, for the connection with this key. */
+export async function putStudioMailDesigns(tx: AdminTx, publicKey: string, { digest, designs }: { digest: string; designs: readonly StudioLinkMailDesign[] }): Promise<void> {
+  await sqlOf(tx)`update studio_link set mail_designs = ${JSON.stringify(designs)}::text::jsonb, mail_designs_digest = ${digest} where public_key = ${publicKey}`
 }
 
 export async function getStudioReleases(tx: AdminTx): Promise<{ digest: string; releases: Json; keys: Json } | null> {

@@ -77,11 +77,12 @@ when a screen changes a lot.
 `id`, its budget's name in `budgets.json` (`rendererInitialCssKb`, ...) or
 `lazyOnly:<marker>`, which the trend report matches between runs.
 
-Measured on `main` (Linux, Nov 2026): renderer JS 7,000 KB (71%), gzipped
-2,098 KB (75%), renderer CSS 298 KB (**99%**), main process 49,300 KB
-(**95%**), preload 205 KB (29%). The CSS and the main process are above 90%,
-so every run's report warns about them until they are reduced or their
-budgets are raised with a reason (see "Changing a budget").
+Measured on `main` (Linux, 30 Dec 2026): renderer JS 7,065 KB (72%), gzipped
+2,076 KB (74%), renderer CSS 297 KB (**99%**), main process 43,773 KB (84%),
+preload 424 KB (61%). The CSS is above 90%, so every run's report warns about
+it until it is reduced or its budget is raised with a reason (see "Changing a
+budget"). `packages/app-ui/src/renderer/index.css` names the parts whose classes
+are not in it (`@source not`), because no window of the desktop app shows them.
 
 ### Runtime (`apps/electron/e2e/performance.e2e.ts`, all three OSes)
 
@@ -418,7 +419,13 @@ whatever was opened before (`apps/web/src/specs/editor/editor-styles.ts`).
 A key the shell asks for and does not have loads the other strings too, shows
 once they arrive, and is logged as an error, which fails the end-to-end
 tests' console guard. The development server does not split: it serves all
-of `en.json`. The desktop renderer is unchanged.
+of `en.json`.
+
+The desktop app has no page of Specs, Studio or the web shell. Its build leaves
+out the keys of those three that no module of its windows names
+(`apps/electron/vite/desktop-strings.ts`, with `ownerOfKey` of
+`packages/shared/src/i18n/prefixes.ts`): on 30 Dec 2026 they were 4.2 of the
+file's 5.1 MB. A module that begins to name one of them brings it back.
 
 ### Runtime budgets (`apps/web/e2e/performance.e2e.ts`, Chromium)
 

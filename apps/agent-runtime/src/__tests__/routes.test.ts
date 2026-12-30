@@ -1,6 +1,7 @@
 import { describe, expect, test } from 'bun:test'
 import { readFileSync } from 'node:fs'
 import { z } from 'zod'
+import { answersWithExample } from '../http/openapi.ts'
 import { OPENAPI_FILE, openApiText } from '../../scripts/openapi.ts'
 import { route, routeProblems, RouteTable, type Route } from '../http/routes.ts'
 import { ROUTES } from '../routes/index.ts'
@@ -64,7 +65,7 @@ describe('the description of the API', () => {
     expect(Object.keys(give.responses)).toEqual(['204', '400', '401', '403', '404', '500', '503'])
     const create = api.paths['/api/v1/areas/{area}/access-keys']!.post
     expect(create.requestBody.content['application/json'].schema).toMatchObject({ required: ['name', 'role', 'endsAt'], additionalProperties: false })
-    expect(create.requestBody.content['application/json'].schema.properties.role.enum).toEqual(['builder', 'operator', 'auditor', 'administrator', 'worker', 'agent', 'caller', 'costs'])
+    expect(create.requestBody.content['application/json'].schema.properties.role.enum).toEqual(['builder', 'operator', 'auditor', 'administrator', 'worker', 'agent', 'caller', 'costs', 'memory'])
     // the open door is for the key of an agent of another kit alone: no role and no session opens it
     const door = api.paths['/api/v1/door/mcp']!.post
     expect(door).toMatchObject({ description: 'Only for the access key of an agent of another kit, of the role agent.', security: [{ accessKey: [] }] })
@@ -95,10 +96,8 @@ describe('the description of the API', () => {
     const shown = ROUTES.filter(({ example }) => example !== undefined)
     for (const { id, body, answer, example } of shown) {
       if (example!.body !== undefined) expect([id, body!.safeParse(example!.body).error?.issues]).toEqual([id, undefined])
-      const schemas = answer === null ? [] : answer instanceof z.ZodType ? [answer] : Object.values(answer.json ?? {})
-      // a route with several answers shows one of them
-      const issues = schemas.map((schema) => issuesOf(schema, example!.answer)).toSorted((a, b) => a.length - b.length)
-      if (example!.answer !== undefined) expect([id, issues[0]]).toEqual([id, []])
+      const schemas = answer === null ? [] : answer instanceof z.ZodType ? [answer] : answersWithExample(answer.json ?? {}).map(([, schema]) => schema)
+      if (example!.answer !== undefined) expect([id, schemas.length > 0, schemas.flatMap((schema) => issuesOf(schema, example!.answer))]).toEqual([id, true, []])
     }
     // a file alone has no example: there is no JSON in the answer
     const talks = ROUTES.filter(({ id, method, answer, body }) => id.startsWith('conversations.') && (body !== undefined || (method === 'GET' && answer !== null && (answer instanceof z.ZodType || answer.json !== undefined))))

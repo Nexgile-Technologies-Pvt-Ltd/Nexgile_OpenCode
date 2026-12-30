@@ -45,6 +45,7 @@ export type ShellRouteName =
   | 'connectionTry'
   | 'tryLink'
   | 'readyProject'
+  | 'improveLink'
   | 'givenProjects'
   | 'hostedRuntimes'
   | 'setupStep'
@@ -140,6 +141,7 @@ async function loadStudio() {
 }
 const StudioArea = lazy(loadStudio)
 const TryLinkPage = lazy(async () => ({ default: (await loadStudio()).TryLinkPage }))
+const ImproveLinkPage = lazy(async () => ({ default: (await loadStudio()).ImproveLinkPage }))
 const GivenProjectsPage = lazy(async () => ({ default: (await loadStudio()).GivenProjectsPage }))
 const HostedRuntimesPage = lazy(async () => ({ default: (await loadStudio()).HostedRuntimesPage }))
 
@@ -205,6 +207,8 @@ export const SHELL_ROUTES: readonly ShellRouteDefinition[] = [
   { name: 'tryLink', pattern: '/try-models', page: TryLinkPage, signIn: true, area: 'studio' },
   // APP-1: from the Console of a Runtime to a ready project, for whoever is in one organisation or in several
   { name: 'readyProject', pattern: '/ready-projects/:readyId', page: lazy(() => import('./ReadyProjectRedirect')), signIn: true, area: 'studio' },
+  // EVA-4: from the low marks of a round of judging to what goes wrong most with the agents of a package
+  { name: 'improveLink', pattern: '/improve-agent', page: ImproveLinkPage, signIn: true, area: 'studio' },
   // LIB-4: what organisations sent for all others, for the people at Nexgile who check it. For everybody else there is no such page
   { name: 'givenProjects', pattern: '/given-projects', page: GivenProjectsPage, signIn: true, area: 'studio' },
   // RDY-8: the hosted Runtimes of all organisations, for the people of Nexgile who run and support them. For everybody else there is no such page

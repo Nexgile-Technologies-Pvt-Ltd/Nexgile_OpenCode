@@ -109,8 +109,8 @@ const AREA = 'echo'
 type Send = (method: 'POST' | 'PUT' | 'PATCH' | 'DELETE', of: string, data?: object) => Promise<void>
 type Get = (path: string) => Promise<any>
 /** `first`: what they have done before this page opens. */
-async function at(bench: Bench, context: BrowserContext, area: string, path: string, roles: string[], { name = unique('Pia'), first }: { name?: string; first?: (send: Send, get: Get) => Promise<unknown> } = {}): Promise<{ page: Page; id: string; name: string; get: Get }> {
-  const { id } = await bench.signInAs(context, name, { [area]: roles })
+async function at(bench: Bench, context: BrowserContext, area: string, path: string, roles: string[], { name = unique('Pia'), others = [], first }: { name?: string; /** Areas in which they have these roles too. */ others?: string[]; first?: (send: Send, get: Get) => Promise<unknown> } = {}): Promise<{ page: Page; id: string; name: string; get: Get }> {
+  const { id } = await bench.signInAs(context, name, Object.fromEntries([area, ...others].map((one) => [one, roles])))
   const get: Get = async (of) => {
     const answer = await context.request.get(`${bench.address}/api/v1/areas/${area}/${of}`)
     if (!answer.ok()) throw new Error(`${of}: ${answer.status()} ${await answer.text()}`)
@@ -178,6 +178,16 @@ async function atRules(bench: Bench, context: BrowserContext) {
   await page.goto(`${bench.address}/areas/${AREA}/overview`)
   const rules = async (): Promise<any> => (await page.request.get(`${bench.address}/api/v1/areas/${AREA}/organization-rules`)).json()
   return { page, rules, version: (await rules()).version?.number ?? null }
+}
+
+/** The page "People outside" with a design of its own (STP-3), for somebody who administers every area. */
+async function atDesigns(bench: Bench, context: BrowserContext, first?: (send: Send) => Promise<unknown>) {
+  await bench.tell('noDesign', {})
+  const name = unique('design')
+  const { areas } = await bench.tell('design', { name, title: name })
+  const { page, get } = await at(bench, context, AREA, 'outside', ['administrator'], { others: areas, ...(first && { first }) })
+  await settled(page)
+  return { page, name, designs: () => get('mail-designs') }
 }
 
 /** The page "Studio", for somebody who administers every area. What another administrator does is a request of their own. */
@@ -1034,6 +1044,24 @@ async function alertsOf(bench: Bench, context: BrowserContext, made?: 'made' | '
   return { ...opened, alert, one, changes, row, box: main(page).getByRole('region', { name: made ? 'More than 5 % of runs fail' : 'New alert', exact: true }) }
 }
 
+/** The reports of an area that go out by themselves. `made`: with one of its own that goes to a program. */
+async function reportsOf(bench: Bench, context: BrowserContext, made?: 'made') {
+  const report = unique('r').toLowerCase()
+  const opened = await at(bench, context, 'bezant', 'cost', ['administrator'], {
+    first: async (send) => {
+      if (!made) return
+      await send('POST', 'secrets', { name: report, value: `whsec_${btoa(report.repeat(4))}`, reason: 'For the handbook' })
+      await send('PUT', `settings/reports.${report}`, { value: { title: report, what: { time: 'last_month', by: 'agent' }, each: 'month', to: { by: 'webhook', address: `https://${report}.acme.test/use`, secret: { named: report } } }, replaces: null, reason: 'For the handbook' })
+    },
+  })
+  const { page, get } = opened
+  const card = main(page).getByRole('region', { name: 'Reports by themselves' })
+  await expect(card).toBeVisible()
+  await page.waitForTimeout(800)
+  const one = async (): Promise<any> => (await get('usage/planned')).reports.find((each: any) => each.report === report)
+  return { ...opened, report, card, one, row: page.locator(`[data-report="${report}"]`) }
+}
+
 /** A change of another administrator that waits, open on the page. */
 async function waitingChange(bench: Bench, context: BrowserContext) {
   const { id } = await bench.tell('person', { name: 'Walter', roles: { salon: ['administrator'] } })
@@ -1082,6 +1110,20 @@ async function caseTest(bench: Bench, context: BrowserContext, is: 'draft' | 'mi
   return { ...opened, area, run, id, revision, now, view: (): Promise<any> => opened.get(`case-tests/${id}`), button: (name: string) => () => main(opened.page).getByRole('button', { name, exact: true }) }
 }
 
+/** A round of judging that this person has asked for (EVA-4), over or, with `waits`, one for which the money of today is not enough. */
+async function roundOfJudging(bench: Bench, context: BrowserContext, { waits = false } = {}) {
+  const [area, name, id] = [waits ? 'serenade' : 'capriccio', unique('desk'), crypto.randomUUID()]
+  await bench.tell('service', { area, name, agents: { [name]: name } })
+  const { runs } = await bench.tell('judged', { area, runs: Array.from({ length: waits ? 5 : 1 }, () => ({ agent: name, number: unique('ticket') })) })
+  const opened = await at(bench, context, area, `quality/rounds/${id}`, ['operator'], { first: (send) => send('POST', 'quality/rounds', { id, runs, name, judges: [{ package: name, judge: waits ? 'polite' : 'short' }] }) })
+  const round = async (): Promise<any> => (await opened.get(`quality/rounds/${id}`)).round
+  await expect.poll(async () => { const { state, problem } = await round(); return waits ? problem : state }, { timeout: 20_000 }).toBe(waits ? 'no_money' : 'done')
+  await expect(main(opened.page).locator('[data-state]')).toHaveText(waits ? /, waits$/ : '1 judged')
+  await settled(opened.page)
+  const named = async (words: string): Promise<number> => (await opened.get(`quality/rounds?search=${encodeURIComponent(words)}`)).rounds.length
+  return { ...opened, name, round, named, press: (words: string) => () => main(opened.page).getByRole('button', { name: words, exact: true }) }
+}
+
 /** The page "New parts" of an area, with the chat on or off. `asked`: whether somebody waits for a second administrator to turn it on: this person, or another one. */
 async function partToTurn(bench: Bench, context: BrowserContext, { isOn = false, asked }: { isOn?: boolean; asked?: 'me' | 'another' } = {}) {
   const area = asked ? 'interlock' : 'marshalling'
@@ -1104,6 +1146,49 @@ async function partToTurn(bench: Bench, context: BrowserContext, { isOn = false,
 }
 
 export const BUTTONS: Record<string, PressedButton> = {
+  'runs that judges are to look at now': {
+    route: 'quality_rounds.start',
+    hears: /^The judges have begun\./,
+    async open(bench, context) {
+      const [area, name, words] = ['capriccio', unique('desk'), unique('Round')]
+      await bench.tell('service', { area, name, agents: { [name]: name } })
+      const { runs } = await bench.tell('judged', { area, runs: [{ agent: name, number: unique('ticket') }] })
+      const { page, get } = await at(bench, context, area, `quality/judge-runs?runs=${runs[0]}`, ['operator'])
+      await main(page).getByRole('switch', { name: 'Is short' }).click()
+      const written = (): Locator => main(page).getByLabel('Name of this round')
+      await written().fill(words)
+      return { page, written, words, button: () => main(page).getByRole('button', { name: 'Judge them' }), shows: () => expect(page.getByRole('heading', { level: 1, name: words })).toBeFocused(), count: async () => (await get(`quality/rounds?search=${encodeURIComponent(words)}`)).rounds.length }
+    },
+  },
+  'a round of judging that is stopped': {
+    route: 'quality_rounds.stop',
+    hears: /^It stops\./,
+    async open(bench, context) {
+      const { page, round, press } = await roundOfJudging(bench, context, { waits: true })
+      return { page, button: press('Stop'), shows: () => expect(main(page).locator('[data-state]')).toHaveText(/^Stopped after \d of 5$/), count: async () => ((await round()).state === 'stopped' ? 1 : 0) }
+    },
+  },
+  'the name of a round of judging': {
+    route: 'quality_rounds.change',
+    hears: /^It has its new name\./,
+    async open(bench, context) {
+      const { page, press, named } = await roundOfJudging(bench, context)
+      await press('Rename')().click()
+      const words = unique('Named')
+      const written = (): Locator => main(page).getByLabel('Name of this round')
+      await written().fill(words)
+      return { page, written, words, button: press('Save the name'), shows: () => expect(page.getByRole('heading', { level: 1, name: words })).toBeVisible(), count: () => named(words) }
+    },
+  },
+  'a round of judging that is deleted': {
+    route: 'quality_rounds.delete',
+    hears: /^“.+” is deleted\./,
+    async open(bench, context) {
+      const { page, press, named, name } = await roundOfJudging(bench, context)
+      await press('Delete')().click()
+      return { page, button: press('Delete this round'), shows: () => expect(page.getByRole('heading', { level: 1, name: 'Rounds of judging' })).toBeVisible(), count: async () => 1 - (await named(name)) }
+    },
+  },
   'a part of the area that goes on': {
     route: 'new_parts.turn',
     hears: /^“Chat” is on\./,
@@ -2481,6 +2566,49 @@ export const BUTTONS: Record<string, PressedButton> = {
       return { page, button: () => box.getByRole('button', { name: 'Send a test' }), shows: says(page, /^The test arrived/), count: async () => ((await bench.tell('saidAt', { host: `${alert}.acme.test` })).texts.length > 0 ? 1 : 0) }
     },
   },
+  'a report that goes out by itself': {
+    route: 'settings.set',
+    hears: /^The report is kept\. It goes out for the first time on /,
+    async open(bench, context) {
+      const { page, card, report, row, one } = await reportsOf(bench, context)
+      await card.getByRole('button', { name: 'Report: make a new one' }).click()
+      await card.getByLabel('Name', { exact: true }).fill(report)
+      const form = await inDialog(page, card.getByRole('button', { name: 'Keep', exact: true }), 'Reason, for the record', 'Keep it now')
+      return { page, ...form, shows: () => expect(row).toContainText('by email as Excel'), count: async () => ((await one()) ? 1 : 0) }
+    },
+  },
+  'a report that goes out by itself no longer': {
+    route: 'settings.back',
+    hears: /^The report is taken away\.$/,
+    async open(bench, context) {
+      const { page, card, report, row, one } = await reportsOf(bench, context, 'made')
+      await row.getByRole('button', { name: report }).click()
+      const form = await inDialog(page, card.getByRole('button', { name: 'Take the report away' }), 'Reason, for the record', 'Take it away now')
+      return { page, ...form, shows: () => expect(row).toHaveCount(0), count: async () => ((await one()) ? 0 : 1) }
+    },
+  },
+  'a report that is sent now': {
+    route: 'usage.send_planned',
+    isToldBySecond: true,
+    hears: /^The program has taken it: 200$/,
+    async open(bench, context) {
+      const { page, card, report, row } = await reportsOf(bench, context, 'made')
+      await row.getByRole('button', { name: report }).click()
+      return { page, button: () => card.getByRole('button', { name: 'Send it now' }), shows: says(page, /^The program has taken it/), count: async () => ((await bench.tell('saidAt', { host: `${report}.acme.test` })).texts.length > 0 ? 1 : 0) }
+    },
+  },
+  'a secret for a report': {
+    route: 'secrets.make',
+    hears: /^The secret is made\. /,
+    async open(bench, context) {
+      const { page, card, report, get } = await reportsOf(bench, context)
+      await card.getByRole('button', { name: 'Report: make a new one' }).click()
+      await card.getByRole('radio', { name: 'The address of a program' }).check()
+      const form = await inDialog(page, card.getByRole('button', { name: 'Make a new secret' }), 'Reason, for the record', 'Make it now')
+      await dialog(page).getByLabel('Its name').fill(report)
+      return { page, ...form, shows: () => expect(card.getByRole('region', { name: `The secret “${report}”` })).toContainText('whsec_'), count: async () => (await get('secret-choices')).secrets.filter((one: any) => one.name === report).length }
+    },
+  },
   'an alert that somebody takes': {
     route: 'alerts.take',
     hears: /^You look after it\./,
@@ -3419,6 +3547,59 @@ export const BUTTONS: Record<string, PressedButton> = {
       await dialog(page).getByRole('checkbox', { name: 'amounts' }).check()
       const form = await inDialog(page, null, 'Reason, for the record', 'Change it')
       return { page, ...form, shows: says(page, /^Allowed$/), count: async () => (await get('outside')).kinds?.kinds.length ?? 0 }
+    },
+  },
+  'the design of the emails of an area': {
+    route: 'mail_designs.choose',
+    hears: /^The emails of this area look like “.+” from now on\./,
+    async open(bench, context) {
+      const { page, name, designs } = await atDesigns(bench, context)
+      const form = await inDialog(page, main(page).getByRole('button', { name: `Use here: ${name}` }), 'Reason, for the record', 'Use it now')
+      return { page, ...form, shows: () => expect(main(page).getByRole('listitem').filter({ hasText: name })).toContainText('Used here'), count: async () => ((await designs()).choice?.design === name ? 1 : 0) }
+    },
+  },
+  'a page in front of the answer': {
+    route: 'mail_designs.allow_front',
+    hears: /^The page is allowed\./,
+    async open(bench, context) {
+      const { page, designs } = await atDesigns(bench, context)
+      const address = `https://${unique('front')}.test/answer`
+      await main(page).getByRole('button', { name: 'Allow a page' }).click()
+      await dialog(page).getByLabel('Address of the page').fill(address)
+      const form = await inDialog(page, null, 'Reason, for the record', 'Allow it')
+      return { page, ...form, shows: says(page, address), count: async () => (await designs()).fronts.filter((one: { address: string }) => one.address === address).length }
+    },
+  },
+  'a page in front of the answer that is allowed no more': {
+    route: 'mail_designs.forbid_front',
+    hears: /^The page is not allowed any more\./,
+    async open(bench, context) {
+      const address = `https://${unique('front')}.test/answer`
+      const { page, designs } = await atDesigns(bench, context, (send) => send('PUT', 'mail-designs/fronts', { address, reason: 'For the next test.' }))
+      const row = main(page).getByRole('listitem').filter({ hasText: address })
+      const form = await inDialog(page, row.getByRole('button', { name: 'Allow no more' }), 'Reason, for the record', 'Allow it no more')
+      return { page, ...form, shows: () => expect(row).toHaveCount(0), count: async () => ((await designs()).fronts.some((one: { address: string }) => one.address === address) ? 0 : 1) }
+    },
+  },
+  'a design for emails comes in as a file': {
+    route: 'mail_designs.take',
+    hears: /^The design is here\. Each area chooses for itself whether to use it\./,
+    async open(bench, context) {
+      const { page, designs } = await atDesigns(bench, context)
+      const name = unique('brought')
+      const carries = Buffer.from((await bench.tell('design', { name, title: name, isHere: false })).file, 'base64')
+      await main(page).getByLabel('Signed file of the design').setInputFiles({ name: 'design.json', mimeType: 'application/json', buffer: carries })
+      return { page, carries, button: () => main(page).getByRole('button', { name: 'Bring it in' }), shows: () => expect(main(page).getByRole('heading', { level: 3, name })).toBeVisible(), count: async () => (await designs()).designs.filter((one: { name: string }) => one.name === name).length }
+    },
+  },
+  'a design for emails is taken away': {
+    route: 'mail_designs.remove',
+    hears: /^“.+” is not here any more\./,
+    async open(bench, context) {
+      const { page, name, designs } = await atDesigns(bench, context)
+      const button = main(page).getByRole('button', { name: `Take away: ${name}` })
+      const form = await inDialog(page, button, 'Reason, for the record', 'Take it away')
+      return { page, ...form, shows: () => expect(button).toHaveCount(0), count: async () => ((await designs()).designs.some((one: { name: string }) => one.name === name) ? 0 : 1) }
     },
   },
   'an address that is called': {

@@ -238,6 +238,8 @@ function wholePaths(value: unknown, at: (path: string) => string): unknown {
 
 /** The roles of models that the agents and the steps of a package need. One that only stands in for another can stay empty: the same model would be away at the same time. */
 export const modelRoles = (pkg: Pick<AgentPackage, 'agents' | 'workflows' | 'judges'>): string[] => rolesAtWork(pkg)
+/** The model that says what a text is about, when the content rules of a package ask for that (docs/agents/only-these-topics.md#who-decides). No agent names it, so without this line it would be missing on this machine alone. */
+export const topicRoles = ({ manifest }: { manifest?: Pick<AgentPackage['manifest'], 'content_rules'> | undefined }): string[] => (manifest?.content_rules?.only_topics || (manifest?.content_rules?.topics?.length ?? 0) > 0 ? ['judge'] : [])
 
 /** The variable with the key of the workers. When it is there, they come from this machine to the Runtime of the tests. */
 export const WORKER_KEY = 'NEXGILE_DEV_WORKER_KEY'

@@ -2,7 +2,7 @@
 import { describe, expect, test } from 'bun:test'
 import { createHash } from 'node:crypto'
 import { DEV_LINKEDIN, linkedInPage, linkedInPerson, linkedInToken } from '../../../../../../../infra/dev/fake-apps.ts'
-import type { JsonObject } from '../../../../contracts/index.ts'
+import type { JsonObject, ToolCall } from '../../../../contracts/index.ts'
 import { madeUpWorld, MINUTE } from './world.ts'
 
 const [OURS, LAMPS, THEIRS] = [linkedInPage('fabrikam'), linkedInPage('outdoor'), linkedInPage('northwind')]
@@ -163,14 +163,14 @@ describe('LinkedIn', () => {
     test('what the own account has done, no program can see afterwards, so nobody asks the check of a package for it', () => {
       const comment = 'urn:li:comment:(urn:li:activity:1,2)'
       for (const [action, input] of [['write-post', { text: 'x' }], ['change-post', { post: 'urn:li:share:1', text: 'x' }], ['delete-post', { post: 'urn:li:share:1' }], ['answer-comment', { comment, text: 'x' }], ['delete-comment', { comment }]] as Array<[string, JsonObject]>) {
-        const { operation } = call(action, input)
+        const { operation } = call(action, input) as ToolCall
         expect([action, world.connector.leavesNoTrace!(operation, input), world.connector.leavesNoTrace!(operation, { ...input, page: OURS })]).toEqual([action, true, false])
         // the page can stand in the package, and then nobody gives it
         expect(world.connector.leavesNoTrace!({ ...operation, values: { page: OURS } }, input)).toBe(false)
         expect(world.connector.leavesNoTrace!({ ...operation, values: { page: '${input.whose}' } }, input)).toBe(true)
         expect(world.connector.leavesNoTrace!({ ...operation, values: { page: '${input.whose}' } }, { ...input, whose: OURS })).toBe(false)
       }
-      expect(world.connector.leavesNoTrace!(call('read-comments', {}).operation, {})).toBe(false)
+      expect(world.connector.leavesNoTrace!((call('read-comments', {}) as ToolCall).operation, {})).toBe(false)
     })
     test('the same post again is refused by LinkedIn itself', async () => {
       await done('write-post', { page: OURS, text: 'Once' })

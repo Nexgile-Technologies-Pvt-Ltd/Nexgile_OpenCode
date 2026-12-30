@@ -107,7 +107,7 @@ function Recovery({ org, project, client }: { org: CurrentOrg; project: SpecProj
         <ShellLink href={designTextPath(org.slug, project.key)} className="text-label-sm text-foreground/70 hover:text-accent">{t('specs.recovery.back')}</ShellLink>
       </nav>
       {!asksTree && <div className="flex min-w-0 flex-wrap items-end justify-between gap-3">
-        <p className="max-w-3xl min-w-0 flex-1 basis-72 text-label-sm text-muted-foreground">{t('specs.recovery.intro')}</p>
+        <p className="max-w-3xl min-w-0 flex-1 basis-72 text-label-sm text-muted-foreground">{t(treeOn ? 'specs.recovery.introTree' : 'specs.recovery.intro')}</p>
         {mayPlan && (
           <div className="flex min-w-0 flex-wrap gap-2">
             {checksOn && <SecondaryButton className="gap-2" onClick={() => setPlanning('check')} data-recovery-check=""><ListChecks aria-hidden="true" className="size-4 shrink-0" />{t('specs.recovery.check.button')}</SecondaryButton>}
@@ -120,7 +120,7 @@ function Recovery({ org, project, client }: { org: CurrentOrg; project: SpecProj
       {data && !data.enabled && !shown && <Boxed data-recovery-off="">{t('specs.recovery.off')}</Boxed>}
       {data && !shown && data.enabled && (
         <ProjectEmpty icon={Layers} data-recovery-none="">
-          <p className="max-w-xl text-label-sm text-muted-foreground">{t(mayPlan ? 'specs.recovery.empty' : 'specs.recovery.emptyReader')}</p>
+          <p className="max-w-xl text-label-sm text-muted-foreground">{t(!mayPlan ? 'specs.recovery.emptyReader' : treeOn ? 'specs.recovery.emptyTree' : 'specs.recovery.empty')}</p>
           {mayPlan && <PrimaryButton className="gap-2" onClick={() => setPlanning('write')} data-recovery-plan=""><Plus aria-hidden="true" className="size-4 shrink-0" />{t('specs.recovery.plan.first')}</PrimaryButton>}
         </ProjectEmpty>
       )}

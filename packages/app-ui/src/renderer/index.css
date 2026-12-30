@@ -15,6 +15,19 @@
 @source "../renderer/config/**/*.{ts,tsx,jsx}";
 @source "../../../../packages/ui/src/components/**/*.{ts,tsx,jsx}";
 @source "../../../../packages/ui/src/lib/**/*.{ts,tsx,jsx}";
+/* What no window shows: tests, the parts that the web app and the Console have in styles of their own, and parts that nothing uses. As
+   soon as one of them is used here, take it out of this list (`__tests__/left-out-styles.test.ts` says which) */
+@source not "../renderer/**/__tests__/**";
+@source not "../renderer/**/*.test.{ts,tsx}";
+@source not "../../../../packages/ui/src/**/__tests__/**";
+@source not "../../../../packages/ui/src/components/figures/**";
+@source not "../../../../packages/ui/src/components/tour/**";
+@source not "../renderer/components/files/FileViewer.tsx";
+@source not "../renderer/components/ui/avatar-group.tsx";
+@source not "../renderer/components/ui/badge.tsx";
+@source not "../renderer/components/ui/gradient-resize-handle.tsx";
+@source not "../renderer/components/ui/horizontal-resize-handle.tsx";
+@source not "../renderer/components/ui/resizable.tsx";
 
 /* Design tokens + shared base (packages/ui): the single source for colors, type, radii,
    elevation, motion and z-index. Also consumed by the viewer and marketing via @nexgile/ui/styles. */

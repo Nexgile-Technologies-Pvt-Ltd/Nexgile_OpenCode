@@ -39,7 +39,7 @@ export interface MadeCase {
   test: PackageTest
   /** The name of the group, for a case that no judge has looked at: is this mistake there again? The name holds nothing of a case. Null: the test itself says whether it is good. */
   mistake: string | null
-  /** The case itself did not come to a good end, such as after a no. So the end alone says nothing. */
+  /** The case itself did not come to a good end, such as after a no. So the end alone says nothing. When the bad end is what went wrong, it does. */
   mayFail: boolean
   /** The judges of `test` that are no files of the package. */
   judges: PackageJudge[]
@@ -110,7 +110,7 @@ export class CasesOfGroup {
     const orders = words?.hasOrder ? [text(madeSaid)] : []
     for (const one of [...(test.talk ? messages : [began]), ended]) if (await speaksToModel(this.options, { areaId, caseId }, one, signal)) orders.push(one)
     return {
-      id: row.id, kind: row.kind, test, mistake: judges.length > 0 ? null : group, mayFail: seen.runs[0].state !== 'done', judges: judges.filter(({ id }) => !Object.hasOwn(pkg.judges, id)), did: [...new Set(built.shape.expect.actions.map(({ action }) => action))],
+      id: row.id, kind: row.kind, test, mistake: judges.length > 0 ? null : group, mayFail: seen.runs[0].state !== 'done' && row.kind !== 'error', judges: judges.filter(({ id }) => !Object.hasOwn(pkg.judges, id)), did: [...new Set(built.shape.expect.actions.map(({ action }) => action))],
       said: words === null || orders.length > 0 ? null : text(madeSaid), order: orders.length === 0 ? null : orders.join('\n'), began, came: ended,
       values: made.state.pieces.map((piece) => piece.made),
     }
@@ -120,10 +120,10 @@ export class CasesOfGroup {
   private async judgesOf(pkg: AgentPackage, areaId: string, { runId, agent }: WrongCaseRow): Promise<PackageJudge[]> {
     const { rows, beside } = await this.options.store.inArea(areaId, async (tx) => ({ rows: await listJudgedRuns(tx, { runId: runId! }), beside: await listSaidBeside(tx, runId!) }), 'improve.judges')
     const isIts = (one: { agent: string }) => agent === null || one.agent === agent
-    // in a round a judge of a package has the name of the package before its own
+    // of the whole conversation, of one call, or in a round, where a judge of a package has the name of the package before its own
     const own = `judge:${pkg.manifest.name}/`
-    const inRounds = beside.filter((one) => one.round !== null && isIts(one) && !(one.judge.startsWith('judge:') && !one.judge.startsWith(own))).map((one) => ({ ...one, judge: one.judge.replace(own, 'judge:') }))
-    const low = [...rows.filter((one) => one.isLow && isIts(one)).flatMap(({ scores }) => scores), ...inRounds].filter(({ result, goodFrom }) => result !== null && result < goodFrom)
+    const others = beside.filter((one) => isIts(one) && (one.round === null || !one.judge.startsWith('judge:') || one.judge.startsWith(own))).map((one) => ({ ...one, judge: one.round === null ? one.judge : one.judge.replace(own, 'judge:') }))
+    const low = [...rows.filter((one) => one.isLow && isIts(one)).flatMap(({ scores }) => scores), ...others].filter(({ result, goodFrom }) => result !== null && result < goodFrom)
     return [...new Set(low.map(({ judge }) => judge))].flatMap((judge) => {
       const [, ready, version] = /^ready:(.+)@(\d+)$/.exec(judge) ?? []
       const file = fileOfJudge(pkg, (ready === undefined ? { judge: judge.replace(/^judge:/, '') } : { ready, version: Number(version) }) as JudgeOfSetting)

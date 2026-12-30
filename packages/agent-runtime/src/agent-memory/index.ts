@@ -6,6 +6,8 @@ export { type MemoryPeople, type OwnDeed, type OwnEntry, OwnMemory, type OwnPers
 export { type OwnFileEntry, ownAsMarkdown } from './own-file.ts'
 export { type ProposalAnswer, type ProposalDeed, ProposalDesk, type ShownProposal } from './proposal-desk.ts'
 export { type FoundFact, joined, type KnownBefore, MOST_WAITING, PROPOSAL_WAITS_MS, type ProposedAs, type ProposeFacts } from './propose.ts'
+export { ENTRY_KINDS, type MemoryRules, type OwnerKind, ownerKinds, USUAL_OWNERS } from './owners.ts'
+export * from './programs.ts'
 export { MemoryReader, type MemoryReaderParts } from './reader.ts'
 export { type FoundEntry, type MemoryFound, MemorySearch, type MemorySearchParts, type OnlyWords } from './search.ts'
 export * from './service/index.ts'

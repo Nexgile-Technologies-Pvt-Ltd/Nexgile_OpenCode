@@ -121,6 +121,15 @@
   white-space: nowrap;
 }
 
+/* the name of the page gives way to the number, which tells the places apart */
+.connections-box-place {
+  display: flex;
+  white-space: pre;
+
+  & > :first-child { overflow: hidden; text-overflow: ellipsis; }
+  & > :last-child { flex: none; }
+}
+
 .connections-list {
   display: flex;
   flex-direction: column;

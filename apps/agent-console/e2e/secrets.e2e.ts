@@ -480,9 +480,33 @@ test('a thousand secrets of the settings file: pages of fifty, a search, everyth
   const facts = region(page, 'About “Key 0777”')
   await expect(facts).toContainText('The settings file names it, so what stands here is changed there.')
   await expect(facts.getByRole('button', { name: /Change|Delete/ })).toHaveCount(0)
+  await expect(facts).toContainText('Calls that need this secret do not leave: The variable "NOBODYS_PASSWORD" is not set.')
   await looksRight(page)
   await go('secrets')
   await looksRight(page)
+})
+
+test('while the key service of the company does not answer, the page says until when the value goes on that was read last', async ({ context, bench }) => {
+  const { page, go } = await open(bench, context, 'keyring')
+  // the Runtime of these tests has no key service, so its answer gets what one would say
+  let outside: object | null = null
+  await page.route(/\/api\/v1\/.*\/secrets\/key-778(\?|$)/, async (route) => {
+    const answer = await route.fetch()
+    await route.fulfill({ response: answer, json: { ...(await answer.json()), place: { kind: 'vault', reference: 'secret/data/finance/a-very-long-name-of-a-place-in-a-key-service/with-more-parts#key' }, outside } })
+  })
+  const facts = region(page, 'About “Key 0778”')
+  const nothing = { readAt: null, until: null, message: null }
+  const says = async (now: typeof outside, words: string) => {
+    outside = now
+    await go('secrets/key-778')
+    await expect(facts).toContainText(words)
+  }
+  await says({ ...nothing, state: 'held', readAt: '2027-02-04T09:00:00.000Z', until: '2027-02-04T09:15:00.000Z' }, 'Vault does not answer. The value that was read on 4 February 2027 at 18:00 goes on until 4 February 2027 at 18:15. After that, calls that need this secret do not leave until Vault answers again.')
+  await looksRight(page)
+  await says({ ...nothing, state: 'away' }, 'Vault does not answer, and the Runtime has no value of it that is new enough. Calls that need this secret do not leave until it answers again.')
+  await expectAccessible(page)
+  await says({ ...nothing, state: 'answers' }, 'Vault')
+  await expect(facts).not.toContainText(/does not answer|do not leave/)
 })
 
 test('in German, and with the longest names in any writing: nothing is cut off, and no name is taken for a part of the page', async ({ browser, bench }) => {

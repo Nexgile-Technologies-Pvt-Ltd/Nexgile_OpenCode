@@ -4,9 +4,11 @@ import { z } from 'zod'
 import { getPerson, listAreaEvents, setGroupRoles, takeEveryRole } from '@nexgile/agent-runtime/store'
 import { verifyArea } from '@nexgile/agent-runtime/record'
 import { route } from '../http/routes.ts'
+import { AREA_FEATURES } from '../features.ts'
 import type { Program } from '../program.ts'
 import { yearAfter } from '../routes/access-keys.ts'
 import { ROUTES } from '../routes/index.ts'
+import { ALL_ON } from './all-parts.ts'
 import { addKey, addPerson, call, NOBODY, type TestCaller } from './callers.ts'
 import { createInstallation, type TestInstallation } from './test-program.ts'
 
@@ -21,6 +23,9 @@ const TEST_ROUTES = [
   route({ id: 'test.breaks', method: 'GET', path: '/api/v1/areas/:area/breaks', who: { kind: 'roles', roles: ['operator'] }, summary: 'Breaks', answer: z.object({ n: z.number() }), handle: () => Promise.reject(new Error('hidden-word')) }),
   route({ id: 'test.wrong', method: 'GET', path: '/api/v1/areas/:area/wrong', who: { kind: 'roles', roles: ['operator'] }, summary: 'Answers something else', answer: z.object({ n: z.number() }), handle: async () => ({ n: 'hidden-word' as unknown as number }) }),
 ]
+
+/** What an area says of its parts: nothing while it has none. */
+const PARTS = ALL_ON ? { features: AREA_FEATURES } : {}
 
 beforeAll(async () => {
   t = await createInstallation()
@@ -41,7 +46,7 @@ describe('access keys', () => {
     const { id, key } = made.body as { id: string; key: string }
     expect(key).toMatch(/^nxr_[A-Za-z0-9_-]{43}$/)
     const program2: TestCaller = { id, headers: { authorization: `Bearer ${key}` } }
-    expect((await call(program, program2, 'GET', '/api/v1/me')).body).toEqual({ kind: 'access_key', id, name: 'Nächtlicher Import 夜', email: null, areas: [{ id: 'finance', name: 'Finance', roles: ['auditor'], sees: { starts: true, runs: true } }], version: '0.0.0', development: false })
+    expect((await call(program, program2, 'GET', '/api/v1/me')).body).toEqual({ kind: 'access_key', id, name: 'Nächtlicher Import 夜', email: null, areas: [{ id: 'finance', name: 'Finance', roles: ['auditor'], ...PARTS, sees: { starts: true, runs: true } }], version: '0.0.0', development: false })
 
     const listed = (await call(program, admin, 'GET', path)).body.keys.find((k: { id: string }) => k.id === id)
     expect(listed).toMatchObject({ name: 'Nächtlicher Import 夜', start: key.slice(0, 10), role: 'auditor', createdBy: admin.id, createdByName: 'Ada', revokedAt: null, lastUsedAt: expect.any(String) })
@@ -103,7 +108,7 @@ describe('people and roles', () => {
     expect(found.body).toEqual({ people: [{ id: bo.id, name: 'Bo', email: `${bo.id}@acme.test`, lastSeenAt: expect.any(String) }] })
     expect((await call(program, bo, 'GET', '/api/v1/areas/finance')).status).toBe(404)
     for (const name of ['auditor', 'finance-lead', 'auditor']) expect((await call(program, admin, 'PUT', role(bo.id, name))).status).toBe(204)
-    expect((await call(program, bo, 'GET', '/api/v1/me')).body.areas).toEqual([{ id: 'finance', name: 'Finance', roles: ['auditor', 'finance-lead'], sees: { starts: true, runs: true } }])
+    expect((await call(program, bo, 'GET', '/api/v1/me')).body.areas).toEqual([{ id: 'finance', name: 'Finance', roles: ['auditor', 'finance-lead'], ...PARTS, sees: { starts: true, runs: true } }])
     expect((await call(program, bo, 'GET', '/api/v1/areas/finance/people?role=finance-lead')).body).toEqual({ people: [{ id: bo.id, name: 'Bo', email: `${bo.id}@acme.test`, lastSeenAt: expect.any(String), roles: ['auditor', 'finance-lead'].map((role) => ({ role, source: 'hand', since: expect.any(String), givenBy: { id: admin.id, name: expect.any(String) }, reason: null, through: null })) }], more: false, next: null })
     expect((await call(program, admin, 'DELETE', role(bo.id, 'auditor'))).body).toEqual({ staysThroughSettings: false })
     expect((await call(program, bo, 'GET', '/api/v1/areas/finance/people')).status).toBe(403)

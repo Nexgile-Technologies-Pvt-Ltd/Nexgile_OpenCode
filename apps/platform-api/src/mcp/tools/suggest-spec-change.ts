@@ -86,8 +86,8 @@ async function suggest(deps: McpToolDeps, given: SpecsMcpToolInput<'suggest_spec
     throw new McpToolFailure('invalid_input', 'quote: the _Requirements:_ and _Depends:_ lines of a task are its fields and no text, so no suggestion can add or change one. Nothing was suggested. Say in your answer which task has to say what, so that a person writes it into the document. When you propose the work items of these tasks, name there what each one waits for.')
   const where = await inOrg(deps, ctx, found.org, 'suggest_spec_change', async (tx) => {
     await authorizeAction(deps, tx, ctx.actor, 'document.suggest', { projectId: found.hit.projectId, documentId: found.hit.id })
-    const rows = await tx.named('mcp.document_link')<{ projectKey: string; specSlug: string | null; name: string | null; title: string; sizeBytes: number }>`
-      select d.title, p.key as "projectKey", s.slug as "specSlug", case when d.spec_id is null or d.kind = 'contract' then d.name end as "name", d.size_bytes::int as "sizeBytes"
+    const rows = await tx.named('mcp.document_link')<{ projectKey: string; specSlug: string | null; specTitle: string | null; name: string | null; title: string; sizeBytes: number }>`
+      select d.title, p.key as "projectKey", s.slug as "specSlug", s.title as "specTitle", case when d.spec_id is null or d.kind = 'contract' then d.name end as "name", d.size_bytes::int as "sizeBytes"
       from spec_documents d join spec_projects p on p.id = d.project_id and p.org_id = d.org_id left join specs s on s.id = d.spec_id and s.org_id = d.org_id
       where d.org_id = ${tx.orgId} and d.id = ${found.hit.id}`
     return rows[0] ?? null
@@ -170,9 +170,11 @@ async function suggest(deps: McpToolDeps, given: SpecsMcpToolInput<'suggest_spec
         })
   // TIM-1: what an answer writes into a page that exists is counted for its person and for its next part
   const turn = agentTurnOf(ctx)
+  // each spec has a document "Requirements": the page is known by the name of its spec
+  const pageTitle = where.specTitle === null ? where.title : kind === 'requirements' || kind === 'bugfix' ? where.specTitle : `${where.specTitle}: ${where.title}`
   const page =
     turn && input.text !== undefined && kind !== 'knowledge' && fullDepthOn(deps.app.flags, found.org.id, ctx.principal.userId)
-      ? await inOrg(deps, ctx, found.org, 'suggest_spec_change', (tx) => notePiece(tx, turn, { page: { documentId: found.hit.id }, title: where.title, kind, text: input.text!, whole: false, outline: input.outline }))
+      ? await inOrg(deps, ctx, found.org, 'suggest_spec_change', (tx) => notePiece(tx, turn, { page: { documentId: found.hit.id }, title: pageTitle, kind, text: input.text!, whole: false, outline: input.outline }))
       : null
   const left = page ? leftNote(titlesLeft(page)) : ''
   const urlOf = (id: string) => `${documentUrl(deps, found.org.slug, where.projectKey, where.specSlug, found.hit.kind, found.hit.id, where.name)}?suggestion=${id}`

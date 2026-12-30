@@ -45,6 +45,7 @@ alerts.told GET /api/v1/areas/{area}/told-alerts
 alerts.told_one GET /api/v1/areas/{area}/told-alerts/{id}
 usage.get GET /api/v1/areas/{area}/usage
 usage.report GET /api/v1/areas/{area}/usage/report
+usage.planned GET /api/v1/areas/{area}/usage/planned
 quality.list GET /api/v1/areas/{area}/quality
 quality.days GET /api/v1/areas/{area}/quality/days
 quality.runs GET /api/v1/areas/{area}/quality/runs
@@ -173,6 +174,12 @@ memory.find GET /api/v1/areas/{area}/memory-found
 memory.get GET /api/v1/areas/{area}/memory/{memory}
 memory.growth GET /api/v1/areas/{area}/memory-growth
 memory.unused GET /api/v1/areas/{area}/memory-unused
+memory_entries.put POST /api/v1/areas/{area}/memory-entries
+memory_entries.list GET /api/v1/areas/{area}/memory-entries
+memory_entries.find GET /api/v1/areas/{area}/memory-entries-found
+memory_entries.get GET /api/v1/areas/{area}/memory-entries/{entry}
+memory_entries.change PUT /api/v1/areas/{area}/memory-entries/{entry}
+memory_entries.delete DELETE /api/v1/areas/{area}/memory-entries/{entry}
 memory.proposals GET /api/v1/areas/{area}/memory-proposals
 memory.service GET /api/v1/areas/{area}/memory-service
 memory.service_differences GET /api/v1/areas/{area}/memory-service-differences
@@ -258,6 +265,8 @@ models.times GET /api/v1/areas/{area}/models/times
 runs.decision GET /api/v1/areas/{area}/runs/{run}/decision
 runs.decision_page GET /api/v1/areas/{area}/runs/{run}/decision/page
 outside_rules.get GET /api/v1/areas/{area}/outside
+mail_designs.get GET /api/v1/areas/{area}/mail-designs
+mail_designs.shown GET /api/v1/areas/{area}/mail-designs/{design}/shown
 webhooks.list GET /api/v1/areas/{area}/webhooks
 webhook_calls.list GET /api/v1/areas/{area}/webhook-calls
 libraries.get GET /api/v1/areas/{area}/libraries

@@ -45,12 +45,14 @@ import { knowledgeSourceRoutes } from './knowledge-sources.ts'
 import { keptValueRoutes } from './kept-values.ts'
 import { libraryRoutes } from './libraries.ts'
 import { memoryRoutes } from './memory.ts'
+import { memoryEntryRoutes } from './memory-entries.ts'
 import { memoryProposalRoutes } from './memory-proposals.ts'
 import { memoryServiceRoutes } from './memory-services.ts'
 import { modelConnectionRoutes } from './model-connections.ts'
 import { modelRoutes } from './models.ts'
 import { newPartRoutes } from './new-parts.ts'
 import { myConnectionRoutes } from './my-connections.ts'
+import { mailDesignRoutes } from './mail-designs.ts'
 import { outsideRoutes } from './outside.ts'
 import { pageRoutes } from './pages.ts'
 import { peopleRoutes } from './people.ts'
@@ -87,6 +89,7 @@ import { troubleRoutes } from './troubles.ts'
 import { timeRoutes } from './times.ts'
 import { toursRoutes } from './tours.ts'
 import { usageRoutes } from './usage.ts'
+import { usePlannedRoutes } from './use-planned.ts'
 import { useReportRoutes } from './use-report.ts'
 import { workRoutes } from './work.ts'
 import { workerRoutes } from './worker.ts'
@@ -117,6 +120,7 @@ export const ROUTES: readonly Route[] = [
   ...alertRoutes,
   ...usageRoutes,
   ...useReportRoutes,
+  ...usePlannedRoutes,
   ...qualityRoutes,
   ...qualityRoundRoutes,
   ...caseTestRoutes,
@@ -143,6 +147,7 @@ export const ROUTES: readonly Route[] = [
   ...knowledgeFactRoutes,
   ...knowledgeSourceRoutes,
   ...memoryRoutes,
+  ...memoryEntryRoutes,
   ...memoryProposalRoutes,
   ...memoryServiceRoutes,
   ...keptValueRoutes,
@@ -176,6 +181,7 @@ export const ROUTES: readonly Route[] = [
   ...decisionRoutes,
   ...inboxRoutes,
   ...outsideRoutes,
+  ...mailDesignRoutes,
   ...programRoutes,
   ...libraryRoutes,
   ...telemetryRoutes,

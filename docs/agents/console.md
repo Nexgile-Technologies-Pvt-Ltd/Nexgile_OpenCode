@@ -517,7 +517,7 @@ The page **Models** (`areas/<area>/models`) is there when the area has the part 
 
 ## Quality
 
-The page **Quality** (`areas/<area>/quality`) is there when the area has the part [`quality`](quality.md). Administrators, operators, builders and auditors see [how good the real work of each agent is](quality.md#the-page-quality), day by day, with the releases and the work that a judge did not find good. Runs, answers, whole conversations and calls of tools have a tab each, and the tab of the calls sets the tools side by side. **What is judged** (`quality/judged`) says whose work it is, by which judges and for how much money. With the part `settings`, administrators change it there, each time with a reason. More than twelve agents have a search. **Tests from real cases** (`quality/tests`) lists every [test that was made of a case](case-tests.md#in-the-console), for operators and auditors, 50 at a time and with a search.
+The page **Quality** (`areas/<area>/quality`) is there when the area has the part [`quality`](quality.md). Administrators, operators, builders and auditors see [how good the real work of each agent is](quality.md#the-page-quality), day by day, with the releases and the work that a judge did not find good. Runs, answers, whole conversations and calls of tools have a tab each, and the tab of the calls sets the tools side by side. **What is judged** (`quality/judged`) says whose work it is, by which judges and for how much money. With the part `settings`, administrators change it there, each time with a reason. More than twelve agents have a search. **Judge these runs** in the list of the runs leads to `quality/judge-runs`, where somebody has [the runs that they chose](quality.md#judge-the-runs-that-you-choose) judged at once. `quality/rounds` lists all of these rounds, 50 at a time and with a search, and `quality/rounds/<round>` is one of them. **Tests from real cases** (`quality/tests`) lists every [test that was made of a case](case-tests.md#in-the-console), for operators and auditors, 50 at a time and with a search.
 
 ## Channels
 
@@ -543,9 +543,9 @@ The page **For programs** (`areas/<area>/programs`) is there when the area has t
 
 ## People outside
 
-The page **People outside** (`areas/<area>/outside`) is there when the area has the part [`flows`](outside-answers.md). Administrators, operators and auditors see at which domains people without an account may be asked, by which packages, who allowed it, when and why, and which kinds of values an email may say. Administrators change both, each time with a reason. More than ten domains have a search. What is asked at the moment stands with its question or its approval in the [Inbox](#inbox).
+The page **People outside** (`areas/<area>/outside`) is there when the area has the part [`flows`](outside-answers.md). Administrators, operators and auditors see at which domains people without an account may be asked, by which packages, who allowed it, when and why, and which kinds of values an email may say. Administrators change both, each time with a reason. More than ten domains have a search. The block **Design of emails** shows the [designs](mail-designs.md) of the organisation: which one the area uses, how an email looks in it, and which pages of the organisation may stand in front of ours. What is asked at the moment stands with its question or its approval in the [Inbox](#inbox).
 
-The page behind the link of an email (`answer/<area>`) is for whoever is asked. It belongs to the Console and has nothing of it: no menu, no sign-in, and no way to another page.
+The page behind the link of an email (`answer/<area>`) is for whoever is asked. It belongs to the Console and has nothing of it: no menu, no sign-in, and no way to another page. It has the design of the email.
 
 ## Alerts
 

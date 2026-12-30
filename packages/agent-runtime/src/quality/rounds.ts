@@ -74,7 +74,7 @@ export interface JudgeToChoose extends JudgeOfWork {
   model: string | null
   /** Why nobody can choose it: there is no model for its role, or nobody has set a price for it. */
   problem: 'no_judge' | 'no_price' | null
-  /** For all of the work at which it looks. Null: nobody knows it. */
+  /** For all of the work at which it looks. Null: nobody can say it. */
   usd: number | null
   ms: number
   works: number
@@ -140,8 +140,8 @@ export class RoundDesk {
       found: chosen.found, able: chosen.able - (before - after), leftOut, works, agents, money: { limit: moneyOf(areaId), spent },
       judges: await Promise.all(judges.map(async (judge): Promise<JudgeToChoose> => {
         const model = judge.role === null ? null : modelOf(areaId, judge.role)
-        const expected = await expectedOf(judge, costs, signal)
-        return { ...judge, ...expected, model, problem: judge.role === null ? null : model === null ? 'no_judge' : expected.usd === null ? 'no_price' : null }
+        const { hasPrice, ...expected } = await expectedOf(judge, costs, signal)
+        return { ...judge, ...expected, model, problem: judge.role === null ? null : model === null ? 'no_judge' : hasPrice ? null : 'no_price' }
       })),
     }
   }
@@ -152,11 +152,11 @@ export class RoundDesk {
     const chosen = Array.from({ length: SAMPLES }, (_, place) => groups.flatMap((its) => its[place] ?? [])).flat().slice(0, Math.max(SAMPLES, groups.length))
     return (await Promise.all(chosen.map(async (work) => {
       const pkg = await this.options.releases.load(areaId, work.releaseDigest)
-      const seen = pkg && (await workOfAgent(pkg, { ...work, event: null }, areaId, this.options, signal).catch((error: unknown) => {
+      if (!pkg) return []
+      return workOfAgent(pkg, { ...work, event: null }, areaId, this.options, signal).then((seen) => [{ work, pkg, seen }], (error: unknown) => {
         if (signal.aborted) throw error
-        return null
-      }))
-      return pkg && seen ? [{ work, pkg, seen }] : []
+        return []
+      })
     }))).flat()
   }
 
@@ -177,10 +177,10 @@ export class RoundDesk {
       const { severity: _, ...judge } = found.judge
       its.push({ ...found, judge: { ...judge, ...(asked.severity && { severity: asked.severity }) } })
     }
-    const usd = its.reduce((sum, one) => sum + one.usd!, 0)
+    const usd = its.some((one) => one.usd === null) ? null : its.reduce((sum, one) => sum + one.usd!, 0)
     const round = await store.inArea(areaId, async (tx) => {
       const isNew = await addRound(tx, {
-        id, name, maker, chosen, askedAt: clock.now(), found: look.found, leftOut: look.leftOut, works: look.works, expectedUsd: usd.toFixed(6), expectedMs: its.reduce((sum, one) => sum + one.ms, 0) / ROUND_AT_ONCE,
+        id, name, maker, chosen, askedAt: clock.now(), found: look.found, leftOut: look.leftOut, works: look.works, expectedUsd: usd === null ? null : usd.toFixed(6), expectedMs: its.reduce((sum, one) => sum + one.ms, 0) / ROUND_AT_ONCE,
         judges: its.map(({ key, judge, title, scale }): NewRoundJudge => ({ judge: key, asked: { ...judge }, title, least: scale.least, most: scale.most, goodFrom: scale.goodFrom })),
       })
       if (isNew) await addAreaEvent(tx, clock, { type: 'quality.round_started', v: 1, actor: maker, details: { round: id, runs: new Set(look.works.map(({ runId }) => runId)).size, found: look.found, judges: its.map(({ key }) => key) } })

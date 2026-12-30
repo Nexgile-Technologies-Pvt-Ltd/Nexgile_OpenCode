@@ -4,7 +4,7 @@
  * what to do next comes out, so that a run goes on after any stop from what is stored.
  */
 import type { RecoveryTreeRead } from '@nexgile/platform-client'
-import { comparedFeatures, comparedTogether, faultyNames, heldApart, nameFault, oneSided, plainName, type FaultyName, type ComparedFeature, type HeldApart, type OneSided, type TreeAnswer, type TreeFinding, type TreePage, withDiffers } from '@nexgile/spec-model/product-reading'
+import { comparedFeatures, comparedTogether, faultyNames, heldApart, oneSided, plainName, type FaultyName, type ComparedFeature, type HeldApart, type OneSided, type TreeAnswer, type TreeFinding, type TreePage, withDiffers } from '@nexgile/spec-model/product-reading'
 import type { ReadingRow } from './reading-store.ts'
 import { findingsOf, finishedTree, folderNames, withoutPlace, type ReadPart } from './tree-findings.ts'
 import { placeFiles, type FoundThing, type PlacedLeftOut, type PlacedTree } from './tree-places.ts'
@@ -150,10 +150,4 @@ export function keyedPages(now: ReadonlyArray<{ id: string; name: string; places
   const known = new Map(before.map((p) => [p.id, p.key]))
   let last = Math.max(0, ...before.map((p) => Number(p.key.slice(1))))
   return now.map((p) => ({ ...p, key: known.get(p.id) ?? `P${++last}` }))
-}
-
-/** For a test and a log: whether a name of the tree would be asked about again. */
-export const isPlainFault = (name: string, folders: ReadonlySet<string>): boolean => {
-  const fault = nameFault(name, folders)
-  return fault !== null && fault !== 'layer'
 }

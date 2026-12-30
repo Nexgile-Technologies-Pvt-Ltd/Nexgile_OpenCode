@@ -5,6 +5,8 @@
  * - `promises`: each in one sentence with its words, which are looked for in the file or the ticket with the rights of the person who
  *   started the run, as the words of a source are. Words that are not there refuse the call, and so does a place that promises nothing: a
  *   draft, an open ticket, and what was replaced, withdrawn, dropped or does not hold today.
+ * - `flags` (SOU-2): what the answer after the areas finds when it lays the texts beside the pages of the run (specs/recovery/compare.ts): each
+ *   goes to the proposed page that it names, at its line. Those that hold are kept, and the others are named with the reason.
  * - `inCode`: what the code does after all. An area sees its own code only, so the answer after the areas looks for each promise in all of it.
  *
  * No other answer lists it (mcp/agent-turn.ts). It changes nothing of the project: the list is read by people on the page of the run, each
@@ -20,6 +22,7 @@ import { McpToolFailure } from '../errors.ts'
 import { refuseSecrets } from './create-knowledge-note.ts'
 import { defineSpecsTool } from './define.ts'
 import { inOrg, requireScope } from './lookup.ts'
+import { pageFlags } from './page-flags.ts'
 import { turnPlace } from './propose.ts'
 
 /** Refused promises that the message names. */
@@ -31,10 +34,12 @@ export const noteOnlyOnPaperTool = defineSpecsTool('note_only_on_paper', async (
   const work = turn.recovery
   if (!work?.withSources) throw new McpToolFailure('forbidden', NO_PAPER)
   const promises = input.promises ?? []
+  // looked up before the transaction, and written after the promises held: a call that is refused for these leaves nothing
+  const flags = input.flags ? await pageFlags(deps, ctx, { org, projectId, runId: work.runId, messageId: turn.messageId, isLast: work.kind === 'sources' }, input.flags) : null
   for (const p of promises) refuseSecrets(p.says)
   const by = { runId: work.runId, areaId: work.area?.id ?? null, messageId: turn.messageId }
   const at = new Date(deps.app.now())
-  const result = await inOrg(deps, ctx, org, 'note_only_on_paper', async (tx) => {
+  const outcome = await inOrg(deps, ctx, org, 'note_only_on_paper', async (tx) => {
     const { checked, refused } = await checkNamedSources(tx, { userId: ctx.principal.userId }, projectId, promises.map(({ says, ...where }) => ({ ...where, anchor: says })))
     const why = new Map(refused.map((r) => [r.index, problemText(r)]))
     const files = await toldOfFiles(tx, checked.flatMap((c) => (c?.fileId ? [c.fileId] : [])))
@@ -65,12 +70,15 @@ export const noteOnlyOnPaperTool = defineSpecsTool('note_only_on_paper', async (
     }
     const { kept: noted, known } = await keepPromises(tx, by, kept, at)
     const inCode = await promisesFound(tx, work.runId, (input.inCode ?? []).map((c) => c.promise), at)
-    return { noted: noted.length, known, inCode, onPaper: (await readPromises(tx, work.runId, { open: true })).length }
+    const flagged = flags ? await flags.keep(tx, at) : null
+    return { counts: { noted: noted.length, known, inCode, onPaper: (await readPromises(tx, work.runId, { open: true })).length, ...(flagged ? { flagged: flagged.added } : {}) }, flagged }
   })
+  const { counts: result, flagged } = outcome
   const said = [
     ...(result.noted > 0 ? [`Noted ${result.noted === 1 ? 'one promise' : `${result.noted} promises`}.`] : []),
     ...(result.known > 0 ? [`${result.known === 1 ? 'One was' : `${result.known} were`} noted already.`] : []),
     ...(input.inCode ? [result.inCode > 0 ? `${result.inCode === 1 ? 'One is' : `${result.inCode} are`} not only on paper any more.` : 'None of the ids in inCode is a promise of this run that is still open.'] : []),
   ]
-  return { result, text: `${said.join(' ')} The run has ${result.onPaper} on its list "Only on paper".` }
+  const list = `The run has ${result.onPaper} on its list "Only on paper".`
+  return { result, text: [...said, ...(promises.length > 0 || input.inCode ? [list] : []), ...(flagged ? [flagged.text] : [])].join(' ') }
 })

@@ -341,16 +341,26 @@ describe('activate', () => {
     const [on, rules] = [releasesWith([key.trust], { features: (id) => (id === area ? ['flows'] : []) }), new OutsideRules({ store: t.store, clock })]
     const asks = async (from = on) => (await from.missing(area, release.digest))!.asks
     const allow = async (domain: string, packages: string[] | null) => expect(await rules.allowDomain(area, { domain, packages, seen: null, reason: 'Our auditor', actor: MIA })).toBe('done')
-    expect(await asks(releases)).toEqual({ isOff: true, kinds: [], domains: [], hasNoDomain: false })
-    expect(await asks()).toEqual({ isOff: false, kinds: ['amount'], domains: ['auditor.test'], hasNoDomain: true })
+    expect(await asks(releases)).toEqual({ isOff: true, kinds: [], domains: [], hasNoDomain: false, designs: [] })
+    expect(await asks()).toEqual({ isOff: false, kinds: ['amount'], domains: ['auditor.test'], hasNoDomain: true, designs: [] })
     await allow('partner.test', null)
     // a domain for another package is none for this one
     await allow('auditor.test', ['refund'])
-    expect(await asks()).toEqual({ isOff: false, kinds: ['amount'], domains: ['auditor.test'], hasNoDomain: false })
+    expect(await asks()).toEqual({ isOff: false, kinds: ['amount'], domains: ['auditor.test'], hasNoDomain: false, designs: [] })
     await rules.allowKinds(area, { kinds: ['amount'], seen: null, reason: 'Our auditor', actor: MIA })
     const [seen] = (await rules.look(area)).domains
     expect(await rules.allowDomain(area, { domain: 'auditor.test', packages: ['refund', 'offer'], seen: seen!.addedAt, reason: 'Our auditor', actor: MIA })).toBe('done')
     expect(await asks()).toBeNull()
+    // it names a design of the organisation that is not here: its emails have the one of the area
+    const files = exampleFiles('offer')
+    const flow = new TextDecoder().decode(files.get('workflows/offer.yaml')!)
+    files.set('workflows/offer.yaml', new TextEncoder().encode(flow.replace('    mail:\n', '    mail:\n      design: suppliers\n')))
+    const named = await installed(await testRelease(key, { files, version: '9.0.0' }))
+    const wants = async () => (await on.missing(area, named.release.digest))!.asks
+    expect(await wants()).toEqual({ isOff: false, kinds: [], domains: [], hasNoDomain: false, designs: ['suppliers'] })
+    await sql`insert into mail_designs (name, number, title, digest, file, by_id, at) values ('suppliers', 1, 'Suppliers', ${'0'.repeat(64)}, ${Buffer.from('x')}, 'studio', now())`
+    expect(await wants()).toBeNull()
+    await sql`delete from mail_designs`
     // a package without them needs nothing
     expect((await on.missing(area, (await installed(await testRelease(key))).release.digest))!.asks).toBeNull()
   })

@@ -91,7 +91,8 @@ export function withPiece(pages: readonly StoredPage[], piece: WrittenPiece): St
   const at = pages.findIndex((p) => p.key === key || (proposalId !== null && (p.proposalId === proposalId || (replaced !== undefined && p.proposalId === replaced))))
   const known = at < 0 ? null : pages[at]!
   const planned = cut(piece.outline ?? known?.planned ?? [])
-  const { unit, titles: counts, parts } = writtenTitles(piece.text, piece.kind, planned)
+  // the words that go into a feature's page come without the heading "Requirements" that they go under
+  const { unit, titles: counts, parts } = writtenTitles(piece.text, piece.kind === 'feature' && !piece.whole ? 'requirements' : piece.kind, planned)
   const titles = [...counts, ...parts]
   // of a page that exists only what this answer suggested is seen: titles of the outline, or its requirements
   const plannedKeys = new Set(planned.map(titleKeyOf))

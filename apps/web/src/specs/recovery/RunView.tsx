@@ -12,7 +12,7 @@ import { useTranslation } from 'react-i18next'
 import type { RecoveryArea, RecoveryRepository, RecoveryRun, SpecProjectDetail } from '@nexgile/platform-client'
 import { isFocusLost } from '@nexgile/ui/focus-soon'
 import { formatNumber } from '../../format'
-import { DangerButton, Notice, PrimaryButton, SecondaryButton } from '../../pages/page-parts'
+import { DangerButton, Notice, PRIMARY_BUTTON_CLASS, PrimaryButton, SecondaryButton } from '../../pages/page-parts'
 import { ProjectWorkInLine } from '../../cloud/line/JobInLine'
 import { usePeriodicRefresh } from '../../settings/components/use-periodic-refresh'
 import { useFlag, useSetFlag } from '../../shell/flags'
@@ -27,7 +27,7 @@ import { FirstWeekSaid, type FirstWeekAnswer } from '../automations/FirstWeek'
 import { ShellLink, SkeletonRows, SpecsProblemNotice } from '../components/parts'
 import { SPECS_PANEL } from '../components/SpecsScreen'
 import type { SpecsClient } from '../hooks/useSpecsProject'
-import { askPath, designPath, featuresPath, takeOverPath, unusedCodePath } from '../paths'
+import { askPath, designPath, featuresPath, runReportPath, takeOverPath, unusedCodePath } from '../paths'
 import { projectAllows } from '../permissions'
 import { ProgressBar } from '../rule-checks/ProgressBar'
 import { AreaList, areaRowId, type AreaAsk } from './AreaList'
@@ -37,6 +37,7 @@ import { areasOf, isCheckingRules, isBeforePlan, isCheckRun, isComparing, isDraw
 import { Boxed, RunBadge, usePersonName, useRunName, useSend } from './parts'
 import { asksForTree } from './product-tree'
 import { RulesChecked } from './RulesChecked'
+import { withReport } from './run-report'
 import { RunSources } from './SourcesRead'
 import { TreeApproval } from './TreeApproval'
 
@@ -190,8 +191,8 @@ export function RunFacts({ run, isUnpriced = false, areas, mapHref = null, pages
       {worked && !isCheck && (
         <Fact label={t('specs.recovery.facts.documents')} data-recovery-documents-of={`${run.created}/${run.documents}`}>
           {t('specs.recovery.facts.proposed', { count: run.documents, documents: formatNumber(run.documents), created: formatNumber(run.created) })}
-          {toReview.areas > 0 && <button type="button" className="block text-start underline underline-offset-2 hover:text-accent" onClick={onReview} data-recovery-review={toReview.areas}>{t('specs.recovery.facts.toReview', { count: toReview.areas, areas: formatNumber(toReview.areas) })}</button>}
-          {pagesHref && run.documents > 0 && <ShellLink href={pagesHref} className="block w-fit underline underline-offset-2 hover:text-accent" data-recovery-pages={run.documents}>{t('specs.recovery.facts.readPages')}</ShellLink>}
+          {toReview.areas > 0 && <button type="button" className="block min-h-6 text-start underline underline-offset-2 hover:text-accent" onClick={onReview} data-recovery-review={toReview.areas}>{t('specs.recovery.facts.toReview', { count: toReview.areas, areas: formatNumber(toReview.areas) })}</button>}
+          {pagesHref && run.documents > 0 && <ShellLink href={pagesHref} className="block min-h-6 w-fit content-center underline underline-offset-2 hover:text-accent" data-recovery-pages={run.documents}>{t('specs.recovery.facts.readPages')}</ShellLink>}
         </Fact>
       )}
       {run.map && (
@@ -227,12 +228,12 @@ export function NoRoom({ room, featuresHref }: { room: NonNullable<RecoveryRun['
  * For each repository: the files of its areas, and why the others are in none. Those that are probably never used (DBR-8) are
  * named, with the page on which a person puts them back (`unusedHref`; null while that is turned off).
  */
-export function LeftOut({ repositories, unusedHref = null }: { repositories: readonly RecoveryRepository[]; unusedHref?: ((repositoryId: string) => string) | null }) {
+export function LeftOut({ repositories, unusedHref = null, tree = false }: { repositories: readonly RecoveryRepository[]; unusedHref?: ((repositoryId: string) => string) | null; tree?: boolean }) {
   const { t } = useTranslation()
   if (repositories.length === 0) return null
   return (
     <details className="min-w-0 text-label-sm" data-recovery-left-out="">
-      <summary className="cursor-pointer py-2.5 font-medium">{t('specs.recovery.leftOut.title')}</summary>
+      <summary className="cursor-pointer py-2.5 font-medium">{t(tree ? 'specs.recovery.leftOut.titleTree' : 'specs.recovery.leftOut.title')}</summary>
       <ul className="flex min-w-0 flex-col gap-3">
         {repositories.map((r) => (
           <li key={r.id} className="flex min-w-0 flex-col gap-1" data-recovery-repository-of={r.fullName}>
@@ -412,6 +413,7 @@ export function RunView({ org, project, client, runId, userId, seq, query, isSta
             <RunBadge run={run} />
           </div>
           <div className="flex min-w-0 flex-wrap gap-2">
+            {treeOn && withReport([run]).length > 0 && <ShellLink href={runReportPath(org.slug, project.key, runId)} className={PRIMARY_BUTTON_CLASS} data-recovery-report="">{t('specs.recovery.report.open')}</ShellLink>}
             {mayStart && <PrimaryButton onClick={() => setOpen({ dialog: 'start' })} disabled={busy} data-recovery-press="start">{t('specs.recovery.start.save')}</PrimaryButton>}
             {may('continue') && <PrimaryButton onClick={() => (run.startedBy?.id === userId ? press('specs.recovery.continue') : setOpen({ dialog: 'continue' }))} disabled={busy} data-recovery-press="continue">{t('specs.recovery.continue.save')}</PrimaryButton>}
             {may('budget') && run.state !== 'planning' && <SecondaryButton onClick={() => setOpen({ dialog: 'budget' })} disabled={busy} data-recovery-press="budget">{t(run.budgetUsd === null ? 'specs.recovery.budget.button' : 'specs.recovery.budget.change')}</SecondaryButton>}
@@ -455,7 +457,7 @@ export function RunView({ org, project, client, runId, userId, seq, query, isSta
             }}
           />
         )}
-        {run.state !== 'planning' && !isCheck && <LeftOut repositories={run.repositories} unusedHref={unusedOn ? (repository) => unusedCodePath(org.slug, project.key, { repository }) : null} />}
+        {run.state !== 'planning' && !isCheck && <LeftOut tree={run.way === 'tree'} repositories={run.repositories} unusedHref={unusedOn ? (repository) => unusedCodePath(org.slug, project.key, { repository }) : null} />}
       </section>
       {rules && !wasDiscarded(run) && (
         <RulesChecked client={client} params={params} run={{ state: run.state, rules }} place={{ orgSlug: org.slug, projectKey: project.key }} seq={seq} shown={query.rules} onShow={(shown) => onQuery({ rules: shown })} onDecided={readAgain} />

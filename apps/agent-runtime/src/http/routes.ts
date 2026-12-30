@@ -34,6 +34,11 @@ export type Who =
   | { kind: 'worker' }
   /** Only the access key of an agent that was built with another kit, which can do nothing else (ADK-7). It says itself for which area it is. */
   | { kind: 'outside_agent' }
+  /**
+   * Only the access key of the role `memory`, which can do nothing else (REM-4), in its own area. `does`: what it has to be allowed to do for at least one
+   * kind of owners. For which ones it is asked, the route itself looks.
+   */
+  | { kind: 'memory'; does: 'read' | 'write' }
 
 export interface RouteContext<Params = Record<string, string>, Query = unknown, Body = unknown> {
   runtime: Runtime
@@ -153,8 +158,8 @@ export function routeProblems(routes: readonly Route[]): string[] {
     else if (who.kind === 'roles') {
       if (!inArea) say('has roles, but no area in its path')
       if (who.roles.length === 0 || who.roles.some((role) => !ROLES.includes(role))) say('names no role, or one that does not exist')
-    } else if (who.kind === 'any_role' || who.kind === 'own') {
-      if (!inArea) say(`is for ${who.kind === 'own' ? 'what somebody has in an area' : 'the roles of an area'}, but has no area in its path`)
+    } else if (who.kind === 'any_role' || who.kind === 'own' || who.kind === 'memory') {
+      if (!inArea) say(`is for ${who.kind === 'own' ? 'what somebody has in an area' : who.kind === 'memory' ? 'what agents remember in an area' : 'the roles of an area'}, but has no area in its path`)
     } else if (inArea) say('has an area in its path, but does not name the roles')
     else if (who.kind === 'anyone' && who.why.trim() === '') say('is open to anyone without a reason')
   }

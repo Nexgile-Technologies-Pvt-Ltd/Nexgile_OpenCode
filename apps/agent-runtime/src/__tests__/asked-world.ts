@@ -3,6 +3,7 @@ import { addOffer, changeOffer, getOffer, setOfferCallers, setServed } from '@ne
 import { workflow } from '@nexgile/agent-runtime/triggers/testing'
 import { type FakeApps, startFakeApps } from '../../../../infra/dev/fake-apps.ts'
 import type { Program, ProgramOptions } from '../program.ts'
+import type { Off } from './all-parts.ts'
 import { addKey, addPerson, type TestCaller } from './callers.ts'
 import { freePort } from './free-port.ts'
 import { activate } from './orders.ts'
@@ -27,7 +28,7 @@ export interface AskedWorld {
   t: TestInstallation
   program: Program
   /** Another one with the same database and the same address, for whatever has to come through the database. It works on no run: a process has one engine. */
-  start(options?: ProgramOptions, change?: (text: string) => string): Promise<Program>
+  start(options?: ProgramOptions, change?: (text: string) => string, off?: Off): Promise<Program>
   apps: FakeApps
   /** `…/a2a/finance/tells` */
   at(address: string): string
@@ -53,7 +54,7 @@ export async function askedWorld(change: (text: string) => string = (text) => te
   const at = (address: string): string => `http://127.0.0.1:${port}/agents/a2a/finance/${address}`
   return {
     t, program, apps, at,
-    start: (options = {}, other = (text) => text) => t.start({ fetch: undefined, parts: () => [], ...options }, t.settings((text) => other(text.replace(/^listen: .*\n/m, 'listen: 127.0.0.1:0\n')))),
+    start: (options = {}, other = (text) => text, off) => t.start({ fetch: undefined, parts: () => [], ...options }, t.settings((text) => other(text.replace(/^listen: .*\n/m, 'listen: 127.0.0.1:0\n')), off)),
     cardAt: (address) => `${at(address)}/.well-known/agent-card.json`,
     other: (command, input) => apps.do('a2a', command, input),
     platformHost: `localhost:${front?.port}`,

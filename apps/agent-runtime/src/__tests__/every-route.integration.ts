@@ -1,6 +1,6 @@
 /** Every route, called as everybody: each role, a role that only packages know, another area, keys that hold and keys that do not. */
 import { afterAll, beforeAll, describe, expect, test } from 'bun:test'
-import { ROLES, type Role } from '@nexgile/agent-runtime/store'
+import { type KeyMemory, ROLES, type Role } from '@nexgile/agent-runtime/store'
 import type { Program } from '../program.ts'
 import { ROUTES } from '../routes/index.ts'
 import { addKey, addPerson, call, NOBODY, type TestCaller } from './callers.ts'
@@ -25,6 +25,8 @@ interface Kind {
   asks: boolean
   /** The key of a program that reads what agents cost, and can do nothing else. */
   readsCosts: boolean
+  /** The key of a program that uses what agents remember, and can do nothing else: about whom it may read, and write. */
+  memory: KeyMemory | null
   roles: readonly string[]
 }
 
@@ -43,7 +45,7 @@ afterAll(() => t.drop())
 async function everybody(): Promise<Map<string, Kind>> {
   const kinds = new Map<string, Kind>()
   const now = Date.now()
-  const put = (name: string, caller: TestCaller, more: Partial<Kind> = {}) => kinds.set(name, { caller, signedIn: true, isKey: false, isWorker: false, isAgent: false, asks: false, readsCosts: false, roles: [], ...more })
+  const put = (name: string, caller: TestCaller, more: Partial<Kind> = {}) => kinds.set(name, { caller, signedIn: true, isKey: false, isWorker: false, isAgent: false, asks: false, readsCosts: false, memory: null, roles: [], ...more })
   put('nobody', NOBODY, { signedIn: false })
   for (const role of ROLES) {
     put(`${role} of the area`, await addPerson(program, role, { finance: [role] }), { roles: [role] })
@@ -57,6 +59,8 @@ async function everybody(): Promise<Map<string, Kind>> {
     put(`key of an agent of another kit in ${area}`, await addKey(program, area, 'agent', { agent: DOOR }), { isKey: true, isAgent: true })
     put(`key of an agent of another platform in ${area}`, await addKey(program, area, 'caller'), { isKey: true, asks: true })
     put(`key that only reads costs in ${area}`, await addKey(program, area, 'costs'), { isKey: true, readsCosts: true, roles: area === 'finance' ? ['costs'] : [] })
+    for (const [does, memory] of Object.entries({ 'reads and writes': { read: ['customer'], write: ['customer'] }, 'only reads': { read: ['customer'], write: [] }, 'only writes': { read: [], write: ['customer'] } }))
+      put(`key that ${does} what agents remember in ${area}`, await addKey(program, area, 'memory', { memory }), { isKey: true, memory, roles: area === 'finance' ? ['memory'] : [] })
   }
   put('a role that only a package knows', await addPerson(program, 'lead', { finance: ['finance-lead'] }), { roles: ['finance-lead'] })
   put('signed in, without any role', await addPerson(program, 'new'))
@@ -74,11 +78,13 @@ async function everybody(): Promise<Map<string, Kind>> {
 }
 
 /** The status that the entry of a route means for a caller. */
-function wanted({ who, keys, costsKey, status, onlyFor, saysNo }: RouteFixture, { signedIn, isKey, isWorker, isAgent, asks, readsCosts, roles }: Kind): number {
+function wanted({ who, does, keys, costsKey, status, onlyFor, saysNo }: RouteFixture, { signedIn, isKey, isWorker, isAgent, asks, readsCosts, memory, roles }: Kind): number {
   if (who === 'anyone') return status
   if (!signedIn) return 401
   if (asks) return 403
   if (isWorker || who === 'worker') return isWorker && who === 'worker' ? status : 403
+  if (memory) return who === 'memory' && roles.length > 0 ? (memory[does!].length > 0 ? status : 403) : roles.length === 0 && (typeof who !== 'string' || who === 'any_role' || who === 'own' || who === 'memory') ? 404 : 403
+  if (who === 'memory') return roles.length === 0 && !isAgent ? 404 : 403
   if (readsCosts) return roles.length === 0 && (typeof who !== 'string' || who === 'any_role' || who === 'own') ? 404 : costsKey ? status : 403
   if (isAgent || who === 'outside_agent') return isAgent && who === 'outside_agent' ? status : 403
   if (who === 'own' && isKey) return roles.length === 0 ? 404 : 403

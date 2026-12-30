@@ -2,12 +2,13 @@
 import { all, one, pageSize, partOf, sqlOf, type AreaTx } from './internal.ts'
 import type { DoorGrant } from './door.ts'
 import { sha256 } from './objects.ts'
+import type { KeyMemory } from './program-memory.ts'
 import type { WorkerGrant } from './workers.ts'
 
 export const ROLES = ['builder', 'approver', 'operator', 'auditor', 'administrator'] as const
 export type Role = (typeof ROLES)[number]
 /** What an access key can be. A worker (ADK-4) is no person, and its key can do nothing else. A caller (OPN-4) only asks the agents that name it, and `costs` (OBS-3) only reads what agents cost. */
-export type KeyRole = Role | 'worker' | 'agent' | 'caller' | 'costs'
+export type KeyRole = Role | 'worker' | 'agent' | 'caller' | 'costs' | 'memory'
 /** `group`: the settings give the role to a group of the sign-in service. `hand`: an administrator gave it. */
 export type RoleSource = 'group' | 'hand'
 
@@ -210,6 +211,8 @@ export interface AccessKeyRow {
   worker: WorkerGrant | null
   /** Only for the role `agent`: the agent of another kit that comes with this key. */
   agent: DoorGrant | null
+  /** Only for the role `memory`: about which kinds of owners its program reads and writes what agents remember. */
+  memory: KeyMemory | null
   /** Only for the role `caller`, and null for a key of ours: the name that the sign-in service of the company has for this program. It comes with a token of that service. */
   clientId: string | null
   createdBy: string
@@ -222,17 +225,17 @@ export interface AccessKeyRow {
   revokedBy: string | null
 }
 
-type RawKey = Omit<AccessKeyRow, 'worker' | 'agent'> & { worker: string | null; agent: string | null }
-const toKey = (row: RawKey): AccessKeyRow => ({ ...row, worker: row.worker === null ? null : (JSON.parse(row.worker) as WorkerGrant), agent: row.agent === null ? null : (JSON.parse(row.agent) as DoorGrant) })
+type RawKey = Omit<AccessKeyRow, 'worker' | 'agent' | 'memory'> & { worker: string | null; agent: string | null; memory: string | null }
+const toKey = (row: RawKey): AccessKeyRow => ({ ...row, worker: row.worker === null ? null : (JSON.parse(row.worker) as WorkerGrant), agent: row.agent === null ? null : (JSON.parse(row.agent) as DoorGrant), memory: row.memory === null ? null : (JSON.parse(row.memory) as KeyMemory) })
 
-const keyColumns = (tx: AreaTx) => partOf(tx)`k.id, k.name, k.key_start as start, k.role, k.worker::text as worker, k.agent::text as agent, k.client_id as "clientId", k.created_by as "createdBy", p.name as "createdByName",
+const keyColumns = (tx: AreaTx) => partOf(tx)`k.id, k.name, k.key_start as start, k.role, k.worker::text as worker, k.agent::text as agent, k.memory::text as memory, k.client_id as "clientId", k.created_by as "createdBy", p.name as "createdByName",
   k.created_at as "createdAt", k.ends_at as "endsAt", k.last_used_at as "lastUsedAt", k.revoked_at as "revokedAt", k.revoked_by as "revokedBy"`
 
 /** Keeps a new key by its hash. The key itself is never written. */
-export async function addAccessKey(tx: AreaTx, key: { id: string; name: string; hash: string; start: string; role: KeyRole; worker?: WorkerGrant | null; agent?: DoorGrant | null; clientId?: string | null; by: string; at: Date; endsAt: Date }): Promise<void> {
+export async function addAccessKey(tx: AreaTx, key: { id: string; name: string; hash: string; start: string; role: KeyRole; worker?: WorkerGrant | null; agent?: DoorGrant | null; memory?: KeyMemory | null; clientId?: string | null; by: string; at: Date; endsAt: Date }): Promise<void> {
   await sqlOf(tx)`
-    insert into access_keys (area_id, id, name, key_hash, key_start, role, worker, agent, client_id, created_by, created_at, ends_at)
-    values (${tx.area}, ${key.id}, ${key.name}, ${key.hash}, ${key.start}, ${key.role}, ${key.worker ? JSON.stringify(key.worker) : null}::text::jsonb, ${key.agent ? JSON.stringify(key.agent) : null}::text::jsonb, ${key.clientId ?? null}, ${key.by}, ${key.at}, ${key.endsAt})`
+    insert into access_keys (area_id, id, name, key_hash, key_start, role, worker, agent, memory, client_id, created_by, created_at, ends_at)
+    values (${tx.area}, ${key.id}, ${key.name}, ${key.hash}, ${key.start}, ${key.role}, ${key.worker ? JSON.stringify(key.worker) : null}::text::jsonb, ${key.agent ? JSON.stringify(key.agent) : null}::text::jsonb, ${key.memory ? JSON.stringify(key.memory) : null}::text::jsonb, ${key.clientId ?? null}, ${key.by}, ${key.at}, ${key.endsAt})`
 }
 
 export interface KeysQuestion {
@@ -295,7 +298,7 @@ export async function revokeAccessKey(tx: AreaTx, keyId: string, end: { by: stri
   const row = one(
     await sqlOf(tx)<RawKey>`
       update access_keys set revoked_at = ${end.at}, revoked_by = ${end.by} where area_id = ${tx.area} and id = ${keyId} and revoked_at is null
-      returning id, name, key_start as start, role, worker::text as worker, agent::text as agent, client_id as "clientId", created_by as "createdBy", (select p.name from people p where p.id = created_by) as "createdByName", created_at as "createdAt", ends_at as "endsAt", last_used_at as "lastUsedAt", revoked_at as "revokedAt", revoked_by as "revokedBy"`,
+      returning id, name, key_start as start, role, worker::text as worker, agent::text as agent, memory::text as memory, client_id as "clientId", created_by as "createdBy", (select p.name from people p where p.id = created_by) as "createdByName", created_at as "createdAt", ends_at as "endsAt", last_used_at as "lastUsedAt", revoked_at as "revokedAt", revoked_by as "revokedBy"`,
   )
   return row && toKey(row)
 }

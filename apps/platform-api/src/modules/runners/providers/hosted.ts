@@ -32,11 +32,13 @@ import { redactSecretsInText } from '@nexgile/shared/utils/redaction'
 import { RESOURCE_CLASSES, type ManagedRunner, type RunnerPhase, type RunnerProvider, type RunnerSpec, type RunnerStatus } from '../provider.ts'
 import {
   checkRegion,
+  checkRestoreSize,
   checkSnapshotTags,
   checkWorkspaceId,
   newestFirst,
   SnapshotError,
   SNAPSHOT_REASONS,
+  type RestoreTarget,
   type SnapshotReason,
   type SnapshotRef,
   type VolumeSnapshots,
@@ -306,8 +308,9 @@ export class HostedRunnerProvider implements RunnerProvider, VolumeSnapshots {
     return refOf(snapshot)
   }
 
-  async restoreVolume(snapshot: SnapshotRef, target: { workspaceId: string }): Promise<{ volumeRef: string }> {
+  async restoreVolume(snapshot: SnapshotRef, target: RestoreTarget): Promise<{ volumeRef: string }> {
     checkWorkspaceId(target.workspaceId)
+    checkRestoreSize(target.sizeGiB)
     if (!snapshot.id.startsWith(SNAPSHOT_PREFIX)) throw new SnapshotError('not_found', 'no such snapshot')
     const found = await this.snapshotCall('restoreVolume', (c) => this.host.getSnapshot(snapshot.id, c))
     if (!found) throw new SnapshotError('not_found', 'no such snapshot')
@@ -317,7 +320,7 @@ export class HostedRunnerProvider implements RunnerProvider, VolumeSnapshots {
     const orgId = found.tags['nexgile:org-id'] ?? ''
     const volume: HostVolume = {
       name,
-      sizeGiB: source?.sizeGiB ?? Math.max(...Object.values(RESOURCE_CLASSES).map((c) => c.diskGiB)),
+      sizeGiB: target.sizeGiB ?? source?.sizeGiB ?? Math.max(...Object.values(RESOURCE_CLASSES).map((c) => c.diskGiB)),
       encryptionKeyId: this.o.encryptionKeyId,
       labels: { 'nexgile.managed': '1', 'nexgile.org': orgId, 'nexgile.workspace': target.workspaceId, 'nexgile.restored-from': found.name },
     }

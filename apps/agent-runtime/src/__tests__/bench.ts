@@ -12,6 +12,7 @@ import { join } from 'node:path'
 import { loadApp } from '@nexgile/agent-connectors/catalogue'
 import type { BoxLimit, JsonObject, RunEvent } from '@nexgile/agent-runtime/contracts'
 import { HARMFUL } from '@nexgile/agent-runtime/company-checks'
+import { designFile, GREEN, RED } from '@nexgile/agent-runtime/mail-designs/testing'
 import { newRulesKey, rulesFile } from '@nexgile/agent-runtime/organization-rules/testing'
 import { systemClock } from '@nexgile/agent-runtime/clock'
 import { leaveStudio } from '@nexgile/agent-runtime/studio-link'
@@ -27,6 +28,7 @@ import { madeUpPart, testKey, testRelease } from '@nexgile/agent-runtime/release
 import { packageOf, workflow } from '@nexgile/agent-runtime/triggers/testing'
 import { readPackage } from '@nexgile/agent-spec/files'
 import { readTool } from '@nexgile/agent-spec/mcp'
+import { partsFromStart } from '@nexgile/agent-spec/parts'
 import type { LibraryRelease } from '@nexgile/agent-spec/program-libraries'
 import { readPublicKey, verifyRelease } from '@nexgile/agent-spec/release'
 import { addAreaEvent, type AreaEventInput, deletePersonalData, StoredRunRecord } from '@nexgile/agent-runtime/record'
@@ -42,6 +44,7 @@ import { startFakeSignIn } from '../../../../infra/dev/fake-sign-in.ts'
 import { type FaultOrder, isOver } from '../../../../infra/dev/fake-warehouses/core.ts'
 import { type MadeUpName, startWarehouses } from '../../../../infra/dev/fake-warehouses/world.ts'
 import { CONSOLE_FOLDER } from '../console.ts'
+import { memoryRules } from '../memory-part.ts'
 import { partsOf, type Program } from '../program.ts'
 import { endRuns, forgetRuns, releaseForRuns } from './alerts-world.ts'
 import { allowDomain, askedOutside, everybodyInvitedTo, JONAS } from './asked-outside.ts'
@@ -159,6 +162,8 @@ WITH_RUNS.push('scullery', 'larder', 'turnstile', 'belvedere', 'boardwalk', 'mez
 BOOKING_AREAS.push(...WITH_RUNS)
 // and those in which people outside the company are asked (#2070): one for the page behind the link, one for the rules, one with none yet, one with a thousand. The buttons are pressed in `echo`
 const WITH_OUTSIDE = ['envoy', 'embassy', 'consulate', 'legation']
+// the design of these emails (#2171): one for its rules, one for the pages behind the links
+WITH_OUTSIDE.push('letterhead', 'stationery')
 BOOKING_AREAS.push(...WITH_OUTSIDE)
 // and those that call other programs (#2058): one as it is drawn, one with none yet, one with many, one for what goes wrong. The buttons are pressed in `echo`
 const WITH_PROGRAMS = ['beacon', 'buoy', 'lantern', 'foghorn']
@@ -272,6 +277,11 @@ const ALERT_PARTS = ['alerts', 'budgets', 'connections', 'quality', 'settings', 
 for (const id of ['penny', 'ducat', 'thaler', 'tuppence', 'moidore', 'doubloon']) BUDGET_AREAS[id] = { parts: ALERT_PARTS }
 BUDGET_AREAS.groat = { parts: ALERT_PARTS, settings: '    twoPeople: [alerts]\n' }
 BUDGET_AREAS.sixpence = { parts: ALERT_PARTS, settings: '    locked: [alerts]\n    alerts: { runs-fail: { when: { kind: runs_failed, percent: 5 }, tell: [{ by: email, roles: [operator] }] } }\n' }
+// and those whose reports of the use go out by themselves (SEE-4): the normal way, a program, what goes wrong, where two people have to agree, where only the file may, and one in which the buttons are pressed
+const REPORT_PARTS = ['connections', 'settings', 'usage']
+for (const id of ['guilder', 'stiver', 'denier', 'bezant']) BUDGET_AREAS[id] = { parts: REPORT_PARTS }
+BUDGET_AREAS.dirham = { parts: REPORT_PARTS, settings: '    twoPeople: [reports]\n' }
+BUDGET_AREAS.mohur = { parts: REPORT_PARTS, settings: '    locked: [reports]\n    reports: { week: { what: { time: last_week, by: cost_centre }, each: monday, to: { by: email, roles: [auditor] } } }\n' }
 // and those of the schedules (FLW-1): the normal way, a new one, what an operator does, who may what, what goes wrong, a telephone, where two people have to agree, where only the file may, with a thousand of the file, and with none yet. The buttons are pressed in `metronome`
 const SCHEDULE_PARTS = ['alerts', 'budgets', 'schedules', 'settings']
 for (const id of ['sundial', 'pendulum', 'hourglass', 'clepsydra', 'stopwatch', 'cuckoo', 'carillon', 'metronome']) BUDGET_AREAS[id] = { parts: SCHEDULE_PARTS }
@@ -290,6 +300,10 @@ BUDGET_AREAS.portico = { parts: ADDRESS_PARTS, settings: `    locked: [eventAddr
 BUDGET_AREAS.vestibule = { parts: ADDRESS_PARTS, settings: `    eventAddresses: ${JSON.stringify(Object.fromEntries(Array.from({ length: 1000 }, (_, i) => [`orders_returns__${String(i + 1).padStart(8, 'a')}`, { title: `Counter number ${i + 1}`, ...BY_FILE }])))}\n` }
 // and those where the parts themselves are turned on and off (RDY-1), with a help desk that somebody can write to as soon as "chat" is on: the normal way, what goes wrong, a telephone, with a thousand changes, where two people have to agree, and where the settings file has a word. The buttons are pressed in the last two
 const TURNED_AREAS = ['switchyard', 'signalbox', 'turntable', 'roundhouse', 'siding', 'junction', 'marshalling', 'shunter', 'interlock']
+/** One begins with parts as an area does that is made when parts are on from the start (RDY-2), and in the other one, which is for tests, somebody turns on all of them. */
+const BEGINS_WITH_PARTS = 'seedling'
+const FOR_ALL_PARTS = 'testbed'
+TURNED_AREAS.push(BEGINS_WITH_PARTS, FOR_ALL_PARTS)
 /** It has no model, and the settings file names one part and keeps another one from the page. */
 const NO_MODEL = 'siding'
 for (const id of TURNED_AREAS) BUDGET_AREAS[id] = { parts: [] }
@@ -389,6 +403,8 @@ const QUALITY_AREAS: Record<string, string> = {
   toccata: ALL_JUDGED, fugue: ALL_JUDGED, rhapsody: ALL_JUDGED, prelude: ALL_JUDGED, nocturne: `    testsFromCases: false\n${ALL_JUDGED}`,
   // and how bad a finding is (EVA-2): one that begins without any, and three with what judges found, one of them with alerts
   etude: '', scherzo: ALL_JUDGED, gavotte: ALL_JUDGED, minuet: ALL_JUDGED,
+  // rounds of judging that somebody asks for (EVA-4): of the target picture, with little money, with strange names, what the buttons do, a thousand of them, and without the filter of the runs
+  aubade: '', serenade: '    qualityRounds: { money: "0.001" }\n', madrigal: '', motet: '', capriccio: '', partita: '',
   ballad: '    twoPeople: [quality]\n', opera: `    locked: [quality]\n${ALL_JUDGED}`,
   symphony: `    quality: ${JSON.stringify(Object.fromEntries(Array.from({ length: 1000 }, (_, i) => [`agent-${i + 1}`, judgedBy(`agent-${String(i + 1).padStart(4, '0')}`)])))}\n`,
 }
@@ -433,6 +449,8 @@ const WITHOUT_SETTINGS = ['loom', 'sonata', 'colander']
 const TIMED_AREAS = ['equinox', 'solstice', 'zenith']
 for (const area of TIMED_AREAS) MODEL_AREAS[area] = { roles: `{ ${MAIN_LIST} }` }
 WITH_RUNS.push(...TIMED_AREAS)
+// and most of those with rounds of judging, which begin in the list of the runs
+WITH_RUNS.push('aubade', 'serenade', 'madrigal', 'motet', 'capriccio')
 BOOKING_AREAS.push(...Object.keys(MODEL_AREAS))
 /** Who draws for agents (FIL-6). */
 const drawing = startPictureVendors()
@@ -705,7 +723,7 @@ const channelOf = (area: string, kind: string) => channels.areas.get(area)!.find
 const TWO_ACCOUNTS = ['cliff', 'cape', 'bay', 'dune']
 BOOKING_AREAS.push(...TWO_ACCOUNTS)
 const bookingArea = (id: string): string =>
-  `  ${id}:\n    name: ${id[0]!.toUpperCase() + id.slice(1)}\n    timeZone: Asia/Tokyo\n${partsIn(id).length === 0 ? '' : `    features: [${partsIn(id).join(', ')}]\n`}${[...TRY_AREAS, CHECK_AREAS[0]].includes(id) ? '    forTests: true\n' : ''}${filesIn(id)}${peopleIn(id)}${[...HTTP_AREAS, ...DATABASE_AREAS, ...FREIGHT_AREAS, ...CONNECTION_AREAS, ...MOVING_AREAS, ...INDEX_AREAS, ...SECRET_AREAS, SITE_AREA].includes(id) ? '    connectionHosts: [127.0.0.1, localhost]\n' : ''}${id === TWO_AGREE ? '    twoPeople: [memoryServices]\n' : ''}${mcpServersIn(id)}${secretsIn(id)}${SETTING_AREAS[id] ?? ''}${DRAWER_AREAS[id] ?? ''}${BOT_AREAS[id] ?? ''}${MODEL_AREAS[id]?.is ?? ''}${BUDGET_AREAS[id]?.settings ?? ''}    connections:\n${OFFICE_AREAS.includes(id) ? officesAsConnections(offices.world.offices) : `      ledgerly: { kind: http, settings: { url: '${WITH_DESK.includes(id) ? desk.world.origin : SHEET_AREAS.includes(id) ? sheets.world.origin : CITED_AREAS.includes(id) ? cited.world.origin : REPEAT_AREAS.includes(id) || NIGHT_AREAS.includes(id) ? repairBooks.origin : bookings.origin}/ledgerly', sign_in: none } }\n`}${appsIn(id)}${customers.connections(id)}${wholeChecks.connections(id)}${partsOffers.systems(id)}${suppliers.systems(id)}${deliveries?.systems(id) ?? ''}${cited.connections(id)}${mcpIn(id)}${servicesIn(id)}${sitesIn(id)}${indexOfFile(id)}${databasesIn(id)}${agentsIn(id)}${FIGURE_AREAS.includes(id) ? `      ${figures.world.connection}\n` : ''}${everyKindIn(id)}${TWO_ACCOUNTS.includes(id) ? `      ledgerly-of-agents: { kind: http, settings: { url: '${bookings.origin}/ledgerly', sign_in: none } }\n` : ''}    roles:\n      administrator: { people: [admin@acme.test] }\n${id === 'lagoon' ? '      operator: { people: [linda@acme.test] }\n' : ''}`
+  `  ${id}:\n    name: ${id[0]!.toUpperCase() + id.slice(1)}\n    timeZone: Asia/Tokyo\n${partsIn(id).length === 0 ? '' : `    features: [${partsIn(id).join(', ')}]\n`}${[...TRY_AREAS, CHECK_AREAS[0], FOR_ALL_PARTS].includes(id) ? '    forTests: true\n' : ''}${filesIn(id)}${peopleIn(id)}${[...HTTP_AREAS, ...DATABASE_AREAS, ...FREIGHT_AREAS, ...CONNECTION_AREAS, ...MOVING_AREAS, ...INDEX_AREAS, ...SECRET_AREAS, SITE_AREA].includes(id) ? '    connectionHosts: [127.0.0.1, localhost]\n' : ''}${id === TWO_AGREE ? '    twoPeople: [memoryServices]\n' : ''}${mcpServersIn(id)}${secretsIn(id)}${SETTING_AREAS[id] ?? ''}${DRAWER_AREAS[id] ?? ''}${BOT_AREAS[id] ?? ''}${MODEL_AREAS[id]?.is ?? ''}${BUDGET_AREAS[id]?.settings ?? ''}    connections:\n${OFFICE_AREAS.includes(id) ? officesAsConnections(offices.world.offices) : `      ledgerly: { kind: http, settings: { url: '${WITH_DESK.includes(id) ? desk.world.origin : SHEET_AREAS.includes(id) ? sheets.world.origin : CITED_AREAS.includes(id) ? cited.world.origin : REPEAT_AREAS.includes(id) || NIGHT_AREAS.includes(id) ? repairBooks.origin : bookings.origin}/ledgerly', sign_in: none } }\n`}${appsIn(id)}${customers.connections(id)}${wholeChecks.connections(id)}${partsOffers.systems(id)}${suppliers.systems(id)}${deliveries?.systems(id) ?? ''}${cited.connections(id)}${mcpIn(id)}${servicesIn(id)}${sitesIn(id)}${indexOfFile(id)}${databasesIn(id)}${agentsIn(id)}${FIGURE_AREAS.includes(id) ? `      ${figures.world.connection}\n` : ''}${everyKindIn(id)}${TWO_ACCOUNTS.includes(id) ? `      ledgerly-of-agents: { kind: http, settings: { url: '${bookings.origin}/ledgerly', sign_in: none } }\n` : ''}    roles:\n      administrator: { people: [admin@acme.test] }\n${id === 'lagoon' ? '      operator: { people: [linda@acme.test] }\n' : ''}`
 
 /** An area that hides personal data (SAF-3), with a long list of what stays readable. */
 const CLINIC = `  clinic:
@@ -861,7 +879,7 @@ const helpLook = helpLooks({ doors: helpDoors, log: null, state: async () => ({}
 const start = async (consoleFolder = CONSOLE_FOLDER) => {
   // The browser asks the real sign-in service, so the Runtime does too
   // The watch would take away each change that a test makes: no source is really another one here
-  program = await installation.start({ help: helpDoors, env: { ...LEDGERLY_ENV, ...APPS_ENV, ...CLOUDS_ENV, ...cloud.appEnv, ...figures.world.env, ...customers.env, ...wholeChecks.env, ...suppliers.env, ...memoryClouds.vertex.env, MADE_UP_MODELS: 'made-up', MEANING_KEY: 'made-up-key', MEMBERS_PASSWORD: FAKE_SITE_PASSWORD }, connectionsIn: 'database', connectionChecks: { copyOf: wholeChecks.copy }, fetch: (url, init) => fetch(url, init), callsWith: programAt, release: () => release, computers: suppliers.computers, ...(deliveries && { benches: deliveries.benches }), channels, consoleFolder, alertTimes: { roundMs: 1_000, sendMs: 500 }, parts: (base) => partsOf(base).filter((part) => part !== base.watch) })
+  program = await installation.start({ help: helpDoors, partsFromStart: (area) => (area === BEGINS_WITH_PARTS ? partsFromStart({ 1: '9.8.7', 2: null }) : []), env: { ...LEDGERLY_ENV, ...APPS_ENV, ...CLOUDS_ENV, ...cloud.appEnv, ...figures.world.env, ...customers.env, ...wholeChecks.env, ...suppliers.env, ...memoryClouds.vertex.env, MADE_UP_MODELS: 'made-up', MEANING_KEY: 'made-up-key', MEMBERS_PASSWORD: FAKE_SITE_PASSWORD }, connectionsIn: 'database', connectionChecks: { copyOf: wholeChecks.copy }, fetch: (url, init) => fetch(url, init), callsWith: programAt, release: () => release, computers: suppliers.computers, ...(deliveries && { benches: deliveries.benches }), channels, consoleFolder, alertTimes: { roundMs: 1_000, sendMs: 500 }, parts: (base) => partsOf(base).filter((part) => part !== base.watch) })
 }
 await start()
 
@@ -1350,6 +1368,35 @@ const DEEDS: Record<string, (input: any) => Promise<unknown>> = {
     const files = one.about === 'question' ? await program!.runtime.store.inArea(area, (tx) => listQuestionFiles(tx, one.aboutId)) : []
     return { state: one.state, link: one.linkNumber, openedAt: one.openedAt, remindedAt: one.remindedAt, files: files.length }
   },
+  /**
+   * The signed file of a design for emails (STP-3), and every area, because only who administers all of them brings one in. `isHere`: it has come, and with
+   * `area` this area uses it. `more`: what it has besides. `other`: of another organisation.
+   */
+  async design({ name = 'suppliers', number = 1, look = 'green', more = {}, title, isHere = true, fromStudio = false, area, other = false }) {
+    const file = await designFile(rulesKey.signer, name, number, { ...(look === 'green' ? GREEN : RED), ...more }, { ...(title && { title }), ...(other && { organization: { id: 'org-globex', name: 'Globex' } }) })
+    const { mailDesigns } = program!.runtime
+    const by = { kind: 'person' as const, id: (await addPerson(program!, 'Adam Admin')).id }
+    if (isHere) {
+      const result = await mailDesigns.take(area ?? 'finance', file, by)
+      if (result.kind === 'refused') throw new Error(result.message)
+      if (fromStudio) await installation.owner`update mail_designs set by_id = 'studio' where name = ${name}`
+    }
+    if (isHere && area) {
+      const { choice } = await mailDesigns.look(area)
+      const outcome = await mailDesigns.choose(area, { design: name, seen: choice?.setAt ?? null, reason: 'Our colours.', actor: by })
+      if (outcome !== 'done' && outcome !== 'same') throw new Error(outcome)
+    }
+    return { file: Buffer.from(file).toString('base64'), areas: installation.settings().areas.map(({ id }) => id) }
+  },
+  /** No design is here, or not this one any more, as when it was deleted in Studio. */
+  async noDesign({ name = null, choices = name === null }) {
+    await installation.owner`delete from mail_designs where ${name}::text is null or name = ${name}`
+    if (choices) for (const table of ['mail_design_choices', 'mail_fronts']) await installation.owner`delete from ${installation.owner(table)}`
+  },
+  /** What is kept of this design is not what was signed. */
+  async spoilDesign({ name }) {
+    await installation.owner`update mail_designs set file = convert_to('{}', 'UTF8'), digest = ${'0'.repeat(64)} where name = ${name}`
+  },
   /** Nobody has decided yet what an email may say. */
   async noKinds({ area }) {
     await installation.owner`delete from outside_rules where area_id = ${area}`
@@ -1393,6 +1440,15 @@ const DEEDS: Record<string, (input: any) => Promise<unknown>> = {
     await forgetRuns(installation, area)
     await until('the alert sees that it is over', async () => ((await installation.owner`select 1 from alert_times where area_id = ${area} and over_at is null and opened_at is not null and fine_since is null`) as unknown[]).length === 0)
     await installation.owner`update alert_times set fine_since = now() - interval '15 minutes' where area_id = ${area} and over_at is null`
+  },
+  /** It is the Monday or the first of a month on which this report goes out, and it goes. */
+  async reportGoes({ area, report }) {
+    const { reportSender } = program!.runtime
+    await reportSender.round(area)
+    // a month and a day before the next one is before the last one, also of those that go out once a month
+    await installation.owner`update use_report_times set next_at = next_at - interval '32 days' where area_id = ${area} and report = ${report}`
+    await reportSender.round(area)
+    while ((await reportSender.send(area, new AbortController().signal)) > 0);
   },
   /** Whole messages, as they came at this host. */
   async saidAt({ host }) {
@@ -1596,7 +1652,7 @@ const DEEDS: Record<string, (input: any) => Promise<unknown>> = {
   async remembered({ area = 'finance', value = null, field = 'customer_id', agent = 'letter-reader', name = 'refund', texts, days = 90, replaces }) {
     const { runtime } = program!
     const { store, clock, content, settings } = runtime
-    const memory = new StoredAgentMemory({ store, clock, content, keys: settings.encryptionKeys, search: runtime.search.memory, services: runtime.memoryServices.services, onWritten: (area) => (runtime.search.memoryWritten(), runtime.memoryServices.ring(area)) })
+    const memory = new StoredAgentMemory({ store, clock, content, keys: settings.encryptionKeys, search: runtime.search.memory, services: runtime.memoryServices.services, onWritten: (area) => (runtime.search.memoryWritten(), runtime.memoryServices.ring(area)), rulesOf: memoryRules(settings) })
     let id = ''
     const scope = await scopeOf(program!, await openRun(program!, { area }), area)
     for (const [index, text] of (texts as string[]).entries()) {
@@ -2464,6 +2520,21 @@ const DEEDS: Record<string, (input: any) => Promise<unknown>> = {
   /** What the made-up judge says from now on: `{ level: 1 to 5, reason }`. Without it: 5 for a friendly answer. */
   async judgeSays({ level, reason }) {
     quality.says = () => ({ level, reason })
+  },
+  /** What it says of an answer in which these words stand, the first that fit, and 5 of every other one. It takes so long for each: `{ findings: [{ has, level, reason }], ms }`. */
+  async judgeFinds({ findings = [], ms = 0 }) {
+    quality.says = (text) => {
+      const found = findings.find(({ has }: { has: string }) => text.includes(has))
+      return found ? { level: found.level, reason: found.reason } : { level: 5, reason: 'It thanks for the letter' }
+    }
+    quality.before = () => Bun.sleep(ms)
+  },
+  /** So many copies of the newest round of an area, `Round 1` the newest, one an hour. */
+  async manyRounds({ area, count }) {
+    await installation.owner`insert into quality_rounds (area_id, id, name, made_by_kind, made_by, asked_at, chosen, found, runs, works, left_out, agents, state, judged, score_sum, ended_at)
+      select area_id, gen_random_uuid(), 'Round ' || n, made_by_kind, made_by, asked_at - n * interval '1 hour', chosen, found, runs, works, left_out, agents, 'done', works, works * 4, asked_at
+      from (select * from quality_rounds where area_id = ${area} order by asked_at desc limit 1) q, generate_series(1, ${count}::int) n`
+    await installation.owner`vacuum analyze quality_rounds`
   },
   /** The services of clouds answer so from now on. Null: as they do. */
   async clouds({ status, slowMs = 0 }) {

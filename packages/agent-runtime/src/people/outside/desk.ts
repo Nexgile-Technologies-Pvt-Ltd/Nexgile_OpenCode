@@ -5,10 +5,12 @@
  * the right code opens the page in one browser. So an email that was passed on, or that a program opened, does nothing.
  */
 import { randomBytes, randomInt, timingSafeEqual } from 'node:crypto'
+import { readColour, textsOf, wordsOn, writeColour } from '@nexgile/agent-spec/mail-designs'
 import { isStillNeeded, type MailLanguage } from '@nexgile/agent-spec/mails'
 import { PACKAGE_LIMITS } from '@nexgile/agent-spec/schema'
 import { pause } from '../../clock/index.ts'
 import type { AskedOutside, Clock, Json, JsonObject, NotAsked, Question } from '../../contracts/index.ts'
+import type { DesignInUse } from '../../mail-designs/index.ts'
 import { openSecret } from '../../secrets/stored.ts'
 import {
   countOutsideTry, dropOutsideCode, getArea, getFile, getOutside, getQuestionFile, listDecisions, listOutside, listOutsideWords, listQuestionFiles, noteOutsideCode, openOutside, outsideMailArrived, outsidePerson, packageBehind, renewOutside, sha256, addOutside, addOutsideMail, excludeFromApproval,
@@ -49,6 +51,16 @@ const MOST_SENDING_MS = 20_000
  */
 export type Standing = 'open' | 'answered' | 'not_needed' | 'taken_back' | 'over' | 'replaced' | 'closed'
 
+/** What of the design of the email stands on the page too (STP-3): the colours, the logo, and what stands above and below. */
+export interface PageDesign {
+  /** `words`: what can be read best on it. */
+  colours: { header: string; headerWords: string; button: string; buttonWords: string }
+  /** Inside the page, as in the email: `data:image/png;base64,…`. */
+  logo: { address: string; alt: string; width: number } | null
+  header: string
+  footer: string
+}
+
 /** What the link shows without a code: nothing of the case, and of the address only enough to look into the right mailbox. */
 export interface Door {
   standing: Standing
@@ -56,6 +68,8 @@ export interface Door {
   area: { name: string; timeZone: string }
   address: string | null
   until: Date | null
+  /** Null: the page looks as it always did. */
+  design: PageDesign | null
 }
 
 export interface Page extends Omit<Door, 'address'> {
@@ -114,6 +128,14 @@ export function standingOf({ state, endsAt }: Pick<OutsideRow, 'state' | 'endsAt
   return state === 'not_delivered' || state === 'not_allowed' ? 'closed' : state
 }
 
+function pageDesign(used: DesignInUse | null, language: MailLanguage): PageDesign | null {
+  if (used === null) return null
+  const { design } = used
+  const { logo, colours: { header, button } } = design
+  const wordsFor = (colour: string): string => writeColour(wordsOn(readColour(colour)!))
+  return { colours: { header, headerWords: wordsFor(header), button, buttonWords: wordsFor(button) }, logo: logo ? { address: `data:${logo.type};base64,${logo.data}`, alt: logo.alt, width: logo.width } : null, ...textsOf(design, language) }
+}
+
 /** A question whose form has no answer that is a no: whoever cannot answer it says so, and the others are asked still. */
 const mayDecline = ({ enough, yes, design }: AskedOutside, { no }: AskedOutside['people'][number]): boolean => yes === undefined && (enough !== undefined || design !== undefined || no !== undefined)
 
@@ -141,9 +163,10 @@ export class OutsideDesk {
     if (found && isRight === false) await this.change(link, async (tx, held, now) => (standingOf(held.one, now) === 'open' ? await this.wrong(tx, held, now) : { kind: 'ended' }))
     if (!found || isRight === false) return null
     const { one, person, known, area } = found
-    if (isRight === 'older') return { standing: 'replaced', language: person.language, area, address: null, until: null }
+    const design = pageDesign(await this.designFor(link.areaId, found.asked), person.language)
+    if (isRight === 'older') return { standing: 'replaced', language: person.language, area, address: null, until: null, design }
     const standing = standingOf(one, this.deps.clock.now())
-    return { standing, language: person.language, area, address: known.to && standing === 'open' ? masked(known.to.address) : null, until: one.endsAt }
+    return { standing, language: person.language, area, address: known.to && standing === 'open' ? masked(known.to.address) : null, until: one.endsAt, design }
   }
 
   /** Sends a code to the address that was asked, and to no other. */
@@ -151,7 +174,7 @@ export class OutsideDesk {
     const { deps, parts: { mailer } } = this
     const found = await this.behind(link.areaId, link.id)
     if (!found || this.isLink(found.one, link) !== true) return { kind: 'unknown' }
-    const { known, person, area } = found
+    const { known, person, area, asked } = found
     const code = String(randomInt(1_000_000)).padStart(6, '0')
     const hash = sha256(`${link.secret}:${code}`)
     const ready = await this.change(link, async (tx, held, now): Promise<CodeSent> => {
@@ -170,7 +193,8 @@ export class OutsideDesk {
     })
     if (ready.kind !== 'sent') return ready
     const over = new AbortController()
-    const sending = this.send(mailer, { id: Bun.randomUUIDv7(), to: known.to!.address, ...codeMail({ language: person.language, code, minutes: CODE_MS / MINUTE, area: area.name }) }, link, hash).finally(() => over.abort())
+    const [mailId, used] = [Bun.randomUUIDv7(), await this.designFor(link.areaId, asked)]
+    const sending = this.send(mailer, { id: mailId, to: known.to!.address, ...codeMail({ language: person.language, code, minutes: CODE_MS / MINUTE, area: area.name }, used && { used, id: mailId }) }, link, hash).finally(() => over.abort())
     const went = await Promise.race([sending, pause(deps.clock, MOST_SENDING_MS, over.signal).then(() => true, () => sending)])
     return went ? ready : { kind: 'not_sent' }
   }
@@ -216,7 +240,7 @@ export class OutsideDesk {
     const own = word && ((await store.load(areaId, word.answer)) as { reason: string | null })
     const question = isOpen && one.about === 'question' ? await askedIn(this.deps, areaId, row) : null
     return {
-      standing, language: person.language, area, until: one.endsAt, about: one.about, name: known.name, from: asked.from, text: isOpen ? person.page : '', facts: isOpen ? (person.facts ?? []) : [],
+      standing, language: person.language, area, until: one.endsAt, design: pageDesign(await this.designFor(areaId, asked), person.language), about: one.about, name: known.name, from: asked.from, text: isOpen ? person.page : '', facts: isOpen ? (person.facts ?? []) : [],
       yes: (isOpen && question && asked.yes) || null, mayDecline: isOpen && question !== null && mayDecline(asked, person), words: { yes: person.button ?? null, no: person.no ?? null },
       form: question && { form: question.form, details: question.details ?? {}, words: person.fields ?? {} }, files, given, openUntil: one.sessionUntil!,
       answered: standing === 'answered' ? { at: one.endedAt!, answer: (one.about === 'approval' ? (one.said ?? (decision?.answer as 'yes' | 'no' | undefined)) : own?.reason != null ? 'no' : null) ?? null, reason: own?.reason ?? decision?.reason ?? null } : null,
@@ -371,6 +395,12 @@ export class OutsideDesk {
     const asked = await outsideOf(this.deps, areaId, row)
     const person = personAt(asked, one)
     return { row, one, asked, person, known: (await addressesOf(this.deps, { areaId, caseId: row.caseId }, [person]))[0]!, area: { name, timeZone } }
+  }
+
+  /** The design of the organisation in which this person got the email. */
+  private async designFor(areaId: string, { design }: AskedOutside): Promise<DesignInUse | null> {
+    const { store, outside: { designs } } = this.deps
+    return designs ? await store.inArea(areaId, (tx) => designs.in(tx, design ?? null), 'outside.design') : null
   }
 
   private async change<R extends { kind: string }>({ areaId, id }: Pick<Link, 'areaId' | 'id'>, work: (tx: AreaTx, held: Held, now: Date) => Promise<R>): Promise<R | { kind: 'unknown' }> {

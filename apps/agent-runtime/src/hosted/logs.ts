@@ -11,7 +11,7 @@ import { join } from 'node:path'
 import { jsonLog, type Log, type LogFields } from '../log.ts'
 
 /** Names of errors that our programs, Bun and PostgreSQL give. Another one can be of the customer's code. */
-const ERRORS: ReadonlySet<string> = new Set(['Error', 'TypeError', 'RangeError', 'SyntaxError', 'ReferenceError', 'AggregateError', 'AbortError', 'TimeoutError', 'SystemError', 'PostgresError', 'SQLError', 'ZodError', 'StoreError', 'SettingsError', 'HttpError'])
+const ERRORS: ReadonlySet<string> = new Set(['Error', 'TypeError', 'RangeError', 'SyntaxError', 'ReferenceError', 'AggregateError', 'AbortError', 'TimeoutError', 'SystemError', 'PostgresError', 'SQLError', 'ZodError', 'StoreError', 'SettingsError', 'HttpError', 'BucketProblem', 'CopyBroken', 'NotRestored', 'Stuck'])
 /** Of the system, of PostgreSQL and of Bun. */
 const SYSTEM: ReadonlySet<string> = new Set([...Object.keys(constants.errno), 'ENOTFOUND', 'EAI_AGAIN'])
 const CODE = /^(?:[0-9][0-9A-Z]{4}|[A-Z][0-9A-Z][0-9]{3}|ERR_[A-Z_]{1,60})$/

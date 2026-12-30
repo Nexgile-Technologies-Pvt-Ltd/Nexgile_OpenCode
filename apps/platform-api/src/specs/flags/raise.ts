@@ -1,0 +1,98 @@
+/**
+ * SOU-2: the flags of a page that was made become comments at their sentences (docs/specs/comments.md#flags).
+ *
+ * - The places are read from the live document first, then every flag is written in one transaction: all of them or none.
+ * - A flag is made once for its place in its proposal (`raised_from`, unique), however often this runs: by whoever pressed Create, and by the job
+ *   that looks again (job.ts).
+ * - One that somebody closed in this project is not made again for the same words and the same source (`markOf`), whatever they closed it with.
+ *   Of a flag without another place the question has to be nearly the same too: a line can lack two things.
+ * - Nothing else is written: no text of the document, and no decision.
+ */
+import type { Db, OrgTx } from '@nexgile/db'
+import type { CommentAnchor, RaisedFlags, ReviewWalkAnswer } from '@nexgile/platform-client'
+import { wordOverlap, wordsOf } from '@nexgile/spec-model'
+import { ApiError } from '../../http/errors.ts'
+import type { readLiveDocument } from '../collab/index.ts'
+import { insertThread, lockThreadsOf, type CommentActor, type CommentsEnv } from '../comments.ts'
+import { placeFlags, type PlacedFlag } from './place.ts'
+import type { ProposalFlag } from './stored.ts'
+import { markOf } from './threads.ts'
+
+export interface RaiseEnv {
+  db: Pick<Db, 'withOrg'>
+  comments: CommentsEnv
+  now: () => number
+  readLive: typeof readLiveDocument
+}
+
+/** Where they come from: `<answer>:<proposal>`, or the document itself where no answer keeps them. */
+export type RaisedFrom = string
+
+/** How alike two questions about one line are that ask the same. */
+const SAME_QUESTION = 0.5
+
+const answersOf = (flag: ProposalFlag): ReviewWalkAnswer[] => flag.answers.map((a) => ({ ...a, settles: [] }))
+
+interface Closed {
+  mark: string
+  question: string
+}
+
+/** The flags that somebody closed, among those with these marks. */
+async function closedFlags(tx: OrgTx, projectId: string, marks: readonly string[]): Promise<Closed[]> {
+  if (marks.length === 0) return []
+  return tx.named('specs.flags.closed')<Closed>`
+    select t.flag_mark as mark, coalesce((select c.body from spec_comments c where c.org_id = t.org_id and c.thread_id = t.id order by c.seq limit 1), '') as question
+    from spec_comment_threads t
+    where t.org_id = ${tx.orgId} and t.project_id = ${projectId} and t.status = 'resolved' and t.flag_mark = any(${`{${marks.join(',')}}`}::text[])`
+}
+
+/** Makes the flags that are not there yet. `made` counts those that are there afterwards. */
+export async function raiseFlags(env: RaiseEnv, actor: CommentActor, orgId: string, documentId: string, from: RaisedFrom, flags: readonly ProposalFlag[]): Promise<RaisedFlags> {
+  if (flags.length === 0) return { made: 0, known: 0, waiting: 0 }
+  const placed = (await env.readLive(orgId, documentId, ({ doc, adapter, kind }) => placeFlags(doc, adapter, kind, flags))) ?? null
+  if (!placed) throw new ApiError('not_found')
+  return env.db.withOrg(orgId, (tx) => raiseInTx(env, tx, actor, documentId, from, flags, placed), { userId: actor.userId, name: 'specs.flags.raise' })
+}
+
+async function raiseInTx(env: RaiseEnv, tx: OrgTx, actor: CommentActor, documentId: string, from: RaisedFrom, flags: readonly ProposalFlag[], placed: ReadonlyArray<PlacedFlag | null>): Promise<RaisedFlags> {
+  await lockThreadsOf(tx, documentId)
+  const [doc] = await tx.named('specs.flags.document')<{ projectId: string }>`select project_id as "projectId" from spec_documents where org_id = ${tx.orgId} and id = ${documentId} and deleted_at is null`
+  if (!doc) throw new ApiError('not_found')
+  const there = new Set(
+    (await tx.named('specs.flags.raised')<{ from: string }>`select raised_from as "from" from spec_comment_threads where org_id = ${tx.orgId} and raised_from = any(${`{${flags.map((_, n) => `"${from}:${n}"`).join(',')}}`}::text[])`).map((r) => r.from),
+  )
+  const lineOf = (n: number) => placed[n]?.line ?? flags[n]!.anchorText
+  const marks = flags.map((flag, n) => markOf(flag.kind, lineOf(n), flag.other))
+  const closed = await closedFlags(tx, doc.projectId, [...new Set(marks)])
+  const out: RaisedFlags = { made: 0, known: 0, waiting: 0 }
+  for (const [n, flag] of flags.entries()) {
+    const raisedFrom = `${from}:${n}`
+    if (there.has(raisedFrom)) {
+      out.made++
+      continue
+    }
+    const words = wordsOf(flag.question)
+    if (closed.some((c) => c.mark === marks[n] && (flag.other !== null || wordOverlap(wordsOf(c.question), words) >= SAME_QUESTION))) {
+      out.known++
+      continue
+    }
+    const at = placed[n]?.anchor ?? null
+    try {
+      await insertThread(env.comments, tx, actor, documentId, {
+        anchor: at ? ({ type: 'range', start: at.start, end: at.end, quote: at.quote } as CommentAnchor) : { type: 'document' },
+        body: flag.question,
+        mentions: [],
+        kind: flag.kind,
+        other: flag.other,
+        flag: { said: { says: flag.says, wrote: flag.wrote }, raisedFrom, line: lineOf(n), ask: flag.answers.length > 0 ? { question: flag.question, answers: answersOf(flag), recommended: flag.recommended } : null },
+      })
+      out.made++
+    } catch (err) {
+      // the document has as many comments as it may: what does not fit is said, and nothing that was made is taken back
+      if (err instanceof ApiError && err.code === 'limit_reached') return { ...out, waiting: flags.length - n }
+      throw err
+    }
+  }
+  return out
+}

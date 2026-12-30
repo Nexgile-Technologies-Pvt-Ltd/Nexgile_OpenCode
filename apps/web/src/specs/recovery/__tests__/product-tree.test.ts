@@ -266,6 +266,8 @@ describe('words', () => {
   })
   test('of what is left out: the words of the agent, else what the files are', () => {
     expect(leftName({ text: 'Gift cards' }, t)).toBe('Gift cards')
+    expect(leftName({ text: 'Gift cards are planned, but no code does them yet.' }, t)).toBe('Gift cards are planned, but no code does them yet')
+    expect(leftName({ text: 'ギフトカード。' }, t)).toBe('ギフトカード')
     expect(new Set(RECOVERY_UNREAD_KINDS.map((kind) => leftName({ text: '', kind }, t))).size).toBe(RECOVERY_UNREAD_KINDS.length)
     for (const kind of [...RECOVERY_UNREAD_KINDS, undefined]) expect(leftName({ text: '', kind }, t)).not.toMatch(/^$|specs\./)
   })

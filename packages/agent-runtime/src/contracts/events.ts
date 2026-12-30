@@ -662,8 +662,10 @@ interface MemoryUsed {
   does: 'recall' | 'remember'
   /** The number of the memory. Null when it is empty, or nothing was kept. */
   memory: string | null
-  /** The entries that the model got or wrote: `3.1` is the first version of the third one. */
+  /** The entries that the model got or wrote: `3.1` is the first version of the third one. `customer-3.1` is one that a program has written about the customer. */
   entries: string[]
+  /** The memories of programs that such entries are in, by what stands before the number, such as `customer`. */
+  programs?: Record<string, string>
   /** The agent asked with words, in an area that finds entries by their meaning: how many of `entries`, the best ones first, were found and by what. The others are what comes next. */
   found?: { words: number; meaning: number; both: number }
   /** Why only words were compared, such as `no_model` or `away`. Without it, the meaning was compared, too. */
@@ -671,7 +673,7 @@ interface MemoryUsed {
   /** Whose vectors were compared, or would have been. */
   model?: string
   /** Why nothing was kept, or null. `known`: the same text stood there already. */
-  refused: 'known' | 'not_there' | 'full' | 'hidden' | 'harmful' | 'marked' | 'of_a_person' | 'changed' | null
+  refused: 'known' | 'not_there' | 'full' | 'hidden' | 'harmful' | 'marked' | 'of_a_person' | 'changed' | 'objected' | null
   input: JsonObject
   /** `texts`: what the model got. */
   output: JsonObject

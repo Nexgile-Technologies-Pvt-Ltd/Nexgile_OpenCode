@@ -99,6 +99,7 @@ export function TreeRows<R extends TreeLine>({ rows, label, currentKey, placeKey
     getItemKey: (index) => rows[index]!.key,
     overscan: 14,
     scrollMargin: page.margin,
+    initialRect: page.atFirst,
     // the row with the Tab stop is drawn also when it is out of sight, so that Tab finds the tree; so is the one that is dragged
     rangeExtractor: (range: Range) => withRow(withRow(defaultRangeExtractor(range), at), dragged.current ? rows.findIndex((r) => r.key === dragged.current!.key) : null),
   })

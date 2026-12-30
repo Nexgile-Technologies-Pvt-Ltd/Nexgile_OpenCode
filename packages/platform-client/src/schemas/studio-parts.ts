@@ -46,6 +46,8 @@ export const StudioPart = z.strictObject({
   turned: z.strictObject({ isOn: z.boolean(), by: StudioPerson.nullable(), at: Timestamp, reason: z.string() }).nullable(),
   /** How often it was turned here. Whoever turns it says which number they saw. */
   number: z.number().int().min(0),
+  /** The organisation began with it when it was made: nobody had to turn it on. */
+  fromStart: z.boolean(),
   /** Somebody asked Nexgile to open it, and it is not open yet. */
   asked: z.strictObject({ by: StudioPerson.nullable(), at: Timestamp, for: z.string() }).nullable(),
 })

@@ -85,10 +85,26 @@ export interface Server {
   stop(): Promise<void>
 }
 
+export interface ServerOf {
+  folder: string
+  bin: string
+  password: string
+  port?: number
+  admin?: string
+  tuning?: Readonly<Record<string, string | number>>
+  onTrouble?: (code: string, says: string) => void
+  /** The folder in `folder` where its files are. */
+  cluster?: string
+  /** So long it may take until it answers: after a machine was cut off it first reads its log again. */
+  answersMs?: number
+  /** Whoever starts it does not want it any more. */
+  signal?: AbortSignal
+}
+
 /** Starts the PostgreSQL of this machine in `folder`, and makes its cluster the first time. `bin`: where its programs are. `tuning`: what it takes of a larger machine. `onTrouble`: hears of what ends it or refuses to
  * let somebody in, by its code alone. What PostgreSQL says about it can hold values of a table, so it is written nowhere then. */
-export async function startServer({ folder, bin, password, port = PORT, admin = 'trial_admin', tuning = {}, onTrouble }: { folder: string; bin: string; password: string; port?: number; admin?: string; tuning?: Readonly<Record<string, string | number>>; onTrouble?: (code: string, says: string) => void }): Promise<Server> {
-  const data = join(folder, 'pg')
+export async function startServer({ folder, bin, password, port = PORT, admin = 'trial_admin', tuning = {}, onTrouble, cluster = 'pg', answersMs = ANSWERS_MS, signal }: ServerOf): Promise<Server> {
+  const data = join(folder, cluster)
   const quiet = { stdin: 'ignore', stdout: 'ignore', stderr: onTrouble ? 'ignore' : 'inherit', env: { PATH: process.env.PATH ?? '', LANG: 'C.UTF-8', TZ: 'UTC' } } as const
   if (!existsSync(data)) {
     // half a cluster of a start that was cut off is not used
@@ -109,15 +125,23 @@ export async function startServer({ folder, bin, password, port = PORT, admin = 
   const server = Bun.spawn([join(bin, 'postgres'), '-D', data, ...Object.entries(settings).flatMap(([name, value]) => ['-c', `${name}=${value}`])], { ...quiet, stderr: onTrouble ? 'pipe' : 'inherit' })
   if (onTrouble && server.stderr) void heardBy(server.stderr, onTrouble)
   const adminUrl = `postgres://${admin}:${password}@127.0.0.1:${port}/postgres`
-  const until = performance.now() + ANSWERS_MS
+  const until = performance.now() + answersMs
   for (;;) {
     if (server.exitCode !== null) throw new Error(`PostgreSQL ended with ${server.exitCode} while it started`)
+    if (signal?.aborted) {
+      server.kill('SIGINT')
+      await server.exited
+      throw new Error('PostgreSQL was stopped while it started')
+    }
     const sql = new SQL(adminUrl, { max: 1, connectionTimeout: 2 })
     try {
       await sql`select 1`
       break
     } catch (err) {
-      if (performance.now() > until) throw new Error('PostgreSQL does not answer', { cause: err })
+      if (performance.now() > until) {
+        server.kill('SIGINT')
+        throw new Error('PostgreSQL does not answer', { cause: err })
+      }
       await Bun.sleep(100)
     } finally {
       await sql.close().catch(() => {})

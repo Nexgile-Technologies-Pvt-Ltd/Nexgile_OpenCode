@@ -3,7 +3,7 @@
  * itself since the last release. Then somebody looks, and writes one sentence why it is all right. The gate reads the last run
  * and starts none.
  */
-import { sayValue } from './say.ts'
+import { sayEven, sayValue } from './say.ts'
 import { changeOf, WORSE_THAN, type Change } from './nights/change.ts'
 import { brokenParts, type Night } from './nights/shape.ts'
 import { NUMBERS, TARGETS, type NumberId } from './targets.ts'
@@ -40,15 +40,18 @@ export interface Verdict {
 /** A sentence is more than "ok". */
 export const isSentence = (text: string): boolean => (text.match(/[\p{L}\p{N}]+/gu)?.length ?? 0) >= 4
 
-/** It lost more than a release may, and no more than chance does. */
+/** It lost more than a release may, whether by chance or not. */
 const isLoss = ({ id, by }: Change): boolean => by !== null && (NUMBERS[id].better === 'more' ? -by : by) > WORSE_THAN
+/** Money and time are judged as they are: a bill that grew by a fifth is one, by chance or not. */
+const isStrict = (id: NumberId): boolean => NUMBERS[id].unit === 'usd' || NUMBERS[id].unit === 'minutes'
 
 const percent = (by: number): string => `${Math.round(Math.abs(by) * 100)} percent`
 
 function saysChange(c: Change, unit: Parameters<typeof sayValue>[0]['unit']): string {
   const [from, to] = [c.from, c.to].map((value) => sayValue({ unit, value }))
   if (c.fell) return `${NUMBERS[c.id].title}: ${to}, below the target that it met at the last release (${from})`
-  return `${NUMBERS[c.id].title}: ${to}, it was ${from} at the last release${c.by !== null && Number.isFinite(c.by) ? `, ${percent(c.by)} worse` : ''}`
+  const even = sayEven(c, unit)
+  return `${NUMBERS[c.id].title}: ${to}, it was ${from} at the last release${even ? `; ${even}` : ''}${c.by !== null && Number.isFinite(c.by) ? `, ${percent(c.by)} worse` : ''}`
 }
 
 export function judgeRelease({ last, before, isMeasured, because, now }: GateInput): Verdict {
@@ -79,7 +82,7 @@ export function judgeRelease({ last, before, isMeasured, because, now }: GateInp
       }
       const change = changeOf(id, a, b)
       changes.push(change)
-      if (change.way === 'worse') problems.push(saysChange(change, b.unit))
+      if (change.way === 'worse' || (isStrict(id) && isLoss(change))) problems.push(saysChange(change, b.unit))
       else if (isLoss(change)) notes.push(`${saysChange(change, b.unit)}, but two runs of one program are that far apart by chance`)
       else if (b.target?.met === false) notes.push(`${title}: ${sayValue(b)}, still not at its target (${b.target.words})`)
     }

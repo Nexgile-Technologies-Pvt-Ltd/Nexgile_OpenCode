@@ -455,6 +455,46 @@
 .spec-editor pre .spec-finding-chip { min-height: 0; height: 1.45em; }
 
 /*
+ * SOU-2: a flag that an agent raised with the page stands under its line: its kind, what the other place says, and the button that opens its
+ * answers. On paper only the text stands.
+ */
+.spec-editor .spec-flags { display: flex; flex-direction: column; gap: 0.375rem; margin-block: 0.375rem 0.5rem; white-space: normal; user-select: none; }
+.spec-editor .spec-flag {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.375rem 0.625rem;
+  padding: 0.5rem 0.625rem;
+  border: 1px solid color-mix(in srgb, var(--finding) 35%, transparent);
+  border-radius: 0.625rem;
+  background: var(--background);
+  font: 400 0.8125rem/1.45 var(--font-sans, sans-serif);
+  letter-spacing: normal;
+}
+.spec-editor .spec-flag-active { border-color: var(--finding); }
+.spec-editor .spec-flag-kind { cursor: default; }
+.spec-editor .spec-flag-kind:hover { border-color: transparent; }
+.spec-editor .spec-flag-says { flex: 1 1 14rem; min-width: 0; color: var(--foreground); }
+.spec-editor .spec-flag-decide {
+  flex: none;
+  min-height: 1.75rem;
+  margin-inline-start: auto;
+  padding: 0 0.625rem;
+  border: 1px solid transparent;
+  border-radius: 0.5rem;
+  background: var(--accent-solid);
+  color: var(--on-accent);
+  forced-color-adjust: none;
+  font: 500 0.75rem/1.25 var(--font-sans, sans-serif);
+  cursor: pointer;
+}
+.spec-editor .spec-flag-show { border-color: var(--border-control); background: var(--background); color: var(--foreground); }
+.spec-editor .spec-flag-decide:hover { filter: brightness(0.94); }
+.spec-editor .spec-flag-decide:focus-visible { outline: 2px solid var(--accent-solid); outline-offset: 2px; }
+@media (pointer: coarse) { .spec-editor .spec-flag-decide { min-height: 2.75rem; min-width: 2.75rem; } }
+@media print { .spec-editor .spec-flags { display: none; } }
+
+/*
  * DSI-1: the text of an API contract with its line gutter (nodes/SourceBlockView.ts). Lines do not wrap: the block
  * scrolls both ways in its own box, so its scrollbar is in sight, and the gutter stays beside the text.
  */

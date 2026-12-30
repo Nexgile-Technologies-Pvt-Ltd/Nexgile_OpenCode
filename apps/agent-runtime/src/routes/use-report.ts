@@ -4,11 +4,12 @@
  */
 import { TIMES_OF_USE, USE_BY, type UseKey, type UseLine, type UseSums } from '@nexgile/agent-runtime/store'
 import {
-  CSV_LANGUAGES, CSV_SEPARATORS, MONTH, USE_BESIDE, USE_COLUMNS, USE_TIMES, useColumnsForPrograms, useCsv, type UsageTitles, useTable, USUAL_USE_COLUMNS,
+  CSV_LANGUAGES, CSV_SEPARATORS, MONTH, USE_BESIDE, USE_COLUMNS, USE_TIMES, useColumnsForPrograms, useCsv, type UsageTitles, USUAL_USE_COLUMNS,
 } from '@nexgile/agent-runtime/usage'
 import { z } from 'zod'
 import { HttpError } from '../http/errors.ts'
 import { route } from '../http/routes.ts'
+import { CSV, fileName, tableOf, XLSX } from '../use/files.ts'
 import { ALL_COLUMNS, type AskedTime, namesPeople } from '../use/reports.ts'
 import { reportSheet } from '../use/sheet.ts'
 import { titlesOfUse } from '../use/titles.ts'
@@ -16,7 +17,6 @@ import { inPieces, maySeePeople, READS_USE } from './usage.ts'
 
 /** A page with more lines is of no use to anybody, and a file has all of them. */
 const MOST_LINES = 5_000
-const XLSX = 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'
 
 const Day = z.iso.date('is not a day such as 2026-12-30')
 const Title = z.string().nullable()
@@ -236,9 +236,8 @@ export const useReportRoutes = [
       const titles = await titlesOfUse(runtime, area)
       const { days } = report
       if (format !== 'json') {
-        const table = useTable(report, { by, then, days, beside: report.beside?.isKnown ? report.beside.days : null, columns, titles, language: isForPrograms ? null : (language ?? 'en') })
-        const name = `use-${area}-${days.from}-${days.to}-by-${[by, then].filter((one) => one !== null).join('-').replaceAll('_', '-')}.${format}`
-        const headers = { 'content-type': format === 'xlsx' ? XLSX : 'text/csv; charset=utf-8; header=present', 'content-disposition': `attachment; filename="${name}"` }
+        const table = tableOf(report, { by, then, columns, titles, language: isForPrograms ? null : (language ?? 'en') })
+        const headers = { 'content-type': format === 'xlsx' ? XLSX : CSV, 'content-disposition': `attachment; filename="${fileName(area, days, { by, then }, format)}"` }
         return new Response(format === 'xlsx' ? reportSheet(table, { language: language ?? 'en', timeZone: known.timeZone }) : inPieces(useCsv(table, isForPrograms ? null : language!, query.separator)), { headers })
       }
       return Response.json(Report.parse({

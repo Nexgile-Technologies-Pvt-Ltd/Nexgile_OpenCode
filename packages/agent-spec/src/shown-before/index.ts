@@ -14,11 +14,16 @@ export type LeftOut = (typeof LEFT_OUT)[number]
 
 /**
  * What a person reads beside the text, each with a value: the record that it belongs to, where it is written down, the template that it was made
- * from, the files of the system that go with it, what is there already and is taken, what is made anew, who has it afterwards, where it stands, who can see it, when it goes out, what it costs,
+ * from, the files of the system that go with it, which version stays in the history, what is there already and is taken, what is made anew, who has it afterwards, where it stands, who can see it, when it goes out, what it costs,
  * how much of that is left before, and the branch into which it goes.
  */
-export const SHOWN_FACTS = ['belongs_to', 'written_down_at', 'from_template', 'with_files', 'takes', 'makes', 'goes_to', 'stands_in', 'seen_by', 'at', 'costs', 'left', 'into'] as const
+export const SHOWN_FACTS = ['belongs_to', 'written_down_at', 'from_template', 'with_files', 'keeps', 'takes', 'makes', 'goes_to', 'stands_in', 'seen_by', 'at', 'costs', 'left', 'into'] as const
 export type ShownFact = (typeof SHOWN_FACTS)[number]
+
+/** What somebody may do, as SharePoint and others have it. Any other word is the name that the system itself has for a right. */
+export const MAY = ['read', 'change', 'own'] as const
+export type May = (typeof MAY)[number]
+export const isMay = (right: string): right is May => (MAY as readonly string[]).includes(right)
 
 /** The whole of it, as the system says it. */
 export interface ComesOfIt {
@@ -29,6 +34,10 @@ export interface ComesOfIt {
   records?: number
   leftOut?: ReadonlyArray<{ name: string; why: LeftOut }>
   facts?: ReadonlyArray<{ kind: ShownFact; value: string }>
+  /** Of a change of rights: everybody who may open it before or after, those with a difference first. Null: nothing. */
+  rights?: ReadonlyArray<{ who: string; about?: string; before: string | null; after: string | null }>
+  /** Of a file: the version of now, and the one that people will see. */
+  versions?: ReadonlyArray<{ version: string; by: string | null; at: string | null; comment: string | null; isNow?: boolean }>
 }
 
 /** As much of it as a page shows. */
@@ -44,14 +53,19 @@ export const ShownBeforeView = z.object({
   records: z.int().min(0).nullable(),
   leftOut: z.array(z.object({ name: z.string(), why: z.enum(LEFT_OUT) })),
   facts: z.array(z.object({ kind: z.enum(SHOWN_FACTS), value: z.string() })),
+  /** Who may do what, before and after. Left out: this is no change of rights. `more`: so many do not stand here, and for `moreChanges` of them something changes. */
+  rights: z.object({ rows: z.array(z.object({ who: z.string(), about: z.string().nullable(), before: z.string().nullable(), after: z.string().nullable() })), more: z.int().min(0), moreChanges: z.int().min(0) }).optional(),
+  versions: z.array(z.object({ version: z.string(), by: z.string().nullable(), at: z.string().nullable(), comment: z.string().nullable(), isNow: z.boolean() })).optional(),
 })
 export type ShownBeforeView = z.infer<typeof ShownBeforeView>
 
 /** So many letters somebody looks at one by one, and so much text of them. */
 const MOST_PARTS = 20
 const MOST_SIGNS = 200_000
+/** So many lines about rights somebody reads. Those with a difference come first. */
+const MOST_RIGHTS = 200
 
-export function shownBefore({ as, parts, people, records, leftOut = [], facts = [] }: ComesOfIt, { mostParts = MOST_PARTS, mostSigns = MOST_SIGNS }: { mostParts?: number; mostSigns?: number } = {}): ShownBeforeView {
+export function shownBefore({ as, parts, people, records, leftOut = [], facts = [], rights = [], versions = [] }: ComesOfIt, { mostParts = MOST_PARTS, mostSigns = MOST_SIGNS }: { mostParts?: number; mostSigns?: number } = {}): ShownBeforeView {
   let signs = 0
   const count = (part: ComesOfIt['parts'][number]) => (part.title?.length ?? 0) + (part.text?.length ?? 0)
   // a list of names is short, however many they are, so only what has a text counts for itself
@@ -62,5 +76,12 @@ export function shownBefore({ as, parts, people, records, leftOut = [], facts = 
     parts: first.map(({ to, title, text, files }) => ({ to: to ?? null, title: title ?? null, text: text ?? null, files: [...(files ?? [])] })),
     others: after.map(({ to, title }) => to ?? title ?? ''),
     people: people ?? null, records: records ?? null, leftOut: leftOut.map(({ name, why }) => ({ name, why })), facts: facts.map(({ kind, value }) => ({ kind, value })),
+    ...(rights.length > 0 && {
+      rights: {
+        rows: rights.slice(0, MOST_RIGHTS).map(({ who, about, before, after }) => ({ who, about: about ?? null, before, after })), more: Math.max(0, rights.length - MOST_RIGHTS),
+        moreChanges: rights.slice(MOST_RIGHTS).filter(({ before, after }) => before !== after).length,
+      },
+    }),
+    ...(versions.length > 0 && { versions: versions.map(({ version, by, at, comment, isNow = false }) => ({ version, by, at, comment, isNow })) }),
   }
 }

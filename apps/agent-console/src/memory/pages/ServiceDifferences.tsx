@@ -15,7 +15,7 @@ import { Notice } from '../../ui/Notice.tsx'
 import { Page } from '../../ui/Page.tsx'
 import { Pill } from '../../ui/Pill.tsx'
 import { ReasonDialog } from '../../ui/ReasonDialog.tsx'
-import { aboutText } from '../words.ts'
+import { aboutText, whoseText } from '../words.ts'
 import { NotDone } from './entry.tsx'
 
 type Difference = Answer<'memory.service_differences'>['entries'][number]
@@ -181,7 +181,7 @@ function OneDifference({ area, entry, isChosen, isFull, onChoose }: OneDifferenc
           <Link to={areaPath(area, 'memory', entry.id)} className="underline underline-offset-2">
             <bdi>{aboutText(texts, entry.about)}</bdi>
           </Link>{' '}
-          · {t('memory.of', { agent: entry.agent, package: entry.package })}
+          · {whoseText(texts, entry)}
         </p>
         <p className="mt-2">
           <Pill tone={entry.is === 'deleted' ? 'bad' : 'info'}>{t(`memoryService.is.${entry.is}`)}</Pill>

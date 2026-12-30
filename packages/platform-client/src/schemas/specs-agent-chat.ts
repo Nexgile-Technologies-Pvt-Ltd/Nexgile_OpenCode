@@ -143,6 +143,8 @@ import { AgentChatCodeRead } from './specs-code-repositories.ts'
 import { KNOWLEDGE_READ_FILES_MAX, KnowledgeRead } from './knowledge-outline.ts'
 import { FEEDBACK_LIMITS, FEEDBACK_QUOTE_LIMITS, FEEDBACK_STATUSES, THEME_STATUSES, THEME_TYPES } from './specs-feedback.ts'
 import { ThemeCaseDraft } from './specs-theme-cases.ts'
+import { FindingCounts } from './specs-comments.ts'
+import { RaisedFlags } from './specs-flags.ts'
 import { BULK_SKIP_REASONS, SUGGESTION_LIMITS } from './specs-suggestions.ts'
 import { RULE_TEST_LIMITS, TEST_LIMIT_SIDES } from './specs-rule-tests.ts'
 import { TEST_RULE_LIMITS } from './specs-test-rules.ts'
@@ -581,6 +583,8 @@ export const AgentChatApplied = z.strictObject({
   textChanged: z.literal(true).optional(),
   /** TRC-1: a new document: how many of the sources the agent named were not kept (a file changed or deleted since). */
   sourcesLeft: z.number().int().min(1).max((AGENT_CHAT_LIMITS.sourcesPerDocument + AGENT_CHAT_LIMITS.evidencePerDocument + AGENT_CHAT_LIMITS.ruleStatesPerDocument) * AGENT_CHAT_LIMITS.piecesPerPage).optional(),
+  /** SOU-2: a new document: what became of its flags. */
+  flags: RaisedFlags.optional(),
   /** Create: the work items made, by id and key. */
   workItems: z.array(z.strictObject({ id: Id, key: z.string().max(40) })).max(AGENT_CHAT_LIMITS.workItemsPerProposal).optional(),
   /**
@@ -781,6 +785,8 @@ export const AgentChatProposal = z.discriminatedUnion('kind', [
     evidenceCount: z.number().int().min(1).max(AGENT_CHAT_LIMITS.evidencePerDocument * AGENT_CHAT_LIMITS.piecesPerPage).optional(),
     /** RUL-2: how many of its rules the agent concluded: no line of code says them, so they are looked at first. */
     concludedCount: z.number().int().min(1).max(AGENT_CHAT_LIMITS.ruleStatesPerDocument * AGENT_CHAT_LIMITS.piecesPerPage).optional(),
+    /** SOU-2: how many flags wait with it, by kind (`specs.flags.proposed` reads them); **Create** makes each a comment at its place in the text. */
+    flagCounts: FindingCounts.optional(),
     applied: AgentChatApplied.nullable(),
   }),
   z.strictObject({

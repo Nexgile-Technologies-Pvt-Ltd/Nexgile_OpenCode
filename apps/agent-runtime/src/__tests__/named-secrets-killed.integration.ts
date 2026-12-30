@@ -5,6 +5,7 @@
  */
 import { afterAll, beforeAll, expect, setDefaultTimeout, test } from 'bun:test'
 import { madeUpVault, type Proxy, startProxy } from '@nexgile/agent-runtime/testing'
+import { startReceiver, type TestReceiver } from '@nexgile/agent-runtime/telemetry/testing'
 import type { PartsBase, Program } from '../program.ts'
 import { addPerson, call, type TestCaller } from './callers.ts'
 import { type KeyedSystem, order, startKeyedSystem } from './keyed-system.ts'
@@ -23,6 +24,8 @@ const AWAY_MS = Number(process.env.AWAY_MS ?? 3_000)
 const SHOPS = ['shop-orders', 'shop-returns', 'shop-parts', 'shop-vault']
 let shop: KeyedSystem
 let vault: ReturnType<typeof madeUpVault>
+/** The systems of the customer that get the record, the traces, the numbers and the log. */
+let collector: TestReceiver
 let t: TestInstallation
 /** Two copies that are never killed: they read the orders. */
 let copies: Program[]
@@ -47,9 +50,10 @@ beforeAll(async () => {
   shop = startKeyedSystem({ delayMs: 20 })
   vault = madeUpVault()
   await vault.service.open()
+  collector = startReceiver()
   t = await createInstallation((text) => (settings = withFeatures('connections', 'settings')(text)
     .replace(/^( {2}finance:\n)/m, `$1    connectionHosts: [127.0.0.1]\n    secretPlaces: { vault: ['kv/finance/*'] }\n`)
-    .replace(/^areas:\n/m, `secrets:\n  vault: { address: '${vault.service.url}', access: { token: { env: VAULT_TOKEN } } }\nareas:\n`)
+    .replace(/^areas:\n/m, `secrets:\n  vault: { address: '${vault.service.url}', access: { token: { env: VAULT_TOKEN } } }\ntelemetry:\n  record: { url: '${collector.url}' }\n  openTelemetry: { url: '${collector.url}' }\nareas:\n`)
     .replace('https://sign-in.example.com', 'http://127.0.0.1:1').replace('https://studio.example.com', 'http://127.0.0.1:1')))
   t.env.VAULT_TOKEN = 't-root'
   // without agents: one process can have the engine only once
@@ -80,7 +84,7 @@ afterAll(async () => {
   killAll()
   await line?.close()
   await t?.drop()
-  await Promise.all([shop?.stop(), vault?.service.close()])
+  await Promise.all([shop?.stop(), vault?.service.close(), collector?.stop()])
 }, 60_000)
 
 /** Asks as a pipeline does: the same request with the same key, until somebody answers it. */
@@ -264,7 +268,8 @@ test('none of all these values stands in an answer, in the log or in the databas
   for (const name of ['supplier-key', 'vault-key', 'moved-0']) for (const more of ['', '/history']) await ask('GET', `/secrets/${name}${more}`)
   await ask('GET', '/secrets?limit=200')
   const rows = (await t.owner`select table_schema as s, table_name as n from information_schema.tables where table_schema not in ('pg_catalog', 'information_schema') and table_type = 'BASE TABLE'`) as Array<{ s: string; n: string }>
-  const places = new Map<string, string>([['answers', answers.join('\n')], ['the log of the copies', JSON.stringify(t.lines)], ['the log of the program', JSON.stringify(now!.lines)]])
+  const places = new Map<string, string>([['answers', answers.join('\n')], ['the log of the copies', JSON.stringify(t.lines)], ['the log of the program', JSON.stringify(now!.lines)], ['what goes to the systems of the customer', JSON.stringify(collector.got)]])
+  expect(collector.got.length).toBeGreaterThan(0)
   for (const { s, n } of rows) places.set(n, JSON.stringify(await t.owner.unsafe(`select x::text as row from "${s}"."${n}" x`)))
   expect(values.length).toBeGreaterThanOrEqual(50)
   expect([...places].flatMap(([place, text]) => values.filter((value) => text.includes(value)).map((value) => `${place}: ${value}`))).toEqual([])

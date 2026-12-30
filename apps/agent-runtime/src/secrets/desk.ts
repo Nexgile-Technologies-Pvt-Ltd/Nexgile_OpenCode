@@ -7,10 +7,11 @@ import type { SettingAnswer, SettingsDesk } from '@nexgile/agent-runtime/area-se
 import { lookAtSecret, mayGoOn, ownParts, secretText } from '@nexgile/agent-runtime/connectors'
 import type { Clock, Json, JsonObject } from '@nexgile/agent-runtime/contracts'
 import { type AddressDesk, type EventAddress, secretOfForm, wrongSecret } from '@nexgile/agent-runtime/event-addresses'
+import { keyOfSecret } from '@nexgile/agent-runtime/triggers'
 import { type ConnectionSettings as ModelConnection, problemOfKey } from '@nexgile/agent-runtime/models'
 import { addAreaEvent, type RuntimeKeys } from '@nexgile/agent-runtime/record'
 import {
-  type AreaSecrets, EVENT_SECRET, forgetNamedSecret, isWritable, lookAtEventSecret, type Looks, type ModelKeys, nameOfSecretActor, type NamedRefused, type NamedSecrets, type NamedValue, namedOfRow, nextOfRow, openSecret, type PlaceOfNamed, SECRET_NAME, secretNameOf, secretOfMemoryService, secretRows, type SecretSetting, SecretUnreadable, usableAsNamed, writeSecret,
+  type AreaSecrets, EVENT_SECRET, forgetNamedSecret, isWritable, lookAtEventSecret, type Looks, type ModelKeys, nameOfSecretActor, type NamedRefused, type NamedSecrets, type NamedValue, namedOfRow, nextOfRow, openSecret, type OutsideLook, type PlaceOfNamed, SECRET_NAME, secretNameOf, secretOfMemoryService, secretRows, type SecretSetting, SecretUnreadable, usableAsNamed, writeSecret,
 } from '@nexgile/agent-runtime/secrets'
 import { type AreaActor, type AreaTx, type ConnectionEventRow, getChannelSecret, getConnection, getSecret, listChannelSecrets, listNewestSettings, listSecretEvents, listSecrets, type Store } from '@nexgile/agent-runtime/store'
 import type { SecretPart } from '@nexgile/agent-connectors/secrets'
@@ -69,7 +70,7 @@ export interface SecretDeskOptions {
   /** Of the settings file. */
   isInFile(areaId: string, name: string): boolean
   named: NamedSecrets
-  secrets: Pick<AreaSecrets, 'lookAtNamedOne'>
+  secrets: Pick<AreaSecrets, 'lookAtNamedOne' | 'lookOutside'>
   uses: SecretUses
   tests: Pick<SecretTests, 'lookAt'>
   /** The same with one setting as somebody wants it, which does not hold yet. */
@@ -117,6 +118,9 @@ export class SecretDesk {
     return this.shown(areaId, name, (await named.list(areaId, name)).get(name), this.usesOf(areaId, name))
   }
 
+  /** Whether the Runtime can read it where it lies outside. Null: it keeps it itself. */
+  readonly lookOutside = (areaId: string, name: string): Promise<OutsideLook | null> => this.options.secrets.lookOutside(areaId, name)
+
   /** Values that somebody left behind when the settings file stopped naming their secret. */
   async leftBehind(areaId: string): Promise<LeftBehind[]> {
     const all = this.options.areaSettings.of(areaId, 'secrets')
@@ -140,7 +144,7 @@ export class SecretDesk {
 
   /** Whether this place takes the value of before too, as long as that one goes on. An account often has one password alone, and a model or a bot is asked with one key. */
   takesOld(areaId: string, { of, name, part }: SecretUse): boolean {
-    if (of === 'start' || of === 'event_address' || part?.startsWith(EVENT_SECRET)) return true
+    if (of === 'start' || of === 'event_address' || of === 'report' || part?.startsWith(EVENT_SECRET)) return true
     if (part !== null || !['connection', 'mcp', 'other_agent'].includes(of)) return false
     const connection = this.options.now.of(areaId).all.find((one) => one.name === name)
     return connection !== undefined && mayGoOn(connection)
@@ -358,6 +362,7 @@ export class SecretDesk {
         return problem ? `It ${problem}.` : null
       }
       case 'memory': return null
+      case 'report': return keyOfSecret(value) === null ? 'Whoever sees one call could find it out by trying: it needs at least 24 bytes.' : null
       default: {
         const connection = now.of(areaId).all.find((one) => one.name === name)
         if (!connection) return NO_PLACE

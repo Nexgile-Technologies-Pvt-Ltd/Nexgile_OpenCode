@@ -63,7 +63,20 @@ interface Kept {
   value: string
   readAt: number
   askAgainAt: number
+  /** The service did not answer the last question. */
+  isHeld?: boolean
 }
+
+/** Whether a secret can be read where it lies outside, for the page of it. */
+export type OutsideLook =
+  | { state: 'answers' }
+  /** The service is away. What was read last goes on until then. */
+  | { state: 'held'; readAt: Date; until: Date }
+  /** It is away, or slower than anybody waits for a page, and nothing of it is kept here. */
+  | { state: 'away' }
+  | { state: 'wrong'; message: string }
+/** Whoever opens a page does not wait longer for a key service. */
+const LOOK_MS = 2_000
 
 const NOT_SENT = 'calls that need it do not leave'
 const SERVICES: Record<ServiceName, string> = { vault: 'HashiCorp Vault', aws: 'AWS Secrets Manager', azure: 'Azure Key Vault', google: 'Google Secret Manager' }
@@ -188,6 +201,23 @@ export class AreaSecrets {
     return row.source === 'named' ? this.ofNamed(areaId, row.reference!, shared, name, isNewer) : { ...(await this.valueOf(areaId, row, name)), named: null, isNewer }
   }
 
+  /** How a named secret does that lies outside. Nobody is told, and it is no use of it. Null: the Runtime keeps it itself, or there is none. */
+  async lookOutside(areaId: string, secret: string): Promise<OutsideLook | null> {
+    const row = await this.deps.store.inArea(areaId, (tx) => getSecret(tx, rowOfNamed(secret)), 'secrets.read')
+    if (!row || row.source === 'stored' || row.source === 'named') return null
+    const { name, source, reference, version } = row
+    const slow = Promise.withResolvers<'slow'>()
+    const timer = setTimeout(() => slow.resolve('slow'), LOOK_MS)
+    const failure = await Promise.race([slow.promise, this.outside(areaId, name, source as OuterSource, reference!, version).then(clean).then(() => null, (error: unknown) => {
+      if (error instanceof SecretUnreadable) return error
+      throw error
+    })]).finally(() => clearTimeout(timer))
+    const kept = this.kept.get(keptAs(areaId, name, source as OuterSource, reference!, version))
+    if (kept && (failure === 'slow' || (failure === null && kept.isHeld))) return { state: 'held', readAt: new Date(kept.readAt), until: new Date(kept.readAt + HOLDS_MS) }
+    if (failure === null) return { state: 'answers' }
+    return failure === 'slow' || failure.code === 'away' ? { state: 'away' } : { state: 'wrong', message: failure.message }
+  }
+
   /** `user`: what uses it, as its row or its setting is called. */
   private async lookAtNamed(areaId: string, secret: string, user: string): Promise<Looked> {
     const { read, isNewer } = await readAsSet(this.deps.store, areaId, (tx) => getSecret(tx, rowOfNamed(secret)), 'secrets.read')
@@ -232,7 +262,7 @@ export class AreaSecrets {
     const service = this.deps.services[source]
     if (!service) throw new SecretUnreadable('not_allowed', `The settings of the installation have no access to ${SERVICES[source]} ("secrets.${source}").`)
     if (!isReference(source, reference)) throw new SecretUnreadable('not_usable', `"${reference}" is no place in ${SERVICES[source]}.`)
-    return this.fromService(JSON.stringify([areaId, name, source, reference, version]), service, reference)
+    return this.fromService(keptAs(areaId, name, source, reference, version), service, reference)
   }
 
   private async fromService(key: string, service: KeyService, reference: string): Promise<string> {
@@ -255,6 +285,7 @@ export class AreaSecrets {
       const now = this.deps.clock.now().getTime()
       if (kept && error instanceof SecretUnreadable && error.code === 'away' && now - kept.readAt < HOLDS_MS) {
         kept.askAgainAt = now + AWAY_MS
+        kept.isHeld = true
         this.deps.log.warn('key_service_away', { why: error.message, holds_for_s: Math.round((HOLDS_MS - (now - kept.readAt)) / 1000) })
         return kept.value
       }
@@ -294,6 +325,8 @@ export class AreaSecrets {
     }
   }
 }
+
+const keptAs = (areaId: string, name: string, source: OuterSource, reference: string, version: number): string => JSON.stringify([areaId, name, source, reference, version])
 
 /** `wasCut`: somebody has to take the line break out where the secret lies. A secret of several lines, such as a private key, is a file that ends with one as it should. */
 export function clean(text: string): ReadSecret {

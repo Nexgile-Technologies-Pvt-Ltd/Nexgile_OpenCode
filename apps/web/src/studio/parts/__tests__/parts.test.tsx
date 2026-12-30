@@ -17,7 +17,7 @@ const html = (node: ReactNode) => renderToStaticMarkup(<I18nextProvider i18n={i1
 
 const OLIVIA = { id: '0198a000-0000-7000-8000-000000000001', name: 'Olivia Owner' }
 const AT = '2026-12-30T10:00:00.000Z'
-const part = (name: string, more: object = {}): StudioPart => StudioPart.parse({ part: name, standing: 'open', isOn: false, lacks: null, turned: null, number: 0, asked: null, ...more })
+const part = (name: string, more: object = {}): StudioPart => StudioPart.parse({ part: name, standing: 'open', isOn: false, lacks: null, turned: null, number: 0, fromStart: false, asked: null, ...more })
 const turned = (isOn: boolean, more: object = {}) => ({ isOn, by: OLIVIA, at: AT, reason: 'For <b>the</b> support team', ...more })
 const row = (now: StudioPart, mayTurn = true) => {
   const shown = html(<PartRow part={partsHere([now])[0]!} mayTurn={mayTurn} onTurn={() => {}} onAsk={() => {}} />)
@@ -51,6 +51,12 @@ describe('a row', () => {
   test('what Nexgile turned on says so, until somebody turns it', () => {
     expect(words(row(part('cnx', { standing: 'on', isOn: true })))).toContain('We turned it on for you.')
     expect(words(row(part('cnx', { standing: 'on', turned: turned(false), number: 1 })))).not.toContain('We turned it on for you.')
+  })
+  test('what the organization began with says so, until somebody turns it', () => {
+    const began = words(row(part('lib', { standing: 'on', isOn: true, fromStart: true })))
+    expect(began).toContain('On from the start: your organization began with it.')
+    expect(began).not.toContain('We turned it on for you.')
+    expect(words(row(part('lib', { standing: 'on', fromStart: true, turned: turned(false), number: 1 })))).not.toContain('On from the start')
   })
   test('not open: the button to ask, or what was asked for', () => {
     const shown = row(part('mem', { standing: 'closed' }))

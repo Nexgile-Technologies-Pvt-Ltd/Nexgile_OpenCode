@@ -23,6 +23,7 @@ import { modelConnectionsKind, NO_CONNECTION, problemsWith } from './model-conne
 import { modelUsers } from './model-users.ts'
 import { type AroundAddresses, eventAddressesKind } from './event-addresses.ts'
 import { notAllowedNow } from './not-allowed.ts'
+import { reportsKind } from './reports.ts'
 import { type AroundSchedules, schedulesKind } from './schedules.ts'
 import { SecretUses, SETTINGS_WITH_SECRETS, type SettingWithSecrets } from './secret-uses.ts'
 import { secretsKind } from './secrets.ts'
@@ -250,6 +251,7 @@ export function areaSettingKinds({ areas, checks, models, development, signIn, f
       read: (_id, value) => readValue(AREA_VALUES.qualityRounds, value),
       write: (value) => ({ ...value }),
     }),
+    reports: reportsKind({ areas, development, network }, around?.peopleFor),
     // a file that says no is meant for good: no page lets a case out then
     // a model that the area has already reads numbers that a person may see: it gives no right, and what it may cost is an amount
     runQuestions: oneKind<RunQuestionsSetting>({

@@ -40,6 +40,13 @@ export interface ChatStart {
   models: readonly string[]
 }
 
+/** The Runtime and the package that a link of its Console names. Null: a part is missing, or it is not what a Runtime writes. */
+export function packageOfLink(search: string): { runtime: string; package: string } | null {
+  const query = new URLSearchParams(search)
+  const [runtime, name] = [idIn(query.get('runtime')), query.get('package') ?? '']
+  return runtime !== null && /^[a-z0-9][a-z0-9-]{0,99}$/.test(name) ? { runtime, package: name } : null
+}
+
 const NAME = /^[a-z0-9][a-z0-9._-]{0,99}$/i
 /** Null: the address names none, or a part of it is not what a Runtime writes. */
 export function startOf(search: string): ChatStart | null {

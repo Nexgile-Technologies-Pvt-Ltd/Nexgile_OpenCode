@@ -60,6 +60,9 @@ export function guideOf(app: AppDescription, folder = DOCS, texts: ReadonlyMap<s
 const titleOf = ({ name }: Pick<AppDescription, 'name'>, text: string): string | undefined =>
   [...text.matchAll(/^## (.+)$/gm)].map((match) => match[1]!.trim()).find((title) => name === title || name.startsWith(`${title} `))
 
+/** As whole words only: the name "X" does not stand in "Excel". */
+const inWords = (text: string): string => ` ${text.split(/[^\p{L}\p{N}]+/u).filter(Boolean).join(' ')} `
+
 /** The page of `docs/agents` that tells about a system: its own guide, or the one of its kind with a part about it. */
 function pageOf(app: Pick<AppDescription, 'id' | 'name'>, folder: string): string | null {
   const { id, name } = app
@@ -68,7 +71,7 @@ function pageOf(app: Pick<AppDescription, 'id' | 'name'>, folder: string): strin
     const text = readFileSync(join(folder, file), 'utf8')
     const part = titleOf(app, text)
     // a page about one or two systems has their names in its first line
-    if (part === undefined && text.slice(0, text.indexOf('\n')).includes(name)) return file
+    if (part === undefined && inWords(text.slice(0, text.indexOf('\n'))).includes(inWords(name))) return file
     if (part !== undefined) return `${file}#${part.toLowerCase().replace(/[^\w -]/g, '').replaceAll(' ', '-')}`
   }
   return null

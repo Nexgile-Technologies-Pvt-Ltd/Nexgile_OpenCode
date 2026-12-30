@@ -78,6 +78,7 @@ import {
   type SuggestionSourceRef,
   type ThreadAsked,
   type ThreadDifference,
+  type ThreadFlag,
   type ThreadQuestion,
   type AttachmentSummary,
 } from '@nexgile/platform-client'
@@ -103,6 +104,7 @@ import { readLiveDocument } from './collab/index.ts'
 import { offDocumentMaterialized, onDocumentMaterialized, type DocumentMaterialized } from './collab/materialize.ts'
 import { askedOf, checksOf, type StoredCheck } from './comment-checks/store.ts'
 import { changeOf, changesOf, checkedPlace, checkOfferPlace, dismissedFindings, dismissedThatSays, openFindingCounts, openThreadsOn, placeOfInput, placesOf, stillFits, textsOfOffer, threadThatSays, wordsAround, type OnlyOnce, type OpenThread, type StoredPlace } from './comment-kinds.ts'
+import { flagsOf, markOf, placeMarkOf, writeAnswers, type NewFlag, type StoredFlag } from './flags/threads.ts'
 import { documentLink } from './document-link.ts'
 import { actorOf, OWN_AUDIT, projectResource, READS, sharedDocumentResource, traceProject, WRITES } from './http.ts'
 import { questionsOfThreads } from './source-questions/store.ts'
@@ -202,6 +204,10 @@ export interface ThreadRow {
   notAProblem: string | null
   /** RVW-4: of a resolved thread the suggestion that settled it. */
   settledBy: string | null
+  /** SOU-2: what an agent said of the difference it raised with the page (`flags/threads.ts`), what it rests on, and whether a person kept the text. */
+  flag: StoredFlag | null
+  flagPlace: string | null
+  kept: boolean
 }
 
 export interface CommentRow {
@@ -229,7 +235,7 @@ const THREAD_COLUMNS = (tx: OrgTx) => tx.fragment`
   t.agent_rating as "agentRating", t.rated_by as "ratedBy", urt.display_name as "ratedByName", t.rated_at as "ratedAt",
   t.members_only as "membersOnly",
   t.kind, t.offer, t.other, case when t.status = 'resolved' then t.not_a_problem end as "notAProblem",
-  case when t.status = 'resolved' then t.settled_by end as "settledBy"`
+  case when t.status = 'resolved' then t.settled_by end as "settledBy", t.flag, t.flag_place as "flagPlace", t.kept`
 
 const COMMENT_COLUMNS = (tx: OrgTx) => tx.fragment`
   c.id, c.thread_id as "threadId", c.author_user_id as "authorUserId", u.display_name as "authorName", c.source,
@@ -287,6 +293,13 @@ async function unreadOf(tx: OrgTx, userId: string, threadIds: readonly string[])
 
 const iso = (d: Date | null) => (d ? d.toISOString() : null)
 
+/** RVW-2: the comment that says why it is no problem, and the mark of the words it was said of. SOU-2: `kept`: it was one, and a person decided that the text stays. */
+interface Why {
+  commentId: string
+  of: string | null
+  kept?: boolean
+}
+
 /** `check`: what the agent found out, of a comment that is its answer (`checksOf`). */
 export function commentJson(c: CommentRow, check?: CommentCheck) {
   return {
@@ -326,9 +339,11 @@ interface ThreadDetails {
   /** RVW-6: who asked the agent about it (`askedOf`), and the agent's answers by comment (`checksOf`). */
   asked?: ThreadAsked | undefined
   checks?: ReadonlyMap<string, CommentCheck>
+  /** SOU-2: for who may open the other place (`flagsOf`). */
+  flag?: ThreadFlag | undefined
 }
 
-export function threadJson(t: ThreadRow, comments: readonly CommentRow[], { newFrom, question, place, difference, suggestion, asked, checks }: ThreadDetails) {
+export function threadJson(t: ThreadRow, comments: readonly CommentRow[], { newFrom, question, place, difference, suggestion, asked, checks, flag }: ThreadDetails) {
   return {
     id: t.id,
     projectId: t.projectId,
@@ -356,6 +371,7 @@ export function threadJson(t: ThreadRow, comments: readonly CommentRow[], { newF
     kind: t.kind,
     offer: t.offer,
     other: t.other ? (place ?? { readable: false as const, type: t.other.type }) : null,
+    ...(flag ? { flag } : {}),
     notAProblem: t.notAProblem,
     suggestion: suggestion ?? null,
     ...(asked ? { asked } : {}),
@@ -376,8 +392,9 @@ async function viewsOf(tx: OrgTx, userId: string, rows: readonly ThreadRow[]): P
   const changes = await changesOf(tx, userId, rows)
   const asked = await askedOf(tx, ids)
   const checks = await checksOf(tx, userId, rows)
+  const flags = await flagsOf(tx, userId, rows, places)
   return rows.map((t) =>
-    threadJson(t, comments.get(t.id) ?? [], { newFrom: unread.get(t.id), question: questions.get(t.id), place: places.get(t.id), difference: differences.get(t.id), suggestion: changes.get(t.id), asked: asked.get(t.id), checks }),
+    threadJson(t, comments.get(t.id) ?? [], { newFrom: unread.get(t.id), question: questions.get(t.id), place: places.get(t.id), difference: differences.get(t.id), suggestion: changes.get(t.id), asked: asked.get(t.id), checks, flag: flags.get(t.id) }),
   )
 }
 
@@ -657,7 +674,7 @@ export async function insertThread(
   tx: OrgTx,
   actor: CommentActor,
   documentId: string,
-  input: { anchor: CommentAnchor; body: string; mentions: readonly string[]; membersOnly?: boolean | undefined; once?: OnlyOnce | null } & FindingInput,
+  input: { anchor: CommentAnchor; body: string; mentions: readonly string[]; membersOnly?: boolean | undefined; once?: OnlyOnce | null; flag?: NewFlag | undefined } & FindingInput,
 ): Promise<ThreadView & { existing?: true }> {
   const ids = { document_id: documentId }
   const { anchor, mentions } = input
@@ -666,7 +683,8 @@ export async function insertThread(
   const body = await enforceText(tx, input.body, COMMENT_LIMITS.bodyChars)
   const kind = input.kind ?? null
   const offer = input.offer ? await enforceOffer(tx, input.offer) : null
-  const place = input.other ? await checkedPlace(tx, actor.userId, doc.projectId, input.other) : null
+  // a flag's was checked when the page was proposed, and what became of it since is for its card to say
+  const place = !input.other ? null : input.flag?.raisedFrom ? input.other : await checkedPlace(tx, actor.userId, doc.projectId, input.other)
   const other = place?.type === 'document' && place.offer ? { ...place, offer: await enforceOffer(tx, place.offer) } : place
   // one creation at a time per document, so the limit holds (and two calls at once cannot both make the same thread)
   await lockThreadsOf(tx, documentId)
@@ -687,13 +705,15 @@ export async function insertThread(
   const threadId = Bun.randomUUIDv7()
   const commentId = Bun.randomUUIDv7()
   await tx.named('specs.comments.insert_thread')`
-    insert into spec_comment_threads (id, org_id, project_id, document_id, anchor, status, members_only, created_by, created_at, updated_at, kind, offer, other)
+    insert into spec_comment_threads (id, org_id, project_id, document_id, anchor, status, members_only, created_by, created_at, updated_at, kind, offer, other, flag, raised_from, flag_mark, flag_place)
     values (${threadId}, ${tx.orgId}, ${doc.projectId}, ${documentId}, ${anchor as unknown as Record<string, unknown>}::jsonb, 'open', ${membersOnly}, ${actor.userId}, ${now}, ${now},
-      ${kind}::text, ${offer as unknown as Record<string, unknown> | null}::jsonb, ${other as unknown as Record<string, unknown> | null}::jsonb)`
+      ${kind}::text, ${offer as unknown as Record<string, unknown> | null}::jsonb, ${other as unknown as Record<string, unknown> | null}::jsonb,
+      ${(input.flag?.said ?? null) as unknown as Record<string, unknown> | null}::jsonb, ${input.flag?.raisedFrom ?? null}, ${input.flag ? markOf(kind!, input.flag.line, other) : null}, ${input.flag ? placeMarkOf(other) : null})`
   await tx.named('specs.comments.insert')`
     insert into spec_comments (id, org_id, thread_id, author_user_id, source, source_ref, body, mentions, created_at)
     values (${commentId}, ${tx.orgId}, ${threadId}, ${actor.userId}, ${actor.source}, ${sourceRefOf(actor)}::jsonb, ${body}, ${uuidArray(mentions)}::uuid[], ${now})`
   const thread = { id: threadId, projectId: doc.projectId, documentId, anchor, membersOnly }
+  if (input.flag?.ask) await writeAnswers(tx, documentId, threadId, input.flag.ask, anchor.type === 'range' ? (anchor as unknown as SpecAnchor) : null, other, now)
   await recordSpecsEvent(tx, env.events, {
     ...commentEvent('specs.comment.thread_created', { thread, specId: doc.specId, comment: { id: commentId, source: actor.source, body, mentions }, ...(membersOnly ? { membersOnly } : {}), ...(kind ? { kind } : {}) }),
     ...eventActor(actor),
@@ -715,12 +735,14 @@ export async function createThread(
   actor: CommentActor,
   orgId: string,
   documentId: string,
-  input: { anchor: CommentAnchorInput; body: string; membersOnly?: boolean | undefined; unlessSame?: boolean } & Omit<FindingInput, 'other'> & { other?: CommentPlaceInput | null | undefined },
+  input: { anchor: CommentAnchorInput; body: string; membersOnly?: boolean | undefined; unlessSame?: boolean; ask?: NonNullable<NewFlag['ask']> | undefined } & Omit<FindingInput, 'other'> & { other?: CommentPlaceInput | null | undefined },
 ): Promise<ThreadView & { existing?: true; rewritten?: true }> {
   const ids = { document_id: documentId }
   const body = input.body.trim()
   const mentions = checkBody(env, body, ids)
   for (const text of [input.offer, input.other?.type === 'document' ? input.other.offer : null].flatMap((o) => (o ? textsOfOffer(o) : []))) checkSecrets(env, text, ids)
+  // SOU-2: a finding with answers to choose from is a flag, and what the comment says is what the other side says
+  for (const text of input.ask ? [input.ask.question, ...input.ask.answers.flatMap((a) => [a.title, a.text, a.pro, a.con])] : []) checkSecrets(env, text, ids)
   if (input.offer) checkOfferPlace(input.anchor.type === 'document' ? 'document' : 'range', input.offer)
   await checkCommentRate(env, actor)
   const read = env.readLiveDocument ?? readLiveDocument
@@ -739,7 +761,7 @@ export async function createThread(
     const mark = near && kind !== null && [...open, ...dismissed].some((t) => t.kind === kind) ? ((await wordsAround(read, orgId, documentId, [anchor]))[0] ?? null) : null
     once = { kind, near, block: near ? block : null, on: await openThreadsOn(read, orgId, documentId, anchor, open, { near }), mark }
   }
-  const view = await env.db.withOrg(orgId, (tx) => insertThread(env, tx, actor, documentId, { anchor, body, mentions, membersOnly: input.membersOnly, kind, offer: input.offer, other, once }), {
+  const view = await env.db.withOrg(orgId, (tx) => insertThread(env, tx, actor, documentId, { anchor, body, mentions, membersOnly: input.membersOnly, kind, offer: input.offer, other, once, ...(input.ask && kind ? { flag: { said: { says: '', wrote: '' }, raisedFrom: null, line: block ?? '', ask: input.ask } } : {}) }), {
     userId: actor.userId,
     name: 'specs.comments.create_thread',
   })
@@ -817,14 +839,14 @@ async function setStatus(
   actor: CommentActor,
   t: ThreadRow & { specId: string | null },
   to: CommentThreadStatus,
-  { rating, why = null, settledBy = null }: { rating?: CommentAgentRating | undefined; why?: { commentId: string; of: string | null } | null; settledBy?: string | null } = {},
+  { rating, why = null, settledBy = null }: { rating?: CommentAgentRating | undefined; why?: Why | null; settledBy?: string | null } = {},
 ): Promise<boolean> {
   const rated = rating !== undefined && to === 'resolved' && (await rate(env, tx, actor, t, rating))
   if (t.status === to) {
     // resolved already (another tab, a double click): a reason and a rating given now are still the thread's
     if (why)
       await tx.named('specs.comments.not_a_problem')`
-        update spec_comment_threads set not_a_problem = ${why.commentId}::uuid, not_a_problem_of = ${why.of} where id = ${t.id} and org_id = ${tx.orgId}`
+        update spec_comment_threads set not_a_problem = ${why.commentId}::uuid, not_a_problem_of = ${why.of}, kept = ${why.kept === true} where id = ${t.id} and org_id = ${tx.orgId}`
     if (rated) await recordSpecsEvent(tx, env.events, { ...commentEvent('specs.comment.resolved', { thread: t, specId: t.specId, rating }), ...eventActor(actor), meta: actor.meta })
     return rated
   }
@@ -832,11 +854,11 @@ async function setStatus(
   if (to === 'resolved') {
     await tx.named('specs.comments.resolve')`
       update spec_comment_threads set status = 'resolved', resolved_by = ${actor.userId}, resolved_at = ${now}, updated_at = ${now},
-        not_a_problem = ${why?.commentId ?? null}::uuid, not_a_problem_of = ${why?.of ?? null}, settled_by = ${settledBy}::uuid
+        not_a_problem = ${why?.commentId ?? null}::uuid, not_a_problem_of = ${why?.of ?? null}, settled_by = ${settledBy}::uuid, kept = ${why?.kept === true}
       where id = ${t.id} and org_id = ${tx.orgId}`
   } else {
     await tx.named('specs.comments.reopen')`
-      update spec_comment_threads set status = 'open', resolved_by = null, resolved_at = null, updated_at = ${now}, not_a_problem = null, not_a_problem_of = null, settled_by = null where id = ${t.id} and org_id = ${tx.orgId}`
+      update spec_comment_threads set status = 'open', resolved_by = null, resolved_at = null, updated_at = ${now}, not_a_problem = null, not_a_problem_of = null, settled_by = null, kept = false where id = ${t.id} and org_id = ${tx.orgId}`
   }
   await recordSpecsEvent(tx, env.events, {
     ...commentEvent(to === 'resolved' ? 'specs.comment.resolved' : 'specs.comment.reopened', { thread: t, specId: t.specId, ...(rated ? { rating } : {}) }),
@@ -1032,7 +1054,7 @@ export async function setThreadStatus(
   orgId: string,
   threadId: string,
   to: CommentThreadStatus,
-  given: { rating?: CommentAgentRating | undefined; notAProblem?: string | undefined } = {},
+  given: { rating?: CommentAgentRating | undefined; notAProblem?: string | undefined; kept?: boolean } = {},
 ): Promise<ThreadView> {
   const why = to === 'resolved' && given.notAProblem !== undefined ? { body: given.notAProblem, mentions: checkBody(env, given.notAProblem, { thread_id: threadId }) } : null
   if (why) await checkCommentRate(env, actor)
@@ -1042,14 +1064,16 @@ export async function setThreadStatus(
     orgId,
     async (tx) => {
       const t = await lockThread(tx, threadId)
-      await checkAuthorOrModerator(tx, actor, t.createdBy, t.projectId)
+      // to keep the text is a decision about the document, which `keepText` (flags/decide.ts) checks
+      if (!given.kept) await checkAuthorOrModerator(tx, actor, t.createdBy, t.projectId)
       if (!why) return resolveOrReopen(env, tx, actor, t, to, given.rating)
-      if (isNoProblem(t)) return threadView(tx, actor.userId, threadId)
+      // SOU-2: nor is a flag kept that somebody settled in this moment in another way
+      if (isNoProblem(t) || (given.kept && t.status === 'resolved')) return threadView(tx, actor.userId, threadId)
       const first = await firstComment(tx, threadId)
       const commentId = await writeReply(env, tx, actor, t, why)
       written = true
-      const rating = given.rating ?? (writtenByAgent(first) && t.agentRating === null ? 'down' : undefined)
-      return resolveOrReopen(env, tx, actor, t, to, rating, { commentId, of })
+      const rating = given.rating ?? (!given.kept && writtenByAgent(first) && t.agentRating === null ? 'down' : undefined)
+      return resolveOrReopen(env, tx, actor, t, to, rating, { commentId, of, ...(given.kept ? { kept: true } : {}) })
     },
     { userId: actor.userId, name: to === 'resolved' ? 'specs.comments.resolve' : 'specs.comments.reopen' },
   )
@@ -1057,7 +1081,7 @@ export async function setThreadStatus(
   return view
 }
 
-async function resolveOrReopen(env: CommentsEnv, tx: OrgTx, actor: CommentActor, t: ThreadRow & { specId: string | null }, to: CommentThreadStatus, rating?: CommentAgentRating, why?: { commentId: string; of: string | null }): Promise<ThreadView> {
+async function resolveOrReopen(env: CommentsEnv, tx: OrgTx, actor: CommentActor, t: ThreadRow & { specId: string | null }, to: CommentThreadStatus, rating?: CommentAgentRating, why?: Why): Promise<ThreadView> {
   const wasOpen = t.status === 'open'
   const changed = (await setStatus(env, tx, actor, t, to, { rating, why })) && wasOpen === (to === 'resolved')
   if (changed && to === 'resolved' && t.createdBy) await notify(env, tx, actor, t, [{ type: 'specs.comment.resolved', to: [t.createdBy] }])

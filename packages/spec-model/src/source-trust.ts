@@ -109,3 +109,17 @@ export function basisOf(rests: { code: boolean; told: boolean; concluded: boolea
 /** SOU-1: that order for an agent, in every prompt where it writes what a product does from code and from what people wrote. */
 export const SOURCE_ORDER_RULES =
   'Whom to believe: what the code does today is what the product does. What a handbook, a ticket, a meeting or a person says is what it should do. Never mix the two, and never choose between them in silence. Where they differ, the text says what the code does, and the other side is named with its source as a difference that a person decides. Where the code says nothing about a promise, the product does not do it: write no criterion as if it did. Between two sources that say what should be: a file that was replaced, withdrawn or does not hold today says nothing about now; a draft and an open ticket only ask for something; an approved file counts before working material, and that before a conversation; at the same level the newer one stands for now, the older one is named with its day, and a person decides.';
+
+/**
+ * SOU-2: what becomes of a difference and of an open question, for an agent, in every prompt where it writes a page. `comments`: the tool that
+ * starts a comment is there, for a document that is there already.
+ */
+export const flagRules = (opts: { comments: boolean }): string[] => [
+  '- Every difference between your sources, and every question that nobody answers, is a flag of the page: give it in `flags` of propose_document, at the criterion it is about. A page that says one side only, with the other side named in your answer or nowhere, is wrong: an answer is read once by one person, and a flag stands at its line for whoever opens the page.',
+  '- The criterion itself says one thing, without "or", without a note in brackets and without the words of the flag: what the code does today, and where there is no code what the source says that counts more. The flag says the rest: `kind`, `says` (what the other place says, with where), `other` with its exact words, `wrote` (what you wrote for now and why), and one question that a person can answer with a press.',
+  '- `answers` are what the person can choose from, the shortest that decide it: one that keeps your text (change keep), one that takes the other side, with the new words for `quote`, and a third only when there is one. Let `quote` be the few words that would change, such as "15 minutes". Name in `recommended` the one you would take, or leave it out when nothing speaks for one.',
+  '- An open question is a flag of the kind missing (nobody says it) or unclear (two readings), with the likely answers. A question that belongs to no line, and that you cannot go on without, is still asked.',
+  '- One difference is one flag, at the line that is most about it, also when two criteria touch it. A page that says the same thing as another one has its own. Do not say it a second time with another tool (an open point, a reported difference, a question).',
+  ...(opts.comments ? ['- In a document that is there already, comment_on_document takes the same: quote, kind, other, question and answers.'] : []),
+  '- In your answer say only how many flags the page has, the three that matter most in a line each, and that the others stand at their lines. Do not list the rest.',
+]

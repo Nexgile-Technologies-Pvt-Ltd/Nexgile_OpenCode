@@ -119,6 +119,7 @@ import {
 import { proposeBlocksChange } from '@nexgile/spec-editor/block-changes'
 import { applySuggestionSteps, type SuggestionStepsRefusal } from '@nexgile/spec-editor/suggestion-steps'
 import { sourceAnchorsOf, type SourceAnchor } from '@nexgile/spec-model'
+import { countedCriteria } from '@nexgile/spec-model/requirement-form'
 import { plainTaskMetaLines } from '@nexgile/spec-model/tasks-md'
 import { defaultResourceGrants, orgScope, type ResourceGrantRegistry, type ResourceRef } from '../authz/authorize.ts'
 import type { Handlers } from '../http/bind-routes.ts'
@@ -944,8 +945,8 @@ export async function makeSuggestion(env: SuggestionsEnv, actor: SuggestionActor
  */
 export type BlockSuggestionPlace = (doc: ReturnType<CollabDocAdapter['read']>, kind: SpecDocumentKind) => { from: number; to: number; markdown: string } | null
 
-/** A text as its kind of document has it: what agents write beside a task belongs to the task (`plainTaskMetaLines`). */
-const asWritten = (markdown: string, kind: SpecDocumentKind): string => (kind === 'tasks' ? plainTaskMetaLines(markdown) : markdown)
+/** A text as its kind of document has it: what agents write beside a task belongs to the task (`plainTaskMetaLines`), and `1.1.` before a criterion is a number of the list. */
+const asWritten = (markdown: string, kind: SpecDocumentKind): string => (kind === 'tasks' ? plainTaskMetaLines(markdown) : kind === 'requirements' || kind === 'feature' ? countedCriteria(markdown) : markdown)
 
 /** Why a whole-block suggestion was not written: it no longer fits the live document, or SPC-15 cannot put it there. */
 export type BlockSuggestionSkip = 'changed' | SuggestionTargetReason | 'misfit'

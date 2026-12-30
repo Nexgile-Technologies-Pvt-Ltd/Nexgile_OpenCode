@@ -7,7 +7,7 @@
  *   project because it is open; the kill switch; axe on the page and its dialogs; 320 px.
  * - **For one place**: a transition step for France that is over proposes the new state; the document of a feature says that it is not live
  *   in Spain and leads to the old one; the search says the state there; the choice stays for the next feature.
- * - **200 features in 100 places** are on the page in less than two seconds. The answer of the API is made here; the time
+ * - **1,000 features in 100 places** are on the page in less than two seconds. The answer of the API is made here; the time
  *   the API takes for it is tested in platform-api.
  *
  * The rights, the undo and the steps in full are tested in platform-api (`places.integration.ts`), the two questions to the agent in
@@ -288,7 +288,7 @@ test('RPL-7: for one place: a step that is over proposes the state, the feature 
   await openShown(ana, team, home, grid(ana))
 })
 
-test('RPL-7: 200 features in 100 places are on the page in less than two seconds, and the last cell is one key away', async ({ browser, specsTeam }) => {
+test('RPL-7: 1,000 features in 100 places are on the page in less than two seconds, and the last cell is one key away', async ({ browser, specsTeam }) => {
   test.setTimeout(120_000)
   const team = await specsTeam(browser, [{ email: ANA, orgRole: 'editor' }])
   const { client, params } = await aShop(team, ['Eins'])
@@ -298,7 +298,7 @@ test('RPL-7: 200 features in 100 places are on the page in less than two seconds
   const answer: Places = {
     ...real,
     places: Array.from({ length: 100 }, (_, n) => ({ id: id(1, n), name: `Ort ${n + 1}`, group: `Welle ${Math.floor(n / 25) + 1}` })),
-    features: Array.from({ length: 200 }, (_, n) => ({ id: id(2, n), name: `f-${n}`, title: `Funktion ${n + 1}`, level: 1, states: [{ state: 'live', since: '2026-12-01', places: Array.from({ length: 50 }, (_, p) => p * 2) }, { state: 'pilot', since: null, places: Array.from({ length: 25 }, (_, p) => p * 4 + 1) }] })),
+    features: Array.from({ length: 1_000 }, (_, n) => ({ id: id(2, n), name: `f-${n}`, title: `Funktion ${n + 1}`, level: 1, states: [{ state: 'live', since: '2026-12-01', places: Array.from({ length: 50 }, (_, p) => p * 2) }, { state: 'pilot', since: null, places: Array.from({ length: 25 }, (_, p) => p * 4 + 1) }] })),
   }
   await openShown(ana, team, `${specsPaths.project(team.orgSlug, KEY)}/features`, ana.locator('[data-places-link]'))
   await ana.route(`**/spec-projects/${params.projectId}/places`, (route) => route.fulfill({ json: answer }))
@@ -313,18 +313,18 @@ test('RPL-7: 200 features in 100 places are on the page in less than two seconds
     while (!document.querySelector('[role="gridcell"]')) await new Promise((next) => requestAnimationFrame(next))
     return performance.now() - from
   })
-  test.info().annotations.push({ type: 'matrix of 200 features and 100 places', description: `${Math.round(ms)} ms` })
+  test.info().annotations.push({ type: 'matrix of 1,000 features and 100 places', description: `${Math.round(ms)} ms` })
   expect(ms).toBeLessThan(2_000)
-  await expect(grid(ana)).toHaveAttribute('aria-rowcount', '202')
+  await expect(grid(ana)).toHaveAttribute('aria-rowcount', '1002')
   // only what is in view is in the page
   expect(await ana.getByRole('gridcell').count()).toBeLessThan(700)
   await cell(ana, 0, 0).focus()
   await ana.keyboard.press('Control+End')
-  await expect(cell(ana, 199, 99)).toBeFocused()
-  await expect(cell(ana, 199, 99)).toBeInViewport()
+  await expect(cell(ana, 999, 99)).toBeFocused()
+  await expect(cell(ana, 999, 99)).toBeInViewport()
   // everything is chosen, though not everything is there
   await ana.keyboard.press('Control+a')
-  await expect(ana.locator('[data-places-chosen]')).toHaveAttribute('data-places-chosen', '20000')
+  await expect(ana.locator('[data-places-chosen]')).toHaveAttribute('data-places-chosen', '100000')
   await ana.keyboard.press('Control+Home')
   await expect(cell(ana, 0, 0)).toBeInViewport()
 })

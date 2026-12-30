@@ -40,6 +40,7 @@ import { deleteComment, type CommentsEnv } from '../comments.ts'
 import { fitText } from '../fit-text.ts'
 import type { CellByName } from '../config-tables/service.ts'
 import { moveFeature } from '../feature-tree.ts'
+import type { WithFlags } from '../flags/stored.ts'
 import { setSpecFeatures, specFeatures } from '../features.ts'
 import { placeAtPath, specNamed } from '../folders/for-agent.ts'
 import { checkNamedSources, codeSource, conclusionSource, sourcesByPart, type CheckedSource, type NamedSource, type SourceOfText } from '../requirement-sources.ts'
@@ -97,7 +98,7 @@ export type ProposalCode = Omit<CheckedCode, 'checkedAt'> & { checkedAt: string 
 /** PGE-7: what Create keeps beside a one-page summary: what it rests on, as it was when the agent wrote it. */
 export type OnePageProposal = NonNullable<Extract<AgentChatProposal, { kind: 'document' }>['onePage']> & { rests: StoredSource[]; comparedAt: string }
 
-export type DocumentProposal = Omit<Extract<AgentChatProposal, { kind: 'document' }>, 'onePage'> & { sources?: ProposalSource[]; onePage?: OnePageProposal }
+export type DocumentProposal = Omit<Extract<AgentChatProposal, { kind: 'document' }>, 'onePage'> & { sources?: ProposalSource[]; onePage?: OnePageProposal } & WithFlags
 export type NewDocumentProposal = Omit<DocumentProposal, 'id' | 'applied'>
 export type TestCasesProposal = Extract<AgentChatProposal, { kind: 'test_cases' }>
 export type TargetProposal = Extract<AgentChatProposal, { kind: 'rename' | 'move' | 'delete' }>

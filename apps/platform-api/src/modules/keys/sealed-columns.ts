@@ -441,6 +441,33 @@ export const SEALED_COLUMNS: readonly SealedColumn[] = [
     write: (tx, r, next) => tx.named('keys.sealed_improve_decision_write')`
       update studio_improve_decisions set body_encrypted = ${next} where org_id = ${tx.orgId} and id = ${r.id}::uuid and body_encrypted = ${r.value}`,
   },
+  {
+    name: 'studio_findings.name_encrypted',
+    label: 'studio-finding',
+    read: (tx, before, after, limit) => tx.named('keys.sealed_finding_name_read')<SealedRow>`
+      select id::text as id, name_encrypted as value from studio_findings
+      where org_id = ${tx.orgId} and id::text > ${after} and substring(name_encrypted from 2 for 4) < ${before} order by 1 limit ${limit}`,
+    write: (tx, r, next) => tx.named('keys.sealed_finding_name_write')`
+      update studio_findings set name_encrypted = ${next} where org_id = ${tx.orgId} and id = ${r.id}::uuid and name_encrypted = ${r.value}`,
+  },
+  {
+    name: 'studio_findings.needs_encrypted',
+    label: 'studio-finding-needs',
+    read: (tx, before, after, limit) => tx.named('keys.sealed_finding_needs_read')<SealedRow>`
+      select id::text as id, needs_encrypted as value from studio_findings
+      where org_id = ${tx.orgId} and id::text > ${after} and substring(needs_encrypted from 2 for 4) < ${before} order by 1 limit ${limit}`,
+    write: (tx, r, next) => tx.named('keys.sealed_finding_needs_write')`
+      update studio_findings set needs_encrypted = ${next} where org_id = ${tx.orgId} and id = ${r.id}::uuid and needs_encrypted = ${r.value}`,
+  },
+  {
+    name: 'studio_finding_events.body_encrypted',
+    label: 'studio-finding-event',
+    read: (tx, before, after, limit) => tx.named('keys.sealed_finding_event_read')<SealedRow>`
+      select id::text as id, body_encrypted as value from studio_finding_events
+      where org_id = ${tx.orgId} and id::text > ${after} and substring(body_encrypted from 2 for 4) < ${before} order by 1 limit ${limit}`,
+    write: (tx, r, next) => tx.named('keys.sealed_finding_event_write')`
+      update studio_finding_events set body_encrypted = ${next} where org_id = ${tx.orgId} and id = ${r.id}::uuid and body_encrypted = ${r.value}`,
+  },
 ]
 
 const versionBytes = (version: number): Uint8Array => {
