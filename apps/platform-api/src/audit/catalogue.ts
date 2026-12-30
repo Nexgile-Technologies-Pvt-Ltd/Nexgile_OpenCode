@@ -261,6 +261,8 @@ const SpecRole = z.enum(['owner', 'admin', 'editor', 'commenter', 'viewer'])
 const SpecShareRole = z.enum(['commenter', 'viewer'])
 const SpecVisibility = z.enum(['private', 'organisation'])
 const Count = z.number().int().min(0).max(1_000_000_000)
+/** A ready skill with its version and its language, as the head of a copy names it (BLD-6). */
+const ReadyCopy = z.string().max(80).regex(/^[a-z][a-z0-9-]{0,63} \d{1,3}\.\d{1,3} (?:en|de)$/)
 /** DSI-7: what a run of a test set came to, and how many targets it reaches, misses and says nothing about. */
 const AiCounts = { cases: Count, right: Count, dangerous: Count.nullable(), handedOver: Count.nullable(), reached: Count, missed: Count, undecided: Count }
 /** SRC-15: what a confidentiality label lets happen, and whose label it is. */
@@ -7795,9 +7797,15 @@ export const AUDIT_ACTIONS = {
   'studio.text.written': {
     targetType: 'studio_text',
     // LIB-2: with the library of skills also how many files and programs it has, how it came, and that it waits for its approval
-    details: z.strictObject({ version: Count, characters: Count, files: Count.optional(), programs: Count.optional(), from: z.enum(['hand', 'zip', 'git', 'address']).optional(), waits: z.boolean().optional() }),
-    description: 'A person wrote a shared text of the organisation or a skill with files, or a new version of it, or took one in from a zip, a connected repository or the address of an open one (`from`). No project has it before somebody takes it there, and while it `waits` for its approval none can.',
+    details: z.strictObject({ version: Count, characters: Count, files: Count.optional(), programs: Count.optional(), from: z.enum(['hand', 'zip', 'git', 'address', 'ready']).optional(), ready: ReadyCopy.optional(), waits: z.boolean().optional() }),
+    description: 'A person wrote a shared text of the organisation or a skill with files, or a new version of it, or took one in from a zip, a connected repository, the address of an open one or the ready skills that come with the service (`from`; `ready`: which one, its version and its language). No project has it before somebody takes it there, and while it `waits` for its approval none can.',
     sample: { version: 2, characters: 1_840, files: 4, programs: 1, from: 'zip', waits: true },
+  },
+  'studio.ready_skill.taken': {
+    targetType: 'studio_project',
+    details: z.strictObject({ skill: ReadyCopy, from: z.string().max(10).nullable(), version: Count, agents: Count, always: Count.optional() }),
+    description: 'A person took one of the ready skills that come with the service into a project (BLD-6), or its newer version in place of an older one (`from`). `skill`: which one, its version and its language. `version`: that of the project. `agents`: how many of its agents read it from now on, and `always`: how many of them at every call.',
+    sample: { skill: 'meeting-minutes 1.1 en', from: '1.0', version: 9, agents: 0 },
   },
   'studio.skill.decided': {
     targetType: 'studio_text',

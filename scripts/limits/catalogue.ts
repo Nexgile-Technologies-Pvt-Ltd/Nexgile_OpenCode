@@ -633,6 +633,7 @@ export const ROUTE_OWNERS: ReadonlyArray<readonly [pattern: string, owner: strin
   ['studio.skills.lookAgain', 'BLD-7'],
   ['studio.skills.newer', 'BLD-7'],
   ['studio.skills.takeNewer', 'BLD-7'],
+  ['studio.readySkills.*', 'BLD-6'],
   ['studio.agents.*', '#1770'],
   ['studio.registry.*', 'LIB-1'],
   ['studio.allRuntimes.*', 'OBS-5'],

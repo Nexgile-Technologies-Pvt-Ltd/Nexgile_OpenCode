@@ -22,7 +22,7 @@ import { defineRoute } from '../define.ts'
 import { BIDI_CONTROLS_MESSAGE, Id, noBidiControls, Timestamp } from './common.ts'
 import { STUDIO_TEXT_READ, StudioMessage, StudioPerson, StudioProjectTitle, StudioUnitForNew, StudioUnitOfThing } from './studio-projects.ts'
 import { studioPeople, studioRead, studioWrite } from './studio-rights.ts'
-import { STUDIO_GIT_HOSTS, STUDIO_SKILL_SOURCE_LIMITS, StudioSkillFollows, StudioSkillLicence, StudioSkillRef } from './studio-skill-sources.ts'
+import { STUDIO_GIT_HOSTS, STUDIO_READY_LANGUAGES, STUDIO_SKILL_SOURCE_LIMITS, StudioSkillFollows, StudioSkillLicence, StudioSkillRef } from './studio-skill-sources.ts'
 import { STUDIO_TEXT_LIMITS, StudioTextUse } from './studio-texts.ts'
 
 export const STUDIO_SKILL_LIMITS = {
@@ -86,6 +86,8 @@ export const StudioSkillSource = z.discriminatedUnion('kind', [
     ref: StudioSkillRef.optional(),
     /** The page of a repository that is not connected: it was read as everybody can read it. With the licence that was found. */
     address: z.string().optional(), licence: StudioSkillLicence.optional() }),
+  /** One of the ready skills that come with the service (BLD-6), in one of its languages. */
+  z.strictObject({ kind: z.literal('ready'), id: z.string(), version: z.string(), language: z.enum(STUDIO_READY_LANGUAGES) }),
 ])
 export type StudioSkillSource = z.infer<typeof StudioSkillSource>
 
@@ -106,7 +108,7 @@ export const StudioSkillInfo = z.strictObject({
   files: Count,
   programs: Count,
   sizeBytes: Count,
-  source: z.enum(['hand', 'zip', 'git']),
+  source: z.enum(['hand', 'zip', 'git', 'ready']),
   owner: StudioSkillOwner.nullable(),
   /** `projects`: only some projects may take it. */
   audience: z.enum(STUDIO_SKILL_AUDIENCES),
@@ -120,6 +122,8 @@ export const StudioSkillInfo = z.strictObject({
   proposed: z.enum(STUDIO_TEXT_READ).optional(),
   /** The place in a repository where somebody looks once a day for a newer version (BLD-7). */
   follows: StudioSkillFollows.optional(),
+  /** Its newest version is a copy of this ready skill (BLD-6). `newer`: the version that a person can take now. */
+  ready: z.strictObject({ id: z.string(), version: z.string(), language: z.enum(STUDIO_READY_LANGUAGES), newer: z.string().nullable() }).optional(),
 })
 export type StudioSkillInfo = z.infer<typeof StudioSkillInfo>
 

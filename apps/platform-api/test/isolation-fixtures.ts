@@ -138,6 +138,7 @@ import { anEntry, anImpactReport } from './helpers/impact.ts'
 import { anOverlap } from './helpers/overlaps.ts'
 import { anUrgentFix } from './helpers/urgent-fixes.ts'
 import { guestInvitationRows, guestRows } from './helpers/guests.ts'
+import { contentOfReadySkill, readySkill } from '@nexgile/agent-spec/skills/ready'
 import { packageForm, SMALL_PACKAGE } from './helpers/package-form.ts'
 import { packLibraryBundle } from '@nexgile/shared/skills/library-bundle'
 import { publishVersion, type LibraryEnv } from '../src/skills-library/service.ts'
@@ -4242,6 +4243,28 @@ function studioProjectFixture(request: { params?: Record<string, string>; query?
   }
 }
 
+/** BLD-6: a skill of A's library, or one in a project of A, that is a copy of an older version of a ready skill, with words of A in it. */
+function studioReadyFixture(of: 'library' | 'project', body?: unknown): IsolationFixture {
+  return {
+    setup: async (ctx) => {
+      const { before } = await contentOfReadySkill('meeting-minutes')
+      const files = Object.entries(before['1.0']!.en).map(([path, content]) => ({ path, content: path === 'SKILL.md' ? `${content}\na secret sentence of A\n` : content }))
+      if (of === 'project') {
+        const p = await aStudioProject(ctx)
+        const { userId } = ctx.members.A.editor
+        const actor: StudioActor = { userId, audit: { type: 'user', id: userId }, meta: { requestId: 'isolation', ip: null, userAgent: null } }
+        const sent = files.map(({ path, content }) => ({ path: `skills/meeting-minutes/${path}`, content }))
+        await ctx.world.t.db.withOrg(A(ctx), (tx) => saveStudioVersion(studioEnv(ctx.world.deps), tx, actor, p.projectId, { base: 2, message: '', files: sent, deleted: [] }), { userId })
+        const make = (orgId: string): FixtureRequest => ({ params: { orgId, projectId: p.projectId, name: 'meeting-minutes' }, ...(body !== undefined && { body }) })
+        return { input: make(A(ctx)), ids: p.ids, mixed: make(B(ctx)) }
+      }
+      const { input, ids, ...more } = await studioTextFixture({ ...(body !== undefined && { body: () => body }) }).setup!(ctx)
+      await ctx.world.t.admin`update studio_text_versions set file = ${files.find(({ path }) => path === 'SKILL.md')!.content} where org_id = ${A(ctx)} and text_id = ${input.params!.textId!}`
+      return { input, ids, ...more }
+    },
+  }
+}
+
 /** ORG-1: a project of A that only its maker and one group see. The group and what it is for are A's secrets too. */
 async function aShutProject(ctx: TwoOrgContext): Promise<{ projectId: string; groupId: string; entryId: string; userId: string; ids: string[] }> {
   const p = await aStudioProject(ctx)
@@ -8014,6 +8037,18 @@ export const ISOLATION_FIXTURES: Record<RouteId, IsolationFixture> = {
   'studio.skills.lookAgain': studioTextFixture(),
   'studio.skills.newer': studioTextFixture(),
   'studio.skills.takeNewer': studioTextFixture({ body: () => ({ base: 1, commit: 'a'.repeat(40) }) }),
+  // BLD-6: the ready skills. Themselves they are the same for everybody
+  'studio.readySkills.list': { setup: async (ctx) => { const { ids } = await studioReadyFixture('library').setup!(ctx); return { input: { params: { orgId: A(ctx) } }, ids: [A(ctx), ...ids] } } },
+  'studio.readySkills.get': { setup: async (ctx) => { const { ids } = await studioReadyFixture('project').setup!(ctx); return { input: { params: { orgId: A(ctx), readyId: 'meeting-minutes' } }, ids: [A(ctx), ...ids] } } },
+  'studio.readySkills.take': { setup: async (ctx) => ({ input: { params: { orgId: A(ctx), readyId: 'summaries' }, body: { version: readySkill('summaries').version, language: 'en', name: `taken-by-b-${++n}`, title: 'Taken by B' } }, ids: [A(ctx)] }) },
+  'studio.readySkills.try': { setup: async (ctx) => ({ input: { params: { orgId: A(ctx), readyId: 'summaries' }, body: { language: 'en' } }, ids: [A(ctx)] }) },
+  'studio.readySkills.newer': studioReadyFixture('library'),
+  'studio.readySkills.takeNewer': studioReadyFixture('library', { newest: readySkill('meeting-minutes').version, base: 1 }),
+  'studio.readySkills.inProject': studioReadyFixture('project'),
+  'studio.readySkills.readers': studioProjectFixture(),
+  'studio.readySkills.takeInto': studioProjectFixture({ body: { readyId: 'summaries', version: readySkill('summaries').version, language: 'en', base: 2 } }),
+  'studio.readySkills.newerIn': studioReadyFixture('project'),
+  'studio.readySkills.takeNewerIn': studioReadyFixture('project', { newest: readySkill('meeting-minutes').version, base: 3 }),
   // #1775: the app store
   'studio.store.list': {
     setup: async (ctx) => {

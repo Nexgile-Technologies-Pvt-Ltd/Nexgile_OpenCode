@@ -51710,6 +51710,8 @@
   "studio.skills.source.hand": "written here",
   "studio.skills.source.newTab": "(opens in a new tab)",
   "studio.skills.source.open": "Open the commit",
+  "studio.skills.source.readyDe": "from the ready skill {{id}}, version {{version}}, in German",
+  "studio.skills.source.readyEn": "from the ready skill {{id}}, version {{version}}, in English",
   "studio.skills.source.zip": "From a zip",
   "studio.skills.source.zipNamed": "from the file {{name}}",
   "studio.skills.tabs.address": "From an address",

@@ -20,7 +20,7 @@ import { type HostedSecrets, hashOf, isOwnKeyId, type KeyKind, listKeyOf, newSec
 import { addressIn, addressOfHosted, type HostedConfig, type HostedRegion, isHostedFor, regionOf } from './settings.ts'
 import { firstSettings, specOf } from './spec.ts'
 import { exportKeyOf, type HostedReach } from './steps.ts'
-import { countHosted, edit, findDomain, findHosted, type HostedRow, insertHosted, isOpen, keyOf, listAddresses, lockAndCountHosted, lockOpenHosted, readHosted } from './store.ts'
+import { countHosted, edit, findDomain, findHosted, type HostedRow, insertHosted, isOpen, keyOf, listAddresses, lockAndCountHosted, lockOpenHosted, readHosted, seesRuntime } from './store.ts'
 
 export const HOSTED_STEP_JOB = 'studio.hosted.step'
 export const HOSTED_DOMAIN_JOB = 'studio.hosted.domain'
@@ -75,7 +75,7 @@ async function hostedJson({ config, studioAddress }: Pick<HostedServiceEnv, 'con
     domain: domain && region && {
       name: domain.name, state: domain.state, target: new URL(addressIn(region, row.label)).hostname, problem: domain.problem, lookedAt: iso(domain.lookedAt), validUntil: iso(domain.validUntil),
     },
-    version: row.version, runtimeId: row.runtimeId, takesOver: row.state === 'ready' && (row.told < row.generation || row.machineSize !== row.size), problem: row.problem, stopped: row.stopped, refused: row.refused,
+    version: row.version, runtimeId: (await seesRuntime(tx, row.runtimeId)) ? row.runtimeId : null, takesOver: row.state === 'ready' && (row.told < row.generation || row.machineSize !== row.size), problem: row.problem, stopped: row.stopped, refused: row.refused,
     leaving: isLeaving
       ? {
           askedBy: personOf(row.leaveAskedBy, row.leaveAskedByName), askedAt: row.leaveAskedAt!.toISOString(),

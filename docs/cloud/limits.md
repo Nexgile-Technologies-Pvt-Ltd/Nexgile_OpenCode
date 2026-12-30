@@ -1918,6 +1918,17 @@ The rules each route declares (PLT-13; the binder refuses a route without one). 
 | `studio.projects.get` (GET /api/v1/orgs/:orgId/studio/projects/:projectId) | person | 600 | 1 min | 429 `rate_limited` with `Retry-After` | STU-2 |
 | `studio.projects.list` (GET /api/v1/orgs/:orgId/studio/projects) | person | 600 | 1 min | 429 `rate_limited` with `Retry-After` | STU-2 |
 | `studio.projects.update` (PATCH /api/v1/orgs/:orgId/studio/projects/:projectId) | person | 60 | 1 min | 429 `rate_limited` with `Retry-After` | STU-2 |
+| `studio.readySkills.get` (GET /api/v1/orgs/:orgId/studio/ready-skills/:readyId) | person | 600 | 1 min | 429 `rate_limited` with `Retry-After` | BLD-6 |
+| `studio.readySkills.inProject` (GET /api/v1/orgs/:orgId/studio/projects/:projectId/ready-skills) | person | 600 | 1 min | 429 `rate_limited` with `Retry-After` | BLD-6 |
+| `studio.readySkills.list` (GET /api/v1/orgs/:orgId/studio/ready-skills) | person | 600 | 1 min | 429 `rate_limited` with `Retry-After` | BLD-6 |
+| `studio.readySkills.newer` (GET /api/v1/orgs/:orgId/studio/skills/:textId/ready) | person | 60 | 1 min | 429 `rate_limited` with `Retry-After` | BLD-6 |
+| `studio.readySkills.newerIn` (GET /api/v1/orgs/:orgId/studio/projects/:projectId/ready-skills/:name) | person | 60 | 1 min | 429 `rate_limited` with `Retry-After` | BLD-6 |
+| `studio.readySkills.readers` (GET /api/v1/orgs/:orgId/studio/projects/:projectId/ready-readers) | person | 600 | 1 min | 429 `rate_limited` with `Retry-After` | BLD-6 |
+| `studio.readySkills.take` (POST /api/v1/orgs/:orgId/studio/ready-skills/:readyId/take) | person | 60 | 1 min | 429 `rate_limited` with `Retry-After` | BLD-6 |
+| `studio.readySkills.takeInto` (POST /api/v1/orgs/:orgId/studio/projects/:projectId/ready-skills) | person | 60 | 1 min | 429 `rate_limited` with `Retry-After` | BLD-6 |
+| `studio.readySkills.takeNewer` (POST /api/v1/orgs/:orgId/studio/skills/:textId/ready) | person | 60 | 1 min | 429 `rate_limited` with `Retry-After` | BLD-6 |
+| `studio.readySkills.takeNewerIn` (POST /api/v1/orgs/:orgId/studio/projects/:projectId/ready-skills/:name) | person | 60 | 1 min | 429 `rate_limited` with `Retry-After` | BLD-6 |
+| `studio.readySkills.try` (POST /api/v1/orgs/:orgId/studio/ready-skills/:readyId/try) | person | 60 | 1 min | 429 `rate_limited` with `Retry-After` | BLD-6 |
 | `studio.registry.addOutside` (POST /api/v1/orgs/:orgId/studio/registry/outside) | person | 60 | 1 min | 429 `rate_limited` with `Retry-After` | LIB-1 |
 | `studio.registry.agent` (GET /api/v1/orgs/:orgId/studio/registry/agents/:projectId/:agent) | person | 240 | 1 min | 429 `rate_limited` with `Retry-After` | LIB-1 |
 | `studio.registry.changeOutside` (PATCH /api/v1/orgs/:orgId/studio/registry/outside/:outsideId) | person | 60 | 1 min | 429 `rate_limited` with `Retry-After` | LIB-1 |

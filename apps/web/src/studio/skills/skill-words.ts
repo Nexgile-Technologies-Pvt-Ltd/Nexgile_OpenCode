@@ -79,6 +79,7 @@ export const titleFrom = (name: string): string => {
 export function sourceWords(t: TFunction, source: StudioSkillSource): string {
   if (source.kind === 'hand') return t('studio.skills.source.hand')
   if (source.kind === 'zip') return t('studio.skills.source.zipNamed', { name: written(source.name) })
+  if (source.kind === 'ready') return t(source.language === 'de' ? 'studio.skills.source.readyDe' : 'studio.skills.source.readyEn', { id: source.id, version: source.version })
   const values = { repository: written(source.repository), commit: source.commit.slice(0, 7), folder: written(source.folder) }
   return t(source.folder === '' ? 'studio.skills.source.gitAll' : 'studio.skills.source.gitFolder', values)
 }

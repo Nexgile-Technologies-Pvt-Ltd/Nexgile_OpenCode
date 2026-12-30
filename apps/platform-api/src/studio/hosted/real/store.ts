@@ -295,6 +295,12 @@ export async function strangeMachines(db: Db, found: ReadonlyArray<{ machineId: 
   return new Set(found.map((one) => one.machineId).filter((one) => !ours.has(one)))
 }
 
+/** Whether this person sees the Runtime: one that stands in a unit of the organisation is only for those who see that unit. */
+export async function seesRuntime(tx: OrgTx, runtimeId: string | null): Promise<boolean> {
+  const rows = await tx.named('studio.hosted.sees_runtime')`select 1 from studio_runtimes where org_id = ${tx.orgId} and id = ${runtimeId}`
+  return rows.length > 0
+}
+
 /** Whether its Runtime was heard by Studio, whether it works with a release, and the organisation's keys for releases, that of now first. */
 export async function linkOf(tx: OrgTx, runtimeId: string | null): Promise<{ connected: boolean; hasRelease: boolean; keys: Array<{ name: string; publicKey: string }> }> {
   const [row] = await tx.named('studio.hosted.link')<{ connected: boolean; hasRelease: boolean }>`

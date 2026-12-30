@@ -68,29 +68,37 @@ async function compared(env: SkillsEnv, orgId: string, by: Writer, id: string): 
 
 export async function newerOf(env: SkillsEnv, orgId: string, by: Writer, id: string): Promise<StudioSkillNewer> {
   const { newer, standing, where, ref, theirs, notices, sides, versus: { files, own } } = await compared(env, orgId, by, id)
-  let room: number = STUDIO_SKILL_SOURCE_LIMITS.shownCharacters
   return {
     commit: newer.commit, url: where.place.pageOf(newer.commit), ref, since: newer.since, version: standing.version, base: standing.newest, own, notices, licence: theirs.licence, licenceBefore: sides.licence,
-    files: files.map(({ path, change, added, removed, own: ofFile, before, after, kept }) => {
-      const texts = [before, after, kept]
-      const [isText, length] = [texts.every((text) => text === null || !isNoText(text)), texts.reduce((sum, text) => sum + (text?.length ?? 0), 0)]
-      const isLong = isText && length > room
-      const isShown = isText && !isLong
-      if (isShown) room -= length
-      return { path, change, added, removed, own: ofFile, isProgram: isProgram(path), before: isShown ? before : null, after: isShown ? after : null, kept: isShown ? kept : null, isLong }
-    }),
+    files: shownFiles(files),
   }
+}
+
+/** The files of a comparison as the page gets them: a text for which the answer has no room stays out, and says so. */
+export function shownFiles(files: Versus['files']): StudioSkillNewer['files'] {
+  let room: number = STUDIO_SKILL_SOURCE_LIMITS.shownCharacters
+  return files.map(({ path, change, added, removed, own, before, after, kept }) => {
+    const texts = [before, after, kept]
+    const [isText, length] = [texts.every((text) => text === null || !isNoText(text)), texts.reduce((sum, text) => sum + (text?.length ?? 0), 0)]
+    const isLong = isText && length > room
+    const isShown = isText && !isLong
+    if (isShown) room -= length
+    return { path, change, added, removed, own, isProgram: isProgram(path), before: isShown ? before : null, after: isShown ? after : null, kept: isShown ? kept : null, isLong }
+  })
+}
+/** Whose places count in each file, as the person said it. Refuses when they said nothing about one in which both sides changed the same place. */
+export function sidesSaid({ files }: Versus, choices: z.output<typeof StudioSkillTakeNewer>['choices']): (path: string) => boolean {
+  const said = new Map(choices.map(({ path, side }) => [path, side]))
+  const open = files.filter(({ path, own }) => own === 'against' && !said.has(path)).map(({ path }) => path)
+  if (open.length > 0) throw conflict('own_changes', 'Somebody changed the same lines here. Say for each of these files which ones count.', { files: open.slice(0, 100), total: open.length })
+  return (path) => said.get(path) === 'own'
 }
 
 export async function takeNewer(env: SkillsEnv, orgId: string, by: Caller, id: string, { base, commit, choices, note }: z.output<typeof StudioSkillTakeNewer>): Promise<StudioSkill> {
   const { title, newer, standing, where, ref, theirs, files, sides, versus: found } = await compared(env, orgId, by, id)
   if (base !== standing.newest) throw newerVersion(base, standing.newest)
   if (commit !== newer.commit) throw conflict('newer_source', 'A still newer version is there. Look at that one.', { commit: newer.commit })
-  const said = new Map(choices.map(({ path, side }) => [path, side]))
-  const open = found.files.filter(({ path, own }) => own === 'against' && !said.has(path)).map(({ path }) => path)
-  if (open.length > 0) throw conflict('own_changes', 'Somebody changed the same lines here. Say for each of these files which ones count.', { files: open.slice(0, 100), total: open.length })
-
-  const after = filesAfter(sides.mine, found, (path) => said.get(path) === 'own')
+  const after = filesAfter(sides.mine, found, sidesSaid(found, choices))
   // it is read once more like the folder of a stranger: put together, it can be something that neither of the two was
   const folder = await incoming(skillOf(new Map([...after].map(([path, content]) => [path, bytesOfWords(content)]))), standing.name, noticesOf(theirs, false))
   const here = filesOfIncoming(folder)

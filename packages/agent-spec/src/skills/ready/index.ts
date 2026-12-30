@@ -12,7 +12,7 @@ import { SHELF } from './files/shelf.ts'
 import { READY_SKILL_IDS, type ReadySkillId } from './ids.ts'
 
 export { READY_SKILL_IDS, type ReadySkillId } from './ids.ts'
-export { READY_COPY, readyCopyOf, type ReadyCopy } from './copy.ts'
+export { copyFrom, READY_COPY, readyCopyOf, sayCopy, type ReadyCopy } from './copy.ts'
 export { projectOfSkill, TRY_AGENT, type ProjectOfSkill } from './project.ts'
 
 /** What a skill is for, in the order in which a page offers them. */

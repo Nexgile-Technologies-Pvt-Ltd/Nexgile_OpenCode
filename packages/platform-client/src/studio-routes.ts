@@ -40,6 +40,7 @@ import { STUDIO_DECISION_TABLE_ROUTES } from './schemas/studio-decision-tables.t
 import { STUDIO_TEXT_ROUTES } from './schemas/studio-texts.ts'
 import { STUDIO_SKILL_ROUTES } from './schemas/studio-skills.ts'
 import { STUDIO_SKILL_SOURCE_ROUTES } from './schemas/studio-skill-source-routes.ts'
+import { STUDIO_READY_SKILL_ROUTES } from './schemas/studio-ready-skills.ts'
 import { STUDIO_GIT_ROUTES } from './schemas/studio-git.ts'
 import { STUDIO_MAP_ROUTES } from './schemas/studio-map.ts'
 import { STUDIO_LINK_ROUTES } from './schemas/studio-link.ts'
@@ -73,6 +74,7 @@ export const STUDIO_AREA_ROUTES = {
   ...STUDIO_TEXT_ROUTES,
   ...STUDIO_SKILL_ROUTES,
   ...STUDIO_SKILL_SOURCE_ROUTES,
+  ...STUDIO_READY_SKILL_ROUTES,
   ...STUDIO_AGENT_ROUTES,
   ...STUDIO_REGISTRY_ROUTES,
   ...STUDIO_ALL_RUNTIMES_ROUTES,
