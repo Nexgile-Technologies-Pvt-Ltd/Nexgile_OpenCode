@@ -464,12 +464,12 @@ export const test = base.extend<Fixtures, { browser: Browser }>({
   // NEXGILE_E2E_LATE_DRAWING: the web app on a slow computer (@nexgile/ui/late-drawing)
   browser: [async ({ browser }, use) => use(withSizeShown(withPhones(withErrorsInWords(withLateDrawing(browser, lateDrawing()))))), { scope: 'worker' }],
 
-  machineShare: [async ({}, use, testInfo) => {
-    const waited = await enterTest()
-    if (waited > 0) testInfo.setTimeout(testInfo.timeout + waited)
+  // Without a limit of its own the wait took the time of the test: beside a timing of three minutes, each test that waited failed after two
+  machineShare: [async ({}, use) => {
+    await enterTest()
     await use()
     leaveTest()
-  }, { auto: true }],
+  }, { auto: true, timeout: 0 }],
 
   consoleGuard: [async ({ page }, use) => {
     const guard = new ConsoleGuard().attach(page)

@@ -8,7 +8,8 @@
  *   fixture), and before it starts waits while a timing runs alone;
  * - `alone(measure)` takes the `alone` file (one at a time), waits until no other worker's test runs and then until the
  *   machine's CPUs are mostly idle (the work tests leave behind: the stack's jobs, the test's own seeding), measures,
- *   then lets the others go on. A test that waited gets that time added to its timeout.
+ *   then lets the others go on. The wait of a test takes nothing from its timeout, however long the timing is: the
+ *   fixture has a limit of its own, which is none (a timing ends with its test, and its file goes with its process).
  * A file whose process is gone is removed (a worker that crashed). With one worker (outside CI) nothing ever waits.
  */
 import { closeSync, mkdirSync, openSync, readdirSync, readFileSync, rmSync, writeFileSync, writeSync } from 'node:fs'
