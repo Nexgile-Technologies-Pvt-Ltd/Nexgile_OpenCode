@@ -1,20 +1,19 @@
-/** The program that writes the vectors of a base into a store of the company is killed 50 times at a random moment, while documents come, change and go (KBS-7): in the end the store has each part once, as it is here. */
+/** The program that writes the vectors of a base into a store of the company is killed 50 times at a random moment, while documents come, change and go (KBS-7, KNW-1): in the end the store has each part once, as it is here. */
 import { expect, test } from 'bun:test'
+import { PROJECT, startRagEngine } from '../../../../../infra/dev/fake-indexes/index.ts'
 import { MadeUpOwn } from '../../search/__tests__/made-up-own.ts'
 import { listOwnIndexes } from '../../store/index.ts'
 import { madeUpModels, madeUpVectorModel, randomFrom } from '../../testing/index.ts'
-import { ADA, AREA, basesWorld, EDDIE, OLGA, RULES } from './world.ts'
+import type { AtGoogle } from './files-at-google.ts'
+import { ADA, AREA, type BasesWorld, basesWorld, EDDIE, OLGA, RULES } from './world.ts'
 
 const KILLS = 50
 const HELD_MS = 300
 
-test('50 kills while an index is made and filled: nothing is lost, nothing is there twice, and nothing stays that is gone here', async () => {
-  const w = await basesWorld({ models: madeUpModels(madeUpVectorModel({ size: 16, least: null })) })
-  const made = new MadeUpOwn()
-  made.before = () => Bun.sleep(Math.random() * 6)
-  const over = made.serve()
+/** `clear`: somebody takes the whole index away over there. `check`: what is there in the end. */
+async function killed50(w: BasesWorld, to: { at?: string; google?: AtGoogle }, { clear, check }: { clear(): void | Promise<void>; check(): Promise<void> }): Promise<void> {
   const program = async () => {
-    const one = Bun.spawn([process.execPath, '--no-env-file', `${import.meta.dir}/own-writer-program.ts`], { env: { ...process.env, WRITER: JSON.stringify({ url: w.t.ownerUrl, folder: w.t.folder, heldMs: HELD_MS, at: over.url, base: 'rules' }) }, stdout: 'pipe', stderr: 'inherit' })
+    const one = Bun.spawn([process.execPath, '--no-env-file', `${import.meta.dir}/own-writer-program.ts`], { env: { ...process.env, WRITER: JSON.stringify({ url: w.t.ownerUrl, folder: w.t.folder, heldMs: HELD_MS, ...to, base: 'rules' }) }, stdout: 'pipe', stderr: 'inherit' })
     // so that it works already when it is killed
     await one.stdout.getReader().read()
     return one
@@ -38,8 +37,7 @@ test('50 kills while an index is made and filled: nothing is lost, nothing is th
       if (kills === 22) await w.bases.back(AREA, OLGA, 'rules', 1)
       if (kills === 31) await w.bases.erase(AREA, OLGA, 'rules', 'doc-3')
       if (kills === 38) await w.bases.setReaders(AREA, EDDIE, 'rules', 'doc-5', ['role:finance-head'])
-      // somebody takes the whole index away over there
-      if (kills === 44) made.indexes.clear()
+      if (kills === 44) await clear()
       await Bun.sleep(Math.random() * 120)
       const killed = programs.shift()!
       killed.kill('SIGKILL')
@@ -51,21 +49,65 @@ test('50 kills while an index is made and filled: nothing is lost, nothing is th
     // whoever looks for it finds out that it is gone, and until then the program compares all documents only now and then
     for (const until = performance.now() + 30_000; performance.now() < until && !((await row()).state === 'ready' && (await row()).wholeTo === latest); ) await Bun.sleep(50)
     expect(await row()).toMatchObject({ state: 'ready', wholeTo: latest })
-
-    const wanted = (await w.sql`
-      select v.document_id::text as document, v.number, lower(d.editions) as since, coalesce(upper(d.editions), 2147483647) as until, coalesce(cardinality(d.readers), 0) as readers
-      from search_vectors v join search_documents d on d.area_id = v.area_id and d.id = v.document_id where v.area_id = ${AREA} and not isempty(d.editions)`) as Array<{ document: string; number: number; since: number; until: number; readers: number }>
-    const inOrder = (all: Array<{ document: string; number: number; since: number; until: number }>) => all.map(({ document, number, since, until }) => `${document} ${String(number).padStart(3, '0')} ${since}-${until}`).sort()
-    expect(made.indexes.size).toBe(1)
-    const there = [...made.indexes.values()].flatMap(({ parts }) => [...parts.values()])
-    expect(wanted.length).toBeGreaterThan(500)
-    expect(inOrder(there)).toEqual(inOrder(wanted))
-    expect(there.filter(({ readers }) => readers.join() !== '*').length).toBe(wanted.filter(({ readers }) => readers > 0).length)
-    // one that was killed can still have a request on its way. Two programs that live never write at the same time
-    expect(made.mistakes.filter((one) => !one.startsWith('two write'))).toEqual([])
+    await check()
   } finally {
     for (const one of programs) one.kill('SIGKILL')
+  }
+}
+
+const small = () => basesWorld({ models: madeUpModels(madeUpVectorModel({ size: 16, least: null })) })
+interface Wanted { document: string; number: number; since: number; until: number; readers: number }
+const wantedOf = async (w: BasesWorld) =>
+  (await w.sql`
+    select v.document_id::text as document, v.number, lower(d.editions) as since, coalesce(upper(d.editions), 2147483647) as until, coalesce(cardinality(d.readers), 0) as readers
+    from search_vectors v join search_documents d on d.area_id = v.area_id and d.id = v.document_id where v.area_id = ${AREA} and not isempty(d.editions)`) as Wanted[]
+
+test('50 kills while an index is made and filled: nothing is lost, nothing is there twice, and nothing stays that is gone here', async () => {
+  const w = await small()
+  const made = new MadeUpOwn()
+  made.before = () => Bun.sleep(Math.random() * 6)
+  const over = made.serve()
+  try {
+    await killed50(w, { at: over.url }, {
+      clear: () => made.indexes.clear(),
+      async check() {
+        const wanted = await wantedOf(w)
+        const inOrder = (all: Array<Omit<Wanted, 'readers'>>) => all.map(({ document, number, since, until }) => `${document} ${String(number).padStart(3, '0')} ${since}-${until}`).sort()
+        expect(made.indexes.size).toBe(1)
+        const there = [...made.indexes.values()].flatMap(({ parts }) => [...parts.values()])
+        expect(wanted.length).toBeGreaterThan(500)
+        expect(inOrder(there)).toEqual(inOrder(wanted))
+        expect(there.filter(({ readers }) => readers.join() !== '*').length).toBe(wanted.filter(({ readers }) => readers > 0).length)
+        // one that was killed can still have a request on its way. Two programs that live never write at the same time
+        expect(made.mistakes.filter((one) => !one.startsWith('two write'))).toEqual([])
+      },
+    })
+  } finally {
     await over.stop()
+    await w.drop()
+  }
+}, 110_000)
+
+test('the same with whole files, which have no id of ours: each document is one file there, and no file is of nobody', async () => {
+  const w = await small()
+  const fake = await startRagEngine()
+  try {
+    await killed50(w, { google: { url: fake.url, project: PROJECT, keyFile: fake.keyFile() } }, {
+      async clear() {
+        for (const { id } of fake.corpora()) await fetch(`${fake.url}/v1beta1/projects/${PROJECT}/locations/europe-west3/ragCorpora/${id}?force=true`, { method: 'DELETE', headers: fake.signedIn() })
+      },
+      async check() {
+        // the last file that was taken out is there for another moment
+        await Bun.sleep(100)
+        const documents = [...new Set((await wantedOf(w)).map(({ document }) => document))].sort()
+        expect(documents.length).toBeGreaterThan(90)
+        const corpora = fake.corpora()
+        expect(corpora).toHaveLength(1)
+        expect(fake.filesOf(corpora[0]!.id).map(({ title }) => title).sort()).toEqual(documents)
+      },
+    })
+  } finally {
+    await fake.close()
     await w.drop()
   }
 }, 110_000)

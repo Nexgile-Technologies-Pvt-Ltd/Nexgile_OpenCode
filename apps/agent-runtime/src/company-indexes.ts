@@ -5,7 +5,7 @@
  */
 import { createHash } from 'node:crypto'
 import { mayGoOn } from '@nexgile/agent-runtime/connectors'
-import { aboutStore, addressOf, type Around, CompanyIndexLines, type CompanyIndexSettings, IndexAway, type LineParts, ownNamesOf, StoreProblem, testOfIndex } from '@nexgile/agent-runtime/connectors/company-index'
+import { aboutStore, addressOf, type Around, CompanyIndexLines, type CompanyIndexSettings, IndexAway, keepsFiles, type LineParts, ownNamesOf, StoreProblem, testOfIndex } from '@nexgile/agent-runtime/connectors/company-index'
 import type { Clock, ConnectionTest, Json, JsonObject, Stops, TestAsked } from '@nexgile/agent-runtime/contracts'
 import { StoredSignIns } from '@nexgile/agent-runtime/gateway'
 import type { Network } from '@nexgile/agent-runtime/http'
@@ -185,11 +185,11 @@ export class CompanyIndexes {
   }
 
   /** The test for a store in which the Runtime is to make an index of its own. A small one is made there, and is gone again at the end. */
-  async tryOwn(areaId: string, { name, settings }: IndexConnection, secret: string | null, { size, signal }: { size: number; signal: AbortSignal }): Promise<TriedOwn> {
+  async tryOwn(areaId: string, { name, settings }: IndexConnection, secret: string | null, { size, model, signal }: { size: number; model: string; signal: AbortSignal }): Promise<TriedOwn> {
     if (await this.isHeld(areaId, name)) throw new IndexAway('stopped', `A person holds the connection "${name}" back, so nothing leaves over it.`, false)
     const lines = new CompanyIndexLines({ ...this.lineParts, connectionOf: () => Promise.resolve({ settings, secret }) })
     try {
-      return await tryOwnIndex(placeFrom(name, settings, (around) => ({ areaId, connection: name, ...around }), lines), { area: areaId, size, clock: this.base.clock, signal })
+      return await tryOwnIndex(placeFrom(name, settings, (around) => ({ areaId, connection: name, ...around }), lines), { area: areaId, size, model, clock: this.base.clock, signal })
     } finally {
       lines.close()
     }
@@ -215,20 +215,26 @@ export function outsideOf(connection: string, settings: CompanyIndexSettings, ru
 function placeFrom(connection: string, settings: CompanyIndexSettings, around: (one: { timeoutMs: number; signal?: AbortSignal; mayWrite?: true }) => Around, lines: CompanyIndexLines, onNoSignIn?: () => Promise<void>): OwnIndexPlace {
   const { store, url = null, project = null, region = null, host = null, port = null, database = null, texts } = settings
   const { title } = aboutStore(store)
+  const asked = async <T>(work: Promise<T>): Promise<T> => {
+    try {
+      return await work
+    } catch (error) {
+      if (error instanceof IndexAway && error.code === 'sign_in_needed') await onNoSignIn?.()
+      throw error
+    }
+  }
+  const notWritten = (): StoreProblem => new StoreProblem('cannot', `The Runtime does not write into ${title}.`)
   return {
     connection, title, names: ownNamesOf(store)!, texts: texts !== undefined,
     whose: project === null ? `${title} at ${url ?? host}${database === null ? '' : `, database "${database}"`}` : `${title} in the project "${project}", region "${region}"`,
     place: createHash('sha256').update(JSON.stringify([store, url, host?.toLowerCase() ?? null, port, database, ...(project === null ? [] : [project, region])])).digest('hex'),
-    async run(asked, work) {
-      try {
-        return await lines.with(store, around(asked), (its, line, signal) => {
-          if (!its.own) throw new StoreProblem('cannot', `The Runtime does not write into ${title}.`)
-          return work(its.own, line, signal)
-        })
-      } catch (error) {
-        if (error instanceof IndexAway && error.code === 'sign_in_needed') await onNoSignIn?.()
-        throw error
-      }
-    },
+    run: (how, work) => asked(lines.with(store, around(how), (its, line, signal) => {
+      if (!its.own) throw notWritten()
+      return work(its.own, line, signal)
+    })),
+    ...(keepsFiles(store) && { files: (how, work) => asked(lines.with(store, around(how), (its, line, signal) => {
+      if (!its.ownFiles) throw notWritten()
+      return work(its.ownFiles, line, signal)
+    })) } satisfies Pick<OwnIndexPlace, 'files'>),
   }
 }

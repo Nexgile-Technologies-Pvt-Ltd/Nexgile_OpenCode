@@ -4,7 +4,7 @@ import { draftOf, settingsOf } from '../../http-services/form.ts'
 import { hintIn } from '../../http-services/words.ts'
 import { textsOf } from '../../i18n/all.ts'
 import {
-  aboutOf, beginning, fieldText, type Found, formOfStore, isOnlyProposed, foundText, type IndexTest, inOrderOfUse, type Matched, missingIn, noteText, placeAsked, resultText, rightsText, secondFor, shownOf, sizeText, testedAs, toKeep, toTest, waysOfStore, whyText, withAbout, withField, withFound, wordsOf,
+  aboutOf, beginning, fieldText, type Found, formOfStore, isOnlyProposed, foundText, type IndexTest, inOrderOfUse, type Matched, missingIn, noteText, placeAsked, resultText, rightsText, secondFor, shownOf, sizeText, testedAs, toKeep, toTest, useText, waysOfStore, whyText, withAbout, withField, withFound, wordsOf,
 } from '../index-form.ts'
 import { atText, firstStores, type IndexNow, type Store } from '../index-names.ts'
 import { nameOfIndex } from '../name-of-index.ts'
@@ -222,6 +222,12 @@ describe('a store at Google', () => {
     expect([said(here.way('machine')), said(here.field('index')), said(here.part({ name: 'key', isLong: true }))]).toEqual(['Workload identity, no key', 'Data store', 'Key file of the service account'])
     expect([said(there.way('machine')), said(there.field('index'))]).toEqual(['Managed identity, no key', 'Index'])
   })
+  test('what the Runtime writes there is said before it is chosen: vectors, or texts for a store that makes the vectors itself', () => {
+    const of = (use: 'read' | 'write') => [true, false].flatMap((isFiles) => [true, false].map((hasDocuments) => useText(use, { isFiles, hasDocuments })))
+    expect(of('write')).toEqual(['bases.index.use.files', 'bases.index.use.write.files', 'bases.index.use.documents', 'bases.index.use.write.more'])
+    expect(of('read')).toEqual(['bases.index.use.files', 'bases.index.use.read.more', 'bases.index.use.documents', 'bases.index.use.read.more'])
+  })
+
   test('gets the texts of the documents only when an administrator says why, and a second one agrees when they come later', () => {
     const without = filled({ use: 'write' })
     const [ticked, said] = [withAbout(without, { textsReason: '' }), withAbout(without, { textsReason: 'The model of this area makes long vectors' })]

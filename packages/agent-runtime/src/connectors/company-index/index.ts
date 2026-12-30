@@ -35,9 +35,14 @@ export const certificateOfIndex = (settings: CompanyIndexSettings, secret: strin
 
 /** How a store lets the names of our own indexes be. Null: the Runtime makes none there. */
 export function ownNamesOf(name: StoreName): { begins: string; between: '-' | '_' } | null {
+  const store = storeOf(name)
+  return (store.own ?? store.ownFiles)?.names ?? null
+}
+/** It keeps whole files, and cuts them itself. */
+export const keepsFiles = (name: StoreName): boolean => storeOf(name).ownFiles !== undefined
+const storeOf = (name: StoreName): Pick<IndexStore<never>, 'own' | 'ownFiles'> => {
   const { over } = aboutStore(name)
-  const store = over === 'sql' ? stores.pgvector : over === 'commands' ? stores.mongodbAtlas : OVER_HTTP[name]!
-  return store.own?.names ?? null
+  return over === 'sql' ? stores.pgvector : over === 'commands' ? stores.mongodbAtlas : OVER_HTTP[name]!
 }
 
 export class CompanyIndexLines {

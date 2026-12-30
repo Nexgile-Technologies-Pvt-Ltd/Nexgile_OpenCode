@@ -9,17 +9,19 @@
  * - A store that is away: the searches are answered here meanwhile, and it is asked again, each time after a longer pause.
  * - Nothing that somebody else has made is ever touched: an index of ours has a name that nobody else can have, and it is written down before it is made.
  */
-import { createHash } from 'node:crypto'
 import { Ones, pause } from '../clock/index.ts'
 import type { Clock, Json } from '../contracts/index.ts'
 import {
   type AreaTx,
-  addOwnIndex, countOwnIndex, deleteOwnIndex, documentsAreRemoved, documentsAreWritten, documentsToRemove, documentsToWrite, getBase, holdOwnIndex, hurryOwnIndexes, letGoOwnIndexes, listOwnIndexes, listShelfModels, lockOwnIndexesOf, type OwnIndexCounts, type OwnIndexRow, ownIndexIsWhole, type PartKey, readParts, readSearchDocuments, readVectors, sayHowOwnIndexIs,
-  oneWritten, setOwnIndexState, settleTroubles, sizeOfVectors, startOwnIndexAnew, stateOfOwnIndex, type Store, takeOwnIndex, type ToWrite,
+  addOwnIndex, countOwnIndex, deleteOwnIndex, documentsAreRemoved, documentsAreWritten, documentsToRemove, documentsToWrite, getBase, holdOwnIndex, hurryOwnIndexes, letGoOwnIndexes, listOwnIndexes, listShelfModels, lockOwnIndexesOf, type OwnIndexCounts, type OwnIndexRow, ownIndexIsWhole, type PartKey, readParts, readSearchDocuments, sayHowOwnIndexIs,
+  oneWritten, ownIndexIsMade, setOwnIndexState, settleTroubles, sizeOfVectors, startOwnIndexAnew, stateOfOwnIndex, type Store, takeOwnIndex, type ToWrite, type Written,
 } from '../store/index.ts'
 import type { SearchLog } from './indexer.ts'
-import { longAs, type OwnIndexPlace, type OwnIndexPlaces, readerDigest } from './own-index.ts'
-import { EVERYBODY, IndexAway, ownName, type OwnPart, StoreProblem } from './stores/index.ts'
+import { OwnFilesWay } from './own-files.ts'
+import type { OwnIndexPlace, OwnIndexPlaces } from './own-index.ts'
+import { OwnParts, READ_AT_ONCE } from './own-parts.ts'
+import type { OwnAt, OwnTools, OwnWay } from './own-way.ts'
+import { IndexAway, ownName, StoreProblem } from './stores/index.ts'
 import { VectorProblem } from './vectors.ts'
 
 export const OWN_INDEX_TROUBLES = { away: 'index.own_away', left: 'index.own_left' } as const
@@ -29,10 +31,6 @@ const LOOK_EVERY_MS = 10_000
 /** Each document that got its vectors rings. A look goes through all documents of a base, so after one there is a rest: at least this, and four times as long as it took. */
 const REST_MS = 250
 const HELD_MS = 60_000
-/** One request: less than the time for which a program holds an index, so that none of its requests is on its way when another one goes on. */
-const REQUEST_MS = 30_000
-/** A new index can take a while in the cloud of a vendor. */
-const MADE_WITHIN_MS = 45_000
 /** What was written is found at once, or in a moment. */
 const FOUND_WITHIN_MS = 60_000
 /** Some stores need hours for that. Then somebody looks once more after this time, and tells a person after a day. */
@@ -47,13 +45,8 @@ const FREE_WITHIN_MS = 40_000
 const DOCUMENTS_AT_ONCE = 5_000
 /** Whoever changes documents says so. In case one of them did not, all documents of a base are compared that often. */
 const ALL_COMPARED_MS = 600_000
-/** Numbers of vectors in one request, about 1.2 MB as text. */
-const NUMBERS_AT_ONCE = 120_000
-const REMOVED_AT_ONCE = 200
 /** Of a part, when it is looked for by its own words. */
 const LETTERS_ASKED = 200
-/** Parts that are read from our database at once. */
-const READ_AT_ONCE = 500
 /** So long the Console says that something of ours lies somewhere, where only a person can take it away. */
 const LEFT_TOLD_MS = 30 * 86_400_000
 const TELL_AGAIN_MS = 600_000
@@ -108,9 +101,22 @@ export class OwnIndexWriter {
   private tookMs = 0
   /** When the last request that changes something went to a place, where only so many are allowed in a minute. */
   private readonly sentAt = new Map<string, number>()
+  private readonly byParts: OwnWay
+  private readonly byFiles: OwnWay
 
   constructor(private readonly parts: OwnWriterParts) {
     this.heldMs = parts.heldMs ?? HELD_MS
+    const { store, clock, log } = parts
+    const tools: OwnTools = {
+      store, clock, mayGoOn: (at, signal) => this.mayGoOn(at, signal), waitFor: (place, perMinute) => this.waitFor(place, perMinute), textsOf: (areaId, keys) => this.textsOf(areaId, keys), areWritten: (at, documents) => this.areWritten(at, documents),
+      areRemoved: ({ areaId, row }, documents) => store.inArea(areaId, (tx) => documentsAreRemoved(tx, row.id, documents.map(({ document }) => document)), 'own_index.removed'),
+    }
+    this.byParts = new OwnParts(tools)
+    this.byFiles = new OwnFilesWay({ ...tools, stays: ({ areaId, row }, document) => log.warn('own_index_document_stays', { area: areaId, base: row.base, document }) })
+  }
+  /** How things are done at this place. */
+  private wayOf({ files }: OwnIndexPlace): OwnWay {
+    return files ? this.byFiles : this.byParts
   }
 
   /** There are new vectors, or somebody has connected something: look now. */
@@ -249,45 +255,44 @@ export class OwnIndexWriter {
       await store.inArea(areaId, (tx) => letGoOwnIndexes(tx, this.holder, id), 'own_index.let_go').catch(() => {})
     }
   }
-  private async drop(areaId: string, place: OwnIndexPlace, { id, base, name }: OwnIndexRow, signal: AbortSignal): Promise<void> {
-    await place.run({ timeoutMs: REQUEST_MS, signal, mayWrite: true }, (own, line, ends) => own.drop(line, name, ends))
+  private async drop(areaId: string, place: OwnIndexPlace, row: OwnIndexRow, signal: AbortSignal): Promise<void> {
+    const { id, base, name } = row
+    await this.wayOf(place).drop({ areaId, place, row }, signal)
     await this.parts.store.inArea(areaId, (tx) => deleteOwnIndex(tx, id), 'own_index.dropped')
     this.comparedAt.delete(id)
     this.parts.log.info('own_index_dropped', { area: areaId, base, name })
   }
 
-  private async fill(areaId: string, place: OwnIndexPlace, row: OwnIndexRow, signal: AbortSignal): Promise<void> {
+  private async fill(areaId: string, place: OwnIndexPlace, now: OwnIndexRow, signal: AbortSignal): Promise<void> {
     const { store, clock, log } = this.parts
+    const way = this.wayOf(place)
     const begun = performance.now()
+    let row = now
     if (row.state === 'begins') {
-      // nobody but this Runtime can have made one with this name, so one that is there already is the one that was begun before a stop
-      await place.run({ timeoutMs: MADE_WITHIN_MS, signal, mayWrite: true }, (own, line, ends) => own.make(line, row.name, row.size, ends, true, row.texts))
-      await store.inArea(areaId, (tx) => setOwnIndexState(tx, row.id, 'fills', clock.now()), 'own_index.made')
+      row = { ...row, there: await way.make({ areaId, place, row }, signal) }
+      await store.inArea(areaId, (tx) => ownIndexIsMade(tx, row.id, row.there, clock.now()), 'own_index.made')
       log.info('own_index_made', { area: areaId, base: row.base, name: row.name, size: row.size })
     }
+    const at = { areaId, place, row }
+    await way.compare?.(at, signal)
     let written = 0
     for (;;) {
       const documents = await store.inArea(areaId, (tx) => documentsToWrite(tx, row, DOCUMENTS_AT_ONCE), 'own_index.to_write')
       if (documents.length === 0) break
       for (const some of inPieces(documents)) {
         // nobody who has pressed Stop waits until a hundred thousand documents are over there
-        if (!(await this.mayGoOn(areaId, place, row, signal))) return
-        written += await this.write(areaId, place, row, some, signal)
+        if (!(await way.write(at, some, signal))) return
+        written += some.length
       }
     }
     for (;;) {
       const gone = await store.inArea(areaId, (tx) => documentsToRemove(tx, row, DOCUMENTS_AT_ONCE), 'own_index.to_remove')
       if (gone.length === 0) break
-      const ids = gone.flatMap(({ document, numbers }) => numbers.map((number) => partId(row.id, document, number)))
-      for (let from = 0; from < ids.length; from += REMOVED_AT_ONCE) {
-        if (!(await this.mayGoOn(areaId, place, row, signal))) return
-        await place.run({ timeoutMs: REQUEST_MS, signal, mayWrite: true }, (own, line, ends) => own.remove(line, row.name, ids.slice(from, from + REMOVED_AT_ONCE), ends))
-      }
-      await store.inArea(areaId, (tx) => documentsAreRemoved(tx, row.id, gone.map(({ document }) => document)), 'own_index.removed')
+      if (!(await way.remove(at, gone, signal))) return
     }
     const doubt = `${areaId} ${row.base}`
     const isDoubted = this.doubted.has(doubt)
-    const found = row.state !== 'ready' || isDoubted ? await this.isFound(areaId, place, row, signal) : { is: true, takesLong: false }
+    const found = row.state !== 'ready' || isDoubted ? await this.isFound(at, signal) : { is: true, takesLong: false }
     if (!found.is) {
       // it was found before, so somebody has taken it out over there
       if (row.state === 'ready') await store.inArea(areaId, (tx) => startOwnIndexAnew(tx, row.id, clock.now()), 'own_index.anew')
@@ -305,60 +310,18 @@ export class OwnIndexWriter {
   }
 
   /** False: somebody has pressed Stop, or takes this index away. */
-  private async mayGoOn(areaId: string, place: OwnIndexPlace, { id }: OwnIndexRow, signal: AbortSignal): Promise<boolean> {
+  private async mayGoOn({ areaId, place, row }: OwnAt, signal: AbortSignal): Promise<boolean> {
     const { store, isStopped, isHeld } = this.parts
     signal.throwIfAborted()
     if ((await isStopped(areaId)) || (await isHeld(areaId, place.connection))) return false
-    return !['goes', null].includes(await store.inArea(areaId, (tx) => stateOfOwnIndex(tx, id), 'own_index.state'))
+    return !['goes', null].includes(await store.inArea(areaId, (tx) => stateOfOwnIndex(tx, row.id), 'own_index.state'))
   }
 
-  /** These documents with all their parts, and then the word that they are there. */
-  private async write(areaId: string, place: OwnIndexPlace, row: OwnIndexRow, documents: readonly ToWrite[], signal: AbortSignal): Promise<number> {
-    const { store, clock } = this.parts
-    const about = new Map(documents.map((one) => [one.document, one]))
-    const numbers = new Map<string, number[]>(documents.map(({ document }) => [document, []]))
-    let after: PartKey | null = null
-    for (;;) {
-      signal.throwIfAborted()
-      const rows: Array<PartKey & { embedding: Float32Array }> = await store.inArea(areaId, (tx) => readVectors(tx, [...about.keys()], row.model, after, READ_AT_ONCE), 'own_index.vectors')
-      const texts = row.texts ? await this.textsOf(areaId, rows) : null
-      const parts = rows.map(({ document, number, embedding }): OwnPart => {
-        const { since, until, readers } = about.get(document)!
-        return { id: partId(row.id, document, number), document, number, vector: longAs(embedding, row.size), since, until, readers: readers === null ? [EVERYBODY] : readers.map((one) => readerDigest(row.id, one)), ...texts?.get(`${document}#${number}`) }
-      })
-      if (parts.length > 0) {
-        let from = 0
-        let later = 0
-        while (from < parts.length) {
-          if (later > 0) await pause(clock, later, signal)
-          // one request for each run where they have to be counted, so that the time of waiting is not the time of the store
-          later = await place.run({ timeoutMs: REQUEST_MS, signal, mayWrite: true }, async (own, line, ends) => {
-            const most = Math.max(1, Math.min(own.atOnce, Math.floor(NUMBERS_AT_ONCE / row.size)))
-            const wait = this.waitFor(place, own.perMinute)
-            if (wait > 0) return wait
-            do {
-              // a part whose text may not leave, and whose vector is too long there, stays here. The searches compare its document themselves
-              const its = parts.slice(from, from + most)
-              const here = row.texts && row.size > (own.longest ?? Infinity) ? its.filter(({ text }) => text === undefined) : []
-              const there = its.filter((one) => !here.includes(one))
-              if (there.length > 0) await own.put(line, row.name, there, ends)
-              // it can have gone there under other rules
-              if (here.length > 0) await own.remove(line, row.name, here.map(({ id }) => id), ends)
-              for (const { document, number } of there) numbers.get(document)!.push(number)
-              from += most
-            } while (from < parts.length && own.perMinute === undefined)
-            return 0
-          })
-        }
-      }
-      if (rows.length < READ_AT_ONCE) break
-      after = rows.at(-1)!
-    }
-    await store.inArea(areaId, async (tx) => {
+  private async areWritten({ areaId, row }: OwnAt, documents: readonly Written[]): Promise<void> {
+    await this.parts.store.inArea(areaId, async (tx) => {
       // another program can have it by now, and then it writes these once more
-      if (await holdOwnIndex(tx, row.id, this.holder, new Date(this.parts.clock.now().getTime() + this.heldMs))) await documentsAreWritten(tx, row.id, documents.map((one) => ({ ...one, numbers: numbers.get(one.document)! })))
+      if (await holdOwnIndex(tx, row.id, this.holder, new Date(this.parts.clock.now().getTime() + this.heldMs))) await documentsAreWritten(tx, row.id, documents)
     }, 'own_index.written')
-    return documents.length
   }
 
   /** So long the next request to this place has to wait. Zero: it goes now, and is counted. */
@@ -393,17 +356,17 @@ export class OwnIndexWriter {
   }
 
   /** Whether a search finds something that was written. A store can need a moment for that. */
-  private async isFound(areaId: string, place: OwnIndexPlace, row: OwnIndexRow, signal: AbortSignal): Promise<{ is: boolean; takesLong: boolean }> {
+  private async isFound(at: OwnAt, signal: AbortSignal): Promise<{ is: boolean; takesLong: boolean }> {
     const { store, clock } = this.parts
+    const { areaId, place, row } = at
     const one = await store.inArea(areaId, (tx) => oneWritten(tx, row), 'own_index.any')
     // all that it has is gone again
     if (one === null) return { is: true, takesLong: false }
     const words = row.texts ? ((await this.parts.mayLeave(areaId, one.text.slice(0, LETTERS_ASKED).toWellFormed()).catch(() => null)) ?? '') as string : ''
     const until = clock.now().getTime() + FOUND_WITHIN_MS
     for (let wait = 200; ; wait = Math.min(5_000, wait * 2)) {
-      const { near, takesLong } = await place.run({ timeoutMs: REQUEST_MS, signal }, async (own, line, ends) => ({ near: await own.near(line, row.name, { vector: longAs(one.vector, row.size), ...(words !== '' && { question: words }), most: 5, version: one.version, readers: null, documents: null, signal: ends }), takesLong: own.takesLong === true }))
-      if (near.length > 0) return { is: true, takesLong }
-      if (clock.now().getTime() > until) return { is: false, takesLong }
+      const found = await this.wayOf(place).finds(at, { ...one, words }, signal)
+      if (found.is || clock.now().getTime() > until) return found
       await pause(clock, wait, signal)
     }
   }
@@ -500,11 +463,6 @@ export class OwnIndexWriter {
   }
 }
 
-/** A UUID that is always the same for the same part, and never the one of another index. */
-export function partId(index: string, document: string, number: number): string {
-  const hex = createHash('sha256').update(`${index}/${document}/${number}`).digest('hex')
-  return `${hex.slice(0, 8)}-${hex.slice(8, 12)}-8${hex.slice(13, 16)}-${((parseInt(hex[16]!, 16) & 3) | 8).toString(16)}${hex.slice(17, 20)}-${hex.slice(20, 32)}`
-}
 /** Ten letters and digits that nobody can guess. */
 const chance = (): string => BigInt(`0x${Bun.randomUUIDv7().replaceAll('-', '').slice(-16)}`).toString(36).slice(-10).padStart(10, '0')
 

@@ -176,11 +176,11 @@ export class HttpLines {
         home,
         async ask(request, asked) {
           if (request.writes && !mayWrite) throw readOnly(title)
-          const body = request.lines ? `${request.lines.map((one) => JSON.stringify(one)).join('\n')}\n` : request.body === undefined ? undefined : JSON.stringify(request.body)
-          const headers = new Headers({ accept: 'application/json', ...(body !== undefined && { 'content-type': request.lines ? 'application/x-ndjson' : 'application/json' }), ...request.headers, ...(ofPerson !== null && { authorization: `Bearer ${ofPerson}` }) })
+          const body = request.form ? request.form.text : request.lines ? `${request.lines.map((one) => JSON.stringify(one)).join('\n')}\n` : request.body === undefined ? undefined : JSON.stringify(request.body)
+          const headers = new Headers({ accept: 'application/json', ...(body !== undefined && { 'content-type': request.form?.type ?? (request.lines ? 'application/x-ndjson' : 'application/json') }), ...request.headers, ...(ofPerson !== null && { authorization: `Bearer ${ofPerson}` }) })
           const sent = { method: request.method, url: addressFor(system.settings.url, request), headers, ...(body !== undefined && { body }) } as Parameters<typeof system.ask>[0]
-          // everything that is written has an id of its own, so once more is as once
-          return system.ask(sent, async (response) => ({ status: response.status, answer: await jsonOf(response, title) }), { isRead: !request.writes, mayRepeat: true, takesStatus: [...(request.takes ?? []), 404], signal: asked, withoutSignIn: ofPerson !== null }).then((answer) => {
+          // nearly everything that is written has an id of its own, so once more is as once
+          return system.ask(sent, async (response) => ({ status: response.status, answer: await jsonOf(response, title) }), { isRead: !request.writes, mayRepeat: request.once !== true, takesStatus: [...(request.takes ?? []), 404], signal: asked, withoutSignIn: ofPerson !== null }).then((answer) => {
             if (answer.status === 404 && !request.takes?.includes(404)) throw new StoreProblem('no_index', `${title} does not know what it was asked for: the index is not there, or this account may not see it.`)
             return answer
           })

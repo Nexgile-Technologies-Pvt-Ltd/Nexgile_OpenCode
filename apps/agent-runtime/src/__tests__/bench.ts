@@ -873,9 +873,9 @@ const DEEDS: Record<string, (input: any) => Promise<unknown>> = {
     await indexes.orderGoogle(fault ?? null)
     return {}
   },
-  /** The same company in the RAG Engine of Google (KNW-1). */
-  async corpora(given: Parameters<MadeUpIndexes['corpus']>[0]) {
-    return indexes.corpus(given)
+  /** The same company in the RAG Engine of Google (KNW-1). `{ ours: true }`: what the Runtime has made there. */
+  async corpora({ ours = false, ...given }: NonNullable<Parameters<MadeUpIndexes['corpus']>[0]> & { ours?: boolean }) {
+    return ours ? indexes.oursAsFiles() : indexes.corpus(given)
   },
   /** `{ fault }`: the next requests to that store go wrong, until `settle` is said. It answers which indexes are there, and how often the page of the knowledge base `base` has tested one, or asked which ones are there. */
   async indexes({ base, fault, settle = false }: { base?: string; fault?: Parameters<MadeUpIndexes['order']>[0]; settle?: boolean }) {

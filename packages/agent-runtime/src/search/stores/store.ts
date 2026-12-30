@@ -176,6 +176,32 @@ export interface OwnIndex<Line> {
   readonly names: { begins: string; between: '-' | '_' }
 }
 
+/**
+ * An index of our own in a store that keeps whole files, cuts them itself and makes the vectors itself. It knows neither the versions of a document nor
+ * who may read it, so all of that is held here. What it finds is a piece of a text, and the marks in it say which of our parts that is.
+ */
+export interface OwnFiles<Line> {
+  readonly names: OwnIndex<Line>['names']
+  /** Bytes of one file. */
+  readonly longest: number
+  /** So many of these requests in a minute, at most, a search aside. */
+  readonly perMinute: number
+  /** Gives the id that the store has for it. `model`: whose vectors the base has. `hasBegun`: one with this name can be there already. */
+  make(line: Line, name: string, model: string, signal: AbortSignal, hasBegun?: boolean): Promise<string>
+  /** Gives the id of the file. Null: the store cannot read this one, however often it gets it. */
+  put(line: Line, index: string, file: { name: string; text: string }, signal: AbortSignal): Promise<string | null>
+  /** One that is not there is no mistake. */
+  remove(line: Line, index: string, file: string, signal: AbortSignal): Promise<void>
+  /** How many files are in it. */
+  count(line: Line, index: string, signal: AbortSignal): Promise<number>
+  /** The ids of the files, page by page. */
+  some(line: Line, index: string, after: string | null, signal: AbortSignal): Promise<{ files: string[]; after: string | null }>
+  /** By the name that we have given it. */
+  drop(line: Line, name: string, signal: AbortSignal): Promise<void>
+  /** The nearest pieces, each with the name of its file. */
+  near(line: Line, index: string, asked: { question: string; most: number; signal: AbortSignal }): Promise<Array<{ name: string; text: string }>>
+}
+
 export interface IndexStore<Line> {
   readonly title: string
   /** By what its index is, as far as it says so. */
@@ -193,6 +219,8 @@ export interface IndexStore<Line> {
   /** One part by its id. Null: it is not there any more. */
   one(line: Line, place: IndexPlace, id: string, signal: AbortSignal): Promise<IndexHit | null>
   readonly own?: OwnIndex<Line>
+  /** In place of `own`. */
+  readonly ownFiles?: OwnFiles<Line>
 }
 
 /**
@@ -242,9 +270,13 @@ export interface StoreRequest {
   body?: unknown
   /** In place of `body`: a text with one JSON value in each line. */
   lines?: readonly unknown[]
+  /** In place of `body`: a text as it is, and of which type it is. */
+  form?: { type: string; text: string }
   headers?: Readonly<Record<string, string>>
   /** It changes something over there. Only `OwnIndex` does that. */
   writes?: true
+  /** Sent a second time, it would be there twice. So it goes once, whatever happens on its way. */
+  once?: true
   /** These come back as an answer, too, and are no failure. */
   takes?: readonly number[]
 }

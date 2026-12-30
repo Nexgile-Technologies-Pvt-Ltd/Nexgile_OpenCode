@@ -1,11 +1,12 @@
 /**
- * A knowledge base that keeps an index of its own in Vertex AI Search, over the routes of the real program (KNW-1, #2155, docs/agents/company-index.md):
- * first with vectors alone, then with the texts, when two administrators say so and as the rules of the area let them leave. Google is made up.
+ * A knowledge base that keeps an index of its own at Google, over the routes of the real program (KNW-1, #2155, docs/agents/company-index.md): in Vertex
+ * AI Search first with vectors alone, then with the texts, when two administrators say so and as the rules of the area let them leave. And in the RAG
+ * Engine, which takes nothing but texts. Google is made up.
  */
 import { afterAll, beforeAll, expect, setDefaultTimeout, test } from 'bun:test'
 import type { JsonObject } from '@nexgile/agent-runtime/contracts'
 import { madeUpModels, madeUpVectorModel } from '@nexgile/agent-runtime/testing'
-import { PROJECT, startVertexAiSearch } from '../../../../infra/dev/fake-indexes/index.ts'
+import { PROJECT, startRagEngine, startVertexAiSearch } from '../../../../infra/dev/fake-indexes/index.ts'
 import type { Program } from '../program.ts'
 import { addPerson, call, type TestCaller } from './callers.ts'
 import { createInstallation, type TestInstallation, withFeatures } from './test-program.ts'
@@ -145,4 +146,51 @@ test('its texts go there only after two administrators have said why, without wh
     }
   })
   expect(await search('olga', base, QUESTION)).toContain('The board gets a refund of 900 euros.')
+})
+
+test('a corpus of the RAG Engine takes nothing but texts, so it gets none without a reason, and what it has is the same for everybody as before', async () => {
+  const rag = await startRagEngine()
+  try {
+    const base = await newBase()
+    const before = { sven: await search('sven', base, QUESTION), olga: await search('olga', base, QUESTION) }
+    const at: JsonObject = { store: 'rag-engine', region: 'europe-west3', url: rag.url }
+    const keyFile = async (more: JsonObject) => ({ settings: settings({ ...at, ...more }), secret: { key: rag.keyFile() }, replaces: (await page(base)).now?.change ?? null })
+    const put = async (more: JsonObject) => api('ada', 'PUT', `/knowledge-bases/${base}/index`, { ...(await keyFile(more)), reason: 'Our texts stand in one place' })
+    expect(await put({})).toMatchObject({ status: 400, error: { fields: [{ field: 'settings.texts', message: expect.stringContaining('RAG Engine makes its vectors itself, so it needs the texts of the documents.') }] } })
+    expect(await api('ada', 'POST', `/knowledge-bases/${base}/index/test`, await keyFile({ texts: {} }))).toMatchObject({ status: 200, ok: true, wrote: { foundAfterMs: expect.any(Number) } })
+    // the small one of the test does not stay
+    await until('it is gone', async () => rag.corpora().length === 0)
+    const saved = await put({ texts: { reason: 'Our contract with Google allows it' } })
+    expect(saved.status).toBe(200)
+    if (saved.state === 'waits' || (await page(base)).now?.secret === 'missing') {
+      const { connection } = await page(base)
+      const { proposals } = await api('max', 'GET', '/settings/proposals')
+      const asked = (proposals as Array<{ id: string; name: string; digest: string }>).find(({ name }) => name === `connections.${connection}`)
+      if (asked) expect(await api('max', 'POST', `/settings/proposals/${asked.id}/approve`, { digest: asked.digest })).toMatchObject({ state: 'changed' })
+      expect((await api('ada', 'PUT', `/connections/${connection}/secret`, { parts: { key: rag.keyFile() } })).status).toBe(200)
+    }
+    await ready(base)
+    const [corpus] = rag.corpora()
+    const texts = rag.filesOf(corpus!.id).map(({ text }) => text)
+    // of the document with the number of a card nothing may leave, so there is no file of it
+    expect([rag.corpora().length, texts.length, corpus!.title]).toEqual([1, 4, (await page(base)).own.name])
+    expect(texts.find((text) => text.includes('80 euros'))).toBeDefined()
+    // the number of the account is covered
+    expect(texts.find((text) => text.includes('is paid from the account'))).not.toContain(IBAN)
+    for (const hidden of [IBAN, CARD, 'finance-head']) expect([hidden, rag.calls.some(({ body }) => body.includes(hidden))]).toEqual([hidden, false])
+    expect({ sven: await search('sven', base, QUESTION), olga: await search('olga', base, QUESTION) }).toEqual(before)
+    expect((await search('sven', base, QUESTION)).join()).not.toContain('900 euros')
+
+    // away for a while, and nobody notices
+    rag.order({ fault: 'unavailable', times: 1_000 })
+    expect({ sven: await search('sven', base, QUESTION), olga: await search('olga', base, QUESTION) }).toEqual(before)
+    rag.settle()
+    const back = await api('ada', 'POST', `/knowledge-bases/${base}/index/take-away`, { replaces: (await page(base)).now.change, reason: 'We do not need it any more' })
+    expect(back.status).toBe(200)
+    if (back.state === 'waits') await api('max', 'GET', '/settings/proposals').then(({ proposals }) => api('max', 'POST', `/settings/proposals/${proposals[0].id}/approve`, { digest: proposals[0].digest }))
+    await until('nothing of it is there any more', async () => rag.corpora().length === 0)
+    expect(await search('olga', base, QUESTION)).toEqual(before.olga)
+  } finally {
+    await rag.close()
+  }
 })

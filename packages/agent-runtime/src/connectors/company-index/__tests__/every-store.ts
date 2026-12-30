@@ -117,8 +117,8 @@ export function everyStore({ store, about = 0.005, what, without = {}, most: lar
       const { look, fields } = place
       // one that does not say how many parts it has made knows how many documents came: one for each here
       expect(look.parts ?? look.documents).toBe(parts.length)
-      const can = await lines.with(store, around(), (one) => Promise.resolve({ ...one.can(place), own: one.own !== undefined }))
-      expect([can.meaning, can.words !== null || can.question === true, can.write]).toEqual([!without.meaning, !without.words, !without.own])
+      const can = await lines.with(store, around(), (one) => Promise.resolve({ ...one.can(place), own: one.own !== undefined, files: one.ownFiles !== undefined }))
+      expect([can.meaning, can.words !== null || can.question === true, can.write]).toEqual([!without.meaning, !without.words, !without.own || can.files])
       const vector = look.fields.find(({ name }) => name === fields.vector)
       if (without.meaning) expect(vector).toBeUndefined()
       else expect(vector).toMatchObject({ kind: 'vector', size: SIZE })
@@ -420,7 +420,7 @@ export function everyStore({ store, about = 0.005, what, without = {}, most: lar
       test('the test before a base may keep its vectors there says that all of it works, and leaves nothing', async () => {
         const run = ({ timeoutMs, mayWrite }: { timeoutMs: number; signal?: AbortSignal; mayWrite?: true }, work: OwnWork<unknown>) => lines.with(store, { ...around(mayWrite ? { mayWrite } : {}), timeoutMs }, (one, line, signal) => work(one.own!, line, signal)) as Promise<never>
         const place = { title: 'The store', texts: false, names: await lines.with(store, around(), (one) => Promise.resolve(one.own!.names)), run }
-        const tried = await tryOwnIndex(place, { area: 'support', size: SIZE, clock: systemClock, signal: AbortSignal.timeout(80_000) })
+        const tried = await tryOwnIndex(place, { area: 'support', size: SIZE, model: 'made-up', clock: systemClock, signal: AbortSignal.timeout(80_000) })
         expect(tried.name).toMatch(/^nexgile[-_]?support[-_]?test[-_]?[a-z0-9]+$/i)
         expect(tried.ms).toBeGreaterThanOrEqual(tried.foundAfterMs!)
         const left = await lines.with(store, around(), (one, line, signal) => one.look(line, tried.name, signal)).catch((error: unknown) => error)

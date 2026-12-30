@@ -97,6 +97,9 @@ const USUAL_ACCOUNT = `runtime@${PROJECT}.iam.gserviceaccount.com`
 const SCOPE = 'https://www.googleapis.com/auth/cloud-platform'
 const AUDIENCE = '//iam.googleapis.com/projects/123456789/locations/global/workloadIdentityPools/company/providers/cluster'
 
+interface Operation { left: number; end(): Record<string, unknown>; metadata: object; result?: Record<string, unknown> }
+const DONE_AFTER_MS = 20
+
 export type Began = (what: () => Reply | Record<string, unknown>) => Reply
 
 /**
@@ -109,7 +112,7 @@ export async function startGoogle({ port = 0, answer, kindOf = () => null, now =
   const people = new Set<string>()
   const tokens = new Map<string, Who & { endsAt: number }>()
   const federated = new Set<string>()
-  const operations = new Map<string, { left: number; end(): Record<string, unknown>; metadata: object; result?: Record<string, unknown> }>()
+  const operations = new Map<string, Operation>()
   let counted = { minute: 0, kinds: new Map<string, number>() }
   const give = (account: string, as: string | null = null): { access_token: string; expires_in: number; token_type: 'Bearer' } => {
     const token = `ya29.made-up-${randomUUID()}`
@@ -201,14 +204,17 @@ export async function startGoogle({ port = 0, answer, kindOf = () => null, now =
         }
         return await answer(asked, (place, what, metadata = {}) => {
           const name = `${place}/operations/op-${randomUUID()}`
-          operations.set(name, { left: fake.operationsTake, metadata, end: () => {
+          const one: Operation = { left: fake.operationsTake, metadata, end: () => {
             try {
               return { response: what() }
             } catch (error) {
               if (error instanceof GoogleNo) return { error: { code: 3, message: error.message } }
               throw error
             }
-          } })
+          } }
+          operations.set(name, one)
+          // it goes on whether somebody asks for its end or not
+          setTimeout(() => (one.result ??= one.end()), DONE_AFTER_MS * fake.operationsTake)
           return { status: 200, body: { name, metadata } }
         })
       } catch (error) {

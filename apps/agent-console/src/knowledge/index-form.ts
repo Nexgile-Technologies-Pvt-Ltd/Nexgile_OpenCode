@@ -151,6 +151,13 @@ export function missingIn(draft: Draft, how: 'test' | 'keep', { texts }: Pick<St
   return missing
 }
 
+/** What the chosen way does, before somebody presses anything. `isFiles`: the store takes texts alone and makes the vectors itself. `hasDocuments`: there is no choice, because nobody would find them in an index of somebody else. */
+export function useText(use: Use, { isFiles, hasDocuments }: { isFiles: boolean; hasDocuments: boolean }): TextKey {
+  if (hasDocuments) return isFiles ? 'bases.index.use.files' : 'bases.index.use.documents'
+  if (use === 'read') return 'bases.index.use.read.more'
+  return isFiles ? 'bases.index.use.write.files' : 'bases.index.use.write.more'
+}
+
 /** Why another administrator has to agree, although it leads to the same place. Null: nobody has to. The Runtime decides it by the same rules (`indexAllowsMore`), and this only says so beforehand. */
 export function secondFor(before: Draft, now: Draft): TextKey | null {
   const [was, is] = [aboutOf(before), aboutOf(now)]

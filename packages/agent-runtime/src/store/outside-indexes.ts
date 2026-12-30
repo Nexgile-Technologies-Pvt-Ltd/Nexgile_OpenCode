@@ -17,6 +17,8 @@ export interface OwnIndexRow {
   place: string
   whose: string
   name: string
+  /** The id that the store has given it, where it does not take our name. Null: it is known there by the name, or it is not made yet. */
+  there: string | null
   model: string
   size: number
   /** The texts of the parts lie there, too. */
@@ -36,7 +38,7 @@ export type NewOwnIndex = Pick<OwnIndexRow, 'id' | 'base' | 'shelf' | 'connectio
 const NO_END = 2_147_483_647
 
 const columns = (tx: AreaTx) => partOf(tx)`
-  i.id::text as id, i.base_id as base, i.shelf_id::text as shelf, i.connection, i.place, i.whose, i.name, i.model, i.size, i.with_texts as texts, i.state, i.whole_to as "wholeTo", i.made_at as "madeAt", i.changed_at as "changedAt",
+  i.id::text as id, i.base_id as base, i.shelf_id::text as shelf, i.connection, i.place, i.whose, i.name, i.there, i.model, i.size, i.with_texts as texts, i.state, i.whole_to as "wholeTo", i.made_at as "madeAt", i.changed_at as "changedAt",
   i.failures, i.next_at as "nextAt", i.problem`
 
 /** All of the area, or those of one base. The oldest first. */
@@ -80,6 +82,11 @@ export async function letGoOwnIndexes(tx: AreaTx, holder: string, id: string | n
 export async function setOwnIndexState(tx: AreaTx, id: string, state: OwnIndexState, at: Date): Promise<void> {
   await sqlOf(tx)`update outside_indexes set state = ${state}, changed_at = ${at}, next_at = null where area_id = ${tx.area} and id = ${id}::uuid and state <> ${state}`
 }
+/** It is made now. `there`: the id that the store has given it. */
+export async function ownIndexIsMade(tx: AreaTx, id: string, there: string | null, at: Date): Promise<void> {
+  await sqlOf(tx)`update outside_indexes set there = ${there} where area_id = ${tx.area} and id = ${id}::uuid`
+  await setOwnIndexState(tx, id, 'fills', at)
+}
 /** Null: it is gone. */
 export async function stateOfOwnIndex(tx: AreaTx, id: string): Promise<OwnIndexState | null> {
   return one(await sqlOf(tx)<{ state: OwnIndexState }>`select state from outside_indexes where area_id = ${tx.area} and id = ${id}::uuid`)?.state ?? null
@@ -87,7 +94,7 @@ export async function stateOfOwnIndex(tx: AreaTx, id: string): Promise<OwnIndexS
 /** Nothing is over there any more: it has to be made, and all has to be written, once more. */
 export async function startOwnIndexAnew(tx: AreaTx, id: string, at: Date): Promise<void> {
   await sqlOf(tx)`delete from outside_documents where area_id = ${tx.area} and index_id = ${id}::uuid`
-  await sqlOf(tx)`update outside_indexes set state = 'begins', whole_to = 0, changed_at = ${at} where area_id = ${tx.area} and id = ${id}::uuid and state in ('fills', 'ready')`
+  await sqlOf(tx)`update outside_indexes set state = 'begins', there = null, whole_to = 0, changed_at = ${at} where area_id = ${tx.area} and id = ${id}::uuid and state in ('fills', 'ready')`
 }
 /** Who may read a document of this shelf has changed, or one is gone, and no version says so: an index of the shelf is to be looked through once more. */
 export async function ownIndexesAreBehind(tx: AreaTx, shelf: string): Promise<void> {
@@ -129,34 +136,49 @@ export interface ToWrite {
   readers: string[] | null
   /** As it is written down once it is over there. */
   readersDigest: string
+  /** Of its parts, those that are over there already, in other versions or for other readers. */
+  numbers: number[]
+  /** In a store that keeps whole files: the ids of its files there. */
+  files: string[]
 }
+export type Written = Pick<ToWrite, 'document' | 'since' | 'until' | 'readersDigest' | 'numbers'> & { files?: readonly string[] }
+export type ToRemove = Pick<ToWrite, 'document' | 'numbers' | 'files'>
 
 /** Documents that have to be written over there: they are not there yet, or stand in other versions now, or others may read them. Those that answer now come first. */
 export async function documentsToWrite(tx: AreaTx, { id, shelf, model }: Pick<OwnIndexRow, 'id' | 'shelf' | 'model'>, most: number): Promise<ToWrite[]> {
-  const rows = await sqlOf(tx)<Omit<ToWrite, 'readers'> & { readers: string | null }>`
-    select d.id::text as document, d.parts, ${first(tx)} as since, ${end(tx)} as until, to_jsonb(d.readers)::text as readers, ${mayRead(tx)} as "readersDigest" from ${withWritten(tx, id)}
+  const rows = await sqlOf(tx)<Omit<ToWrite, 'readers' | 'numbers' | 'files'> & { readers: string | null; numbers: string; files: string }>`
+    select d.id::text as document, d.parts, ${first(tx)} as since, ${end(tx)} as until, to_jsonb(d.readers)::text as readers, ${mayRead(tx)} as "readersDigest", coalesce(to_jsonb(o.numbers), '[]')::text as numbers, coalesce(to_jsonb(o.files), '[]')::text as files from ${withWritten(tx, id)}
     where d.area_id = ${tx.area} and d.shelf_id = ${shelf}::uuid and d.parts > 0 and not isempty(d.editions) and not ${isAsWritten(tx)} and ${isMade(tx, model)}
     order by upper_inf(d.editions) desc, d.id limit ${most}`
-  return all(rows).map((row) => ({ ...row, readers: row.readers === null ? null : (JSON.parse(row.readers) as string[]) }))
+  return all(rows).map((row) => ({ ...row, readers: row.readers === null ? null : (JSON.parse(row.readers) as string[]), numbers: JSON.parse(row.numbers) as number[], files: JSON.parse(row.files) as string[] }))
 }
 
 /** They are over there now. */
-export async function documentsAreWritten(tx: AreaTx, index: string, documents: ReadonlyArray<Pick<ToWrite, 'document' | 'since' | 'until' | 'readersDigest'> & { numbers: readonly number[] }>): Promise<void> {
+export async function documentsAreWritten(tx: AreaTx, index: string, documents: readonly Written[]): Promise<void> {
   if (documents.length === 0) return
-  const rows = documents.map(({ document, since, until, readersDigest: readers, numbers }) => ({ document, since, until, readers, numbers: `{${numbers.join(',')}}` }))
+  const rows = documents.map(({ document, since, until, readersDigest: readers, numbers, files = [] }) => ({ document, since, until, readers, numbers: `{${numbers.join(',')}}`, files }))
   await sqlOf(tx)`
-    insert into outside_documents (area_id, index_id, document_id, numbers, since, until, readers)
-    select ${tx.area}, ${index}::uuid, r.document, r.numbers::int[], r.since, r.until, r.readers from jsonb_to_recordset(${JSON.stringify(rows)}::text::jsonb) as r (document uuid, numbers text, since int, until int, readers text)
-    on conflict (area_id, index_id, document_id) do update set numbers = excluded.numbers, since = excluded.since, until = excluded.until, readers = excluded.readers`
+    insert into outside_documents (area_id, index_id, document_id, numbers, since, until, readers, files)
+    select ${tx.area}, ${index}::uuid, r.document, r.numbers::int[], r.since, r.until, r.readers, array(select jsonb_array_elements_text(r.files)) from jsonb_to_recordset(${JSON.stringify(rows)}::text::jsonb) as r (document uuid, numbers text, since int, until int, readers text, files jsonb)
+    on conflict (area_id, index_id, document_id) do update set numbers = excluded.numbers, since = excluded.since, until = excluded.until, readers = excluded.readers, files = excluded.files`
 }
 
 /** Documents that are over there, and not here any more: a version was too old, or somebody has deleted them for good. */
-export async function documentsToRemove(tx: AreaTx, { id, shelf }: Pick<OwnIndexRow, 'id' | 'shelf'>, most: number): Promise<Array<{ document: string; numbers: number[] }>> {
-  const rows = await sqlOf(tx)<{ document: string; numbers: string }>`
-    select o.document_id::text as document, to_jsonb(o.numbers)::text as numbers from outside_documents o
+export async function documentsToRemove(tx: AreaTx, { id, shelf }: Pick<OwnIndexRow, 'id' | 'shelf'>, most: number): Promise<ToRemove[]> {
+  const rows = await sqlOf(tx)<{ document: string; numbers: string; files: string }>`
+    select o.document_id::text as document, to_jsonb(o.numbers)::text as numbers, to_jsonb(o.files)::text as files from outside_documents o
     where o.area_id = ${tx.area} and o.index_id = ${id}::uuid and not exists (select 1 from search_documents d where d.area_id = o.area_id and d.id = o.document_id and d.shelf_id = ${shelf}::uuid and not isempty(d.editions))
     order by o.document_id limit ${most}`
-  return all(rows).map(({ document, numbers }) => ({ document, numbers: JSON.parse(numbers) as number[] }))
+  return all(rows).map(({ document, numbers, files }) => ({ document, numbers: JSON.parse(numbers) as number[], files: JSON.parse(files) as string[] }))
+}
+/** Of a store that keeps whole files: how many of them there have to be over there, */
+export async function countOwnFiles(tx: AreaTx, index: string): Promise<number> {
+  return one(await sqlOf(tx)<{ files: number }>`select coalesce(sum(cardinality(files)), 0)::int as files from outside_documents where area_id = ${tx.area} and index_id = ${index}::uuid`)!.files
+}
+/** and which ones. */
+export async function listOwnFiles(tx: AreaTx, index: string): Promise<Array<{ document: string; files: string[] }>> {
+  const rows = await sqlOf(tx)<{ document: string; files: string }>`select document_id::text as document, to_jsonb(files)::text as files from outside_documents where area_id = ${tx.area} and index_id = ${index}::uuid and cardinality(files) > 0`
+  return all(rows).map(({ document, files }) => ({ document, files: JSON.parse(files) as string[] }))
 }
 export async function documentsAreRemoved(tx: AreaTx, index: string, documents: readonly string[]): Promise<void> {
   await sqlOf(tx)`delete from outside_documents where area_id = ${tx.area} and index_id = ${index}::uuid and document_id = any(array(select jsonb_array_elements_text(${JSON.stringify(documents)}::text::jsonb)::uuid))`

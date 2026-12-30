@@ -188,13 +188,13 @@ export class IndexDesk {
   }
 
   private async write(areaId: string, name: string, settings: CompanyIndexSettings, secret: string | null): Promise<IndexTest> {
-    const size = await this.parts.store.inArea(areaId, async (tx) => {
+    const { size, model } = await this.parts.store.inArea(areaId, async (tx) => {
       const shelf = (await getBase(tx, settings.base))?.shelf
       const [model] = shelf === undefined ? [] : await listShelfModels(tx, shelf)
-      return model ? sizeOfVectors(tx, { shelf: shelf!, model: model.model }) : null
+      return { size: model ? await sizeOfVectors(tx, { shelf: shelf!, model: model.model }) : null, model: model?.model ?? '' }
     }, 'indexes.size')
     try {
-      return { ok: true, code: null, message: null, found: null, wrote: await this.parts.indexes.tryOwn(areaId, { name, settings }, secret, { size: size ?? USUAL_SIZE, signal: AbortSignal.timeout(ALL_MS) }) }
+      return { ok: true, code: null, message: null, found: null, wrote: await this.parts.indexes.tryOwn(areaId, { name, settings }, secret, { size: size ?? USUAL_SIZE, model, signal: AbortSignal.timeout(ALL_MS) }) }
     } catch (error) {
       return notTested(error)
     }

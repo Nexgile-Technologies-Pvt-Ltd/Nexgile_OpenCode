@@ -76,7 +76,7 @@ describe('what goes wrong', () => {
 })
 
 describe('the test before a base may keep its vectors there', () => {
-  const tried = (texts: boolean, size = 384) => tryOwnIndex({ title: 'Vertex AI Search', names: { begins: 'nexgile', between: '-' }, texts, run }, { area: 'support', size, clock: systemClock, signal })
+  const tried = (texts: boolean, size = 384) => tryOwnIndex({ title: 'Vertex AI Search', names: { begins: 'nexgile', between: '-' }, texts, run }, { area: 'support', size, model: 'made-up', clock: systemClock, signal })
   test('brings texts only when they may lie there', async () => {
     const before = fake.calls.length
     expect((await tried(false)).foundAfterMs).toBeGreaterThanOrEqual(0)

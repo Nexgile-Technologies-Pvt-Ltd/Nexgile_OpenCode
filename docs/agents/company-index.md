@@ -23,7 +23,7 @@ It needs the parts `knowledge` and `outside_index` in the area, from the page [*
 | `pinecone`: [Pinecone](https://docs.pinecone.io/reference/api/2026-10/data-plane/query) | Meaning, and words in an index with documents | Key | Yes |
 | `mongodb-atlas`: [MongoDB Atlas](https://www.mongodb.com/docs/vector-search/query/aggregation-stages/vector-search-stage/) | Meaning and words, each with a search index | Name and password, managed identity | Yes |
 | `vertex-ai-search`: [Vertex AI Search](https://docs.cloud.google.com/generative-ai-app-builder/docs/introduction), which Google calls Agent Search, too | The whole question, in an order of its own | [Without a key, or the key file of a service account](#sign-in-at-google) | Yes |
-| `rag-engine`: [RAG Engine](https://docs.cloud.google.com/gemini-enterprise-agent-platform/build/rag-engine) of Google | The whole question, by its meaning only | [Without a key, or the key file of a service account](#sign-in-at-google) | No |
+| `rag-engine`: [RAG Engine](https://docs.cloud.google.com/gemini-enterprise-agent-platform/build/rag-engine) of Google | The whole question, by its meaning only | [Without a key, or the key file of a service account](#sign-in-at-google) | Yes, [as files](#a-corpus-of-our-own) |
 | `neptune`: Neptune Database, for facts in a graph | Words only, as "has it or not" | Signed requests of AWS | No |
 | `neptune-analytics`: [Neptune Analytics](https://docs.aws.amazon.com/neptune-analytics/latest/userguide/vectors.topK.byEmbedding.html) | Meaning. Words only as "has it or not" | Signed requests of AWS | No |
 
@@ -249,7 +249,10 @@ A knowledge base with a connected index cannot be deleted before the index was t
 
 ### The texts of the documents
 
-Only Vertex AI Search can hold them. It needs them when the vectors of the area have more than 768 numbers, which is the most it takes: then it finds the parts by their text, and the Runtime compares what it found with its own vectors. With shorter vectors it needs no text.
+Only the two stores of Google can hold them.
+
+- **Vertex AI Search** needs them when the vectors of the area have more than 768 numbers, which is the most it takes: then it finds the parts by their text, and the Runtime compares what it found with its own vectors. With shorter vectors it needs no text.
+- **The RAG Engine** always needs them: it takes no vectors, and makes its own from the texts. Without `texts` it is refused.
 
 ```yaml
           use: write
@@ -260,7 +263,7 @@ Only Vertex AI Search can hold them. It needs them when the vectors of the area 
 ```
 
 - An administrator ticks **The texts of the documents may lie there, too** and says why. When the index is connected already, a second administrator has to agree.
-- The text of each part and the name of its document go through the [content checks](content-checks.md) of the area first, as everything that goes to another system. What they hide is hidden there. A part that may not leave at all goes there with its vector alone, or stays in the Runtime when its vector is too long, and is found all the same.
+- The text of each part and the name of its document go through the [content checks](content-checks.md) of the area first, as everything that goes to another system. What they hide is hidden there. A part that may not leave at all goes there with its vector alone, or stays in the Runtime when the store does not take that, and is found all the same.
 - The words of each question go there, too, after the same checks. A question that may not leave is answered from the database of the Runtime.
 - The checks are done when a part is written. After a change of their rules take the index away and connect it again, so that all of it is written anew.
 - With another answer the Runtime makes another index, and deletes the one that was there before with everything in it.
@@ -270,6 +273,30 @@ Only Vertex AI Search can hold them. It needs them when the vectors of the area 
 - The Runtime makes a data store in the project and the region that you name, with one row for each part.
 - It writes 80 times a minute at most, with 100 parts each time, because Google allows 100 imports a minute for a whole project. So 200,000 parts need about 25 minutes.
 - Google says that it finds a row usually within seconds, and sometimes only after hours. The Runtime looks again each minute.
+
+### A corpus of our own
+
+The RAG Engine keeps whole files. It cuts them itself and makes the vectors itself. So this index is made otherwise than all the others:
+
+```yaml
+        settings:
+          base: help-desk
+          use: write
+          store: rag-engine
+          project: acme-knowledge
+          region: europe-west3
+          sign_in: machine
+          texts: { reason: Our contract with Google allows it }
+```
+
+- **One file for each document**, with its title and its text. Only a document of more than 9 MB becomes several. A mark such as `[#12]` before each part says to the Runtime which of its parts Google has found.
+- **The name of a file is a number of ours.** Google does not learn who may read a document, in which versions it stands, or the fields of the knowledge base. All that stays in the Runtime, which looks at it for each part that Google finds. A change of only the rights or the version sends nothing.
+- **Somebody who may see only a few of the documents** (up to 1,000 with up to 5,000 parts) is answered from the database of the Runtime, and Google does not hear the question. The same holds when Google finds too few parts that this person may see.
+- **Google's model compares.** It is the one of the area when Google offers it there, and `text-multilingual-embedding-002` otherwise. The likeness that a search shows is always that of the area's own model.
+- **It takes about 50 documents a minute**, one after the other, because Google allows 60 changes a minute and no two at the same time. So 10,000 documents need between three and four hours. Searches are answered from the database of the Runtime until all of them are there.
+- A document that Google cannot read three times in a row stays in the Runtime and is found there.
+- Somebody deleted a file over there, or put one into it? Each time something is written, the Runtime compares the number of files. When it is not its own number, it takes out what it does not know and sends again what is missing. The corpus belongs to the Runtime alone.
+- **It costs money while it is there.** Google bills the database that it runs for the corpora of a project, also when nobody asks. Look at [its prices](https://docs.cloud.google.com/gemini-enterprise-agent-platform/build/rag-engine/rag-engine-billing) first, and take the index away when nobody needs it.
 
 ## What the account needs
 
@@ -287,7 +314,7 @@ Give the Runtime an account of its own that can do only this:
 | `pinecone` | A key that only reads | A key that writes |
 | `mongodb-atlas` | `read` on the database | `readWrite` on a database of its own, and to make search indexes in it |
 | `vertex-ai-search` | [Discovery Engine Viewer](https://docs.cloud.google.com/generative-ai-app-builder/docs/access-control) in the project | Discovery Engine Editor in the project |
-| `rag-engine` | [Agent Platform Viewer](https://docs.cloud.google.com/iam/docs/roles-permissions/aiplatform) in the project | |
+| `rag-engine` | [Agent Platform Viewer](https://docs.cloud.google.com/iam/docs/roles-permissions/aiplatform) in the project | Agent Platform User in the project |
 | `neptune`, `neptune-analytics` | `ReadDataViaQuery` | |
 
 With `use: read` the Runtime sends no request that could change something, and refuses to send one, whatever the account may do.
@@ -313,4 +340,4 @@ NEXGILE_INDEX_PROGRAMS="qdrant=http://127.0.0.1:16333 pgvector=postgres://postgr
 
 ## For whoever adds a store
 
-Each store is one file in `packages/agent-runtime/src/search/stores`, below 300 lines, without a library of the vendor. It turns the questions of `store.ts` into requests, and its answers back. It opens no line itself: how the Runtime signs in, how long it waits and which hosts it may call is decided in `packages/agent-runtime/src/connectors/company-index`. A store that cannot do something says so in `can`, and never finds more because it can do less. Add it to `STORES` in `settings.ts` there, a strict made-up service to `infra/dev/fake-indexes`, and a line in `__tests__/every-store.ts`: the same tests hold for all of them.
+Each store is one file in `packages/agent-runtime/src/search/stores`, below 300 lines, without a library of the vendor. It turns the questions of `store.ts` into requests, and its answers back. It opens no line itself: how the Runtime signs in, how long it waits and which hosts it may call is decided in `packages/agent-runtime/src/connectors/company-index`. A store that cannot do something says so in `can`, and never finds more because it can do less. One that takes no vectors and gives its files names of its own has `ownFiles` in place of the calls that write parts. Add it to `STORES` in `settings.ts` there, a strict made-up service to `infra/dev/fake-indexes`, and a line in `__tests__/every-store.ts`: the same tests hold for all of them.

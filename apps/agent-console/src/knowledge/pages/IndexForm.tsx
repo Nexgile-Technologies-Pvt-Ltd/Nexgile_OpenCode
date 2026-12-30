@@ -16,7 +16,7 @@ import { visible } from '../../ui/outside.ts'
 import { Field } from '../../ui/PageField.tsx'
 import { Segments } from '../../ui/Segments.tsx'
 import { Said } from '../../ui/Voice.tsx'
-import { type AboutIndex, aboutOf, beginning, type Found, formOfStore, type IndexTest, isOnlyProposed, missingIn, placeAsked, resultText, secondFor, testedAs, type There, toKeep, toTest, waysOfStore, whyText, withAbout, withField, withFound, wordsOf } from '../index-form.ts'
+import { type AboutIndex, aboutOf, beginning, type Found, formOfStore, type IndexTest, isOnlyProposed, missingIn, placeAsked, resultText, secondFor, testedAs, type There, toKeep, toTest, useText, waysOfStore, whyText, withAbout, withField, withFound, wordsOf } from '../index-form.ts'
 import type { IndexNow, Store } from '../index-names.ts'
 import { AskAsPerson, FieldTable, OpenToAll, TextsThere, WhoMaySee } from './FieldTable.tsx'
 import { ModelOfVectors } from './ModelOfVectors.tsx'
@@ -183,7 +183,7 @@ function TheForm({ area, me, base, data, store, settings, proposals, at, refresh
           <Segments label={t('bases.index.use')} field="use" options={[{ id: 'read', name: t('bases.index.use.read') }, { id: 'write', name: t('bases.index.use.write') }]} chosen={about.use} onChoose={(use) => set('use', { use })} describedBy={`${id}-use`} />
         )}
         <p id={`${id}-use`} className="max-w-prose text-label text-secondary">
-          {t(hasDocuments && held === null ? 'bases.index.use.documents' : about.use === 'write' ? 'bases.index.use.write.more' : 'bases.index.use.read.more', { count: data.documents })}
+          {t(useText(about.use, { isFiles: store.texts === 'must', hasDocuments: hasDocuments && held === null }), { count: data.documents, store: visible(store.title) })}
         </p>
         {store.isOnlyMadeUp && <p className="max-w-prose text-label text-secondary">{t('bases.index.madeUp')}</p>}
         <FormGrid>

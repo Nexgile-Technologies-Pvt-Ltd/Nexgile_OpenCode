@@ -90,6 +90,11 @@ export class MadeUpIndexes {
     const names = ((await answer.json()) as { dataStores?: Array<{ name: string }> }).dataStores?.map(({ name }) => name.slice(name.lastIndexOf('/') + 1)) ?? []
     return names.filter((name) => name.startsWith('nexgile-')).map((name) => ({ name, rows: fake.documentsOf(name).length, texts: fake.documentsOf(name).filter(({ data }) => data.text !== undefined).length }))
   }
+  /** The corpora that the Runtime has made there for itself, and what stands in their files. */
+  async oursAsFiles(): Promise<Array<{ name: string; files: string[] }>> {
+    const fake = await this.corpora
+    return (fake?.corpora() ?? []).filter(({ title }) => title.startsWith('nexgile-')).map(({ id, title }) => ({ name: title, files: fake!.filesOf(id).map(({ text }) => text) }))
+  }
   /** The next requests at Google go wrong, or take so long. Nothing: everything goes well again. */
   async orderGoogle(fault: Parameters<Awaited<ReturnType<typeof startQdrant>>['order']>[0] | null): Promise<void> {
     const fake = await this.atGoogle

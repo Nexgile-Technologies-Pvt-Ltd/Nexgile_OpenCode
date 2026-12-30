@@ -13,11 +13,20 @@ import { Turns } from '../clock/index.ts'
 import type { Clock, Json } from '../contracts/index.ts'
 import { type AreaTx, documentsNotThere, documentsThatFit, type FieldsWhere, type NearPart, type OwnIndexRow, type PartKey, type Reader, readVectors, readyOwnIndex, type Store, vectorsOfParts } from '../store/index.ts'
 import type { SearchLog } from './indexer.ts'
-import { IndexAway, type OwnIndex, StoreProblem } from './stores/index.ts'
+import { partsIn } from './own-marks.ts'
+import { IndexAway, type OwnFiles, type OwnIndex, StoreProblem } from './stores/index.ts'
 import { VectorProblem } from './vectors.ts'
 
 /** What is done with an index of our own, whichever store it is in. */
 export type OwnWork<T> = <Line>(own: OwnIndex<Line>, line: Line, signal: AbortSignal) => Promise<T>
+
+/** The same, where the store keeps whole files and cuts them itself. */
+export type FilesWork<T> = <Line>(own: OwnFiles<Line>, line: Line, signal: AbortSignal) => Promise<T>
+interface AskedOwn {
+  timeoutMs: number
+  signal?: AbortSignal
+  mayWrite?: true
+}
 
 /** Where a base may keep its vectors. */
 export interface OwnIndexPlace {
@@ -34,7 +43,9 @@ export interface OwnIndexPlace {
   /** How this store lets a name be. */
   names: OwnIndex<never>['names']
   /** Rejects with an `IndexAway` or a `StoreProblem`. Without `mayWrite`, nothing is changed over there, whatever `work` asks for. */
-  run<T>(around: { timeoutMs: number; signal?: AbortSignal; mayWrite?: true }, work: OwnWork<T>): Promise<T>
+  run<T>(around: AskedOwn, work: OwnWork<T>): Promise<T>
+  /** Only of a store that keeps whole files. Then `run` has nothing to do there. */
+  files?<T>(around: AskedOwn, work: FilesWork<T>): Promise<T>
 }
 export interface OwnIndexPlaces {
   /** Null: the vectors of this base are only here. */
@@ -109,9 +120,11 @@ export class OwnIndexSearch {
     for (const times of ASKED) {
       const most = what.most * times
       const readers = what.reader ? what.reader.map((one) => readerDigest(plan.row.id, one)) : null
+      const around = { timeoutMs: withinMs, ...(signal && { signal }) }
       let found: NearPart[]
       try {
-        found = await place.run({ timeoutMs: withinMs, ...(signal && { signal }) }, (own, line, ends) => own.near(line, plan.row.name, { vector: longAs(what.vector, plan.row.size), ...(words !== '' && { question: words }), most, version: what.edition, readers, documents: plan.documents, signal: ends }))
+        if (place.files) found = partsIn(await place.files(around, (own, line, ends) => own.near(line, plan.row.there!, { question: words, most, signal: ends }))).map((one) => ({ ...one, likeness: 0 }))
+        else found = await place.run(around, (own, line, ends) => own.near(line, plan.row.name, { vector: longAs(what.vector, plan.row.size), ...(words !== '' && { question: words }), most, version: what.edition, readers, documents: plan.documents, signal: ends }))
       } catch (error) {
         signal?.throwIfAborted()
         if (!(error instanceof IndexAway || error instanceof StoreProblem)) throw error
@@ -141,15 +154,16 @@ export class OwnIndexSearch {
   }
 
   /** What the store is asked, or what was found without it. Null: nothing of this base is there, or too little of it. */
-  private async plan(tx: AreaTx, base: string, { place, texts }: OwnIndexPlace, { shelf, edition, model, vector, most, reader = null, where = [] }: What, signal?: AbortSignal): Promise<{ near: NearPart[] } | { row: OwnIndexRow; documents: string[] | null; compared: NearPart[] } | null> {
+  private async plan(tx: AreaTx, base: string, { place, texts, files }: OwnIndexPlace, { shelf, edition, model, vector, most, reader = null, where = [] }: What, signal?: AbortSignal): Promise<{ near: NearPart[] } | { row: OwnIndexRow; documents: string[] | null; compared: NearPart[] } | null> {
     const row = await readyOwnIndex(tx, { base, shelf, place, model, texts })
     if (!row) return null
     let documents: string[] | null = null
-    if (where.length > 0) {
-      // the store knows nothing of the fields of a document, so it hears which ones fit
+    // the store knows nothing of the fields of a document, so it hears which ones fit. One that keeps whole files knows nothing of readers either, and hears nothing
+    if (where.length > 0 || (files !== undefined && reader !== null)) {
       const fits = await documentsThatFit(tx, { shelf, edition, reader, where }, DOCUMENTS_HERE + 1)
       if (fits.length <= DOCUMENTS_HERE) {
-        if (sum(fits) <= COMPARED_HERE) return { near: await compared(tx, fits.map(({ id }) => id), model, vector, most, signal) }
+        const isAll = where.length === 0 && (await documentsThatFit(tx, { shelf, edition }, fits.length + 1)).length === fits.length
+        if (!isAll && sum(fits) <= COMPARED_HERE) return { near: await compared(tx, fits.map(({ id }) => id), model, vector, most, signal) }
         documents = fits.map(({ id }) => id)
       }
     }

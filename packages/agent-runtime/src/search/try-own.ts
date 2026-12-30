@@ -6,7 +6,8 @@
 import { createHash } from 'node:crypto'
 import { pause } from '../clock/index.ts'
 import type { Clock } from '../contracts/index.ts'
-import type { OwnIndexPlace } from './own-index.ts'
+import type { FilesWork, OwnIndexPlace } from './own-index.ts'
+import { filesOf, partsIn } from './own-marks.ts'
 import { EVERYBODY, NO_END, ownName, type OwnPart, StoreProblem } from './stores/index.ts'
 
 export interface TriedOwn {
@@ -30,8 +31,21 @@ const QUESTION = 'What does the test of the index say?'
 const TEXTS = ['The first part of the test of the index.', 'The second part of the test of the index.', 'The third part of the test of the index.']
 const DOCUMENTS = [1, 2, 3].map(idOf) as [string, string, string]
 
+interface Trying {
+  area: string
+  /** Of the vectors of the area, and which model makes them. */
+  size: number
+  model: string
+  clock: Clock
+  signal: AbortSignal
+}
+
 /** Rejects with an `IndexAway` or a `StoreProblem`, whose words say what the store did not do. */
-export async function tryOwnIndex({ title, names, texts, run }: Pick<OwnIndexPlace, 'title' | 'names' | 'texts' | 'run'>, { area, size, clock, signal }: { area: string; size: number; clock: Clock; signal: AbortSignal }): Promise<TriedOwn> {
+export async function tryOwnIndex(place: Pick<OwnIndexPlace, 'title' | 'names' | 'texts' | 'run' | 'files'>, trying: Trying): Promise<TriedOwn> {
+  return place.files ? tryOwnFiles({ ...place, files: place.files }, trying) : tryOwnParts(place, trying)
+}
+
+async function tryOwnParts({ title, names, texts, run }: Pick<OwnIndexPlace, 'title' | 'names' | 'texts' | 'run'>, { area, size, clock, signal }: Trying): Promise<TriedOwn> {
   const chance = createHash('sha256').update(Bun.randomUUIDv7()).digest('hex').slice(0, 10)
   const name = ownName({ names }, { area, base: 'test', chance })
   const begun = performance.now()
@@ -74,6 +88,41 @@ export async function tryOwnIndex({ title, names, texts, run }: Pick<OwnIndexPla
   } catch (error) {
     // whoever closes the page, or a store that does not answer, must not leave it there when it can be helped
     await run({ timeoutMs: DROPPED_WITHIN_MS, mayWrite: true }, (own, line, ends) => own.drop(line, name, ends)).catch(() => {})
+    throw error
+  }
+}
+
+/** The same with whole files. Who may read one, and in which version it stands, is held here, so there is nothing to try about it over there. */
+async function tryOwnFiles({ title, names, files }: Pick<OwnIndexPlace, 'title' | 'names'> & Required<Pick<OwnIndexPlace, 'files'>>, { area, model, clock, signal }: Trying): Promise<TriedOwn> {
+  const name = ownName({ names }, { area, base: 'test', chance: createHash('sha256').update(Bun.randomUUIDv7()).digest('hex').slice(0, 10) })
+  const begun = performance.now()
+  const writes = <T>(timeoutMs: number, work: FilesWork<T>): Promise<T> => files({ timeoutMs, signal, mayWrite: true }, work)
+  const wait = async (isRight: (found: readonly string[]) => boolean, there: string, otherwise: string): Promise<void> => {
+    const end = performance.now() + FOUND_WITHIN_MS
+    for (let pauseMs = 100; ; pauseMs = Math.min(2_000, pauseMs * 2)) {
+      const found = partsIn(await files({ timeoutMs: ONE_MS, signal }, (own, line, ends) => own.near(line, there, { question: QUESTION, most: 10, signal: ends })))
+      if (isRight(found.map(({ document, number }) => `${document}#${number}`))) return
+      if (performance.now() > end) throw new StoreProblem('strange', otherwise)
+      await pause(clock, pauseMs, signal)
+    }
+  }
+  try {
+    const there = await writes(MADE_WITHIN_MS, (own, line, ends) => own.make(line, name, model, ends))
+    const sent: string[] = []
+    for (const [n, text] of TEXTS.entries()) {
+      const file = await writes(ONE_MS, (own, line, ends) => own.put(line, there, { name: DOCUMENTS[n]!, text: filesOf('A test', [{ number: 1, text }], own.longest)[0]! }, ends))
+      if (file === null) throw new StoreProblem('strange', `${title} could not read a small text that was sent to it.`)
+      sent.push(file)
+    }
+    const written = performance.now()
+    await wait((found) => DOCUMENTS.every((one) => found.includes(`${one}#1`)), there, `${title} took three small texts, and a search did not find them, or not with the marks that say which part it is.`)
+    const foundAfterMs = Math.round(performance.now() - written)
+    await writes(ONE_MS, (own, line, ends) => own.remove(line, there, sent[0]!, ends))
+    await wait((found) => !found.includes(`${DOCUMENTS[0]}#1`) && found.length === 2, there, `${title} still finds a text that was taken out of the index.`)
+    await writes(DROPPED_WITHIN_MS, (own, line, ends) => own.drop(line, name, ends))
+    return { name, ms: Math.round(performance.now() - begun), foundAfterMs }
+  } catch (error) {
+    await files({ timeoutMs: DROPPED_WITHIN_MS, mayWrite: true }, (own, line, ends) => own.drop(line, name, ends)).catch(() => {})
     throw error
   }
 }

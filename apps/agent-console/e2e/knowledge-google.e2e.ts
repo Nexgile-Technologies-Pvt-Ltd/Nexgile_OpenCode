@@ -236,6 +236,42 @@ test('a base with documents keeps its vectors there, and their texts only after 
   await expect(usedNow(page).getByRole('alert')).toHaveCount(0)
 })
 
+test('a corpus takes texts alone, so it needs a reason first, and then it has each document as a file', async ({ context, bench }) => {
+  const base = await madeBase(bench, { title: 'Help desk', area: INDEX_AREA, changes: [[rule('late'), rule('broken', 40)]] })
+  const given = (await bench.tell('corpora', {})) as Corpora
+  const page = await open(bench, context, `knowledge-bases/${base}/index`)
+  const ours = async () => ((await bench.tell('corpora', { ours: true })) as Array<{ name: string; files: string[] }>).filter(({ name }) => name.includes(base))
+  await main(page).getByRole('link', { name: /RAG Engine/ }).click()
+  await expect(main(page)).toContainText('each document as one file. RAG Engine cuts them and makes the vectors itself, about 50 documents a minute.')
+  await expect(fieldOf(page, 'Corpus')).toHaveCount(0)
+  await typeProject(page, given)
+  await settled(page)
+  // nothing is asked until the texts may lie there
+  await button(page, 'Test it').click()
+  const tick = main(page).getByRole('checkbox', { name: 'The texts of the documents may lie there, too' })
+  await expect(tick).toBeFocused()
+  expect(await ours()).toEqual([])
+  await tick.check()
+  await expectAccessible(page)
+  await button(page, 'Test it').click()
+  await testedWell(page)
+  // the small one of the test is gone again
+  await expect.poll(ours).toEqual([])
+  await settled(page)
+  await button(page, 'Keep it').click()
+  await expect(fieldOf(page, 'Why that is right')).toBeFocused()
+  await fieldOf(page, 'Why that is right').fill('Our contract with Google allows it')
+  await keep(page)
+  await expect(usedNow(page)).toContainText('Their vectors and their texts are also in an index that the Runtime has made there.')
+  await expect(usedNow(page)).toContainText('Searches ask it: 2 documents, 2 parts.', { timeout: 30_000 })
+  const [there] = await ours()
+  expect(there!.files).toHaveLength(2)
+  expect(there!.files.join()).toContain('An order that comes late')
+  await page.goto(`${bench.address}/areas/${INDEX_AREA}/knowledge-bases/${base}/test`)
+  await searches(page, 'What happens when an order is late?')
+  await expect(main(page).locator('[data-part]').first()).toContainText('An order that comes late')
+})
+
 test('what Google refuses is said in the language of the person, and a region that it does not offer cannot be chosen', async ({ context, bench }) => {
   const { page, given } = await form(bench, context)
   await expect(fieldOf(page, 'Region').locator('option')).toContainText(['eu', 'global', 'us'].map((one) => new RegExp(`${one}|`)))
