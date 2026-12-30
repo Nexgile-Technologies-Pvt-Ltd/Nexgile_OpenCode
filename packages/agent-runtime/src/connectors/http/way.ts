@@ -64,6 +64,8 @@ export interface OpenSystem<S> {
   hide(secret: string): void
   /** What the access may do, in the words of the service that gave it. Null: nobody has said so. */
   scope(): Promise<string | null>
+  /** What a request to this address carries of the sign-in, for the one other program that asks this system itself: the service of the boxes, for Git. */
+  carries(url: string): Promise<Record<string, string>>
   /** Stands for the sign-in, so that something can be kept for its account: another secret or another person has another one. Nobody can read the secret out of it. */
   signedInAs: string
   /** The same system with other settings, such as a sign-in in the name of one person. The secret stays the one of the connection. */
@@ -198,6 +200,11 @@ export class HttpWay<S extends WaySettings> {
             signal,
             hide,
             scope: async () => (await within(signInOnce()(), signal))?.scope ?? null,
+            carries: async (url) => {
+              const access = await within(signInOnce()(), signal)
+              if (access) secrets.push(...access.secrets)
+              return Object.fromEntries((access?.signed({ method: 'GET', url, headers: new Headers(), body: null }, this.now(), hide) ?? { headers: new Headers() }).headers)
+            },
             signedInAs,
             as: openWith,
             send,

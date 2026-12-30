@@ -865,6 +865,7 @@ export class StoredWorkbenches {
     const asked: BenchCall = {
       id, image: work.bench.image, sites: rules.sites, never: rules.never, packages: await this.withLogins(scope.areaId, work.bench.network?.connection ?? '', rules.packages),
       limits: { memory: memory * 1024 * 1024, disk: disk * 1024 * 1024, processes: PROCESSES, processors }, keepSeconds: IDLE_SECONDS,
+      repositories: [], author: null,
     }
     const opened = await benches.open(asked, signal)
     if (opened.kind === 'refused') {
@@ -1385,6 +1386,7 @@ function netWords(net: readonly BenchNet[]): { reached: string[]; refused: Array
   for (const one of net) {
     if (one.kind === 'refused') refused.set(one.host, one.why ?? 'It is not on the list.')
     if (one.kind === 'package_refused') refused.set(`${one.name} (${one.of})`, one.why)
+    if (one.kind === 'repository_refused') refused.set(one.repository, one.why)
   }
   const loaded = new Map(net.flatMap((one) => (one.kind === 'package' ? [[`${one.of} ${one.name} ${one.version}`, { from: one.of, name: one.name, version: one.version, digest: one.digest, bytes: one.bytes, because: one.because }] as const] : [])))
   const all = [...refused].slice(0, MOST_NAMED).map(([what, why]) => ({ what: what.slice(0, 300), why: why.slice(0, 300) }))

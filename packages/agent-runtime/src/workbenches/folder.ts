@@ -35,7 +35,7 @@ class BoxLost extends Error {
 export type FolderLost = BoxLost
 export const isFolderLost = (error: unknown): error is BoxLost => error instanceof BoxLost
 
-const folderOf = ({ areaId, runId, step }: FolderPlace): string => `${areaId}/runs/${runId}/workbench-${new Bun.CryptoHasher('sha256').update(step).digest('hex').slice(0, 32)}/`
+export const folderOf = ({ areaId, runId, step }: FolderPlace): string => `${areaId}/runs/${runId}/workbench-${new Bun.CryptoHasher('sha256').update(step).digest('hex').slice(0, 32)}/`
 const placeOf = ({ areaId, runId, step }: FolderPlace, name: string): string => `workbench-folder ${canonicalJson([areaId, runId, step, name])}`
 
 export class BenchFolder {
