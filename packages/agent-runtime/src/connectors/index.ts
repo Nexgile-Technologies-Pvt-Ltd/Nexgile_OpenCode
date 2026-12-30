@@ -9,7 +9,7 @@ import type { DocumentReader } from '../documents/index.ts'
 import type { SecretsToTry } from '../secrets/index.ts'
 import { SecretUnreadable } from '../secrets/unreadable.ts'
 import { type A2aConnector, type A2aConnectorOptions, type A2aSettings, createA2aConnector, notAllowed as skillNotAllowed, skillsSeen, StoredTalks, type TalkBook } from './a2a/index.ts'
-import { confirmedToolDigests, getConnection, getPersonInArea, type ConnectionRow, type Store } from '../store/index.ts'
+import { confirmedToolDigests, getPersonInArea, type ConnectionRow, type Store } from '../store/index.ts'
 import { type ComingFile, createFileFetcher, createHttpConnector, type FetchedFile, headersOfSite, type HeadersOfSite, type HttpConnector, isBelow } from './http/index.ts'
 import { type AppConnector, type AppConnectorOptions, asksNobodyIn, createAppConnector, type DayLimitsHeard, timed } from './app/index.ts'
 import type { AreaAccess } from './area/index.ts'
@@ -18,13 +18,13 @@ import { CallFailure } from './failure.ts'
 import { createGitConnector, type GitConnectorOptions, type GitSettings, USUALLY_NOT_IN_CODE } from './git/index.ts'
 import { createMcpConnector, type McpConnector, type McpConnectorOptions, notAllowed } from './mcp/index.ts'
 import { baseOfAccount } from './knowledge/account.ts'
-import { mayGoOn } from './secret-look.ts'
 import { createServiceNowConnector } from './servicenow/index.ts'
 import { createSftpConnector } from './sftp/index.ts'
 import { createSharePointConnector } from './sharepoint/index.ts'
 import { needsNoSecret } from './settings.ts'
 import { areaSignInOf, digestOf, personSignInOf, settingsAt } from './sign-in.ts'
 import { createSqlConnector, type SqlConnector } from './sql/index.ts'
+import { rowNow, secretFor, together } from './together.ts'
 import { createWebConnector, USUALLY_HIDDEN, type WebConnectorOptions, type WebSettings } from './web/index.ts'
 
 /** `madeUp`: the bot of a test talks with a made-up copy at this address, and its key goes nowhere else. */
@@ -148,6 +148,7 @@ export { type ShownCertificate, showsCertificate } from './certificates.ts'
 export { certificateIn, lookAtSecret, mayGoOn, ownParts, partsOf, type SecretLook, secretText } from './secret-look.ts'
 export { CallFailure } from './failure.ts'
 export { needsNoSecret } from './settings.ts'
+export { connectionWithSecret, rowNow } from './together.ts'
 export { areaSignInOf, calledTo, type Lacking, personSignInOf, rightsLacking, settingsAt, systemWithFields } from './sign-in.ts'
 export type { FormField } from './form-fields.ts'
 export { agentForms, type ConnectionForm, type ConnectionForms, connectionForms, formsOfArea, titleOfDatabase, type WayToSignIn } from './forms.ts'
@@ -158,28 +159,24 @@ export function connectorsOf({ store, secretOf, botOf, people, accounts, toolCha
   const rowOf = async (areaId: string, name: string): Promise<ConnectionRow | null> => {
     const url = urlOf?.(name)
     if (url === null) return null
-    const row = await store.inArea(areaId, (tx) => getConnection(tx, name), 'connectors.connection')
+    const row = await rowNow(store, areaId, name)
     return row && url !== undefined ? { ...row, settings: settingsAt(row.settings, url) } : row
   }
-  /** The one before may have been for another way to sign in, which the settings do not say any more. */
-  const secretsOf = async (areaId: string, row: ConnectionRow, name: string): Promise<SecretsToTry> => {
-    const { value, old } = await secretOf(areaId, name)
-    return { value, old: old && mayGoOn(row) ? old : null }
-  }
+  const secretsOf = (areaId: string, row: ConnectionRow, name: string) => secretFor(row, { secretOf, again: () => rowOf(areaId, row.name) }, areaId, name)
   const sql = createSqlConnector({
-    async connectionOf(areaId, name) {
+    connectionOf: together(async (areaId, name) => {
       const row = await rowOf(areaId, name)
       if (row?.kind !== 'sql') return null
       // the machine proves who it is, so nothing is stored
       if (row.secret === null) return needsNoSecret(row.settings) ? { settings: row.settings, password: '' } : null
       const { value, old } = await secretsOf(areaId, row, row.secret)
       return { settings: row.settings, password: value, old }
-    },
+    }),
     addressOf: async (areaId, person) => (await store.inArea(areaId, (tx) => getPersonInArea(tx, person), 'connectors.person'))?.email ?? null,
     fetch,
     now,
   })
-  const connectionsOf = (kind: 'http' | 'mcp' | 'a2a' | 'servicenow' | 'sharepoint' | 'app' | 'git' | 'web', isRight: (row: ConnectionRow) => void = () => {}) => async (areaId: string, name: string, forPerson: string | null) => {
+  const connectionsOf = (kind: 'http' | 'mcp' | 'a2a' | 'servicenow' | 'sharepoint' | 'app' | 'git' | 'web', isRight: (row: ConnectionRow) => void = () => {}) => together(async (areaId: string, name: string, forPerson: string | null) => {
     const row = await rowOf(areaId, name)
     if (row?.kind !== kind) return null
     isRight(row)
@@ -205,7 +202,7 @@ export function connectorsOf({ store, secretOf, botOf, people, accounts, toolCha
     if (row.secret === null) return { settings, secret: null }
     const { value, old } = await secretsOf(areaId, row, row.secret)
     return { settings, secret: value, old }
-  }
+  })
   const httpOf = connectionsOf('http')
   const http = createHttpConnector({ connectionOf: httpOf, fetch, now })
   const fileFetcher = createFileFetcher({ connectionOf: httpOf, fetch, now })
@@ -222,13 +219,13 @@ export function connectorsOf({ store, secretOf, botOf, people, accounts, toolCha
     fetch, now, dayLimits, ...ofWeb, ...(readsEveryKind && { readsEveryKind }), ...(documents && { reader: documents }),
   })
   const sftp = createSftpConnector({
-    async connectionOf(areaId, name) {
+    connectionOf: together(async (areaId, name) => {
       const row = await rowOf(areaId, name)
       if (row?.kind !== 'sftp') return null
       if (row.secret === null) return { settings: row.settings, secret: null }
       const { value, old } = await secretsOf(areaId, row, row.secret)
       return { settings: row.settings, secret: value, old }
-    },
+    }),
     now,
   })
   const mcp = createMcpConnector({

@@ -4,7 +4,7 @@
  * nothing of it. docs/agents/company-index.md is the page.
  */
 import { createHash } from 'node:crypto'
-import { mayGoOn } from '@nexgile/agent-runtime/connectors'
+import { connectionWithSecret } from '@nexgile/agent-runtime/connectors'
 import { aboutStore, addressOf, type Around, CompanyIndexLines, type CompanyIndexSettings, IndexAway, keepsFiles, type LineParts, ownNamesOf, saysRights, StoreProblem, testOfIndex } from '@nexgile/agent-runtime/connectors/company-index'
 import type { Clock, ConnectionTest, Json, JsonObject, Stops, TestAsked } from '@nexgile/agent-runtime/contracts'
 import { StoredSignIns } from '@nexgile/agent-runtime/gateway'
@@ -57,15 +57,12 @@ export class CompanyIndexes {
   constructor(private readonly base: Base) {
     const { settings, store, network, secrets, env, search, stops, clock, log } = base
     this.lineParts = { fetch: network.fetch, now: () => clock.now(), secrets: localSecrets(env, settings.folder) }
+    const withSecret = connectionWithSecret({ store, secretOf: (areaId, name) => secrets.toTry(areaId, name), kind: 'index' })
     this.lines = new CompanyIndexLines({
       ...this.lineParts,
       async connectionOf(areaId, name) {
-        const row = await store.inArea(areaId, (tx) => getConnection(tx, name), 'indexes.connection')
-        if (row?.kind !== 'index') return null
-        const open = { settings: row.settings as unknown as CompanyIndexSettings, secret: null }
-        if (row.secret === null) return open
-        const { value, old } = await secrets.toTry(areaId, row.secret)
-        return { ...open, secret: value, old: old && mayGoOn(row) ? old : null }
+        const connection = await withSecret(areaId, name)
+        return connection && { ...connection, settings: connection.settings as unknown as CompanyIndexSettings }
       },
     })
     this.signIns = new StoredSignIns({ store, clock, log })

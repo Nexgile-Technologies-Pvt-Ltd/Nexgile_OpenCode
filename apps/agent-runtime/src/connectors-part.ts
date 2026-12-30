@@ -395,6 +395,7 @@ export function setConnections(now: ConnectionsNow, log: Log): SetConnections {
       told.add(key)
       log.warn('connection_is_not_as_set', { area, what, name, changed_at: changedAt.toISOString() })
     },
+    look: now.look,
   }
 }
 
@@ -502,9 +503,13 @@ function consentIn({ settings, store, network, secrets, clock }: Pick<Base, 'set
 export const createAreaAccess = (base: Parameters<typeof consentIn>[0]): AreaAccess => new AreaAccess(consentIn(base))
 
 /** What the systems of the catalogue tell by themselves. */
-export const createAppEvents = ({ store, network, secrets, eventSecretsOf, readyConnections, clock }: Pick<Base, 'store' | 'network' | 'clock'> & { secrets: AreaSecrets; readyConnections: Pick<ReadyConnections, 'accountOf'> } & Pick<AppEventsDeps, 'eventSecretsOf'>): AppEvents =>
+export const createAppEvents = ({ store, network, secrets, eventSecretsOf, readyConnections, clock, look }: Pick<Base, 'store' | 'network' | 'clock'> & Pick<ConnectionsNow, 'look'> & { secrets: AreaSecrets; readyConnections: Pick<ReadyConnections, 'accountOf'> } & Pick<AppEventsDeps, 'eventSecretsOf'>): AppEvents =>
   new AppEvents({
-    connectionsIn: async (areaId) => (await store.inArea(areaId, (tx) => listConnections(tx), 'app_events.connections')).filter(({ kind }) => kind === 'app'),
+    async connectionsIn(areaId) {
+      // another copy of the program may have changed a moment ago where the secret of the events lies, and a sender may tell something only once
+      await look().catch(() => {})
+      return (await store.inArea(areaId, (tx) => listConnections(tx), 'app_events.connections')).filter(({ kind }) => kind === 'app')
+    },
     secretOf: (areaId, name) => secrets.toTry(areaId, name),
     eventSecretsOf,
     accountOf: (areaId, connection) => readyConnections.accountOf(areaId, connection, AbortSignal.timeout(ACCOUNT_MS)),

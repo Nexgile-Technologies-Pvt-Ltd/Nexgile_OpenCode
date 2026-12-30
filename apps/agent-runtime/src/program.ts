@@ -48,6 +48,7 @@ import type { AreaSettingsNow } from './area-settings/kinds.ts'
 import type { OrganizationAbove } from './area-settings/memory-services.ts'
 import { Asked } from './asked/asked.ts'
 import { serverRules } from './area-settings/connections.ts'
+import { keyPlaceNow } from './area-settings/model-connections.ts'
 import { createBudgets } from './budgets-part.ts'
 import { createUsage } from './usage-part.ts'
 import { createCaseTests } from './case-tests-part.ts'
@@ -531,7 +532,7 @@ export async function startProgram(given: Settings, options: ProgramOptions = {}
     }, accounts: (tx, pkg) => readyConnections.needsIn(tx, pkg) }, closing.signal)
     const namesGone = namesGoneIn({ settings, areaSettings, releases, store, clock, log })
     const tape = recording && new Tape({ store, files, log, path: tapeIn(recording.folder), play })
-    const modelKeys = new ModelKeys({ store, clock, keys: settings.encryptionKeys, secrets })
+    const modelKeys = new ModelKeys({ store, clock, keys: settings.encryptionKeys, secrets, placeNow: keyPlaceNow(areaSettings) })
     const modelSecrets = (options.modelKeys ?? modelKeys).beside(localSecrets(env, settings.folder))
     // one for all, so that an identity is asked for a token once
     const azure = azureTokens({ fetch: network.fetch, own: modelSecrets, now: () => machineNow(machineClock), env })
@@ -594,7 +595,7 @@ export async function startProgram(given: Settings, options: ProgramOptions = {}
     const { door, part: doorPart } = createDoor({ settings, areaSettings, store, record, gateway, approvals, releases, hidesInName, budgets, room: whole ?? undefined, clock, log })
     await lookAtEventSecrets(settings, secretsOf, secretsOfConnection, log)
     await lookAtHashKeys(settings, secrets, log)
-    const appEvents = createAppEvents({ store, network, secrets, eventSecretsOf: secretsOfConnection, readyConnections, clock })
+    const appEvents = createAppEvents({ store, network, secrets, eventSecretsOf: secretsOfConnection, readyConnections, clock, look: connectionsNow.look })
     const { part: startKeeper, starts, schedules, repeats, series, line, eventDoor, addressDoor, eventAddresses, appAsker, appEventDoor } = createStarts({ settings, areaSettings, newParts, connectionsNow, store, record, releases, content, hidesInName, holdsNotKept: holdsNotKept(contentRules.policyOf, meanings), harm, engine, workflows, stops, files, secretsOf, secrets, apps: { happened: connectors.happened, lookAtAccount: (...args) => readyConnections.look(...args), read: (...args) => appEvents.read(...args), answerTo: (...args) => appEvents.answerTo(...args), whyNotApp }, asks: !options.inTest && !play, budgets, whole, others, clock, log, ...(tape ? { onNew: (run) => tape.started(run) } : {}) })
     const { part: connectionChecksPart, connectionChecks } = createConnectionChecks({ settings, store, gateway, stops, readyConnections, personAccess, accountOf: connectors.accountOf, clock, log }, options.connectionChecks)
     const { part: triesPart, tries } = createTries({ settings, areaSettings, store, keys: settings.encryptionKeys, record, releases, engine, content, harm, rules: policies, approvals, questions, files, workflows, systems: trySystems, budgets, clock, log }, options.tryTimes)

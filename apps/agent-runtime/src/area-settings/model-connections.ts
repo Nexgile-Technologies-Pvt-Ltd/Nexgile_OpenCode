@@ -15,7 +15,7 @@ import { type KeyedKind, keyedKind, type SettingProblem } from '@nexgile/agent-r
 import type { Clock } from '@nexgile/agent-runtime/contracts'
 import { plainHost } from '@nexgile/agent-runtime/http'
 import { addressOf, areaConnection, choiceProblems, connectionsIn, type ConnectionSettings, everyModel, isOfMachine, keysIn, labelProblems, type ModelChoice, ofArea, type WritingConnection, writtenOf } from '@nexgile/agent-runtime/models'
-import { removeModelKeys } from '@nexgile/agent-runtime/secrets'
+import { type KeptPlace, type KeyPlace, type NamedPlace, removeModelKeys, SecretUnreadable } from '@nexgile/agent-runtime/secrets'
 import { type AreaSettings, readValue, type Settings } from '../settings.ts'
 import type { ServerRules } from './connections.ts'
 
@@ -44,6 +44,29 @@ const signInOf = (connection: ConnectionSettings): unknown => {
   return [key, access, signInAddress]
 }
 const isSame = (from: unknown, to: unknown): boolean => Bun.deepEquals(from, to)
+/** Where it leads and how it signs in there, whatever secret that is. */
+const systemOf = (connection: ConnectionSettings): unknown => {
+  const all = structuredClone(connection) as unknown as Record<string, unknown>
+  for (const { path } of keysIn(connection)) (path.slice(0, -1).reduce<unknown>((inner, name) => (inner as Record<string, unknown>)[name], all) as Record<string, unknown>)[path.at(-1)!] = null
+  return [placeOf(all as unknown as ConnectionSettings), all.access, all.signInAddress]
+}
+
+/**
+ * Where the key of a connection lies at this moment. A call has read the connection a moment ago, and another copy of the program may have given it another
+ * secret since then: without this look the call would ask for one that is gone.
+ */
+export const keyPlaceNow = (areaSettings: { of(areaId: string, name: 'modelConnections'): Readonly<Record<string, ConnectionSettings>>; look(): Promise<void> }) => async (place: KeptPlace | NamedPlace): Promise<KeyPlace> => {
+  const [area, name] = [place.area, 'named' in place ? place.by : place.kept]
+  const read = (): ConnectionSettings | undefined => areaSettings.of(area, 'modelConnections')[name]
+  const before = read()
+  // while the database is away nothing has changed, and whoever reads the key says so
+  await areaSettings.look().catch(() => {})
+  const after = read()
+  if (!before || !after || before === after) return place
+  if (!isSame(systemOf(before), systemOf(after))) throw new SecretUnreadable('away', 'Somebody has changed the connection at this moment.')
+  const path = keysIn(before).find((one) => isSame(one.place, place))?.path
+  return keysIn(after).find((one) => path && isSame(one.path, path))?.place ?? place
+}
 
 /** Every address in it that somebody has typed. */
 const addressesOf = (connection: ConnectionSettings): Array<[path: string[], address: string]> =>

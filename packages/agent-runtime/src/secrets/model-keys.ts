@@ -11,7 +11,7 @@ import type { AreaSecrets } from './area-secrets.ts'
 import type { KeptSecret } from './kept.ts'
 import { SecretMissing, type SecretSource } from './local.ts'
 import { namedOfRow } from './named-keys.ts'
-import type { NamedPlace } from './places.ts'
+import type { KeptPlace, KeyPlace, NamedPlace } from './places.ts'
 import { openSecret, sealSecret } from './stored.ts'
 import { SecretUnreadable } from './unreadable.ts'
 
@@ -46,10 +46,17 @@ export const sentModelKeys = (keys: Readonly<Record<string, Parts>>, named: Part
 })
 
 export class ModelKeys implements GivenModelKeys {
-  /** `secrets`: those of the area, for a connection that signs in with a named one. */
-  constructor(private readonly deps: { store: Pick<Store, 'inArea'>; clock: Pick<Clock, 'now'>; keys: RuntimeKeys; secrets?: Pick<AreaSecrets, 'readPlace'> }) {}
+  /**
+   * `secrets`: those of the area, for a connection that signs in with a named one. `placeNow`: where the key of a connection lies at this moment, because
+   * another copy of the program may have changed that since a call was begun. Rejects with `SecretUnreadable` when the connection leads elsewhere now.
+   */
+  constructor(private readonly deps: { store: Pick<Store, 'inArea'>; clock: Pick<Clock, 'now'>; keys: RuntimeKeys; secrets?: Pick<AreaSecrets, 'readPlace'>; placeNow?: (place: KeptPlace | NamedPlace) => Promise<KeyPlace> }) {}
 
-  beside = (own: SecretSource): SecretSource => besideOwn(own, this.partsOf, (place) => readNamed(this.deps.secrets, place))
+  beside = (own: SecretSource): SecretSource => {
+    const source = besideOwn(own, this.partsOf, (place) => readNamed(this.deps.secrets, place))
+    const { placeNow } = this.deps
+    return placeNow ? { read: async (place) => source.read('kept' in place || 'named' in place ? await placeNow(place) : place) } : source
+  }
 
   /** All parts of the key of one connection, by their names. Empty: nobody has given it. Rejects with `SecretUnreadable`. */
   partsOf = async (area: string, connection: string): Promise<Parts> => {
