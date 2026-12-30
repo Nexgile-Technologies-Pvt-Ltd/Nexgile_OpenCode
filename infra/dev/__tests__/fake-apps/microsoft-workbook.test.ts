@@ -59,7 +59,7 @@ describe('a table', () => {
 
   it('takes what is written as if a person typed it: numbers, formulas, and an apostrophe for text', async () => {
     await post('/tables/Payments/rows', { values: [['0042', '=SUM(B2:B3)'], ["'0042", '-1+2'], ['true', 'a & <b> "ü" 🧾\nx']] })
-    expect(await rows()).toEqual([['4711', 120], ['4712', 80.5], [42, 0], ['0042', 0], [true, 'a & <b> "ü" 🧾\nx']])
+    expect(await rows()).toEqual([['4711', 120], ['4712', 80.5], [42, 200.5], ['0042', 1], [true, 'a & <b> "ü" 🧾\nx']])
     expect((await get("/worksheets/Sheet1/range(address='B4:B6')")).body.formulas).toEqual([['=SUM(B2:B3)'], ['=-1+2'], ['a & <b> "ü" 🧾\nx']])
     // A column whose format is text keeps what looks like a number
     await patch("/worksheets/Sheet1/range(address='A4')", { numberFormat: '@' })
@@ -98,7 +98,7 @@ describe('a table', () => {
     await patch("/worksheets/Sheet1/range(address='A6:B7')", { values: [['x', 'y'], [1, 2]] })
     await post('/tables/add', { address: 'Sheet1!A6:B7', hasHeaders: true })
     expect(await refused(post('/tables/Payments/rows', { values: [['a', 1]] }))).toEqual([409, 'conflict', 'insertDeleteConflict'])
-    expect(await refused(get('/names'))).toEqual([501, 'notImplemented', 'notImplementedUncategorized'])
+    expect(await refused(get('/pivotTables'))).toEqual([501, 'notImplemented', 'notImplementedUncategorized'])
     expect(await refused(call(mia, 'DELETE', book('/tables')))).toEqual([405, 'methodNotAllowed', 'methodNotAllowed'])
   })
 })
