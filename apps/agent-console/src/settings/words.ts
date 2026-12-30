@@ -32,6 +32,7 @@ const NAMES: Readonly<Record<string, TextKey>> = {
   quality: 'setting.quality',
   runQuestions: 'setting.runQuestions',
   schedules: 'setting.schedules',
+  secrets: 'setting.secrets',
   tellsWhoChanged: 'setting.tellsWhoChanged',
   testsFromCases: 'setting.testsFromCases',
   usage: 'setting.usage',
@@ -80,6 +81,10 @@ export function shortValue(texts: Texts, name: string, value: unknown): string |
   if (name.startsWith('channels.')) {
     const { name: bot } = value as { name?: unknown }
     if (typeof bot === 'string') return t('changes.value.channel', { bot: visible(bot) })
+  }
+  if (name.startsWith('secrets.')) {
+    const { title } = value as { title?: unknown }
+    if (typeof title === 'string') return visible(title)
   }
   if (name.startsWith('memoryServices.')) {
     const { address } = value as { address?: unknown }

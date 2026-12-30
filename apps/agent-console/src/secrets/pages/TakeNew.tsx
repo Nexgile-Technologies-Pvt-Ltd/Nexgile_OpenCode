@@ -66,7 +66,7 @@ export function TakeNew({ area, one, missing, isOff, at, refresh, onDone, toHead
       {newOnly.length > 0 && <Notice title={t('secrets.take.newOnly')}>{words.format(newOnly.map((use) => useWords(t, use)))}</Notice>}
       {one.from === 'page' && (
         <Field field="renewBy" label={t('secrets.take.day')} hint={t('secrets.take.day.hint')} error={isPast ? t('secrets.day.past') : null}>
-          {(given) => <input {...given} type="date" min={today} value={day} onChange={(event) => setDay(event.target.value)} />}
+          {(given) => <input {...given} type="date" value={day} onChange={(event) => setDay(event.target.value)} />}
         </Field>
       )}
     </>

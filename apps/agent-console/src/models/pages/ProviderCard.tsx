@@ -210,7 +210,7 @@ function State({ connection, isTesting }: { connection: Connection; isTesting: b
         <p className="flex items-start gap-2 wrap-anywhere">
           {good > 0 ? <Icon name="check" className="mt-0.5 text-success" /> : <Dot tone="plain" className="mt-2" />}
           <span className="min-w-0">
-            {good > 0 ? canText(texts, connection) : t('models.provider.untested')} {t(`models.provider.key.${key}`)}
+            {good > 0 ? canText(texts, connection) : t('models.provider.untested')} {key !== 'named' && t(`models.provider.key.${key}`)}
           </span>
         </p>
       )}

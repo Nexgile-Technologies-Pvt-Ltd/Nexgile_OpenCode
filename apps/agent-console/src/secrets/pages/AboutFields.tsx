@@ -53,7 +53,7 @@ export function AboutFields({ draft, change, wrong, choices, isNew, hasPlace = t
           )}
         </Field>
         <Field field="renewBy" label={t('secrets.renewBy')} hint={t('secrets.until.hint')} error={error('renewBy')}>
-          {(given) => <input {...given} type="date" min={choices?.today} value={draft.renewBy} onChange={(event) => change({ renewBy: event.target.value })} />}
+          {(given) => <input {...given} type="date" value={draft.renewBy} onChange={(event) => change({ renewBy: event.target.value })} />}
         </Field>
       </div>
       {hasPlace && kinds.length > 1 && (

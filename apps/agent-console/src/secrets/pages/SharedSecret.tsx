@@ -72,6 +72,8 @@ export function SharedSecret({ area, named, mayChange, own = null, children, ...
   )
 }
 
+/** The system of the place is asked before it uses another one. */
+const ASKS_MS = 60_000
 type PartProps = Pick<SharedSecretProps, 'place' | 'title' | 'at' | 'refresh'> & { area: string }
 
 /** Its own one gets a name, and stays what it is. */
@@ -144,7 +146,7 @@ function UseSecret({ area, place, title, hasOwn, named, at, refresh }: PartProps
         if (chosen === '') box.current?.focus()
         return chosen !== ''
       }}
-      send={async (reason) => void (done.current = await client('secrets.use', { params: { area, secret: chosen }, body: { place, reason } }))}
+      send={async (reason) => void (done.current = await client('secrets.use', { params: { area, secret: chosen }, body: { place, reason } }, { timeoutMs: ASKS_MS }))}
       failed={(failure) => <Refused failure={failure} />}
       refresh={refresh}
       at={at}
