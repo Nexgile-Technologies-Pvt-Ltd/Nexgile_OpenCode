@@ -143,7 +143,7 @@ export async function runsOf(program: Program, sql: SQL, area: string, runs: rea
     const { body: record } = await call(program, caller, 'GET', `/api/v1/areas/${area}/runs/${id}/events?limit=500`)
     for (const { judge, title, result, least, most, goodFrom, reason, model, pointsAt, problem = result === null ? 'judge_unclear' : null } of scores) {
       const { of, ...place } = pointsAt ?? {}
-      const at = of && { ...place, run: id, event: record.events.findLast(({ event }: { event: { type: string } }) => event.type === of).number }
+      const at = of && { ...place, run: id, event: record.events.find(({ event }: { event: { type: string } }) => event.type === of).number }
       const closed = await closeWords(store.objects, { areaId: area, runId: id }, { agent, judge }, key, reason)
       await sql`insert into quality_scores (area_id, run_id, agent, judge, title, result, least, most, good_from, problem, model, reason, points_at, at) values (${area}, ${id}, ${agent}, ${judge}, ${title}, ${result}, ${least}, ${most}, ${goodFrom}, ${problem}, ${model}, ${closed}, ${at ? JSON.stringify(at) : null}::text::jsonb, now())`
     }

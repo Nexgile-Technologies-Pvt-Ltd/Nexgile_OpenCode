@@ -255,7 +255,7 @@ test('the reason of a judge leads to the line of the run that it is about (EVA-1
   await expect(page.getByRole('heading', { level: 1, name: 'ticket-1' })).toBeVisible()
   await expect(wanted).toHaveCount(1)
   await expect(wanted).toBeFocused()
-  await expect(wanted).toContainText('is done')
+  await expect(wanted).toContainText('“Write the answer” is done.')
   await expect(wanted).toBeInViewport()
   await expectAccessible(page)
   await page.emulateMedia({ colorScheme: 'dark' })
@@ -284,7 +284,7 @@ test('the reason of a judge leads to the line of the run that it is about (EVA-1
   await expectAccessible(page)
   await page.goBack()
   await expect(page).toHaveURL(/ticket|runs\/[^/]+\?line=\d+$/)
-  await expect(wanted).toContainText('is done')
+  await expect(wanted).toContainText('“Write the answer” is done.')
   // a number that somebody made up shows the run as always
   await page.goto(page.url().replace(/line=\d+$/, 'line=99999'))
   await expect(page.getByRole('heading', { level: 1, name: 'ticket-1' })).toBeVisible()
