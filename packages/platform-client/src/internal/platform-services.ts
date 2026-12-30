@@ -130,6 +130,12 @@ export const PLATFORM_SERVICES = {
    * has. How a run stands comes back as the runner event `task_start.changed`, not as a push.
    */
   'task-starts': { channels: ['workspaces:get', 'automations:startTasks'], pushes: [] },
+  /**
+   * Messages on phones and computers (EVR-1): platform-api asks what a thread waits for when it sends the message about it, and
+   * hands on which of the two suggested answers the person pressed there. Neither channel allows a command, a file or a secret:
+   * those are approved in the app.
+   */
+  push: { channels: ['workspaces:get', 'threads:getWait', 'threads:answerWait'], pushes: [] },
 } as const satisfies Record<string, PlatformServiceEntry>
 
 export type PlatformService = keyof typeof PLATFORM_SERVICES

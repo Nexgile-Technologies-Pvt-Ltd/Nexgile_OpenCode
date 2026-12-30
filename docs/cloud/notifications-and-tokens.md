@@ -41,6 +41,11 @@ tab forward, marks the item read and opens its page. Notifications that are not 
 joined) only ever show inside the app. If your browser blocked them, the page says so; allow them in the browser's site
 settings.
 
+## Messages on your phone
+
+Where your organisation has it, messages also come on a phone or a computer while no page is open, and the web app can be put on
+the phone as an app: [on-the-phone.md](on-the-phone.md).
+
 ## Choosing what reaches you
 
 **Account → Notifications** has a switch for each kind of notification: **In the app** and **Email**.

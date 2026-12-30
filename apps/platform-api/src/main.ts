@@ -334,6 +334,7 @@ import { ensureInternalAgentClient, INTERNAL_AGENT_CLIENT_ID } from './modules/o
 import { registerOAuthJobs } from './modules/oauth/jobs.ts'
 import { registerOAuthExportPart } from './modules/oauth/export.ts'
 import { registerOAuthDeletionStep } from './modules/oauth/deletion.ts'
+import { registerPushJobs } from './notifications/push/jobs.ts'
 import { registerNotificationJobs } from './notifications/jobs.ts'
 import { registerNotificationsDeletionStep } from './notifications/privacy.ts'
 import { registerRuleChecksDeletionStep } from './specs/rule-checks/privacy.ts'
@@ -1380,6 +1381,8 @@ export async function startPlatform(config: PlatformConfig, logger: Logger, opti
       unsubscribeKey: config.notifications.unsubscribeKey,
       tellsPeople: (orgId) => deps.flags.isEnabled(TOLD_FLAG, { orgId }),
     })
+    // EVR-1: messages on phones and computers
+    registerPushJobs(registry, () => deps.push.sender(deps.runnerCalls))
     deps.lifecycle.onShutdown('email.provider', async () => deps.emailProvider.close?.())
     // OPS-14: the emails of the subprocessor-change list, and the daily deletion of entries left unconfirmed
     registerSubprocessorListJobs(registry, {

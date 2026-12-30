@@ -263,6 +263,7 @@ cd apps/platform-api
 bun scripts/keys.ts rotate-master [--new-key-file <path>] [--batch-size 500] [--pause-ms 0]   # the file: local only
 bun scripts/keys.ts rotate-org --org <organisation id> [--batch-size 500]
 bun scripts/keys.ts rotate-signing [--immediate]
+bun scripts/keys.ts rotate-push [--leaked]
 bun scripts/keys.ts verify [--batch-size 500]
 ```
 
@@ -356,6 +357,8 @@ OPS-06's restore drill.
   key if the database may have leaked too (`rotate-org` for each organisation, from a list of
   `select id from organizations`), because whoever has both can unwrap the old DEKs.
 - **A signing key may have leaked:** `bun scripts/keys.ts rotate-signing --immediate`.
+- **The key for messages on phones may have leaked** (`push_keys`, [on-the-phone.md](on-the-phone.md)):
+  `bun scripts/keys.ts rotate-push --leaked`. It ends every device; the app subscribes again when a person opens it.
 - **One organisation's data may have leaked** (a database dump of its rows): `rotate-org --org <id>`, and ask the
   organisation to replace the secrets themselves at their providers, because rotation protects the stored copies,
   not values someone has already read.

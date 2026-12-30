@@ -79,6 +79,7 @@ import {
 import { threadTrailer } from '@nexgile/shared/threads/worktrees'
 import { projectLanding, requestHostOf, threadLandingReminder } from '@nexgile/shared/threads/pull-requests'
 import { summarizeProjectThreads, type ProjectThreadsSummary } from '@nexgile/shared/threads/state'
+import { threadWaitNow, type ThreadWaitNow } from '@nexgile/shared/threads/approvals'
 import { needsYouKeys, newSnooze, snoozeHolds, validThreadTitle } from '@nexgile/shared/threads/overview'
 import { doneWhenChangedNote, doneWhenOverLimit, readDoneWhenLines, sameLines } from '@nexgile/shared/threads/verify'
 import {
@@ -131,7 +132,7 @@ import { spawn } from 'node:child_process'
 import type { ThreadWorktrees } from './worktrees'
 import { defaultThreadGitHost, requestsByOf, type ThreadGitHost } from './git-host'
 import { ThreadPrWatcher, type PrWatcherTimers } from './pr-watcher'
-import { ThreadNotifier, type NotifierTimers, type ThreadNotification } from './notifier'
+import { ThreadNotifier, type NotifierTimers, type ThreadNotification, type ThreadWaitOver } from './notifier'
 import { StatusBoardKeeper } from './status-board'
 import { contractsProblem, dropRunContracts, keepRunContracts } from './contract-files'
 import { dropRunFiles, keepRunFiles, runFilesOf } from './run-files'
@@ -213,6 +214,8 @@ export interface ThreadsServiceHost {
   usageSamples?: (workspaceRootPath: string, threadSessionIds: ReadonlySet<string>) => { threads: UsageSample[]; chats: UsageSample[] }
   /** THR-23: shows a project's notification (absent: none are shown, e.g. a headless server). */
   notify?: (notification: ThreadNotification) => void
+  /** EVR-1: a thread does not wait on the person any more. */
+  waitOver?: (over: ThreadWaitOver) => void
   /** THR-23: whether the app is in front, and the window (client) that has the focus. */
   focus?: () => { focused: boolean; clientId: string | null }
   /** THR-23: the notifier's timers (tests). */
@@ -631,6 +634,7 @@ export class ThreadsService {
       resolve: (workspaceId, projectIdOrSlug) => this.project(workspaceId, projectIdOrSlug),
       view: (workspaceId, projectId) => this.viewOf(workspaceId, projectId),
       notify: (notification) => this.host.notify?.(notification),
+      waitOver: (over) => this.host.waitOver?.(over),
       ...(this.host.notifierTimers ? { timers: this.host.notifierTimers } : {}),
       log: this.host.log,
     })
@@ -1348,6 +1352,40 @@ export class ThreadsService {
   ): Promise<'steered' | 'resumed' | 'added' | 'budget'> {
     if (typeof text !== 'string') throw new Error('A message needs words.')
     return this.runner.sendFromPerson(workspaceId, projectIdOrSlug, threadId, text, extra)
+  }
+
+  /** EVR-1: what a thread waits for from the person now; null when it waits for nothing or is gone. */
+  waitOf(workspaceId: string, projectIdOrSlug: string, threadId: string): ThreadWaitNow | null {
+    let project: LoadedProject
+    try {
+      project = this.project(workspaceId, projectIdOrSlug)
+    } catch {
+      return null
+    }
+    const thread = project.config.archivedAt ? undefined : readThreadsIndex(project.workspaceRootPath, project.config.slug).threads.find(th => th.id === threadId)
+    return thread ? threadWaitNow(thread) : null
+  }
+
+  /** The waits that a message on a phone answered: two people who press at once are one answer. Of this run of the app: later the thread itself says that it was answered. */
+  private readonly answeredWaits = new Map<string, string>()
+
+  /**
+   * EVR-1: one of the answers that the thread's question suggests, by its place, pressed in the message on a person's phone. It
+   * reaches the thread as their message, as from the question's card. `over`: the thread waits for something else by now, or
+   * somebody was first. The words are the thread's own, never the caller's.
+   */
+  async answerWait(workspaceId: string, projectIdOrSlug: string, threadId: string, waitId: string, answer: number, author?: PersonMessageExtra['author']): Promise<'taken' | 'over'> {
+    const wait = this.waitOf(workspaceId, projectIdOrSlug, threadId)
+    const text = wait?.id === waitId ? wait.question?.suggestions[answer] : undefined
+    if (text === undefined || this.answeredWaits.get(threadId) === waitId) return 'over'
+    this.answeredWaits.set(threadId, waitId)
+    try {
+      await this.sendToThread(workspaceId, projectIdOrSlug, threadId, text, author ? { author } : undefined)
+    } catch (error) {
+      this.answeredWaits.delete(threadId)
+      throw error
+    }
+    return 'taken'
   }
 
   /**

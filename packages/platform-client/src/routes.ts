@@ -42,6 +42,7 @@ import { ROLE_REQUEST_ROUTES } from './schemas/role-requests.ts'
 import { MCP_ROUTES } from './schemas/mcp.ts'
 import { MEMBER_ROUTES } from './schemas/members.ts'
 import { NOTIFICATION_ROUTES } from './schemas/notifications.ts'
+import { PUSH_ROUTES } from './schemas/push.ts'
 import { USAGE_ROUTES } from './schemas/usage.ts'
 import { OAUTH_ROUTES } from './schemas/oauth.ts'
 import { OBJECT_ROUTES } from './schemas/objects.ts'
@@ -250,6 +251,7 @@ export const ROUTES = {
   ...PREVIEW_ROUTES,
   ...SOURCE_SIGN_IN_ROUTES,
   ...NOTIFICATION_ROUTES,
+  ...PUSH_ROUTES,
   ...USAGE_ROUTES,
   ...BILLING_ROUTES,
   ...FLAGS_ROUTES,

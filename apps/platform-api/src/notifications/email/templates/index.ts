@@ -58,7 +58,7 @@ const guestPath = (ctx: PathContext, documentId?: string) => `/shared/${enc(ctx.
  * `/o/<slug>/agents/w/<workspace>?route=projects%2Fproject%2F<project>&thread=<thread>`: the project's chat with the thread open beside
  * it. The workspace page without a project.
  */
-export function threadPath(ctx: RenderContext, workspaceId: string, projectSlug: string | null, threadId: string | null = null): string {
+export function threadPath(ctx: PathContext, workspaceId: string, projectSlug: string | null, threadId: string | null = null): string {
   const page = `${orgPath(ctx)}/agents/w/${enc(workspaceId)}`
   return projectSlug ? `${page}?route=${enc(`projects/project/${projectSlug}`)}${threadId ? `&thread=${enc(threadId)}` : ''}` : page
 }
@@ -2182,6 +2182,14 @@ export function renderEmail<T extends NotificationType>(type: T, data: unknown, 
   const payload = NOTIFICATION_TYPES[type].payload.parse(data) as NotificationPayload<T>
   const ctx = { ...inSpaceWording(given), mandatory: notificationTypeSpec(type).mandatory === true }
   return renderBody(templateFor(type)(payload, ctx), ctx)
+}
+
+/** The same in a line, for a message on a phone (EVR-1): the subject, what it is about where the subject does not say it, and the page. */
+export function renderLine<T extends NotificationType>(type: T, data: unknown, given: RenderContext): { subject: string; about: string | null; path: string | null } {
+  const ctx = inSpaceWording(given)
+  const { subject, about, action } = templateFor(type)(NOTIFICATION_TYPES[type].payload.parse(data) as NotificationPayload<T>, ctx)
+  const say = (m: Msg) => String(ctx.t(m.key, m.params ?? {}))
+  return { subject: say(subject), about: about ? say(about) : null, path: action?.href ?? null }
 }
 
 export interface DigestItem {

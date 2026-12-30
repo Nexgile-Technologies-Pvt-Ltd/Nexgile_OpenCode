@@ -9,11 +9,12 @@
  */
 import { afterAll, beforeAll, describe, expect, setDefaultTimeout, test } from 'bun:test'
 import { SQL } from 'bun'
-import { FLAG_KEYS, STUDIO_GAPS_GROUPS, TRY_PLACES, tryPlaceKey } from '@nexgile/platform-client'
+import { FLAG_KEYS, TRY_PLACES, tryPlaceKey } from '@nexgile/platform-client'
 import { runAdmin } from '../src/admin/cli.ts'
 import { createAuditSink } from '../src/audit/sink.ts'
 import { addAllowlistEntry, joinWaitlist } from '../src/beta/allowlist.ts'
 import { FLAG_REFRESH_MS, FlagService } from '../src/flags/flags.ts'
+import { FLAGS } from '../src/flags/registry.ts'
 import { changeFlag, dbFlagSource, deleteOldFlagChanges, FlagChangeError, listStoredFlags } from '../src/flags/store.ts'
 import { featuresFor, registerDisabledFeaturesSource } from '../src/modules/runners/heartbeat.ts'
 import { createRunnerServices } from '../src/modules/runners/index.ts'
@@ -226,9 +227,11 @@ describe('kill switches inside the runner and the runner start', () => {
       await change('cloud.terminal', () => ({ enabled: true, denyOrgs: [ctx.orgA.id] }))
       const ms = await within(30_000, async () => (await featuresFor(ctx.orgA.id, crypto.randomUUID(), log.logger))?.disabledFeatures.includes('cloud.terminal') === true)
       console.log(`[ops-16] cloud.terminal denied for A: in A's heartbeat disabledFeatures after ${ms} ms (${Date.now() - at} ms with the change)`)
-      // the rollout flags that are off by default (the beta allow-list, SCN-1's findings, DOR-1's threads from outside, RPO-9's Git through a relay, MCH-9's own machines, PRQ-6's names on commits, MCH-12's systems in a company's network, ACC-5's Nexgile's model, SRC-4.2's places, DRD-14's recordings, SRC-13's emails and threads, KNW-6's meetings, LIB-4's given projects) are off for both
-      expect((await featuresFor(ctx.orgA.id, crypto.randomUUID(), log.logger))?.disabledFeatures).toEqual(['cloud.auto_review', 'cloud.beta_allowlist', 'cloud.desktop_screen', 'cloud.findings', 'cloud.git_relay', 'cloud.own_machines', 'cloud.person_budgets', 'cloud.person_commits', 'cloud.previews', 'cloud.private_network', 'cloud.start_outside', 'cloud.terminal', 'specs.arriving_meetings', 'specs.full_depth', 'specs.hosted_model', 'specs.knowledge_connected_sources', 'specs.knowledge_mail', 'specs.knowledge_recordings', 'specs.knowledge_relay', 'specs.knowledge_threads', 'studio.enabled', 'studio.given_projects', ...STUDIO_GAPS_GROUPS.map((group) => `studio.gaps.${group}`)].sort())
-      expect((await featuresFor(ctx.orgB.id, crypto.randomUUID(), log.logger))?.disabledFeatures).toEqual(['cloud.auto_review', 'cloud.beta_allowlist', 'cloud.desktop_screen', 'cloud.findings', 'cloud.git_relay', 'cloud.own_machines', 'cloud.person_budgets', 'cloud.person_commits', 'cloud.previews', 'cloud.private_network', 'cloud.start_outside', 'specs.arriving_meetings', 'specs.full_depth', 'specs.hosted_model', 'specs.knowledge_connected_sources', 'specs.knowledge_mail', 'specs.knowledge_recordings', 'specs.knowledge_relay', 'specs.knowledge_threads', 'studio.enabled', 'studio.given_projects', ...STUDIO_GAPS_GROUPS.map((group) => `studio.gaps.${group}`)].sort())
+      // the rollout flags that are off by default are off for both (which they are: src/flags/__tests__/registry.test.ts)
+      const off = FLAGS.filter((flag) => !flag.defaultOn).map((flag): string => flag.key)
+      expect(off.length).toBeGreaterThan(30)
+      expect((await featuresFor(ctx.orgA.id, crypto.randomUUID(), log.logger))?.disabledFeatures).toEqual([...off, 'cloud.terminal'].sort())
+      expect((await featuresFor(ctx.orgB.id, crypto.randomUUID(), log.logger))?.disabledFeatures).toEqual(off.toSorted())
     } finally {
       remove()
       await change('cloud.terminal', () => ({ enabled: true }))

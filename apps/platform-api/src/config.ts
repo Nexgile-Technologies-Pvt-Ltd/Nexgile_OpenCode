@@ -462,6 +462,11 @@ export interface NotificationsConfig {
   previousUnsubscribeKeys: readonly Uint8Array[]
   /** PLATFORM_SSE_MAX: open notification streams one instance holds at most (default 10000). */
   sseMax: number
+  /**
+   * PLATFORM_PUSH_TEST_ORIGIN: development and test only, refused elsewhere: the made-up push service of the tests, such as
+   * http://127.0.0.1:4190 (EVR-1). Messages for phones go to its addresses too, beside those of the browsers' own push services.
+   */
+  pushTestOrigin: string | null
 }
 
 export const EMAIL_PROVIDERS = ['log', 'memory', 'smtp'] as const
@@ -1329,6 +1334,7 @@ export const KNOWN_PLATFORM_VARIABLES: readonly string[] = [
   'PLATFORM_UNSUBSCRIBE_KEY',
   'PLATFORM_UNSUBSCRIBE_KEYS_PREVIOUS',
   'PLATFORM_SSE_MAX',
+  'PLATFORM_PUSH_TEST_ORIGIN',
   'PLATFORM_QUOTA_STOPS',
   'PLATFORM_BILLING_PROVIDER',
   'PLATFORM_BILLING_FAKE_SECRET',
@@ -1651,6 +1657,7 @@ const EnvSchema = z.object({
   PLATFORM_UNSUBSCRIBE_KEY: z.string().max(200).optional(),
   PLATFORM_UNSUBSCRIBE_KEYS_PREVIOUS: z.string().max(4000).optional(),
   PLATFORM_SSE_MAX: int(1, 1_000_000).default(10_000),
+  PLATFORM_PUSH_TEST_ORIGIN: z.string().max(200).optional(),
   PLATFORM_QUOTA_STOPS: z.enum(['on', 'off'], { message: 'must be on or off' }).default('on'),
   PLATFORM_BILLING_PROVIDER: z.enum(BILLING_PROVIDERS, { message: `must be one of ${BILLING_PROVIDERS.join(', ')}` }).default('none'),
   PLATFORM_BILLING_FAKE_SECRET: z.string().min(1).max(512).optional(),
@@ -2557,11 +2564,15 @@ function parseNotifications(e: z.infer<typeof EnvSchema>, problems: string[]): N
     if (k) previous.push(k)
     else problems.push(`PLATFORM_UNSUBSCRIBE_KEYS_PREVIOUS: entry ${i + 1} is not base64 of 32 bytes`)
   }
+  const pushTest = e.PLATFORM_PUSH_TEST_ORIGIN?.trim() || null
+  if (pushTest !== null && !lax) problems.push(`PLATFORM_PUSH_TEST_ORIGIN: refused in ${e.NEXGILE_ENV} (it is for development and tests: the made-up push service)`)
+  else if (pushTest !== null && !/^https?:\/\/[a-z0-9.-]+(:\d{1,5})?$/.test(pushTest)) problems.push('PLATFORM_PUSH_TEST_ORIGIN: must be an origin, such as http://127.0.0.1:4190')
   return {
     unsubscribeKey: unsubscribeKey ?? new Uint8Array(randomBytes(32)),
     unsubscribeKeyGenerated: unsubscribeKey === null,
     previousUnsubscribeKeys: previous,
     sseMax: e.PLATFORM_SSE_MAX,
+    pushTestOrigin: lax ? pushTest : null,
   }
 }
 
@@ -3483,6 +3494,7 @@ export function redactedConfig(config: PlatformConfig): Record<string, unknown> 
     unsubscribe_signing: config.notifications.unsubscribeKeyGenerated ? 'generated' : 'configured',
     unsubscribe_previous_count: config.notifications.previousUnsubscribeKeys.length,
     sse_max: config.notifications.sseMax,
+    push_test_origin: config.notifications.pushTestOrigin,
     quota_stops: config.usage.quotaStops,
     billing_provider: config.billing.provider,
     billing_fake_secret_set: config.billing.fakeSecret !== null,

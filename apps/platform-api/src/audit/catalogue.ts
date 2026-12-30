@@ -20,6 +20,7 @@
  */
 import { FLAG_KEY_PATTERN } from '@nexgile/platform-client/schemas/flags'
 import { KNOWLEDGE_RECORDING_CONTENT_TYPES, KNOWLEDGE_RECORDING_REASONS } from '@nexgile/platform-client/schemas/knowledge-recordings'
+import { PUSH_BROWSERS, PUSH_DEVICE_KINDS, PUSH_SHOWS, PUSH_SYSTEMS } from '@nexgile/platform-client/schemas/push'
 import { KNOWLEDGE_FILE_CONTENT_TYPES } from '@nexgile/platform-client/schemas/specs-knowledge'
 import { KNOWLEDGE_CONTENT_TYPES } from '../knowledge/limits.ts'
 import { REFUSALS } from '../modules/own-machines/wire/messages.ts'
@@ -725,6 +726,19 @@ export const AUDIT_ACTIONS = {
     description: 'A person signed out.',
     sample: {},
   },
+  // EVR-1: messages on a person's devices (never the device's address at its push service)
+  'user.push_device_allowed': {
+    targetType: 'user',
+    details: z.strictObject({ kind: z.enum(PUSH_DEVICE_KINDS), system: z.enum(PUSH_SYSTEMS), browser: z.enum(PUSH_BROWSERS) }),
+    description: 'A person allowed messages on one of their devices (EVR-1).',
+    sample: { kind: 'phone', system: 'android', browser: 'chrome' },
+  },
+  'user.push_device_ended': {
+    targetType: 'user',
+    details: z.strictObject({}),
+    description: 'A person ended the messages on one of their devices (EVR-1).',
+    sample: {},
+  },
   'legal.accepted': {
     targetType: 'user',
     details: z.strictObject({ document: z.enum(ACCEPTED_DOCUMENTS), version: z.string().max(10).regex(LEGAL_VERSION_PATTERN) }),
@@ -864,6 +878,12 @@ export const AUDIT_ACTIONS = {
     details: z.strictObject({ time_zone: z.string().max(64).nullable() }),
     description: 'The time zone whose calendar decides which day it is for the organisation was chosen, or taken back to UTC (TRC-4).',
     sample: { time_zone: 'Europe/Berlin' },
+  },
+  'org.push_shows_changed': {
+    targetType: ORG,
+    details: z.strictObject({ shows: z.enum(PUSH_SHOWS) }),
+    description: 'How much a message on a phone or a computer may show was changed: `line`, the first line of a question and the name of its thread, or `waits`, only that something waits (EVR-1).',
+    sample: { shows: 'waits' },
   },
   'org.refuse_secret_files_changed': {
     targetType: ORG,
@@ -1140,6 +1160,12 @@ export const AUDIT_ACTIONS = {
     description: 'A new signing key was published (it signs from active_from; immediate for a suspected leak).',
     sample: { immediate: false, active_from: '2026-11-30T12:00:00.000Z', retiring: 1 },
   },
+  'keys.push_rotated': {
+    targetType: 'push_key',
+    details: z.strictObject({ leaked: z.boolean(), devices_ended: Count }),
+    description: 'A new key for messages on phones and computers was made (leaked: the devices of the one before were ended).',
+    sample: { leaked: true, devices_ended: 12 },
+  },
 
   // PLT-05: the GitHub App. `external_id` is GitHub's installation id; an account's login is not recorded (it can be a
   // person's GitHub handle). Rows from webhooks have actor { type: 'webhook', id: 'github:<X-GitHub-Delivery>' }.
@@ -1322,6 +1348,12 @@ export const AUDIT_ACTIONS = {
     details: z.strictObject({ reason: WorkspaceReason, from_state: WorkspaceStateCode }),
     description: 'Someone or something asked a workspace to run (api_start, connect, scheduled, github_event, gitlab_event, azure_devops_event, bitbucket_event, platform_call).',
     sample: { reason: 'api_start', from_state: 'stopped' },
+  },
+  'workspace.question_answered': {
+    targetType: 'workspace',
+    details: z.strictObject({ thread_id: z.string().max(200) }),
+    description: 'A person answered a question of a thread in the message on their phone or computer (EVR-1); the answer itself is in the thread.',
+    sample: { thread_id: 'th-1' },
   },
   'workspace.stopped': {
     targetType: 'workspace',
@@ -6456,9 +6488,9 @@ export const AUDIT_ACTIONS = {
   'notification.preferences_changed': {
     targetType: 'user',
     details: z.strictObject({
-      changes: z.array(z.strictObject({ type: z.string().max(100).regex(/^[a-z_]+(\.[a-z_]+)+$/), channel: z.enum(['in_app', 'email']), enabled: z.boolean() })).min(1).max(200),
+      changes: z.array(z.strictObject({ type: z.string().max(100).regex(/^[a-z_]+(\.[a-z_]+)+$/), channel: z.enum(['in_app', 'email', 'push']), enabled: z.boolean() })).min(1).max(200),
     }),
-    description: 'A person turned notifications of some types on or off, in-app or by email, for one organisation (or, on the platform chain, for every organisation).',
+    description: 'A person turned notifications of some types on or off, in-app, by email or on their devices, for one organisation (or, on the platform chain, for every organisation).',
     sample: { changes: [{ type: 'thread.finished', channel: 'email', enabled: true }] },
   },
   'email.suppressed': {

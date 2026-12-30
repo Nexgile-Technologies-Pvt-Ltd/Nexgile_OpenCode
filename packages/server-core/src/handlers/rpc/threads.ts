@@ -236,6 +236,7 @@ export function registerThreadsHandlers(server: RpcServer, deps: HandlerDeps): v
     setSessionTools: setThreadSessionTools,
     // THR-23: a project's notifications (the desktop app's native ones), and where the person is.
     notify: (notification) => sessionRuntimeHooks.notifyThreads?.(notification),
+    waitOver: (over) => sessionRuntimeHooks.threadWaitOver?.(over),
     focus: () => sessionRuntimeHooks.threadsFocus?.() ?? { focused: false, clientId: null },
     // HND-02: a work item thread's changes, for the platform (only the cloud runner installs the hook, maybe after
     // the service was made, so it is read at each change).

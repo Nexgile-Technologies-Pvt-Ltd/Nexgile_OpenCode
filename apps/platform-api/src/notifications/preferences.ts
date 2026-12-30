@@ -4,7 +4,7 @@
  * default. A mandatory type always sends its email; the in-app channel of every type follows the switches.
  */
 import type { OrgTx, Tx } from '@nexgile/db'
-import { notificationTypeSpec, type NotificationChannel, type NotificationType } from './catalogue.ts'
+import { notificationTypeSpec, PUSH_KIND_DEFAULTS, type NotificationChannel, type NotificationType, type NotificationTypeSpec } from './catalogue.ts'
 
 export interface PreferenceRow {
   userId: string
@@ -19,11 +19,18 @@ export interface PreferenceRow {
 export function channelEnabled(type: NotificationType, channel: NotificationChannel, orgId: string, rows: readonly PreferenceRow[]): boolean {
   const spec = notificationTypeSpec(type)
   if (channel === 'email' && spec.mandatory) return true
+  if (channel === 'push' && !spec.push) return false
   const mine = rows.filter((r) => r.type === type && r.channel === channel)
   const forOrg = mine.find((r) => r.orgId === orgId)
   if (forOrg) return forOrg.enabled
   const everywhere = mine.find((r) => r.orgId === null)
   if (everywhere) return everywhere.enabled
+  return channelDefault(spec, channel)
+}
+
+/** What a channel of a type is before the person said anything. */
+export function channelDefault(spec: NotificationTypeSpec, channel: NotificationChannel): boolean {
+  if (channel === 'push') return spec.push !== undefined && PUSH_KIND_DEFAULTS[spec.push]
   return channel === 'email' ? spec.defaults.email : spec.defaults.inApp
 }
 

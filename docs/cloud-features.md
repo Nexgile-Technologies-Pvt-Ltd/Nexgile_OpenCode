@@ -15,11 +15,11 @@ A **planned** channel is not answered yet; the issue named next to it delivers i
 
 ## Summary
 
-978 channels.
+980 channels.
 
 | Answered by | Works today | Planned |
 | --- | --- | --- |
-| Served by runner | 768 | 0 |
+| Served by runner | 770 | 0 |
 | Served by web host | 56 | 0 |
 | Served by platform-api | 0 | 7 |
 | Not offered | 147 | |
@@ -1785,7 +1785,7 @@ Works in the cloud:
 
 ### threads
 
-65 channels: 63 work, 2 not offered.
+67 channels: 65 work, 2 not offered.
 
 Works in the cloud:
 
@@ -1854,6 +1854,8 @@ Works in the cloud:
 | `threads:compareThreads` | Served by runner | viewer and up | As on the desktop. |
 | `threads:keepAttempt` | Served by runner | editor and up | As on the desktop. |
 | `threads:startWorkItemThread` | Served by runner | platform services only | HND-02: a work item's thread (Run in cloud), from platform-api's handoff service acting for the person who asked. Its folder only inside the checkouts folder (runner override). |
+| `threads:getWait` | Served by runner | platform services only | EVR-1: what a thread waits for (the question and the answers it suggests), for the message on a person's phone; the platform keeps none of it. |
+| `threads:answerWait` | Served by runner | platform services only | EVR-1: one of the answers that the question suggests, which a person pressed in the message on their phone; nothing when the thread waits for something else by then. |
 
 Not offered:
 

@@ -142,6 +142,7 @@ describe("prefix registry", () => {
       "web.notifications.inbox.automationPaused.*": "apps/web/src/notifications/catalogue.ts",
       "web.notifications.inbox.stepDone.*": "apps/web/src/notifications/catalogue.ts",
       "web.notifications.inbox.stepEnds.*": "apps/web/src/notifications/catalogue.ts",
+      "web.push.*": "apps/platform-api/src/notifications/push/words.ts",
       "specs.contracts.add.*": "apps/web/src/specs/contracts/ContractDialogs.tsx",
       "specs.contracts.changes.*": "apps/web/src/specs/contracts/model.ts",
       "specs.contracts.problems.*": "packages/spec-model/src/contracts/findings.ts",

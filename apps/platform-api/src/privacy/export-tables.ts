@@ -648,6 +648,9 @@ export const EXPORTED_COLUMNS: Record<ExportKind, Record<string, readonly string
     // notification-preferences.json, notifications.json
     notification_preferences: ['user_id', 'org_id', 'type', 'channel', 'enabled', 'updated_at'],
     notifications: ['id', 'org_id', 'user_id', 'type', 'payload', 'resource_type', 'resource_id', 'dedupe_key', 'created_at', 'read_at', 'archived_at', 'actor_id', 'actor_name'],
+    // push-devices.json (EVR-1): the devices that get messages, and when it is quiet there
+    push_devices: ['id', 'user_id', 'session_id', 'service', 'kind', 'system', 'browser', 'created_at', 'seen_at', 'last_sent_at', 'last_arrived_at', 'unanswered', 'paused_until', 'ended_at', 'ended_why'],
+    push_settings: ['user_id', 'quiet', 'quiet_from', 'quiet_to', 'quiet_weekend', 'time_zone', 'shows', 'updated_at'],
     // legal-acceptances.json (OPS-14)
     legal_acceptances: ['user_id', 'document', 'version', 'accepted_at'],
     // tours.json (LIB-5)

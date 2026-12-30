@@ -527,6 +527,8 @@ export const SHARED_SPECS_KEYS: readonly string[] = [
 export const DYNAMIC_KEYS: Readonly<Record<string, string>> = {
   // The direct Cowork chat: the names of the buttons and small windows of its heading and of its message box.
   'cloud.cowork.direct.*': 'apps/web/src/cloud/agents/DirectChatHeader.tsx',
+  // EVR-1: what a message on a phone says, by its kind.
+  'web.push.*': 'apps/platform-api/src/notifications/push/words.ts',
   // The menus of the document's toolbar, by the group of their actions.
   'specs.editor.toolbar.*': 'apps/web/src/specs/editor/DocumentActions.tsx',
   // LIV-2: what the agent did for an answer, by what was read, searched, written or asked.

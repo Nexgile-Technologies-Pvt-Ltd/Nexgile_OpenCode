@@ -46,6 +46,8 @@ export interface SessionRuntimeHooks {
    * project. Absent where the host shows none.
    */
   notifyThreads?: (notification: { workspaceId: string; projectId: string; projectSlug: string; kind: string; title: string; body: string; threadId?: string }) => void
+  /** EVR-1: a thread that waited on the person does not any more (the cloud runner sends it as `thread.wait_over`; absent on the desktop). */
+  threadWaitOver?: (over: import('../../threads/notifier').ThreadWaitOver) => void
   /** THR-23: whether the app is in front, and the RPC client of the window that has the focus. */
   threadsFocus?: () => { focused: boolean; clientId: string | null }
   /**

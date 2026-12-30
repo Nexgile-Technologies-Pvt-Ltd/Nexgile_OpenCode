@@ -322,6 +322,8 @@ audit rows until retention or OPS-07 removes them.
 | `auth.sign_in.succeeded` | `session` | `provider`, `user_id` |  | A person signed in and a session started. |
 | `auth.sign_in.failed` | `user` | `reason`, `provider`, `stage`, `provider_unavailable`, `provider_error` |  | A sign-in was refused (state, token, provider, disabled or suspended person, domain); the person is named when known. |
 | `auth.sign_out` | `session` | (none) |  | A person signed out. |
+| `user.push_device_allowed` | `user` | `kind`, `system`, `browser` |  | A person allowed messages on one of their devices (EVR-1). |
+| `user.push_device_ended` | `user` | (none) |  | A person ended the messages on one of their devices (EVR-1). |
 | `legal.accepted` | `user` | `document`, `version` |  | A person accepted a version of the terms of service, the acceptable use policy or the privacy notice; one event per document (OPS-14). |
 | `legal.subprocessor_list_requested` | varies | (none) |  | Someone sent the subprocessors page's form to join the email list of subprocessor changes (OPS-14). Every address is answered the same way; a new or unconfirmed one is sent a confirmation email, at most one an hour. |
 | `legal.subprocessor_list_confirmed` | `email_address` | (none) |  | An address on the email list of subprocessor changes was confirmed through the link of its confirmation email (OPS-14), so it gets the notices from now on. The target id is the SHA-256 of the lower-cased address, never the address. |
@@ -342,6 +344,7 @@ audit rows until retention or OPS-07 removes them.
 | `org.cowork_specs_changed` | `organization` | `enabled` |  | Whether Cowork workspaces know the spec projects of their repositories by themselves was turned on or off for the organisation (CWK-1). |
 | `org.describe_pictures_changed` | `organization` | `enabled` |  | The agent was allowed to look at the pictures in knowledge files to describe them, or no longer (DRD-8). |
 | `org.time_zone_changed` | `organization` | `time_zone` |  | The time zone whose calendar decides which day it is for the organisation was chosen, or taken back to UTC (TRC-4). |
+| `org.push_shows_changed` | `organization` | `shows` |  | How much a message on a phone or a computer may show was changed: `line`, the first line of a question and the name of its thread, or `waits`, only that something waits (EVR-1). |
 | `org.refuse_secret_files_changed` | `organization` | `enabled` |  | A file with a line that looks like a secret is refused as a whole, or read without that line again (DRD-9). |
 | `org.keep_recordings_changed` | `organization` | `enabled` |  | The recordings of meetings are kept beside their transcripts from now on, or deleted once the transcript is there (DRD-14). |
 | `org.real_test_data_changed` | `organization` | `enabled` |  | The owners may bring the data of real people into tests from now on, or not any more (OLD-8). |
@@ -383,6 +386,7 @@ audit rows until retention or OPS-07 removes them.
 | `keys.master_rotated` | `master_key` | `org_rows_rewrapped`, `signing_rows_rewrapped`, `failures`, `rows_left` |  | `keys.ts rotate-master` re-wrapped the organisation and signing keys under a new master key (counts only). |
 | `keys.org_rotated` | `organization` | `from_versions`, `to_version`, `values_reencrypted`, `protector_rows_reencrypted` |  | `keys.ts rotate-org` gave an organisation a new data key and re-encrypted its secrets and workspace keys (counts only). |
 | `keys.signing_rotated` | `signing_key` | `immediate`, `active_from`, `retiring` |  | A new signing key was published (it signs from active_from; immediate for a suspected leak). |
+| `keys.push_rotated` | `push_key` | `leaked`, `devices_ended` |  | A new key for messages on phones and computers was made (leaked: the devices of the one before were ended). |
 | `git.installation.started` | `organization` | `provider` |  | An admin started installing the GitHub App for the organisation (the install URL was handed out). |
 | `git.installation.attached` | `git_installation` | `provider`, `external_id`, `account_type`, `repository_selection`, `reattached` |  | A GitHub App installation was attached to the organisation, after the installer proved they can see it. |
 | `git.installation.attach_refused` | `organization` | `provider`, `reason`, `external_id` |  | An install callback attached nothing (cancelled, approval_requested, not_owner, personal_not_installed, already_attached, state_invalid, github_unavailable). |
@@ -407,6 +411,7 @@ audit rows until retention or OPS-07 removes them.
 | `workspace.created` | `workspace` | `kind`, `resource_class`, `repositories`, `idle_stop_minutes`, `machine_id` |  | A workspace was created (its kind, resource class, how many repositories and its idle time; on a machine of the organisation, which one). |
 | `workspace.updated` | `workspace` | `fields`, `resource_class`, `idle_stop_minutes` |  | A workspace was renamed or its resource class, idle time or time zone changed (field names; never the name). |
 | `workspace.started` | `workspace` | `reason`, `from_state` |  | Someone or something asked a workspace to run (api_start, connect, scheduled, github_event, gitlab_event, azure_devops_event, bitbucket_event, platform_call). |
+| `workspace.question_answered` | `workspace` | `thread_id` |  | A person answered a question of a thread in the message on their phone or computer (EVR-1); the answer itself is in the thread. |
 | `workspace.stopped` | `workspace` | `reason`, `from_state` |  | A workspace was asked to stop: by a person (api_stop) or by the platform (idle, quota, repository_removed, owner_left, owner_changed; suspended, and abuse by the abuse detector, OPS-13). |
 | `workspace.deleted` | `workspace` | `from_state`, `volume_retention_days` |  | A workspace was deleted: its runner is removed at once, its volume after the retention time. |
 | `preview.created` | `preview` | `workspace_id`, `port`, `audience`, `names_visitors`, `days` |  | A person gave an app that runs in a workspace an address, for the whole organisation (org) or for the people of the workspace (workspace), for so many days (SHW-1). |
@@ -1158,7 +1163,7 @@ audit rows until retention or OPS-07 removes them.
 | `object.rejected` | `object` | `class`, `reason` |  | An upload was refused and deleted: storage.verify found it missing, larger, of another type or with another hash, a scanner found it infected, or it was not verified within 2 hours. |
 | `object.deleted` | `object` | `class` |  | An object was deleted with every stored version. |
 | `object.download_url_issued` | `object` | `class` |  | A download link of an export was signed (other classes are not recorded, so ordinary downloads do not flood the log). |
-| `notification.preferences_changed` | `user` | `changes` |  | A person turned notifications of some types on or off, in-app or by email, for one organisation (or, on the platform chain, for every organisation). |
+| `notification.preferences_changed` | `user` | `changes` |  | A person turned notifications of some types on or off, in-app, by email or on their devices, for one organisation (or, on the platform chain, for every organisation). |
 | `email.suppressed` | `email_address` | `reason`, `source` |  | An address stopped getting email: a bounce or complaint the provider reported, a send that bounced, an operator (`scripts/emails.ts suppress`) or an unsubscribe from every email. The target id is the SHA-256 of the lower-cased address, never the address. |
 | `email.unsubscribed` | `user` | `scope`, `type`, `via` |  | A person turned email off through an unsubscribe link: a mail client's RFC 8058 one-click request or WEB-15's unsubscribe page. One type, the digests' types, or every email (then the address is on the suppression list). The actor is the person the link was made for. |
 | `email.unsuppressed` | `email_address` | `reason`, `source` |  | An address gets email again: an operator removed it from the suppression list (`scripts/emails.ts unsuppress`), or the person turned email back on. The target id is the SHA-256 of the address. |

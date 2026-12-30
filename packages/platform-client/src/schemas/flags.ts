@@ -38,6 +38,8 @@ export const FLAG_KEYS = [
   // PRQ-6: commits and pull requests in the person's name
   'cloud.person_commits',
   'cloud.own_machines',
+  // EVR-1: messages on phones and computers
+  'cloud.push',
   // CTL-1: budgets in money for a person and for the organisation
   'cloud.person_budgets',
   'cloud.previews',

@@ -18,7 +18,7 @@
  *
  * A person's archive, `nexgile-export-personal-<yyyy-mm-dd>.zip`: manifest.json, profile.json, identities.json,
  * sign-in-sessions.json (never a token or its hash), memberships.json (every organisation they belong to),
- * notification-preferences.json and notifications.json (theirs, from every organisation), oauth-grants.json (HND-06's
+ * notification-preferences.json and notifications.json (theirs, from every organisation), push-devices.json (EVR-1), oauth-grants.json (HND-06's
  * part, the apps they allowed to act for them), and private-area.json with private-area/ (KNW-3: what they keep for themselves).
  *
  * Which table columns each kind carries is `EXPORTED_COLUMNS` (export-tables.ts), held equal to the data inventory's
@@ -678,6 +678,58 @@ async function notificationsPart(ctx: ExportPartContext): Promise<void> {
   ctx.count('notifications', notes.length)
 }
 
+/** EVR-1: the devices that get messages, without their address, and what the person chose for them. */
+async function pushPart(ctx: ExportPartContext): Promise<void> {
+  type Device = {
+    id: string
+    session_id: string | null
+    service: string
+    kind: string
+    system: string
+    browser: string
+    created_at: Date
+    seen_at: Date
+    last_sent_at: Date | null
+    last_arrived_at: Date | null
+    unanswered: number
+    paused_until: Date | null
+    ended_at: Date | null
+    ended_why: string | null
+  }
+  type Settings = { quiet: boolean; quiet_from: number; quiet_to: number; quiet_weekend: boolean; time_zone: string; shows: string; updated_at: Date }
+  const { devices, settings } = await ctx.db.withUser(
+    ctx.userId,
+    async (tx) => ({
+      devices: await tx.named('privacy.export_my_push_devices')<Device>`
+        select id, session_id, service, kind, system, browser, created_at, seen_at, last_sent_at, last_arrived_at, unanswered, paused_until, ended_at, ended_why from push_devices where user_id = ${ctx.userId} order by created_at, id`,
+      settings: (await tx.named('privacy.export_my_push_settings')<Settings>`select quiet, quiet_from, quiet_to, quiet_weekend, time_zone, shows, updated_at from push_settings where user_id = ${ctx.userId}`)[0],
+    }),
+    { name: 'privacy.export_my_push' },
+  )
+  ctx.archive.addJson('push-devices.json', {
+    settings: settings
+      ? { quiet: settings.quiet, quietFrom: settings.quiet_from, quietTo: settings.quiet_to, quietWeekend: settings.quiet_weekend, timeZone: settings.time_zone, shows: settings.shows, updatedAt: iso(settings.updated_at) }
+      : null,
+    devices: devices.map((d) => ({
+      id: d.id,
+      sessionId: d.session_id,
+      service: d.service,
+      kind: d.kind,
+      system: d.system,
+      browser: d.browser,
+      allowedAt: iso(d.created_at),
+      seenAt: iso(d.seen_at),
+      lastSentAt: iso(d.last_sent_at),
+      lastArrivedAt: iso(d.last_arrived_at),
+      unanswered: d.unanswered,
+      pausedUntil: iso(d.paused_until),
+      endedAt: iso(d.ended_at),
+      endedWhy: d.ended_why,
+    })),
+  })
+  ctx.count('pushDevices', devices.length)
+}
+
 const BUILT_IN: Record<ExportKind, Array<[string, ExportPartFn]>> = {
   org: [
     ['org', orgPart],
@@ -692,6 +744,7 @@ const BUILT_IN: Record<ExportKind, Array<[string, ExportPartFn]>> = {
     ['profile', profilePart],
     ['memberships', membershipsPart],
     ['notifications', notificationsPart],
+    ['push-devices', pushPart],
     ['legal-acceptances', legalAcceptancesPart],
     ['tours', toursPart],
   ],

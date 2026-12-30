@@ -925,6 +925,21 @@
   "published_pages": {
     "optional": true
   },
+  "push_deliveries": {
+    "optional": true
+  },
+  "push_devices": {
+    "optional": true
+  },
+  "push_keys": {
+    "optional": true
+  },
+  "push_messages": {
+    "optional": true
+  },
+  "push_settings": {
+    "optional": true
+  },
   "quality_entries": {
     "optional": true
   },

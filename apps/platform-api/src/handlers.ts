@@ -86,6 +86,7 @@ import { skillProposalHandlers } from './specs/skill-learning/routes.ts'
 import { automationHandlers } from './automations/routes.ts'
 import { handoffHandlers } from './handoff/handlers.ts'
 import { handoverHandlers } from './handover/routes.ts'
+import { pushHandlers } from './notifications/push/handlers.ts'
 import { notificationHandlers } from './notifications/handlers.ts'
 import { unsubscribeHandlers } from './notifications/unsubscribe.ts'
 import { budgetHandlers, runnerSpendHandlers } from './modules/usage/budget-handlers.ts'
@@ -226,6 +227,7 @@ export function createHandlers(deps: AppDeps): Handlers<typeof ROUTES> {
     ...previewHandlers(deps),
     ...sourceSignInHandlers(deps),
     ...notificationHandlers(deps),
+    ...pushHandlers(deps),
     ...unsubscribeHandlers(deps),
     ...usageHandlers(deps),
     ...budgetHandlers(deps),

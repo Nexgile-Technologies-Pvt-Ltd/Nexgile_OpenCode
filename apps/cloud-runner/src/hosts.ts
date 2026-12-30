@@ -21,6 +21,7 @@ export const RUNNER_HOSTS: readonly RunnerHost[] = [
   { hook: 'keepThreadsAwake', runner: 'installed', note: 'The activity tracker (RUN-08): a thread that keeps the computer awake keeps the runner busy, so an idle stop waits.' },
   { hook: 'onSessionStarted, onSessionStopped', runner: 'installed', note: 'The activity tracker (RUN-08): a session\'s turn keeps the runner busy.' },
   { hook: 'notifyThreads', runner: 'installed', note: 'Runner events to PLT-15 (RUN-08), turned into notifications by PLT-12 and shown by WEB-15.' },
+  { hook: 'threadWaitOver', runner: 'installed', note: 'Runner-only: a thread does not wait on the person any more, as the runner event `thread.wait_over` (EVR-1), which takes the message about it off their phone. The desktop installs none.' },
   { hook: 'workItemThreadChanged', runner: 'installed', note: 'Runner-only: a work item thread\'s changes as the runner event `work_item_thread.changed` (HND-02), which moves the item on the platform. The desktop installs none.' },
   { hook: 'workItemThreadStepsChanged', runner: 'installed', note: 'Runner-only: the steps of a work item thread\'s run as the runner event `work_item_thread.steps` (CWK-2). The desktop installs none.' },
   { hook: 'workItemThreadTried', runner: 'installed', note: 'Runner-only: how a work item thread\'s change was tried out in the running application, as the runner event `work_item_thread.tried` (CWK-4), and the film of it in parts (CWK-5, `run-films.ts`). The desktop installs none.' },
@@ -41,6 +42,8 @@ export interface RunnerHostHooks {
   onSessionStopped: () => void
   keepThreadsAwake: (on: boolean) => void
   notifyThreads: NonNullable<Hooks['notifyThreads']>
+  /** EVR-1: threads that wait on nobody any more. */
+  threadWaitOver?: NonNullable<Hooks['threadWaitOver']>
   /** HND-02: work item threads' changes to the platform. */
   workItemThreadChanged?: NonNullable<Hooks['workItemThreadChanged']>
   /** CWK-2: the steps of their runs. */
@@ -65,6 +68,7 @@ export function installRunnerHosts(_sessionManager: unknown, platform: PlatformS
       platform.captureError?.(err)
     },
     ...(runner ? { onSessionStarted: runner.onSessionStarted, onSessionStopped: runner.onSessionStopped, notifyThreads: runner.notifyThreads } : {}),
+    ...(runner?.threadWaitOver ? { threadWaitOver: runner.threadWaitOver } : {}),
     ...(runner?.workItemThreadChanged ? { workItemThreadChanged: runner.workItemThreadChanged } : {}),
     ...(runner?.workItemThreadStepsChanged ? { workItemThreadStepsChanged: runner.workItemThreadStepsChanged } : {}),
     ...(runner?.workItemThreadTried ? { workItemThreadTried: runner.workItemThreadTried } : {}),

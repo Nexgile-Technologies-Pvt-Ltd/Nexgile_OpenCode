@@ -73,6 +73,12 @@ export const SPENDING: SpendingTable = {
     'threads:sendToThread': 'cloud_run',
   },
   previews: { 'previews:describe': null },
+  // EVR-1: an answer to a message on a phone goes to the thread as the person's own message, and the agent works on
+  push: {
+    'workspaces:get': null,
+    'threads:getWait': null,
+    'threads:answerWait': 'thread',
+  },
   'cowork-doors': {
     'workspaces:get': null,
     'threads:startOutsideThread': 'thread',

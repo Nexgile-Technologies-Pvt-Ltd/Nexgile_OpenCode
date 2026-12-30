@@ -47,7 +47,7 @@ import { withStandIns } from './key-proxy/stand-ins.ts'
 import { APPLIED_STATE_FILE_NAME, createOrgAiSettings, policyFilePath, setOrgAiSettings, type OrgAiSettings } from './providers/org-ai-settings.ts'
 import { connectionErrorReporter } from './providers/org-ai-connection-errors.ts'
 import type { RunnerLibrarySkills } from './library-skills.ts'
-import { threadNotifier } from './notifications.ts'
+import { threadNotifier, threadWaitOverNotifier } from './notifications.ts'
 import { nextScheduledRun, ScheduleWatch } from './schedules.ts'
 import { StatusReporter } from './status-reporter.ts'
 import { DATA_KEY_DEADLINE_MS, DataKeyError, fetchDataKeys, readDevDataKey, type DataKeySet } from './data-key.ts'
@@ -1334,6 +1334,11 @@ const boot = bootstrapServer<SessionManagerT, HandlerDeps>({
         },
         threadTitle: (workspaceId, projectSlug, threadId) => threadsBackground.threadTitle(workspaceId, projectSlug, threadId),
         needsYouReason: (workspaceId, projectSlug, threadId) => threadsBackground.threadNeedsYouReason(workspaceId, projectSlug, threadId),
+      }),
+      // EVR-1: what a message on a phone asks for is answered: the message goes away
+      threadWaitOver: threadWaitOverNotifier((events) => {
+        enqueueRunnerEvents(events)
+        eventsFlusher?.kick()
       }),
       // HND-02: a work item thread's changes move its item on the platform, through the same outbox
       workItemThreadChanged: workItemThreadNotifier({

@@ -36,7 +36,7 @@ const claims = {
 }
 
 describe('PLATFORM_SERVICES', () => {
-  test('ships the test entry (test:echo to call, test:tick to receive), WEB-16\'s source-oauth, OPS-07\'s privacy-export, SAG-01\'s specs-agent (AGT-8\'s web reader too), SAG-07\'s code-index, HND-02\'s handoff, DOR-1\'s cowork-doors and SAG-03\'s skills and SHW-1\'s previews and AUT-1\'s task-starts', () => {
+  test('ships the test entry (test:echo to call, test:tick to receive), WEB-16\'s source-oauth, OPS-07\'s privacy-export, SAG-01\'s specs-agent (AGT-8\'s web reader too), SAG-07\'s code-index, HND-02\'s handoff, DOR-1\'s cowork-doors and SAG-03\'s skills and SHW-1\'s previews and AUT-1\'s task-starts and EVR-1\'s push', () => {
     expect(PLATFORM_SERVICES).toEqual({
       test: { channels: ['test:echo'], pushes: ['test:tick'] },
       'source-oauth': { channels: ['oauth:completeHosted', 'cloud-workspace:list-sources'], pushes: [] },
@@ -79,6 +79,7 @@ describe('PLATFORM_SERVICES', () => {
       'thread-machines': { channels: ['machine:hold', 'machine:release'], pushes: [] },
       previews: { channels: ['previews:describe'], pushes: [] },
       'task-starts': { channels: ['workspaces:get', 'automations:startTasks'], pushes: [] },
+      push: { channels: ['workspaces:get', 'threads:getWait', 'threads:answerWait'], pushes: [] },
     })
   })
 
@@ -91,6 +92,10 @@ describe('PLATFORM_SERVICES', () => {
   test('HND-02: handoff has no channel that merges a pull request', () => {
     expect(PLATFORM_SERVICES.handoff.channels).not.toContain('threads:prAction')
     expect(PLATFORM_SERVICES.handoff.channels).not.toContain('threads:setPrSwitch')
+  })
+
+  test('EVR-1: push cannot allow a command, a folder or a secret', () => {
+    expect(PLATFORM_SERVICES.push.channels.filter((c) => /ask|permission|approve|folder|secret|send/i.test(c))).toEqual([])
   })
 
   test('every entry has a service name the token can carry and distinct channel names', () => {

@@ -400,6 +400,18 @@ export const FLAGS = [
     enforcedIn: 'modules/previews/door.ts and handlers.ts (previews.open), and the runner, through the heartbeat (apps/cloud-runner/src/previews.ts)',
   },
   {
+    key: 'cloud.push',
+    description:
+      "Messages on a phone or a computer while the web app is closed, and the app put on a phone (EVR-1): a person allows them in a browser under Account, Notifications, chooses which kinds and when it is quiet, and answers a question with two short answers in the message itself. For a person it is on as soon as it is on for one of their organisations; only the messages of those are sent. Off: no page offers it, the browser takes its service worker away at the next visit, 403 feature_disabled for the settings of an organisation and for an answer, and nothing is sent, not even what waited.",
+    owner: OWNER,
+    killSwitch: false,
+    defaultOn: false,
+    created: '2026-12-30',
+    expires: '2027-06-28',
+    gates: { routes: ['orgs.push.get', 'orgs.push.set', 'orgs.pushMessages.answer'] },
+    enforcedIn: 'notifications/push/handlers.ts (the routes of a person), notifications/push/queue.ts (whether a message is made) and notifications/push/sender.ts (again before it is sent), per organisation',
+  },
+  {
     key: 'specs.enabled',
     description: 'The Specs product: every Specs route and the Specs area of the web app.',
     owner: OWNER,

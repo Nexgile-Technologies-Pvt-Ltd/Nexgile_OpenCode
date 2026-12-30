@@ -163,6 +163,8 @@ export interface FixtureSetup {
   mixed?: FixtureRequest
   /** What a member of B gets (default 404). */
   expect?: number
+  /** What somebody of no organisation gets, where that is another answer: a route about the caller's own data that one of their organisations has to have. */
+  expectOfNoOrg?: number
   /**
    * A `session` redirect route with `signedOut` (bind-routes.ts, WEB-16's source callback): what the signed-out pass
    * gets instead of 401, a redirect to a page that says the person is signed out.
@@ -3754,6 +3756,16 @@ async function aNotification(ctx: TwoOrgContext): Promise<string> {
   return rows[0]!.id as string
 }
 
+/** A device of A's owner that takes messages (EVR-1). */
+async function aPushDevice(ctx: TwoOrgContext): Promise<string> {
+  const id = Bun.randomUUIDv7()
+  const { kid } = await ctx.world.deps.push.keys.current()
+  await ctx.world.t.admin`
+    insert into push_devices (id, user_id, kid, endpoint_hash, sealed, service, kind, system, browser)
+    values (${id}, ${ctx.members.A.owner.userId}, ${kid}, ${new Uint8Array(crypto.getRandomValues(new Uint8Array(32)))}, ${new Uint8Array(64)}, 'test', 'phone', 'android', 'chrome')`
+  return id
+}
+
 /** A fixture of a route that names A's object in its path. */
 function objectFixture(make: (objectId: string, orgId: string) => { params: Record<string, string>; query?: Record<string, string>; body?: unknown }): IsolationFixture {
   return {
@@ -6671,6 +6683,35 @@ export const ISOLATION_FIXTURES: Record<RouteId, IsolationFixture> = {
   },
   // WEB-15: resetting A's switches as B's member is 404, as the PUT is.
   'me.notificationPreferences.reset': { setup: async (ctx) => ({ input: { query: { orgId: A(ctx) } }, ids: [] }) },
+
+  // EVR-1. A person's devices are their own: B's members get 200 with none of A's owner, and 404 for the id of theirs. The switch is one of
+  // organisations: whoever is in none changes no settings and tries no device (403 `feature_disabled`).
+  'me.push.get': { setup: async (ctx) => ({ input: {}, ids: [await aPushDevice(ctx)], expect: 200 }) },
+  'me.push.settings.set': { setup: async (ctx) => ({ input: { body: { quiet: false, quietFrom: 1140, quietTo: 450, quietWeekend: false, timeZone: 'UTC', shows: 'waits' } }, ids: [await aPushDevice(ctx)], expect: 200, expectOfNoOrg: 403 }) },
+  'me.push.devices.add': { exempt: 'takes no id: it makes a device of the caller, and in a browser that was somebody else\'s it is the caller\'s from then on (notifications/push/__tests__/devices.integration.ts)' },
+  'me.push.devices.end': {
+    setup: async (ctx) => {
+      const id = await aPushDevice(ctx)
+      return { input: { params: { deviceId: id } }, ids: [id] }
+    },
+  },
+  'me.push.devices.try': {
+    setup: async (ctx) => {
+      const id = await aPushDevice(ctx)
+      return { input: { params: { deviceId: id } }, ids: [id], expectOfNoOrg: 403 }
+    },
+  },
+  'push.arrived': { exempt: 'public: only the token of a message, signed for one device, says anything, and the answer says nothing (notifications/push/__tests__/devices.integration.ts)' },
+  'orgs.push.get': { setup: async (ctx) => ({ input: { params: { orgId: A(ctx) } }, ids: [] }) },
+  'orgs.push.set': { setup: async (ctx) => ({ input: { params: { orgId: A(ctx) }, body: { shows: 'waits' } }, ids: [] }) },
+  // A message of A's owner by B's members: 404, also under B's organisation with A's message.
+  'orgs.pushMessages.answer': {
+    setup: async (ctx) => {
+      const id = Bun.randomUUIDv7()
+      await ctx.world.t.admin`insert into push_messages (org_id, id, user_id, type, kind, group_key, payload, status, send_after, wait_id, answers) values (${A(ctx)}, ${id}, ${ctx.members.A.owner.userId}, 'thread.needs_you', 'waits', ${`wait:${id}`}, ${{ workspaceId: id, threadId: 't-1' }}::jsonb, 'sent', now(), 'w', 2)`
+      return { input: { params: { orgId: A(ctx), messageId: id }, body: { answer: 0 } }, ids: [id], mixed: { params: { orgId: B(ctx), messageId: id }, body: { answer: 0 } } }
+    },
+  },
 
   // PLT-17. A's object by B's members: 404 (also under B's organisation with A's object id).
   'objects.complete': objectFixture((objectId, orgId) => ({ params: { orgId, objectId } })),

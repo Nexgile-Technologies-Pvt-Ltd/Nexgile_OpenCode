@@ -177,6 +177,11 @@ The rules each route declares (PLT-13; the binder refuses a route without one). 
 | `me.oauthGrants.revoke` (DELETE /api/v1/me/oauth-grants/:grantId) | person | 30 | 1 min | 429 `rate_limited` with `Retry-After` | HND-06 |
 | `me.objects.downloadUrl` (GET /api/v1/me/objects/:objectId/download-url) | person | 60 | 1 min | 429 `rate_limited` with `Retry-After` | PLT-17 |
 | `me.personalSpace.create` (POST /api/v1/me/personal-space) | person | 60 | 1 min | 429 `rate_limited` with `Retry-After` | PLT-04 |
+| `me.push.devices.add` (POST /api/v1/me/push/devices) | person | 30 | 1 hour | 429 `rate_limited` with `Retry-After` | EVR-1 |
+| `me.push.devices.end` (DELETE /api/v1/me/push/devices/:deviceId) | person | 60 | 1 min | 429 `rate_limited` with `Retry-After` | EVR-1 |
+| `me.push.devices.try` (POST /api/v1/me/push/devices/:deviceId/try) | person | 10 | 10 min | 429 `rate_limited` with `Retry-After` | EVR-1 |
+| `me.push.get` (GET /api/v1/me/push) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | EVR-1 |
+| `me.push.settings.set` (PUT /api/v1/me/push/settings) | person | 60 | 1 min | 429 `rate_limited` with `Retry-After` | EVR-1 |
 | `me.sessions.list` (GET /api/v1/me/sessions) | person | 300 | 1 min | 429 `rate_limited` with `Retry-After` | PLT-03 |
 | `me.sessions.revoke` (DELETE /api/v1/me/sessions/:sessionId) | person | 30 | 1 min | 429 `rate_limited` with `Retry-After` | PLT-03 |
 | `me.sessions.revokeOthers` (POST /api/v1/me/sessions/revoke-others) | person | 30 | 1 min | 429 `rate_limited` with `Retry-After` | PLT-03 |
@@ -245,6 +250,9 @@ The rules each route declares (PLT-13; the binder refuses a route without one). 
 | `orgs.members.update` (PATCH /api/v1/orgs/:orgId/members/:userId) | person | 60 | 1 min | 429 `rate_limited` with `Retry-After` | PLT-04 |
 | `orgs.personalData.get` (GET /api/v1/orgs/:orgId/settings/personal-data) | person | 300 | 1 min | 429 `rate_limited` with `Retry-After` | DSI-6 |
 | `orgs.personalData.set` (PUT /api/v1/orgs/:orgId/settings/personal-data) | person | 60 | 1 min | 429 `rate_limited` with `Retry-After` | DSI-6 |
+| `orgs.push.get` (GET /api/v1/orgs/:orgId/settings/push) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | EVR-1 |
+| `orgs.push.set` (PUT /api/v1/orgs/:orgId/settings/push) | person | 60 | 1 min | 429 `rate_limited` with `Retry-After` | EVR-1 |
+| `orgs.pushMessages.answer` (POST /api/v1/orgs/:orgId/push-messages/:messageId/answer) | person | 60 | 1 min | 429 `rate_limited` with `Retry-After` | EVR-1 |
 | `orgs.realTestData.get` (GET /api/v1/orgs/:orgId/settings/real-test-data) | person | 300 | 1 min | 429 `rate_limited` with `Retry-After` | OLD-8 |
 | `orgs.realTestData.set` (PUT /api/v1/orgs/:orgId/settings/real-test-data) | person | 60 | 1 min | 429 `rate_limited` with `Retry-After` | OLD-8 |
 | `orgs.refuseSecretFiles.get` (GET /api/v1/orgs/:orgId/settings/refuse-secret-files) | person | 300 | 1 min | 429 `rate_limited` with `Retry-After` | DRD-9 |
@@ -270,6 +278,7 @@ The rules each route declares (PLT-13; the binder refuses a route without one). 
 | `previews.end` (DELETE /api/v1/orgs/:orgId/workspaces/:workspaceId/previews/:previewId) | person | 60 | 1 min | 429 `rate_limited` with `Retry-After` | SHW-1 |
 | `previews.list` (GET /api/v1/orgs/:orgId/workspaces/:workspaceId/previews) | person | 300 | 1 min | 429 `rate_limited` with `Retry-After` | SHW-1 |
 | `previews.open` (POST /api/v1/me/previews/open) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | SHW-1 |
+| `push.arrived` (POST /api/v1/push/arrived) | IP address | 600 | 1 min | 429 `rate_limited` with `Retry-After` | EVR-1 |
 | `relay.answer` (POST /api/v1/relay/orders/:orderId/answer) | IP address | 12,000 | 1 min | 429 `rate_limited` with `Retry-After` | SRC-10 |
 | `relay.body` (GET /api/v1/relay/orders/:orderId/body) | IP address | 12,000 | 1 min | 429 `rate_limited` with `Retry-After` | RPO-9 |
 | `relay.end` (POST /api/v1/relay/orders/:orderId/end) | IP address | 12,000 | 1 min | 429 `rate_limited` with `Retry-After` | RPO-9 |
@@ -2390,12 +2399,14 @@ The load balancer or WAF in front of platform-api (OPS-02's `api-service` module
 | A request body of `legal.subprocessors.unsubscribe` | request | 4 KiB | — | 413 `payload_too_large` | OPS-14 |
 | A request body of `machines.pair` | request | 32 KiB | — | 413 `payload_too_large` | MCH-9 |
 | A request body of `mcp.post` | request | 2 MiB | — | 413 `payload_too_large` | HND-01 |
+| A request body of `me.push.devices.add` | request | 8 KiB | — | 413 `payload_too_large` | EVR-1 |
 | A request body of `notifications.unsubscribe` | request | 4 KiB | — | 413 `payload_too_large` | PLT-12 |
 | A request body of `notifications.unsubscribe.describe` | request | 4 KiB | — | 413 `payload_too_large` | PLT-12 |
 | A request body of `oauth.register` | request | 16 KiB | — | 413 `payload_too_large` | HND-06 |
 | A request body of `oauth.revoke` | request | 8 KiB | — | 413 `payload_too_large` | HND-06 |
 | A request body of `oauth.token` | request | 8 KiB | — | 413 `payload_too_large` | HND-06 |
 | A request body of `objects.part` | request | 8 MiB | — | 413 `payload_too_large` | PLT-17 |
+| A request body of `push.arrived` | request | 1 KiB | — | 413 `payload_too_large` | EVR-1 |
 | A request body of `relay.answer` | request | 16 MiB | — | 413 `payload_too_large` | SRC-10 |
 | A request body of `relay.end` | request | 4 KiB | — | 413 `payload_too_large` | RPO-9 |
 | A request body of `relay.event` | request | 256 KiB | — | 413 `payload_too_large` | RPO-9 |

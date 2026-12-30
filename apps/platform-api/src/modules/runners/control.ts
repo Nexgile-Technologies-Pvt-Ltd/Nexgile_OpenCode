@@ -76,6 +76,7 @@ import { createRunnerDeliveries, type RunnerDeliveriesOptions } from './deliveri
 import { RunnerEventSinks, type RunnerEventSink } from './event-sinks.ts'
 import type { Notifier } from '../../notifications/notify.ts'
 import { NOTIFICATION_RUNNER_EVENT_TYPES, notificationRunnerSink } from '../../notifications/producers.ts'
+import { PUSH_RUNNER_EVENT_TYPES, pushRunnerSink, type PushQueue } from '../../notifications/push/queue.ts'
 import { USAGE_RUNNER_EVENT_TYPES } from '../usage/sinks.ts'
 import { createRunnerEventIntake } from './events.ts'
 import { featuresFor, heartbeatActive, heartbeatWorkspace, runnerBusyFrom, storeHeartbeat } from './heartbeat.ts'
@@ -173,6 +174,8 @@ export interface RunnerControlOptions {
   sinks?: RunnerEventSinks
   /** PLT-12: the thread notices become notifications of everyone with `workspace.connect`. */
   notifier?: Notifier
+  /** EVR-1: a thread that waits for nobody any more takes the message about it off people's phones. */
+  push?: Pick<PushQueue, 'over'>
   /** PLT-11's sink of `usage.ai_tokens` (with the default sinks). */
   usageSink?: RunnerEventSink
   /** CTL-1: whether the organisation has budgets in money, for the heartbeat answer. */
@@ -296,6 +299,7 @@ export function createRunnerControl(o: RunnerControlOptions): RunnerControl {
       // SHW-1: a chat was deleted whose app has an address
       .add(['session.deleted'], chatDeletedSink(o.auditSink, o.now))
   if (!o.sinks && o.notifier) sinks.add(NOTIFICATION_RUNNER_EVENT_TYPES, notificationRunnerSink(o.notifier))
+  if (!o.sinks && o.push) sinks.add(PUSH_RUNNER_EVENT_TYPES, pushRunnerSink(o.push))
   if (!o.sinks && o.usageSink) sinks.add(USAGE_RUNNER_EVENT_TYPES, o.usageSink)
   const takeEvents = createRunnerEventIntake({ db: o.db, sinks, metrics: o.metrics, now: o.now })
 

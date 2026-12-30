@@ -77,6 +77,8 @@ describe('SYSTEM_DB_USES.md', () => {
       'previews.sweep',
       'privacy.deletion',
       'privacy.retention',
+      'push.devices',
+      'push.keys',
       'relay',
       'retention.sweep',
       'runner.auth',

@@ -1569,6 +1569,18 @@ describe('unsubscribe and stream settings (PLT-12)', () => {
     expect(shown).toContain('"unsubscribe_signing":"configured"')
     expect(shown).not.toContain(key('z'))
   })
+
+  test('the made-up push service of the tests (EVR-1): an origin, in development and test only', () => {
+    expect(load(BASE).notifications.pushTestOrigin).toBeNull()
+    expect(load({ ...BASE, PLATFORM_PUSH_TEST_ORIGIN: 'http://127.0.0.1:4190' }).notifications.pushTestOrigin).toBe('http://127.0.0.1:4190')
+    expect(load({ ...BASE, PLATFORM_PUSH_TEST_ORIGIN: ' ' }).notifications.pushTestOrigin).toBeNull()
+    for (const wrong of ['127.0.0.1:4190', 'http://127.0.0.1:4190/push', 'file:///etc', 'http://user@127.0.0.1']) {
+      expect(problems({ PLATFORM_PUSH_TEST_ORIGIN: wrong }).join('\n')).toContain('PLATFORM_PUSH_TEST_ORIGIN: must be an origin')
+    }
+    for (const env of ['staging', 'production']) {
+      expect(problems({ ...prod, NEXGILE_ENV: env, PLATFORM_PUSH_TEST_ORIGIN: 'https://push.example.com' }).join('\n')).toContain(`PLATFORM_PUSH_TEST_ORIGIN: refused in ${env}`)
+    }
+  })
 })
 
 describe('billing settings (PLT-16)', () => {

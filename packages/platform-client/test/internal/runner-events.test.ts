@@ -27,6 +27,7 @@ const SAMPLES: Record<keyof typeof RUNNER_EVENT_TYPES, Record<string, unknown>> 
   'thread.turn_finished': { toolCalls: 1, durationMs: 9_000 },
   'thread.coordinator_posted': {},
   'thread.reminder': { dueAt: '2026-11-30T08:00:00.000Z' },
+  'thread.wait_over': {},
   'thread.resume_limit': { resumes: 3, limit: 3 },
   'session.turn_finished': { model: 'deepseek-chat', toolCalls: 2, durationMs: 4_200 },
   'session.deleted': {},

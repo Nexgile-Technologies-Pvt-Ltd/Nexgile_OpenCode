@@ -97,6 +97,8 @@ export const ThreadTurnFinishedData = z.strictObject({ toolCalls: Count.optional
 /** A coordinator posted in the thread; what it wrote stays on the runner. */
 export const ThreadCoordinatorPostedData = z.strictObject({})
 export const ThreadReminderData = z.strictObject({ dueAt: iso.optional() })
+/** EVR-1: a thread waits for nobody any more: it was answered, went on, was resolved or is gone. The message about it on phones goes away. */
+export const ThreadWaitOverData = z.strictObject({})
 /** RUN-08: a thread hit its limit of automatic resumes and waits for a person. */
 export const ThreadResumeLimitData = z.strictObject({ resumes: Count, limit: Count })
 
@@ -336,6 +338,7 @@ export const RUNNER_EVENT_TYPES = {
   'thread.coordinator_posted': ThreadCoordinatorPostedData,
   'thread.reminder': ThreadReminderData,
   'thread.resume_limit': ThreadResumeLimitData,
+  'thread.wait_over': ThreadWaitOverData,
   'session.turn_finished': SessionTurnFinishedData,
   'session.deleted': SessionDeletedData,
   'task.finished': TaskFinishedData,

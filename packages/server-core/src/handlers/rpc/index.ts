@@ -24,6 +24,7 @@ export { getHealthCheck } from './server'
 import { registerSettingsHandlers } from './settings'
 import { registerProjectsHandlers } from './projects'
 import { registerThreadsHandlers, releaseThreadsClient } from './threads'
+import { registerThreadsWaitHandlers } from './threads-waits'
 import { registerThreadsWorkItemHandlers } from './threads-work-items'
 import { registerPagesHandlers } from './pages'
 import { registerArtifactsHandlers } from './artifacts'
@@ -84,6 +85,7 @@ export function registerCoreRpcHandlers(
   registerProjectsHandlers(server, deps)
   registerThreadsHandlers(server, deps)
   registerThreadsWorkItemHandlers(server, deps)
+  registerThreadsWaitHandlers(server, deps)
   registerPagesHandlers(server, deps)
   registerArtifactsHandlers(server, deps)
   registerPrWatchHandlers(server, deps)

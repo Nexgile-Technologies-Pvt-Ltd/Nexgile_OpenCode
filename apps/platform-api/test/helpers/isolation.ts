@@ -559,7 +559,7 @@ export async function guestPass(input: PassInput, guest: Person, give: () => Pro
     if (named.has(id) || !setupOfExists(input.fixtures[id])) continue
     const s = (await setupOf(input.fixtures[id], input.ctx)) as FixtureSetup
     await give()
-    problems.push(...(await check(input, 'guest of A', guest, route, s.input, s.expect ?? 404, await standingOf(input.ctx, s))))
+    problems.push(...(await check(input, 'guest of A', guest, route, s.input, s.expectOfNoOrg ?? s.expect ?? 404, await standingOf(input.ctx, s))))
     calls++
   }
   return { problems, calls }

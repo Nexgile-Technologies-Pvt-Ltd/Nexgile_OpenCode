@@ -1422,6 +1422,9 @@ export const RPC_CHANNELS = {
     KEEP_ATTEMPT: 'threads:keepAttempt',
     /** HND-02: a thread for a work item (Run in cloud from platform-api's handoff service; HND-03 on the desktop). */
     START_WORK_ITEM_THREAD: 'threads:startWorkItemThread',
+    /** EVR-1: what a thread waits for now, and one of the answers it suggests (from a message on a phone, by platform-api's push service). */
+    GET_WAIT: 'threads:getWait',
+    ANSWER_WAIT: 'threads:answerWait',
   },
   pages: {
     GET: 'pages:get',

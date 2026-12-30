@@ -3,7 +3,8 @@
 The control plane tells people about things that happen in their organisations: an invitation, a new member, an
 agent that needs them, a workspace that failed. Every notification has a **type** from one catalogue, goes to people
 the type allows, and reaches them **in the app** (the bell in the web app), **by email**, or both, as each person
-chooses (PLT-12, #488).
+chooses (PLT-12, #488). Some types also come as a message **on phones and computers** while the web app is closed (EVR-1,
+[on-the-phone.md](on-the-phone.md)).
 
 The code is in `apps/platform-api/src/notifications/`:
 
@@ -23,6 +24,7 @@ The code is in `apps/platform-api/src/notifications/`:
 | `jobs.ts` | The `email.send` and `notifications.retention` jobs. |
 | `metrics.ts` | The notification and email metrics. |
 | `unsubscribe-token.ts`, `unsubscribe.ts` | One-click unsubscribe: the signed tokens and the two public routes. |
+| `push/` | Messages on phones and computers ([on-the-phone.md](on-the-phone.md#how-it-works)). |
 | `stream.ts` | The live stream: one listener per instance, fanned out to each person's streams. |
 
 ## Types and defaults
@@ -101,7 +103,8 @@ bun apps/platform-api/scripts/notification-types.ts
 1. Add it to `NOTIFICATION_TYPES` with its payload schema, `category`, `owner` (the issue that sends it) and
    `defaults`. Use `resource` when the people to tell are those who may do an action on a resource (PLT-04's
    catalogue of actions), `batch` when a burst of them should become one email, `mandatory` only for an email a person
-   must get (security, an invitation).
+   must get (security, an invitation), and `push` when it should also come on phones and computers: `waits` only when somebody has
+   to do something, because it is the kind that is on for everybody and may ring at once.
 2. Add `web.notifications.types.<type>.title` to en.json and run `bun run sort-locales`.
 3. Regenerate `NOTIFICATION_TYPES_PUBLIC` (above).
 4. Call `notify()` in the transaction of the event (below).
@@ -147,7 +150,7 @@ Tests use `recordingNotifier()` from `notify.ts`, which records what was sent in
 
 ## Preferences
 
-Each person has a switch per type and channel (`in_app`, `email`), for every organisation at once or for one
+Each person has a switch per type and channel (`in_app`, `email`, and `push` for the types with a kind of message on phones), for every organisation at once or for one
 organisation. For a notification in organisation O, the switch that counts is, in order:
 
 1. the person's switch for O;
@@ -209,6 +212,7 @@ with the first thing and `more`, the number of the others.
 | `notification_preferences` | The switches. |
 | `email_outbox` | Emails to send and sent, one per address and template: status, attempts, the last error, the provider's message id; insert and read only for the app role (the `email.send` job updates them). |
 | `email_suppressions` | Addresses that must not get email (a hard bounce, a complaint). Global: the app role has no access. |
+| `push_…` | Five tables of the messages on phones and computers ([on-the-phone.md](on-the-phone.md#what-is-kept)). |
 
 ## Email
 

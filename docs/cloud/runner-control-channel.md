@@ -519,6 +519,11 @@ outside the app. It receives no pushes: such a thread reports back through the r
 its question or its last report (secrets masked, 8 KiB at most), its pull request and what it cost
 ([threads-from-outside.md](threads-from-outside.md)).
 
+EVR-1's `push` service (`sub: platform:push`) calls `threads:getWait` and `threads:answerWait`: what a thread waits for,
+asked when the message to a person's phone is sent (the platform keeps no word of it), and one of the answers that the
+question suggests, by its place, acting for the person who pressed it. It receives no pushes; that a thread does not wait
+any more comes as the runner event `thread.wait_over` ([on-the-phone.md](on-the-phone.md)).
+
 Each call:
 
 1. is refused before any network call (`RunnerCallError` `refused`) when the service is not a key of

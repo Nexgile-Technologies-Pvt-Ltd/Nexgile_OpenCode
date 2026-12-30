@@ -6,7 +6,7 @@ import { afterAll, beforeAll, describe, expect, it } from 'bun:test'
 import { runnerEventRejection, THREAD_NOTICE_EVENT_TYPES } from '@nexgile/platform-client/internal'
 import type { RunnerEventEntry } from '../events-outbox.ts'
 import { setLogWriters } from '../log.ts'
-import { notificationEvent, threadNotifier, type ThreadNotification } from '../notifications.ts'
+import { notificationEvent, threadNotifier, threadWaitOverNotifier, type ThreadNotification } from '../notifications.ts'
 
 const lines: string[] = []
 let restore = () => {}
@@ -79,5 +79,22 @@ describe('RUN-08 thread notifications', () => {
     notify(notice())
     expect(sent).toHaveLength(1)
     expect(sent[0]!.type).toBe('thread.needs_you')
+  })
+})
+
+describe('EVR-1: a thread that waits on nobody any more', () => {
+  it('is one event with the thread and its project, and no word of what was asked', () => {
+    const sent: RunnerEventEntry[][] = []
+    const over = threadWaitOverNotifier((events) => sent.push([...events] as RunnerEventEntry[]), () => Date.parse('2026-12-30T09:41:00.000Z'))
+    over({ projectSlug: 'shop', threadId: 'th-1' })
+    over({ projectSlug: '../other', threadId: 'x'.repeat(300) })
+    expect(sent).toHaveLength(2)
+    expect(sent[0]).toEqual([{ id: expect.any(String), type: 'thread.wait_over', at: '2026-12-30T09:41:00.000Z', threadId: 'th-1', projectSlug: 'shop', data: {} }] as never)
+    expect(runnerEventRejection(sent[0]![0]!)).toBeNull()
+    // a slug that no address takes is left out, and a long id is cut, so that the platform takes the event
+    expect(sent[1]![0]).toMatchObject({ threadId: 'x'.repeat(200) })
+    expect('projectSlug' in sent[1]![0]!).toBe(false)
+    expect(runnerEventRejection(sent[1]![0]!)).toBeNull()
+    expect(sent[0]![0]!.id).not.toBe(sent[1]![0]!.id)
   })
 })

@@ -96,6 +96,7 @@ import { usePersonalDataSwitch } from '../knowledge/personal-data/policy.ts'
 import { createObjectsService, type ObjectsService } from '../modules/storage/objects-service.ts'
 import { createDeletionHooks, type DeletionHooks } from '../modules/storage/deletion.ts'
 import { createNotifier, type Notifier } from '../notifications/notify.ts'
+import { createPushServices, type PushServices } from '../notifications/push/index.ts'
 import { createEmailProvider, type EmailProvider } from '../notifications/email/provider.ts'
 import { createNotificationMetrics, type NotificationMetrics } from '../notifications/metrics.ts'
 import { Inbox } from '../notifications/inbox.ts'
@@ -209,6 +210,8 @@ export interface AppDeps {
   flags: FlagService
   /** Notifications (PLT-12): what every product calls, in the transaction of its event. */
   notifier: Notifier
+  /** EVR-1: messages on phones and computers while the app is closed. */
+  push: PushServices
   /** Where the `email.send` job hands each email (PLT-12; `PLATFORM_EMAIL_PROVIDER`). */
   emailProvider: EmailProvider
   /** Notification and email metrics (PLT-12 step 16). */
@@ -342,8 +345,9 @@ export function createDeps(config: PlatformConfig, logger: Logger, overrides: Pa
     })
   // PLT-12: every product notifies through this, in the transaction of its event.
   const notificationMetrics = overrides.notificationMetrics ?? createNotificationMetrics(metrics.registry)
+  const push = overrides.push ?? createPushServices({ config, db, keys: keys.provider, authorizer, flags, logger, registry: metrics.registry, now })
   const notifier =
-    overrides.notifier ?? createNotifier({ authorizer, encryptForOrg: (tx, c, plaintext) => keys.encryptForOrg(tx, c, plaintext), now, created: notificationMetrics.created })
+    overrides.notifier ?? createNotifier({ authorizer, encryptForOrg: (tx, c, plaintext) => keys.encryptForOrg(tx, c, plaintext), now, created: notificationMetrics.created, push: push.queue })
   const rateLimitStore = scaledRateLimitStore(overrides.rateLimitStore ?? new MemoryRateLimitStore(), config.rateLimitFactor ?? 1)
   // PLT-14: bearer tokens on `session_or_token` routes, in front of whatever authenticates sessions (PLT-03).
   const apiTokenDeps = {
@@ -581,16 +585,17 @@ export function createDeps(config: PlatformConfig, logger: Logger, overrides: Pa
     identityProvider: overrides.identityProvider !== undefined ? overrides.identityProvider : identityProviderFor(config.identity, { now: overrides.now ?? Date.now }),
     authorizer,
     notifier,
+    push,
     emailProvider: overrides.emailProvider ?? createEmailProvider(config.email, logger),
     notificationMetrics,
     notificationStreams:
-      overrides.notificationStreams ?? new NotificationStreams({ db, inbox: new Inbox(db), log: logger, metrics: notificationMetrics, max: config.notifications.sseMax }),
+      overrides.notificationStreams ?? new NotificationStreams({ db, inbox: new Inbox(db, push.queue), log: logger, metrics: notificationMetrics, max: config.notifications.sseMax }),
     keys,
     git,
     personGit,
     // A process with the worker role also reconciles the workspaces its API changes, right away.
     runners,
-    runnerControl: overrides.runnerControl ?? createRunnerControl({ config, db, logger, metrics, auditSink, systems: () => relays.systems, providerOf: (ws) => runners.providerOf(ws), keys, git: () => git, gitTokens: () => gitTokens, now, notifier, usageSink: usage.runnerEventSink, budgets: usage.budgets, hostedModel: hostedModelGate({ config, flags }), importsEnabled: (orgId, kind) => flags.isEnabled(kind === 'database' ? 'specs.code_imports' : 'specs.code_uploads', { orgId }) }),
+    runnerControl: overrides.runnerControl ?? createRunnerControl({ config, db, logger, metrics, auditSink, systems: () => relays.systems, providerOf: (ws) => runners.providerOf(ws), keys, git: () => git, gitTokens: () => gitTokens, now, notifier, push: push.queue, usageSink: usage.runnerEventSink, budgets: usage.budgets, hostedModel: hostedModelGate({ config, flags }), importsEnabled: (orgId, kind) => flags.isEnabled(kind === 'database' ? 'specs.code_imports' : 'specs.code_uploads', { orgId }) }),
     runnerCalls: withBudgets(
       overrides.runnerCalls ??
         createRunnerCalls({ runners, sign: (payload, opts) => keys.signWithPlatformKey(payload, opts), issuer: config.publicUrl, tlsCaFile: config.runners.tlsCaFile, dialProxy: config.runners.dialProxy, logger, metrics, now }),

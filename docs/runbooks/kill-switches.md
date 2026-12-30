@@ -348,6 +348,24 @@ Not a kill switch: the rollout of systems in a customer's network for the comman
 - **What keeps working**: documents, Git servers and Jira through the same relay, and everything that a workspace reaches on the public internet.
 - **Back on**: `--allow-org <slug>` again. What was opened for whom is as it was, and so is the record of who used what.
 
+### cloud.push
+
+Not a kill switch: the rollout of messages on phones and computers while the web app is closed (EVR-1, [the guide](../cloud/on-the-phone.md)), off by
+default. A device belongs to a person, so for a person it is on as soon as it is on for one of their organisations; only the messages of those
+organisations are sent.
+
+- **To offer it**: to one organisation, `bun run admin flags set cloud.push --allow-org <slug> …`. Nothing else has to be set up: the platform makes its
+  own key at the first use. The server must reach the push services of the browsers over HTTPS ([the list](../cloud/on-the-phone.md#what-the-server-calls)).
+- **When to take it away**: people get messages that they should not, or too many; the push services refuse most of them
+  (`push_sends_total{result="refused"}`); or the jobs `push.*` hold up others.
+- **What people see**: the page of the notifications has no column for phones and computers any more, and the browser takes the service worker away at
+  the next visit. What waited to be sent is dropped. A message that is on a phone already stays there; an answer in it answers 403 `feature_disabled`,
+  and the phone says to open the app.
+- **What keeps working**: notifications in the app and by email, and ending a device.
+- **Back on**: `--allow-org <slug>` again. The devices are still there; people who did not open the app meanwhile get messages at once.
+- **A key that leaked** is another thing: `cd apps/platform-api && bun scripts/keys.ts rotate-push --leaked` ends every device, and people allow messages
+  again the next time they open the app.
+
 ### specs.enabled
 
 - **When**: the Specs product is broken in a way that damages data, or under attack.

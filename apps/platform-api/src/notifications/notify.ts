@@ -13,6 +13,7 @@
  *   a sensitive type's email data is encrypted with the organisation's key (PLT-09, AAD `email-outbox:<id>`);
  * - `pg_notify('notifications', '<userId>:<notificationId>')` in the same transaction: PostgreSQL delivers it only
  *   on commit, with ids only (the live stream of M3 re-reads the row);
+ * - a message for the person's phone or computer when they have a device and want this kind there (EVR-1, push/queue.ts);
  * - `dedupeKey` is unique per recipient: a retried producer notifies nobody twice, unless it says that the message `renews` the one before.
  */
 import { forNobody, type OrgTx } from '@nexgile/db'
@@ -23,6 +24,7 @@ import { packEncrypted, type EncryptForOrg } from './email-data.ts'
 import { guestReceives } from './guests.ts'
 import { partReceivers } from './parts.ts'
 import { channelEnabled, preferencesFor, uuidArray } from './preferences.ts'
+import type { PushQueue } from './push/queue.ts'
 
 export const NOTIFICATIONS_CHANNEL = 'notifications'
 /** In place of a notification's id: the person read or archived some, so the count that their streams told is old. */
@@ -68,6 +70,8 @@ export interface NotifierOptions {
   /** PLT-09's `keys.encryptForOrg`, for sensitive email data. */
   encryptForOrg: EncryptForOrg
   now?: () => number
+  /** EVR-1: messages on phones and computers; without it there are none. */
+  push?: Pick<PushQueue, 'add' | 'read'>
   /** `notifications_created_total{type}` (M3). */
   created?: Counter
 }
@@ -148,6 +152,8 @@ export function createNotifier(options: NotifierOptions): Notifier {
     const byId = new Map(people.map((p) => [p.id, p]))
     const actorName = input.actorId ? await displayName(tx, input.actorId) : null
     const resource = spec.resource ? spec.resource.of(payload as never, tx.orgId) : null
+    const onDevices: Array<{ userId: string; notificationId: string | null }> = []
+    const said: string[] = []
 
     for (const userId of candidates) {
       const person = byId.get(userId)
@@ -156,8 +162,9 @@ export function createNotifier(options: NotifierOptions): Notifier {
       if (channelEnabled(input.type, 'in_app', tx.orgId, prefs.filter((p) => p.userId === userId))) {
         const id = Bun.randomUUIDv7()
         if (input.dedupeKey && (typeof input.renews === 'function' ? await renewsOne(tx, userId, input.dedupeKey, input.renews) : input.renews)) {
-          await tx.named('notifications.renew')`
-            update notifications set dedupe_key = null, read_at = coalesce(read_at, ${at}), archived_at = coalesce(archived_at, ${at}) where org_id = ${tx.orgId} and user_id = ${userId} and dedupe_key = ${input.dedupeKey}`
+          const before = await tx.named('notifications.renew')<{ id: string }>`
+            update notifications set dedupe_key = null, read_at = coalesce(read_at, ${at}), archived_at = coalesce(archived_at, ${at}) where org_id = ${tx.orgId} and user_id = ${userId} and dedupe_key = ${input.dedupeKey} returning id`
+          said.push(...before.map((b) => b.id))
         }
         const inserted = await tx.named('notifications.insert')`
           insert into notifications (id, org_id, user_id, type, payload, resource_type, resource_id, actor_id, actor_name, dedupe_key, created_at)
@@ -169,10 +176,11 @@ export function createNotifier(options: NotifierOptions): Notifier {
         result.created++
         if (input.outdates) {
           const { types, field, value } = input.outdates
-          await tx.named('notifications.outdate')`
+          const before = await tx.named('notifications.outdate')<{ id: string }>`
             update notifications set read_at = ${at}, archived_at = ${at}
             where org_id = ${tx.orgId} and user_id = ${userId} and id <> ${id} and archived_at is null and read_at is null
-              and created_at > ${new Date(at.getTime() - OUTDATES_BACK_MS)} and type = any(${`{${types.join(',')}}`}::text[]) and payload->>${field}::text = ${value}`
+              and created_at > ${new Date(at.getTime() - OUTDATES_BACK_MS)} and type = any(${`{${types.join(',')}}`}::text[]) and payload->>${field}::text = ${value} returning id`
+          said.push(...before.map((b) => b.id))
         }
         options.created?.inc({ type: input.type })
         await tx.named('notifications.pg_notify')`select pg_notify(${NOTIFICATIONS_CHANNEL}, ${`${userId}:${id}`})`
@@ -184,6 +192,11 @@ export function createNotifier(options: NotifierOptions): Notifier {
           result.queuedEmails++
         }
       }
+      if (options.push && channelEnabled(input.type, 'push', tx.orgId, prefs.filter((p) => p.userId === userId))) onDevices.push({ userId, notificationId: notificationIds[0] ?? null })
+    }
+    if (options.push) {
+      await options.push.read(tx, said)
+      await options.push.add(tx, { type: input.type, payload, at, dedupeKey: input.dedupeKey, people: onDevices })
     }
     return result
   }

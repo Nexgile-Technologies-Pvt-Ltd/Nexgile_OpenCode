@@ -261,6 +261,20 @@ describe('work item thread channel (HND-02)', () => {
   })
 })
 
+describe('the wait of a thread (EVR-1)', () => {
+  // platform-api's push service asks and answers it for a message on a phone; no page of the app calls either
+  const channels = [RPC_CHANNELS.threads.GET_WAIT, RPC_CHANNELS.threads.ANSWER_WAIT]
+
+  test('two channels, on the runner, for services of the platform only', () => {
+    expect(channels).toEqual(['threads:getWait', 'threads:answerWait'])
+    for (const channel of channels) {
+      expect(isRemoteEligible(channel)).toBe(true)
+      expect(isLocalOnly(channel)).toBe(false)
+      expect(CLOUD_CHANNELS[channel]).toMatchObject({ host: 'runner', status: 'available', callers: 'platform', kind: 'invoke' })
+    }
+  })
+})
+
 describe('Nexgile Cloud channels on the desktop (HND-03)', () => {
   // The desktop's own cloud sign-in and work items: its browser, loopback callback and credential store
   const groups = ['cloudSpecs', 'cloudAccount', 'workItems'] as const
