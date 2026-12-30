@@ -30,6 +30,7 @@ loses an old package (`src/files/__tests__`). Add packages, and do not change ol
 | `v1/complaints` | An agent that writes to a customer: a person looks at each answer before it is sent |
 | `v1/knowledge` | Knowledge bases of the area: a search that decides by their approved rules, and one that explains with the rights of a person |
 | `v1/waiting-orders` | Questions over the facts of a knowledge base: which orders wait because of a part, over two documents |
+| `v1/turnover` | An agent that puts [charts, tables and texts beside the chat](../../../docs/agents/sheets.md), and changes them when somebody asks for it |
 | `v1/everything` | Every field of the format at least once. Its content makes no sense as a process |
 
 `test-reports` holds reports about a release (EVL-3), for pages and tests that need one. `*.json` is the file `.release/test-report.json` of a

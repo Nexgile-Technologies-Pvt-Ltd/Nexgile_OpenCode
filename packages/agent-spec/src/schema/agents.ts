@@ -192,6 +192,10 @@ export type WriteFiles = z.infer<typeof WriteFilesSchema>
 /** What the model of a chat can be told of the person who writes. */
 export const CHAT_KNOWS = ['name', 'email'] as const
 
+/** What an agent can put beside a chat (docs/agents/sheets.md). */
+export const SHEET_KINDS = ['page', 'chart', 'table', 'document', 'diagram', 'picture', 'code'] as const
+export type SheetKind = (typeof SHEET_KINDS)[number]
+
 /**
  * People talk with this agent. Each message of a person is one step of the agent, with the tools, the policies, the limits and the approvals
  * that it has in a workflow too. It answers in words there, so `output` counts only in a workflow, and nobody gives it an `input`.
@@ -228,6 +232,13 @@ export const ChatSchema = z.strictObject({
     .max(PACKAGE_LIMITS.chatExamples)
     .superRefine(noneTwice)
     .describe('Questions with which people can begin, such as "How do I send a chair back?". The page for employees offers them beside the name of the agent, and the person can change one before it is sent.')
+    .optional(),
+  sheets: z
+    .array(z.enum(SHEET_KINDS))
+    .min(1)
+    .max(SHEET_KINDS.length)
+    .superRefine(noneTwice)
+    .describe('What the agent may put beside the chat, with versions: [chart, table, document]. "page" is a page without scripts, "diagram" one drawn from a text, "code" a text of code. A program takes the numbers of a chart and of a table from what the agent has read. Without it, the agent answers in words.')
     .optional(),
 })
 export type Chat = z.infer<typeof ChatSchema>

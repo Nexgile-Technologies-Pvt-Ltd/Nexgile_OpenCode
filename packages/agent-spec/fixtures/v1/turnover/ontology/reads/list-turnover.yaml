@@ -1,0 +1,25 @@
+id: list-turnover
+title: List the turnover
+object: turnover
+connection: ledgerly
+call: { method: GET, path: /turnover, query: { from: "${input.first}", to: "${input.last}" } }
+input:
+  type: object
+  properties:
+    first: { type: string, title: The first month, minLength: 7, maxLength: 7 }
+    last: { type: string, title: The last month, minLength: 7, maxLength: 7 }
+  required: [first, last]
+output:
+  type: array
+  maxItems: 5000
+  items:
+    type: object
+    properties:
+      month: { type: string }
+      product: { type: string }
+      amount: { type: string, format: decimal, currency: EUR }
+    required: [month, product, amount]
+state: approved
+source: { kind: service, ref: ledgerly, place: "GET /turnover" }
+owner: role:finance-head
+valid: { from: 2026-01-01, until: null }

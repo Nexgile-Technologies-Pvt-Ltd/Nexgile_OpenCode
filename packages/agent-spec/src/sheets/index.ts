@@ -1,0 +1,11 @@
+/**
+ * What an agent puts beside a chat (docs/agents/sheets.md): what a sheet holds, how its numbers are taken from what was read, how a table is filtered, and how a
+ * chart is drawn. Pure, so the Runtime, the Console and Studio show and count the same.
+ */
+export * from './contents.ts'
+export { type ColumnOrder, compareCells, type DataOrder, fieldsOf, isOfTime, listsIn, type Period, PERIODS, takeData, type Taken, together, typedData, type TypedTable } from './data.ts'
+export { type ColumnSummary, isFiltered, type SheetView, SheetViewSchema, summaryOf, typedAmount, viewOf } from './view.ts'
+export { type ChartLine, type ChartWords, drawChart, type Drawing, type Drawn, type DrawOptions, linesOfChart, type Mark, type Paint, ticksOf } from './chart.ts'
+export { colourOf, COLOURS, escaped, pictureOf, type PictureOptions } from './svg.ts'
+export { type Differences, differencesOf, isSame, type LineOfTable, type TableDifference, type TextPart } from './differences.ts'
+export { pageOfDocument, wholePage } from './html.ts'

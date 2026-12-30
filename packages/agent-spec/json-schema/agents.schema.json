@@ -483,6 +483,24 @@
                 "maxLength": 200
               },
               "description": "Questions with which people can begin, such as \"How do I send a chair back?\". The page for employees offers them beside the name of the agent, and the person can change one before it is sent."
+            },
+            "sheets": {
+              "minItems": 1,
+              "maxItems": 7,
+              "type": "array",
+              "items": {
+                "type": "string",
+                "enum": [
+                  "page",
+                  "chart",
+                  "table",
+                  "document",
+                  "diagram",
+                  "picture",
+                  "code"
+                ]
+              },
+              "description": "What the agent may put beside the chat, with versions: [chart, table, document]. \"page\" is a page without scripts, \"diagram\" one drawn from a text, \"code\" a text of code. A program takes the numbers of a chart and of a table from what the agent has read. Without it, the agent answers in words."
             }
           },
           "required": [

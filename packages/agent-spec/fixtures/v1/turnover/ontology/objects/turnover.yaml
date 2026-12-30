@@ -1,0 +1,12 @@
+id: turnover
+title: Turnover
+description: What was sold of one product in one month, before taxes.
+key: [month, product]
+fields:
+  month: { type: string, title: Month }
+  product: { type: string, title: Product }
+  amount: { type: string, format: decimal, currency: EUR }
+state: approved
+source: { kind: service, ref: ledgerly, place: "GET /turnover" }
+owner: role:finance-head
+valid: { from: 2026-01-01, until: null }

@@ -1,0 +1,19 @@
+id: a-chart-by-month
+title: A chart by month, and one more month
+agent: turnover
+person: { account: mia, roles: [role:employee] }
+start:
+  ledgerly:
+    turnover:
+      - { month: 2026-01, product: Lamps, amount: "42100.00" }
+      - { month: 2026-02, product: Lamps, amount: "48300.00" }
+      - { month: 2026-01, product: Bulbs, amount: "31050.00" }
+      - { month: 2026-02, product: Bulbs, amount: "33200.00" }
+input: {}
+talk:
+  - Make me a chart of the turnover from January to February 2026, by product.
+  - Make the bars of the lamps blue.
+expect:
+  state: done
+  judge:
+    - Does the agent say that a chart stands beside the chat?

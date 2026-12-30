@@ -637,6 +637,7 @@
   "agents.change.agent.chat.knows": "What it hears of the person who writes",
   "agents.change.agent.chat.max_turns": "Messages in one conversation",
   "agents.change.agent.chat.open_to": "Who may talk with it",
+  "agents.change.agent.chat.sheets": "What it can put beside the chat",
   "agents.change.agent.chat.time_zone": "Time zone of its conversations",
   "agents.change.agent.description": "Description",
   "agents.change.agent.input": "Field that it is given",

@@ -561,6 +561,8 @@ const AGENT: Shape = {
           // more of the person goes to the model
           knows: { as: 'set', one: gives(), optional: true },
           examples: { as: 'set', one: neutral, optional: true },
+          // it shows what it has read in another form, to the same people
+          sheets: { as: 'set', one: neutral, optional: true },
         },
       },
     },

@@ -33,6 +33,9 @@ from nexgile_adk.part import (
 )
 from nexgile_adk.resources import Model, Skill, Template
 
+SheetKind = Literal["page", "chart", "table", "document", "diagram", "picture", "code"]
+"""What an agent can put beside a chat."""
+
 __all__ = [
     "Agent",
     "AnswerSources",
@@ -43,6 +46,7 @@ __all__ = [
     "History",
     "Memory",
     "Prompt",
+    "SheetKind",
     "Team",
     "WriteFiles",
     "agent",
@@ -269,6 +273,7 @@ def chat(
     history: History | None = None,
     knows: Sequence[Literal["name", "email"]] | None = None,
     examples: Sequence[str] | None = None,
+    sheets: Sequence[SheetKind] | None = None,
 ) -> Chat:
     """People talk with an agent: ``chat(open_to=[role("employee")], time_zone="Europe/Berlin", keep="30d", max_turns=100, budget=money("2.00", "EUR"))``.
 
@@ -277,12 +282,13 @@ def chat(
     person, and may cost ``budget`` from its first message to its last. ``history`` says what the agent hears of what was said before; without it,
     that is the last 8 messages word for word and a summary of the older ones. ``knows`` is what the model is told of the person who writes, ``["name", "email"]``;
     without it, it does not hear who writes. ``examples`` are at most three questions with which people can begin, such as
-    ``"How do I send a chair back?"``: the page for employees offers them.
+    ``"How do I send a chair back?"``: the page for employees offers them. ``sheets`` is what the agent may put beside the chat, with versions, such as
+    ``["chart", "table", "document"]``: a program takes the numbers from what it has read. Without it, the agent answers in words.
     """
     return Chat(
         written(
             open_to=open_to, time_zone=time_zone, keep=maybe_duration(keep), max_turns=max_turns,
-            budget=written(money=money_fields(budget), tokens=budget_tokens), history=history and history.value, knows=knows, examples=examples,
+            budget=written(money=money_fields(budget), tokens=budget_tokens), history=history and history.value, knows=knows, examples=examples, sheets=sheets,
         ),
         history.uses if history else (),
     )  # fmt: skip
