@@ -16,6 +16,8 @@ export interface BarWidths {
   /** The (i) that explains the word of the page; it stands beside the name and never leaves. */
   word?: number
   state: number
+  /** How wide the state may be; without it `STATE_MAX`. */
+  stateMax?: number
   fact: number
   people: number
   /** In the order of `mainFirst`: the last leaves first. */
@@ -44,6 +46,8 @@ const TITLE_SHARE = 0.4
 export const FACT_MIN = 96
 /** The longest state (`Waiting for approval`) stands whole where there is room. */
 export const STATE_MAX = 176
+/** For a state that says how far something is (`The agent writes here, 9 of 14 requirements`): cut, it would lose the number. */
+export const LONG_STATE_MAX = 320
 
 /** Everything in the line: what the page draws before it could measure. */
 /** The buttons as they are kept: the main one longest, the others in the order of the line. */
@@ -59,8 +63,8 @@ export function fitBar(widths: BarWidths, hasMenu: boolean): BarFit {
 
 const isWhole = (fit: BarFit, { actions }: BarWidths) => fit.title === 'whole' && fit.state === 'whole' && fit.fact === 'whole' && fit.people && fit.actions === actions.length
 
-function fitWith({ room, gap, title, word = 0, state, fact, people, actions, menu, letters = 1 }: BarWidths, hasMenu: boolean): BarFit {
-  const [titleMin, factMin, stateMax] = [TITLE_MIN * letters, FACT_MIN * letters, STATE_MAX * letters]
+function fitWith({ room, gap, title, word = 0, state, fact, people, actions, menu, letters = 1, stateMax: longest = STATE_MAX }: BarWidths, hasMenu: boolean): BarFit {
+  const [titleMin, factMin, stateMax] = [TITLE_MIN * letters, FACT_MIN * letters, longest * letters]
   const beside = (width: number) => (width > 0 ? width + gap : 0)
   const stateRoom = Math.min(state, stateMax)
   /** What stands beside the name when these parts are in the line. */

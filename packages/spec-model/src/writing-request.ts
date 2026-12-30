@@ -33,6 +33,10 @@ interface Asking {
   pages: RegExp;
   /** What stands in the answer itself. */
   inAnswer: RegExp;
+  /** The page that the answer is to become, whatever else the sentence names: "an overview page", "… as a page", "… in a document". */
+  asPage: RegExp;
+  /** "Describe how it works" asks to know, unless it says `asPage`. */
+  tells?: RegExp;
   /** "Do not write anything yet." */
   not: RegExp;
 }
@@ -45,7 +49,9 @@ const EN: Asking = {
   wishes: words("(?:i|we)(?:'d| would)? (?:want|need|like|love)(?: to (?:have|get|see|write|create|make|add|draft|document|specify))?|there should be|(?:is|are) missing|it is time for"),
   pages: words('pages?|specs?|specifications?|requirements?|criteri(?:on|a)|acceptance tests?|user stor(?:y|ies)|features?|design(?:s| document| page)?|system design|documents?|documentation|chapters?|sections?|epics?|brief|bug reports?|test cases?|work items?|tasks?|tickets?|backlog|rules?|use cases?|product documents?|architecture|plan of the work|glossary|srs|prd'),
   inAnswer: words('summary|summaries|e-?mails?|mails?|messages?|tables?|lists?|answers?|repl(?:y|ies)|sentences?|overviews?|translations?|tweets?|jokes?|sql|quer(?:y|ies)|regex|scripts?|sum'),
-  not: words("describe (?:to me )?(?:what|how|why|the difference)|(?:do not|don't|never|without|not|stop) (?:yet )?(?:writ\\p{L}*|chang\\p{L}*|creat\\p{L}*|add\\p{L}*|mak\\p{L}*|suggest\\p{L}*|propos\\p{L}*|draft\\p{L}*)"),
+  asPage: words('overview pages?|(?:as|in|into|on) (?:a|an|one|our own|its own|a new)(?: \\p{L}+){0,3} (?:pages?|documents?|specs?|specifications?)'),
+  tells: words('describe (?:to me )?(?:what|how|why|the difference)'),
+  not: words("(?:do not|don't|never|without|not|stop) (?:yet )?(?:writ\\p{L}*|chang\\p{L}*|creat\\p{L}*|add\\p{L}*|mak\\p{L}*|suggest\\p{L}*|propos\\p{L}*|draft\\p{L}*)"),
 };
 
 const DE: Asking = {
@@ -56,6 +62,7 @@ const DE: Asking = {
   wishes: words('(?:ich|wir) (?:brauchen?|benötigen?|möchten?|hätten? gern\\p{L}*|will|wollen)|es (?:fehlt|fehlen|braucht)'),
   pages: words('seiten?|unterseiten?|spec(?:s)?|(?:\\p{L}*)spezifikation(?:en)?|pflichtenhefts?|lastenhefts?|(?:\\p{L}*)anforderung(?:en|sseiten?)?|(?:\\p{L}*)kriteri(?:um|en)|user stor(?:y|ies|ys)|funktion(?:en)?|feature(?:s)?|(?:\\p{L}*)entwurf|entwürfe|design(?:s)?|(?:\\p{L}*)beschreibung(?:en)?|(?:\\p{L}*)dokument(?:e|s|ation|ationen)?|kapitel|abschnitte?|testfälle?|testfall|arbeitspakete?|aufgaben?|tickets?|regel(?:n)?|anwendungsfälle?|anwendungsfall|glossar|architektur|fehlerbericht(?:e)?|auftrag'),
   inAnswer: words('(?:\\p{L}*)zusammenfassung(?:en)?|(?:e-?)?mails?|nachricht(?:en)?|tabellen?|listen?|antwort(?:en)?|sätzen?|satz|überblick|übersicht|übersetzung(?:en)?|sql|abfragen?|skript(?:e)?|summe'),
+  asPage: words('(?:übersicht|überblick)s?-?seiten?|als (?:\\p{L}+ ){0,2}(?:\\p{L}*seite|dokument|\\p{L}*spezifikation)|(?:in|auf) (?:eine[rmn]?)(?: \\p{L}+){0,2} (?:\\p{L}*seite|dokument|\\p{L}*spezifikation)'),
   not: words('(?:schreib\\p{L}*|änder\\p{L}*|erstell\\p{L}*|leg\\p{L}*|mach\\p{L}*)(?: \\p{L}+){0,3} (?:nichts?|kein\\p{L}*)|(?:nichts?|ohne)(?: \\p{L}+){0,4} (?:zu )?(?:schreiben|ändern|erstellen|anlegen)'),
 };
 
@@ -67,6 +74,7 @@ const FR: Asking = {
   wishes: words("(?:j'ai|nous avons|on a) besoin d(?:e|')\\p{L}*|(?:je|nous) (?:voudrais|voulons|veux)|j'aimerais|il (?:nous )?(?:faut|manque)"),
   pages: words("pages?|specs?|(?:d'|l')?exigences?|spécifications?|cahier des charges|critères?|user stor(?:y|ies)|récits? utilisateurs?|fonctionnalités?|conception|design|documents?|documentation|chapitres?|sections?|cas de test|cas d'utilisation|tâches?|tickets?|règles?|glossaire|architecture|rapport de bug"),
   inAnswer: words('résumés?|e-?mails?|courriels?|messages?|tableaux?|listes?|réponses?|phrases?|aperçu|traductions?|sql|requêtes?|scripts?|somme'),
+  asPage: words("pages? d(?:e |')(?:aperçu|présentation|ensemble|vue d'ensemble)|(?:sous forme de|comme|en) (?:une )?(?:page|document|spécification)|dans (?:une? )(?:\\p{L}+ ){0,2}(?:page|document|spécification)"),
   not: words("n(?:e |')(?:\\p{L}+ )?(?:écri\\p{L}*|rédig\\p{L}*|chang\\p{L}*|modifi\\p{L}*|cré\\p{L}*)|sans (?:rien )?(?:écrire|changer|modifier|créer)"),
 };
 const LANGUAGES = [EN, DE, FR];
@@ -89,7 +97,7 @@ const OTHERS_KNOW = words('(?:¿ ?)?(?:qué|cuál(?:es)?|quién|cuándo|dónde|p
 /** Greetings and small words that a sentence begins with, before what it says. */
 const OPENING = /^(?:(?:hi|hello|hey|hallo|bonjour|salut|ok(?:ay)?|so|and|then|now|next|also|well|great|thanks|thank you|und|dann|jetzt|nun|also|gut|danke|et|puis|alors|maintenant|merci|again|nochmal)(?:\s+(?:there|claude|agent|zusammen))?[\s,!–-]+)+/iu;
 /** `"…"`, `„…“`, `«…»` and `code`: somebody else's words. */
-const SOMEBODY_ELSES = /```[\s\S]*?(?:```|$)|`[^`\n]*`|"[^"\n]*"|“[^”\n]*”|„[^“”\n]*[“”]|«[^»\n]*»|\[([^\]\n]*)\]\([^)\n]*\)/gu;
+const SOMEBODY_ELSES = /```[\s\S]*?(?:```|$)|`[^`\n]*`|"[^"\n]*"|“[^“”\n]*”|„[^„“”\n]*[“”]|«[^«»\n]*»|\[([^[\]\n]*)\]\([^()\n]*\)/gu;
 
 const sentencesOf = (text: string): string[] =>
   text
@@ -104,22 +112,24 @@ const sentencesOf = (text: string): string[] =>
 /** The place of a word in a sentence, or -1. */
 const at = (sentence: string, word: RegExp): number => sentence.search(word);
 
-function asks(sentence: string, { asksToKnow, asksYou, writes, makes, wishes, pages, inAnswer, not }: Asking): boolean {
-  if (not.test(sentence)) return false;
+function asks(sentence: string, language: Asking): boolean {
+  const { asksToKnow, asksYou, writes, makes, wishes, pages, inAnswer, asPage, tells, not } = language;
+  const isPage = asPage.test(sentence);
+  if (not.test(sentence) || (!isPage && tells?.test(sentence))) return false;
   // "How would you write it?" asks to know, though it says "would you"
   const knows = at(sentence, asksToKnow) === 0;
   const you = asksYou.test(sentence) && (!knows || at(sentence, asksYou) === 0);
   // "When a payment fails, write it down": what comes after the comma is asked for
   const [begin, ...rest] = sentence.split(/,\s*/u);
-  if (!you && knows) return !sentence.endsWith('?') && rest.length > 0 && begin !== undefined && asks(rest.join(', '), { asksToKnow, asksYou, writes, makes, wishes, pages, inAnswer, not });
+  if (!you && knows) return !sentence.endsWith('?') && rest.length > 0 && begin !== undefined && asks(rest.join(', '), language);
   const write = at(sentence, writes);
   const make = at(sentence, makes);
   const page = at(sentence, pages);
   const answer = at(sentence, inAnswer);
   // "Write a summary of the specification" stays in the answer; "a page with a table of the limits" does not
-  if (answer >= 0 && (page < 0 || answer < page)) return false;
+  if (!isPage && answer >= 0 && (page < 0 || answer < page)) return false;
   if (write >= 0 && (you || isOrder(sentence, write))) return true;
-  if (page < 0) return false;
+  if (page < 0 && !isPage) return false;
   return (make >= 0 && (you || isOrder(sentence, make))) || (at(sentence, wishes) === 0 && !sentence.endsWith('?'));
 }
 
@@ -144,10 +154,18 @@ export const asksToGoOn = (text: string): boolean => GO_ON.test(text.normalize('
 /** A line of a list begins with its verb in English and ends with it in German: here it may stand anywhere, also as "writing" and "wrote". */
 const PLANNED = words('(?:re)?writ(?:e|es|ing)|draft(?:s|ing)?|propos(?:e|es|ing)|suggest(?:s|ing)?|specify(?:ing)?|(?:vor|auf|be)?schreib(?:e|en)|formulier(?:e|en)|verfass(?:e|en)|entwerfen|erstell(?:e|en)|anlegen|ergänz(?:e|en)|vorschlagen|écrire|rédiger|proposer|ajouter|créer|décrire|creat(?:e|ing)|add(?:ing)?|fill(?:ing)? in');
 
+const lineOf = (line: string): string => line.normalize('NFC').replace(/[’ʼ]/gu, "'");
+
+/** Whether a line of the agent's own list says that it writes, whatever it writes: "Write them", "Rest schreiben". */
+export function saysItWrites(line: string): boolean {
+  const said = lineOf(line);
+  return PLANNED.test(said) || OTHERS_WRITE.some((write) => write.test(said));
+}
+
 /** Whether the agent's own list of what it is going to do (its to-do list) says that it writes pages, and not only its answer. */
 export function plansToWrite(lines: readonly string[]): boolean {
   return lines.some((line) => {
-    const said = line.normalize('NFC').replace(/[’ʼ]/gu, "'");
+    const said = lineOf(line);
     // no word for a page is known in these languages: the verb is enough
     if (OTHERS_WRITE.some((write) => write.test(said))) return true;
     if (!PLANNED.test(said)) return false;

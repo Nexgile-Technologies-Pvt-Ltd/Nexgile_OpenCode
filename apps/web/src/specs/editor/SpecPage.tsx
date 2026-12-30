@@ -53,6 +53,7 @@ import { ProjectFrame, ProjectNotes } from '../components/ProjectFrame'
 import { useNameWords } from '../hooks/useDocumentNames'
 import { useProjectEvents, type SpecsClient } from '../hooks/useSpecsProject'
 import { WithProject } from '../pages/ProjectHomePage'
+import { AgentWritesNote } from '../agent/chat/AgentWorks'
 import { approverNames, documentStateWords, headerPhaseWords, stepsOf } from '../approvals/model'
 import { SpecApprovalsBar } from '../approvals/SpecApprovalsBar'
 import { SpecLine } from '../approvals/SpecSteps'
@@ -582,6 +583,7 @@ function SpecView({ org, project, specSlug, documentKind, contractId, impact, pl
                   // DFT-5: at the name, whether the page writes that or the text has it as its first line
                   underTitle={{ isInText: isNameInText, children: (
                     <>
+                      <AgentWritesNote orgId={org.orgId} projectId={project.id} documentId={doc.value.id} />
                       <LooksAfterThis client={client} orgId={org.orgId} project={project} documentId={doc.value.id} />
                       {doc.value.kind === 'design' && !onPartsOnly(project) && <MarksBeside client={client} orgId={org.orgId} orgSlug={org.slug} project={project} of={{ documentId: doc.value.id }} />}
                     </>

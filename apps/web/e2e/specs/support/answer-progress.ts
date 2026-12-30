@@ -9,7 +9,7 @@
 import { spawn } from 'node:child_process'
 import { join } from 'node:path'
 import { createInterface } from 'node:readline'
-import type { AgentChatTodo } from '@nexgile/platform-client'
+import type { AgentChatProposal, AgentChatTodo, AgentWorkEnd } from '@nexgile/platform-client'
 import type { SpecAgentChatStep } from '@nexgile/shared/specs/agent-chat-steps'
 import type { SpecAgentChatHelper } from '@nexgile/shared/specs/agent-helpers'
 import { REPO_ROOT } from '../../support/people.ts'
@@ -22,6 +22,12 @@ export interface Played {
   /** Words that go after those the answer has; `from`: the answer goes back to these words first. */
   text?: string
   from?: string
+  /** TIM-1: what changes in the work of a request to write, as `spec_agent_chat_messages.work` holds it: the platform made it when the question was asked. */
+  work?: { startedAt?: string; spentUsd?: number; maxCostUsd?: number; part?: number; waitsUntil?: string | null; endedWhy?: AgentWorkEnd; needsUsd?: number }
+  /** TIM-1: the pages that it writes, as `written_pages` holds them. */
+  pages?: ReadonlyArray<{ key: string; title: string; documentId: string | null; proposalId: string | null; unit: 'requirements' | 'parts'; planned: readonly string[]; written: readonly string[] }>
+  /** TIM-1: its proposals so far. */
+  proposals?: readonly AgentChatProposal[]
   /** The answer ends. */
   end?: { status: 'done' | 'failed' | 'canceled'; errorCode?: string; costUsd?: number }
 }
@@ -57,6 +63,15 @@ for await (const line of createInterface({ input: process.stdin })) {
     if (steps.pending || what.text !== undefined || what.from !== undefined) {
       const wrote = await writeProgress(tx, turn, { text: what.text ?? '', from: what.from ?? null, ...steps.take() })
       if (wrote === null) throw new Error('the answer is not being written any more')
+    }
+    if (what.work || what.pages || what.proposals) {
+      const [now] = await tx.named('e2e.progress.work')\`update spec_agent_chat_messages set seq = seq + 1,
+        work = case when \${what.work !== undefined} then jsonb_strip_nulls(work || \${JSON.stringify(what.work ?? {})}::text::jsonb) else work end,
+        written_pages = case when \${what.pages !== undefined} then \${JSON.stringify(what.pages ?? [])}::text::jsonb else written_pages end,
+        proposals = case when \${what.proposals !== undefined} then \${JSON.stringify(what.proposals ?? [])}::text::jsonb else proposals end
+        where id = \${turn.messageId} and org_id = \${orgId} and status = 'streaming' and work is not null returning seq\`
+      if (!now) throw new Error('the answer is no longer work, or is not being written any more')
+      await notifyAnswer(tx, chatId, turn.messageId, now.seq)
     }
     if (what.end) {
       const message = await readMessage(tx, turn.messageId)

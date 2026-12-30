@@ -70,7 +70,7 @@
  * - LIV-4: the answer's helpers come the same way, `helper` `{ messageId, seq, helper }` with one as it is now. What one told the
  *   agent is read when its card is opened (`readHelper`), once; `stopHelper` ends one alone. Both are kept in `helperNotes`.
  */
-import { AGENT_CHAT_LIMITS, createIdempotencyKey, type AgentChat, type AgentChatAttachment, type AgentChatContext, type AgentChatDelivery, type AgentChatHelperEvent, type AgentChatMemory, type AgentChatMessage, type AgentChatMessageContext, type AgentChatModelChoice, type AgentChatProposal, type AgentChatStep, type AgentChatStepEvent, type AgentChatTask, type AgentChatTodoEvent, type ApplyAgentChatProposalBody, type KnowledgeReadingNote, type PlatformClient, type UpdateAgentChatBody } from '@nexgile/platform-client'
+import { AGENT_CHAT_LIMITS, createIdempotencyKey, type AgentChat, type AgentChatAttachment, type AgentChatContext, type AgentChatDelivery, type AgentChatHelperEvent, type AgentChatMemory, type AgentChatMessage, type AgentChatMessageContext, type AgentChatModelChoice, type AgentChatProposal, type AgentChatStep, type AgentChatStepEvent, type AgentChatTask, type AgentChatTodoEvent, type AgentWrittenPage, type ApplyAgentChatProposalBody, type KnowledgeReadingNote, type PlatformClient, type UpdateAgentChatBody } from '@nexgile/platform-client'
 import { writtenSince } from '@nexgile/ui/after-sending'
 import { hashInWorker } from '../../../host/files/hash'
 import { xhrPut, type PutOptions, type UploadFile } from '../../../host/files/large-files'
@@ -94,6 +94,7 @@ import type { CardAnswers } from './questions'
 import { addReference, ATTACHMENT_MAX_MB, attachmentNameOf, fileRefusal, fileRefusalKey, referenceRefusalKey, type DraftReference, type FileRefusal, type ReferenceRefusal } from './references'
 import type { ChatSkill } from './skill-menu'
 import { chatTabs, type ChatTabs } from './tabs'
+import { pageWrittenHere } from './work'
 
 export const RECONNECT_MS = 1_000
 export const RECONNECT_MAX_MS = 15_000
@@ -273,7 +274,7 @@ export interface ChatStore {
   /** AGT-9: `delivery` while an answer streams: wait for it (`queue`) or go into it (`steer`, text only). */
   send(opts?: SendOptions, delivery?: AgentChatDelivery): Promise<boolean>
   /** TRC-9: asks the open chat something of its own (to write again without a source): what is in the box stays there. Waits for an answer that streams. `about`: HLP-2, what it is for and which page. */
-  ask(text: string, about?: { task: AgentChatTask; context: AgentChatMessageContext }): Promise<boolean>
+  ask(text: string, about?: { task: AgentChatTask; context?: AgentChatMessageContext }): Promise<boolean>
   /** GRN-7: the **Plan first** switch of the open chat (or of the new chat). */
   setPlanFirst(on: boolean): void
   /** AGT-9: takes back a message that waits for the answer, or one that could not start; false when refused. */
@@ -393,6 +394,9 @@ interface DeltaData {
   text: string
   /** RPO-5.1: what the answer read of the code, when that changed. */
   codeRead?: AgentChatMessage['codeRead']
+  /** TIM-1: of a request to write: how far it is, and what it proposed so far. */
+  work?: AgentChatMessage['work']
+  proposals?: AgentChatMessage['proposals']
 }
 
 function parse(data: string): unknown {
@@ -702,7 +706,15 @@ export function createChatStore(o: ChatStoreOptions): ChatStore {
         connect(chatId)
         return
       }
-      replaceMessage({ ...m, text, seq: data.seq, ...(data.codeRead && Array.isArray(data.codeRead.opened) ? { codeRead: data.codeRead } : {}) })
+      replaceMessage({
+        ...m,
+        text,
+        seq: data.seq,
+        ...(data.codeRead && Array.isArray(data.codeRead.opened) ? { codeRead: data.codeRead } : {}),
+        // TIM-1: how far a request to write is, and what it made so far
+        ...(data.work && Array.isArray(data.work.pages) ? { work: data.work } : {}),
+        ...(Array.isArray(data.proposals) ? { proposals: data.proposals } : {}),
+      })
       return
     }
     if ((e.event === 'step' && isStep(data)) || (e.event === 'todo' && isTodo(data)) || (e.event === 'helper' && isHelper(data))) {
@@ -1814,6 +1826,15 @@ export function isDraftedInChat(orgId: string, projectId: string, documentId: st
   if (!(about?.kind === 'document' && about.documentId === documentId) && !messages.some((one) => one.proposals.some((proposal) => proposal.applied?.created?.id === documentId))) return false
   const last = messages.at(-1)
   return busy || streamingAnswer(messages) !== null || (last?.role === 'agent' && last.status === 'done' && last.questions !== undefined)
+}
+
+/** TIM-1: the page of the answer being written in one of the project's open chats that is this document; the same object until something of it changed. Makes no store. */
+export function pageOfAgent(orgId: string, projectId: string, documentId: string): AgentWrittenPage | null {
+  for (const key of [`${orgId}:${projectId}:`, `${orgId}:${projectId}:${documentId}`]) {
+    const page = pageWrittenHere(stores.get(key)?.snapshot().messages ?? [], documentId)
+    if (page) return page
+  }
+  return null
 }
 
 /** PGE-3: how many of the project's chats have an answer that the person did not read, and whether a question stands in the box unsent. Makes no store. */

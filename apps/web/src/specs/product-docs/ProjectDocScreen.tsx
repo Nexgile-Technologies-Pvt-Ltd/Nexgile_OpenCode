@@ -17,6 +17,7 @@ import { nameProps } from '../../shell/display'
 import type { CurrentOrg } from '../../shell/OrgRoute'
 import { navigateShell } from '../../shell/router'
 import { useSession } from '../../shell/session'
+import { AgentWritesNote } from '../agent/chat/AgentWorks'
 import { ItemActions } from '../components/ItemActions'
 import { SkeletonRows, SpecsProblemNotice } from '../components/parts'
 import { ProjectFrame, ProjectNotes } from '../components/ProjectFrame'
@@ -186,7 +187,12 @@ export function ProjectDocScreen({ org, project, client, tab, doc, onReload, onR
                       ? undefined
                       : {
                           isInText: isNameInText,
-                          children: ready.kind === 'feature' ? <FeatureFacts {...place} document={ready} retirement={retirement} /> : <ProjectDocFacts {...place} document={ready} skill={skill} isSkillRead={skills.state.status !== 'loading'} />,
+                          children: (
+                            <>
+                              <AgentWritesNote orgId={place.orgId} projectId={project.id} documentId={ready.id} />
+                              {ready.kind === 'feature' ? <FeatureFacts {...place} document={ready} retirement={retirement} /> : <ProjectDocFacts {...place} document={ready} skill={skill} isSkillRead={skills.state.status !== 'loading'} />}
+                            </>
+                          ),
                         }
                   }
                 />

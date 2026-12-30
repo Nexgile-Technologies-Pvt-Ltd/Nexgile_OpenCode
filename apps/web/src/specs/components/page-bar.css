@@ -50,6 +50,7 @@
 
   & > span { overflow: hidden; text-overflow: ellipsis; }
   &[data-cut] { flex-shrink: .5; }
+  &[data-long] { max-width: 20rem; }
   &[data-tone=accent] { background: var(--accent-tint); color: var(--accent-text); }
   &[data-tone=good] { background: var(--success-tint); color: var(--success-text); }
   &[data-tone=wait] { background: var(--info-tint); color: var(--info-text); }

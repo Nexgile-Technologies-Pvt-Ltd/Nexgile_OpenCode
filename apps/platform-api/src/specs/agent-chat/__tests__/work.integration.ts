@@ -559,6 +559,37 @@ describe('where it ends, and what it says then', () => {
     expect(m.costUsd!).toBeLessThanOrEqual(1.2)
   })
 
+  test('ten requests of ten people at the same moment never cost more than the day', async () => {
+    const people = await Promise.all(Array.from({ length: 10 }, (_, i) => w.signIn(`tim-ten-${i}-${Date.now().toString(36)}@a.test`)))
+    for (const who of people) {
+      await addMember(w, A, who, 'editor')
+      await w.t.db.withOrg(A, (tx) => putMember(tx, sctx, { userId: P.owner.userId, source: 'person' }, projectId, who.userId, 'editor'), { userId: P.owner.userId })
+    }
+    const total = async () => ((await w.t.admin`select coalesce(sum(greatest(cost_usd, case when status = 'streaming' then max_cost_usd else 0 end)), 0)::float8 as usd from spec_agent_chat_messages where org_id = ${A}`) as Array<{ usd: number }>)[0]!.usd
+    const before = await total()
+    cfg.orgDailyCostUsd = Math.round((before + 3) * 100) / 100
+    // each of them would cost 3 dollars; every part uses all that it was given
+    const held: string[] = []
+    const asks = await Promise.all(people.map((who, i) => asked(who, async (t) => {
+      const n = t.part - 1
+      await t.call('propose_document', page(`Ten at once ${i}`, pieceOf(n, n + 1), n === 0 ? { outline: TITLES.slice(0, 10) } : { goesOn: true }))
+      await Bun.sleep(30)
+      t.over(Math.min(0.3, t.req.maxCostUsd))
+    }).then((a) => ({ who, ...a }), (error: Error) => void held.push(error.message))))
+    const began = asks.flatMap((a) => (a ? [a] : []))
+    const messages = await Promise.all(began.map((a) => ended(a.who, a, 60_000)))
+    // who got no part any more was told before anything began, and why
+    expect(began.length).toBeGreaterThanOrEqual(3)
+    for (const message of held) expect(message).toContain('"held":true')
+    expect(await total()).toBeLessThanOrEqual(cfg.orgDailyCostUsd + 1e-6)
+    // nobody ends in silence, and everybody has what was written for them
+    for (const m of messages) {
+      expect(m.work).toMatchObject({ endedWhy: 'day' })
+      expect(titlesOf(cards(m)[0]!.markdown).length).toBe(m.work!.pages[0]!.written)
+      expect(m.work!.pages[0]!.written).toBeGreaterThanOrEqual(1)
+    }
+  }, 90_000)
+
   test('the longest time of one request', async () => {
     cfg.chatWorkflowTimeoutMs = 2000
     cfg.chatTimeoutMs = 1000

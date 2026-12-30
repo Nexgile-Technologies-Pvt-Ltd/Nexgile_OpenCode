@@ -13,7 +13,7 @@
  * first entry that is left. Shift+F10 on the name of the page (`data-names-page`), which is where a keyboard stands after a
  * page has opened, opens the menu too.
  */
-import { useCallback, useContext, useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore, type KeyboardEvent as ReactKeyboardEvent, type MutableRefObject, type ReactNode, type Ref, type RefObject } from 'react'
+import { useCallback, useContext, useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore, type ComponentType, type KeyboardEvent as ReactKeyboardEvent, type MutableRefObject, type ReactNode, type Ref, type RefObject } from 'react'
 import { flushSync } from 'react-dom'
 import { useTranslation } from 'react-i18next'
 import * as Menu from '@radix-ui/react-dropdown-menu'
@@ -25,7 +25,7 @@ import { holdsWords } from '../../shell/find-words'
 import { navigateShell } from '../../shell/router'
 import { PlaceWordContext } from '../help/place-word'
 import { EverybodyHere } from './EverybodyHere'
-import { fitBar, mainFirst, wholeBar, type BarFit } from './page-bar-fit'
+import { fitBar, LONG_STATE_MAX, mainFirst, wholeBar, type BarFit } from './page-bar-fit'
 import { RingAround } from './RingAround'
 import { textScale } from './text-scale'
 import { WordTipButton } from './WordTip'
@@ -37,7 +37,9 @@ export interface PageBarState {
   control?: ReactNode
   /** `neutral` when it is only a fact, `good` for done and agreed, `wait` when somebody has to do something, `bad` when something is wrong. */
   tone?: 'neutral' | 'accent' | 'good' | 'wait' | 'bad'
-  icon?: LucideIcon
+  icon?: LucideIcon | ComponentType<{ className?: string }>
+  /** It says how far something is: it gets more room than other states before it is cut. */
+  isLong?: boolean
 }
 
 export interface PageBarPerson {
@@ -193,7 +195,7 @@ export function PageBar({ title, isHeading = true, headingRef, state, fact, peop
       <Name ref={isHeading ? headingRef : undefined} tabIndex={isHeading ? -1 : undefined} data-names-page={isHeading ? '' : undefined} dir="auto" className="page-bar-title" title={title} data-cut={fit.title === 'cut' ? '' : undefined} data-bar-part="title">{title}</Name>
       {word && <WordTipButton tip={word.tip} question={word.words.question} inBar="page-bar-button page-bar-word" />}
       {state && (
-        <span className="page-bar-state" data-tone={state.tone ?? 'neutral'} title={state.label} data-cut={fit.state === 'cut' ? '' : undefined} data-bar-part="state">
+        <span className="page-bar-state" data-tone={state.tone ?? 'neutral'} title={state.label} data-cut={fit.state === 'cut' ? '' : undefined} data-long={state.isLong ? '' : undefined} data-bar-part="state">
           {state.icon && <state.icon aria-hidden="true" className="size-3.5 shrink-0" />}
           {state.control ?? <span>{state.label}</span>}
         </span>
@@ -408,6 +410,7 @@ function widthsOf(bar: HTMLElement) {
       title: Math.ceil(part('title')),
       word: Math.ceil(part('word')),
       state: Math.ceil(part('state')),
+      ...(bar.querySelector('[data-bar-part="state"][data-long]') ? { stateMax: LONG_STATE_MAX } : {}),
       fact: Math.ceil(part('fact')),
       people: Math.ceil(part('people')),
       actions: mainFirst([...bar.querySelectorAll<HTMLElement>('[data-bar-action]')], button => button.dataset.primary !== undefined).map(button => Math.ceil(button.getBoundingClientRect().width)),

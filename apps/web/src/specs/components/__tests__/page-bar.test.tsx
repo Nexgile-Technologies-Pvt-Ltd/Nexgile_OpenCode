@@ -6,7 +6,7 @@ import { describe, expect, test } from 'bun:test'
 import { Bot } from 'lucide-react'
 import { render } from '../../__tests__/fixtures'
 import { PageBar, type PageBarActions, type PageBarProps } from '../PageBar'
-import { FACT_MIN, STATE_MAX, TITLE_MIN, fitBar, mainFirst, type BarFit, type BarWidths } from '../page-bar-fit'
+import { FACT_MIN, LONG_STATE_MAX, STATE_MAX, TITLE_MIN, fitBar, mainFirst, type BarFit, type BarWidths } from '../page-bar-fit'
 
 const WIDTHS: BarWidths = { room: 1200, gap: 8, title: 200, state: 90, fact: 300, people: 60, actions: [120, 140], menu: 28 }
 const at = (room: number, more: Partial<BarWidths> = {}, hasMenu = true) => fitBar({ ...WIDTHS, ...more, room }, hasMenu)
@@ -99,6 +99,10 @@ describe('what stands in the line', () => {
   test('a long state is cut and read in the menu', () => {
     expect(at(1200, { state: STATE_MAX }).state).toBe('whole')
     expect(at(1200, { state: STATE_MAX + 1 }).state).toBe('cut')
+    // TIM-1: one that says how far something is has more room, and the fact goes before its number does
+    expect(at(1200, { state: 290, stateMax: LONG_STATE_MAX }).state).toBe('whole')
+    expect(at(1200, { state: LONG_STATE_MAX + 1, stateMax: LONG_STATE_MAX }).state).toBe('cut')
+    expect(at(700, { state: 290, stateMax: LONG_STATE_MAX, people: 0, actions: [145] })).toMatchObject({ title: 'whole', state: 'whole', fact: 'hidden', actions: 1 })
   })
 
   test('an empty menu: no dots, until something had to leave the line', () => {
