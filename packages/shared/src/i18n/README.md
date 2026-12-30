@@ -89,7 +89,7 @@ Email and other server-rendered text (PLT-12) calls `setupI18n()` in the service
 
 `t()` output is plain text. `setupI18n` keeps `interpolation.escapeValue: false` because React renders the result as text; i18next therefore inserts `{{values}}` without escaping. **Never pass `t()` output to `dangerouslySetInnerHTML`, `innerHTML`, `outerHTML` or `insertAdjacentHTML`.** Code that builds HTML from translations (emails, server-rendered pages) uses `tHtml(t, key, params)` from `@nexgile/shared/i18n/html`, which HTML-escapes every interpolation value (`&`, `<`, `>`, `"`, `'`) and keeps the locale string's own markup. In React, put markup in the component with `<Trans>`.
 
-**What people typed stays as they typed it.** i18next puts the values one after the other into the first place that it finds, so a group named `Desk {{name}}` once took the name of the person who had given a right. `setupI18n` and the emails call `keepTypedValues(instance)` after `init`: a `{{` in a value is no place. Call it for every other instance whose texts take what people typed.
+**What people typed stays as they typed it.** A group named `Desk {{name}}` is shown by that name: a `{{` in a value is no place of the sentence. i18next does this by itself since version 27; `__tests__/typed-values.test.ts` holds it.
 
 `bun run lint:i18n:prefixes` reports any non-test file under `apps/web/src`, `apps/platform-api/src` or `packages/app-ui/src` that feeds a `t(` call to one of those HTML sinks.
 

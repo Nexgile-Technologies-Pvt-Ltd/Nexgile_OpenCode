@@ -142,8 +142,8 @@ export const noAiI18n = scopedInstances(withVariant(NO_AI_CONTEXT))
 /**
  * The instance this part of the page reads its words from: under a personal space's route, the one that asks for
  * the personal wording. Undefined outside every provider (the development page), where the app's own instance is
- * read. Not the `i18n` of `useTranslation()`: react-i18next returns a copy of the instance there, made from the
- * instance's own fields at that moment, and the copy translates as an organisation's page does.
+ * read. Not the `i18n` of `useTranslation()`: it has the same wording, but react-i18next makes a new object of it each
+ * time the language changes, so a root that is given it would look changed.
  */
 export function usePageWording(): I18n | undefined {
   return useContext(I18nContext)?.i18n
