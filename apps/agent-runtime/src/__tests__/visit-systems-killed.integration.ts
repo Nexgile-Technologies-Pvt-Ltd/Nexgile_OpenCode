@@ -8,7 +8,7 @@ import { names } from './falling-programs.ts'
 import { actionWorkflow, type Decided, entry, filesOfOffice, FREE } from './google-office.ts'
 import { ProgramsWithSystems, type SlowLine, slowLine } from './programs-with-systems.ts'
 
-setDefaultTimeout(560_000)
+setDefaultTimeout(900_000)
 
 const [NAME, NUMBER, MAIL] = [{ type: 'string', maxLength: 100 }, { type: 'string', maxLength: 60 }, { type: 'string', format: 'email', maxLength: 320 }]
 const AT_APOLLO = ['learn', 'save', 'deal', 'task', 'phoned', 'take-in'] as const
@@ -126,18 +126,20 @@ async function whenDone(all: readonly Work[], withinMs?: number): Promise<void> 
   expect(await programs.unknown()).toEqual([])
 }
 
-test('two programs are killed more than 50 times while they work in Apollo and on LinkedIn: each thing is there once, and nobody was paid for twice', async () => {
+test('three programs are killed more than 50 times while they work in Apollo and on LinkedIn: each thing is there once, and nobody was paid for twice', async () => {
   let [falls, runs, seconds] = [0, 0, 0]
-  // Twice for a minute: a call that was killed goes again after 70 seconds, and after its third time a run ends and says that nothing happened
-  for (const sign of ['K', 'L']) {
-    const works = await worksOf(sign, 13)
+  // For less than a minute at a time: a call that was killed goes again after 70 seconds, and after its third time a run asks a person to look
+  for (const sign of ['K', 'L', 'M', 'N']) {
+    if (falls > 50) break
+    const works = await worksOf(sign, 10)
     runs += works.all.length
     const began = performance.now()
-    falls += await programs.fallWhile(26, () => Promise.all(works.all.map(async (one) => (await Bun.sleep(Math.random() * 50_000), begin(one)))))
+    falls += await programs.fallWhile(26, () => Promise.all(works.all.map(async (one) => (await Bun.sleep(Math.random() * 35_000), begin(one)))), { copies: 3, mostMs: 55_000 })
     seconds += (performance.now() - began) / 1_000
-    await whenDone(works.all, 260_000)
+    await whenDone(works.all, 200_000)
     works.check()
   }
+  expect(falls).toBeGreaterThan(50)
   // else nothing was tried
   expect(line.cut.before + line.cut.after).toBeGreaterThan(10)
   console.log(`${falls} falls in ${Math.round(seconds)} seconds, ${runs} runs, ${line.cut.before} calls cut on their way, ${line.cut.after} answers cut on their way back`)

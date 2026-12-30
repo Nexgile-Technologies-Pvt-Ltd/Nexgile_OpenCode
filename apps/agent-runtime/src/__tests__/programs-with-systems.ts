@@ -130,18 +130,22 @@ export class ProgramsWithSystems extends FallingPrograms {
   }
   order = (workflow: string, input: { title: string } & Record<string, string>): Promise<unknown> => this.post(`/workflows/${workflow}/runs`, { input })
 
-  /** Two programs do the work, and fall at least `kills` times while it goes on. How often they fell. `patienceMs`: so long each waits for something on its way before it falls. `lifeMs`: so long it lives before that, at most. */
-  async fallWhile(kills: number, work: () => Promise<unknown>, { patienceMs = 1_500, lifeMs = 300 } = {}): Promise<number> {
+  /**
+   * Programs do the work, and fall at least `kills` times while it goes on. How often they fell. `patienceMs`: so long each waits for something on its way before it falls. `lifeMs`: so long
+   * it lives before that, at most. `mostMs`: on a slow machine they stop to fall after this time, once all the work was begun. `copies`: so many programs at once.
+   */
+  async fallWhile(kills: number, work: () => Promise<unknown>, { patienceMs = 1_500, lifeMs = 300, mostMs = Infinity, copies = 2 } = {}): Promise<number> {
     let falls = 0
     let working = true
-    const loops = [0, 400].map(async (wait) => {
-      await Bun.sleep(wait)
+    const began = Date.now()
+    const loops = Array.from({ length: copies }, async (_, copy) => {
+      await Bun.sleep(copy * 400)
       for (let program = await this.start(); ; program = await this.start()) {
         await Bun.sleep(200 + Math.random() * lifeMs)
         // most of them fall while something is on its way
         for (const last = Date.now() + patienceMs; !this.line.isBusy() && Date.now() < last; ) await Bun.sleep(5)
         await Bun.sleep(Math.random() * 100)
-        if (!working && falls >= kills) return
+        if (!working && (falls >= kills || Date.now() - began > mostMs)) return
         await this.end(program, falls++ % 4 === 3 ? 'SIGTERM' : 'SIGKILL')
       }
     })
