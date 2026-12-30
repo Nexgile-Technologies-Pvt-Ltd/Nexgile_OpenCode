@@ -86,7 +86,7 @@ export async function listExceptions(tx: AreaTx, span: Span, { kind, before, lim
   const rows = all(await sqlOf(tx)<{ kind: ProofWithExceptions; at: Date; runId: string | null; number: number | null; about: string | null }>`
     select x.kind, x.at, x.run_id as "runId", x.number, x.about::text as about from (${from}) x
     ${before === undefined ? part`` : part`where (x.at, x.kind, coalesce(x.run_id, ''), coalesce(x.number, 0)) < ${place(before)}`}
-    order by x.at desc, x.kind desc, coalesce(x.run_id, '') desc, coalesce(x.number, 0) desc limit ${pageSize(limit)}`)
+    order by x.at desc, x.kind desc, coalesce(x.run_id, '') desc, coalesce(x.number, 0) desc limit ${pageSize(limit, 1000)}`)
   return rows.map(({ about, ...row }) => ({ ...row, about: about === null ? null : (JSON.parse(about) as Json) }))
 }
 

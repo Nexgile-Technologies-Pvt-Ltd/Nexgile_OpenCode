@@ -595,12 +595,10 @@ export class StudioLink {
     if (!proofs || !this.setsToProve() || !(await this.open())) return
     const now = clock.now().getTime()
     if (Math.abs(now - this.proven.countedAt) >= PROOFS_EVERY_MS) {
-      let isMore = false
-      for (const { id } of this.areasToProve) {
-        this.over.signal.throwIfAborted()
-        isMore = (await proofs.countDays(id)) || isMore
-      }
-      this.proven.countedAt = isMore ? Number.NEGATIVE_INFINITY : now
+      // after a long time away an area has many days, and they come in pieces, each in a transaction of its own
+      for (const { id } of this.areasToProve) do this.over.signal.throwIfAborted()
+      while (await proofs.countDays(id))
+      this.proven.countedAt = now
     }
     if (Math.abs(now - this.proven.unknownAt) < SAY_AGAIN_MS) return
     try {

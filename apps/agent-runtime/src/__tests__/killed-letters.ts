@@ -24,6 +24,10 @@ export interface LettersOptions {
   models?: string
   /** At the end of the settings file. */
   more?: string
+  /** What is different in the settings file that every test begins with. */
+  change?(text: string): string
+  /** False: no rule of the test looks for names or for harmful content, so there is no small process beside the program. */
+  finds?: boolean
   env?: Record<string, string>
   /** Another package with the workflow `reply` and the agent `writer`, and how its model writes. */
   files?: Record<string, string>
@@ -47,6 +51,7 @@ export class KilledLetters {
   /** What somebody does beside the letters, once in each round. The program can die in the middle of it. */
   beside: (program: OwnProcess) => Promise<unknown> = async () => {}
   private readonly finders = new Set<number>()
+  private finds = true
   private settings = ''
   private says: JsonObject = { goOn: true }
   private input: JsonObject = {}
@@ -56,8 +61,8 @@ export class KilledLetters {
   private otto!: TestCaller
   private lea!: TestCaller
 
-  async open({ area, models = '', more = '', env = {}, files = LETTER_FILES, writes = writesBack, knows = {}, says = this.says, input = {} }: LettersOptions): Promise<void> {
-    Object.assign(this, { says, input })
+  async open({ area, models = '', more = '', change = (text) => text, finds = true, env = {}, files = LETTER_FILES, writes = writesBack, knows = {}, says = this.says, input = {} }: LettersOptions): Promise<void> {
+    Object.assign(this, { says, input, finds })
     const { given, heard } = this
     this.model = startScriptedModel()
     this.model.script = (asked) => (heard.push(JSON.stringify([asked.system, asked.asked, asked.answers])), writes(asked))
@@ -80,7 +85,7 @@ export class KilledLetters {
     })
     this.t = await createInstallation(
       (text) =>
-        (this.settings = `${text.replace('    roles:\n', `${area}    connections:\n      post: { kind: http, settings: { url: "${this.office.url.origin}", sign_in: none } }\n    roles:\n`)}models:
+        (this.settings = `${change(text).replace('    roles:\n', `${area}    connections:\n      post: { kind: http, settings: { url: "${this.office.url.origin}", sign_in: none } }\n    roles:\n`)}models:
   exchangeRates: { EUR: "1.10" }
   connections:
     own: { kind: openai-compatible, address: "${this.model.url}", key: none }
@@ -206,7 +211,8 @@ ${more}`),
     for (const pid of finderOf(program)) finders.add(pid)
     console.log(`seed ${seed}: the program was killed ${lives.length} times with ${lost.join(', ')} letters on their way, the process beside it ${findersKilled} times before it; ${this.heard.length} calls of the model for ${LETTERS} letters`)
     expect(Math.max(...lost)).toBeGreaterThan(20)
-    expect(finders.size).toBeGreaterThan(3)
+    if (this.finds) expect(finders.size).toBeGreaterThan(3)
+    else expect(finders.size).toBe(0)
     return program
   }
 
