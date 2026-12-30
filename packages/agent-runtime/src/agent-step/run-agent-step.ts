@@ -925,7 +925,9 @@ class AgentStep {
     }
     const outcome = await work((kind, id, state) => reader.tell(kind === 'approval' ? { type: kind, ...which, id, state } : { type: kind, key, id, state }))
     const ended = outcome.kind === 'unknown' ? { state: 'unknown' as const, id: outcome.attemptId } : { state: outcome.isError ? ('not_done' as const) : ('done' as const), id: outcome.receipt }
-    await reader.tell({ type: 'tool.ended', ...which, title: (outcome.kind === 'told' && outcome.title) || title, ...ended, ms: outcome.ms, ...(ofTables && ended.state === 'done' && { ofTables }), ...(outcome.kind === 'told' && outcome.sheet && { sheet: outcome.sheet }) })
+    // the title of a sheet is a text of the answer, so it stands only where the sheet lies, encrypted. Whoever shows this step reads it there
+    const named = outcome.kind === 'told' && tool.kind !== 'sheet' && outcome.title ? outcome.title : title
+    await reader.tell({ type: 'tool.ended', ...which, title: named, ...ended, ms: outcome.ms, ...(ofTables && ended.state === 'done' && { ofTables }), ...(outcome.kind === 'told' && outcome.sheet && { sheet: outcome.sheet }) })
     return outcome
   }
 

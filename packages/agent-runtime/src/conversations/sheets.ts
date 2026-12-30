@@ -124,6 +124,17 @@ export class Sheets {
     return { ...head, title: title && (await shown(title)), ...(columns && { columns: await Promise.all(columns.map(async (one) => ({ ...one, title: await shown(one.title) }))) }), version, kind, by, basedOn, at, turn, size }
   }
 
+  /** What stands above these versions, for the steps of an answer that have made or read them. */
+  async titled<Part extends { sheet?: { sheet: number; version: number }; title: string }>(areaId: string, { id, caseId }: Pick<ConversationRow, 'id' | 'caseId'>, parts: readonly Part[], shown: Shown): Promise<Part[]> {
+    if (parts.every(({ sheet }) => !sheet)) return [...parts]
+    const { rows, key } = await this.rowsOf(areaId, { id, caseId })
+    return Promise.all(parts.map(async (part) => {
+      const row = part.sheet && rows.find(({ number, version }) => number === part.sheet!.sheet && version === part.sheet!.version)
+      const title = row && (await this.options.texts.openSheetHead({ areaId, runId: row.runId }, key, row.head))?.title
+      return title ? { ...part, title: await shown(title) } : part
+    }))
+  }
+
   /** The newest version of each, in the order in which they came. `shown`: what this reader sees in the place of a sign. */
   async list(areaId: string, conversation: ConversationRow, shown: Shown): Promise<SheetInTalk[]> {
     const { rows, key } = await this.rowsOf(areaId, conversation)

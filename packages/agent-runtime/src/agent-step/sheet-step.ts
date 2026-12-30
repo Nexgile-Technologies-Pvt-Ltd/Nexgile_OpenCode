@@ -441,7 +441,7 @@ export async function readSheet({ ctx, sheets, key, input, made }: ReadSheetCall
   const { sheet, version, seen = false, from = 1 } = input as { sheet: number; version?: number; seen?: boolean; from?: number }
   return (await ctx.step(key, async (): Promise<Json> => {
     const started = performance.now()
-    const told = (text: string, isError = false, title: string | null = null, rests: readonly string[] = []): Json => ({ kind: 'told', text, isError, receipt: null, ms: Math.round(performance.now() - started), ...(title !== null && { title }), ...(rests.length > 0 && { rests: [...rests] }) })
+    const told = (text: string, isError = false, title: string | null = null, rests: readonly string[] = [], at?: Place): Json => ({ kind: 'told', text, isError, receipt: null, ms: Math.round(performance.now() - started), ...(at && { sheet: { ...at } }), ...(title !== null && { title }), ...(rests.length > 0 && { rests: [...rests] }) })
     const { open, there } = sheets
     const at = version ?? made.get(sheet) ?? (open?.sheet === sheet ? open.version : undefined)
     const found = await sheets.read(sheet, at)
@@ -451,7 +451,7 @@ export async function readSheet({ ctx, sheets, key, input, made }: ReadSheetCall
     const view = seen && open?.sheet === sheet && open.version === found.version ? open : undefined
     if (seen && !view?.view && content.kind === 'table') return told(`The person has not filtered or sorted version ${found.version} of sheet ${sheet}: they see all of it. Leave out "seen".`, true, title)
     const text = textIn(content, { from, looks: view })
-    return told(text === null ? `Sheet ${sheet} ends before line ${from}.` : markAsData(name, `${title === null ? '' : `Title: ${title}\n`}${text}`), text === null, title, rests)
+    return told(text === null ? `Sheet ${sheet} ends before line ${from}.` : markAsData(name, `${title === null ? '' : `Title: ${title}\n`}${text}`), text === null, title, rests, { sheet, version: found.version })
   }, TOOL_OPTIONS)) as unknown as ToolOutcome
 }
 

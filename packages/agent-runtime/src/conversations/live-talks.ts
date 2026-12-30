@@ -9,7 +9,7 @@ import type { UsedTool } from '../contracts/scope.ts'
 import { readCaseKey, type RuntimeKeys } from '../record/index.ts'
 import { Bell } from '../store/bell.ts'
 import {
-  CONVERSATIONS_CHANNEL, type ConversationRow, getConversation, getTurn, listSaid, listTalkEvents, type OpenAsk, standingsOfTalks, type Store, stoppedAmong, type TalkEventRow, type TalkNews, type TalkStanding,
+  CONVERSATIONS_CHANNEL, type ConversationRow, getConversation, getTurn, listSaid, listSheets, listTalkEvents, type OpenAsk, standingsOfTalks, type Store, stoppedAmong, type TalkEventRow, type TalkNews, type TalkStanding,
 } from '../store/index.ts'
 import { Eyes, wordsOf } from './eyes.ts'
 import { problemOfAnswer } from './sentences.ts'
@@ -346,9 +346,17 @@ class Room {
     return {}
   }
 
+  /** What stands above a sheet, which only the sheet itself says. */
+  private async titleOf({ sheet, version }: { sheet: number; version: number }): Promise<string | null> {
+    const row = (await this.options.store.inArea(this.areaId, (tx) => listSheets(tx, this.id, sheet), 'conversations.sheets')).find((one) => one.version === version)
+    const title = row && (await this.texts.openSheetHead({ areaId: this.areaId, runId: row.runId }, this.caseKey ?? null, row.head))?.title
+    return title ? this.eyes.read(title) : null
+  }
+
   private async framesOf(row: Exclude<TalkEventRow, { type: 'text' }>, { source }: Opened): Promise<TalkFrame[]> {
     const { number, turn, type, facts } = row
     if (type === 'source') return source ? [{ type, number, turn, source: { ...source, title: await this.eyes.read(source.title) } }] : []
+    if (type === 'tool.ended' && facts.sheet) return [{ type, number, turn, ...facts, title: (await this.titleOf(facts.sheet)) ?? facts.title }]
     if (type !== 'turn.failed') return [{ type, number, turn, ...facts } as TalkFrame]
     const [conversation, last] = await this.options.store.inArea(this.areaId, async (tx) => [await getConversation(tx, this.id), await getTurn(tx, this.id, { number: turn })] as const, 'conversations.failed')
     return conversation && last ? [{ type, number, turn, problem: problemOfAnswer(last.errorCode), canTryAgain: mayTryAgain(last, conversation) }] : []

@@ -5,7 +5,8 @@
 import type { AnswerSource, ChatSummary } from '../agent-step/index.ts'
 import { shownOf } from '../conversations/shown.ts'
 import { TalkTexts } from '../conversations/texts.ts'
-import { getTurnOfRun, listSummariesOfRun, listTalkEvents, type Store } from '../store/index.ts'
+import type { SheetContent } from '@nexgile/agent-spec/sheets'
+import { getTurnOfRun, listSheetsOfRun, listSummariesOfRun, listTalkEvents, type Store } from '../store/index.ts'
 
 export interface SpokenMessage {
   by: 'person' | 'agent'
@@ -62,4 +63,25 @@ export async function summariesIn(store: Pick<Store, 'inArea' | 'objects'>, plac
   const rows = await store.inArea(place.areaId, (tx) => listSummariesOfRun(tx, place.runId), 'record.summaries')
   const texts = new TalkTexts(store.objects)
   return Promise.all(rows.map(async ({ conversationId, personId, number, upTo, by, madeAt, body }) => ({ conversationId, personId, number, upTo, by, at: madeAt, holds: await texts.openSummary(place, caseKey, body) })))
+}
+
+/** What stands beside a conversation (TLK-1), as an agent has made it for the answer of this run, or as the person has changed it by hand after that. */
+export interface KeptSheet {
+  conversationId: string
+  personId: string
+  sheet: number
+  version: number
+  by: 'agent' | 'person'
+  at: Date
+  title: string | null
+  /** Null: its key or its bytes are lost. */
+  holds: SheetContent | null
+}
+
+export async function sheetsIn(store: Pick<Store, 'inArea' | 'objects'>, place: { areaId: string; runId: string }, caseKey: Uint8Array | null): Promise<KeptSheet[]> {
+  const rows = await store.inArea(place.areaId, (tx) => listSheetsOfRun(tx, place.runId), 'record.sheets')
+  const texts = new TalkTexts(store.objects)
+  return Promise.all(rows.map(async ({ conversationId, personId, number, version, by, madeAt, head, body }) => ({
+    conversationId, personId, sheet: number, version, by, at: madeAt, title: (await texts.openSheetHead(place, caseKey, head))?.title ?? null, holds: await texts.openSheet(place, caseKey, body),
+  })))
 }

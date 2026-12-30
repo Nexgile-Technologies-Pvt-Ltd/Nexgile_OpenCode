@@ -12,7 +12,7 @@ import { asWritten } from './event-schemas.ts'
 import { opinionsOf } from './judged.ts'
 import { listFile } from './lists.ts'
 import { openCase, type OpenedCase, openRow } from './run-record.ts'
-import { type SpokenTurn, spokenIn, summariesIn } from './talk.ts'
+import { sheetsIn, type SpokenTurn, spokenIn, summariesIn } from './talk.ts'
 
 export type IsLeftOut = (event: RunEvent, number: number) => boolean
 
@@ -124,6 +124,9 @@ async function exportRun({ store, keys, leftOut }: ExportOptions, run: Omit<RunS
   if (!keys || leftOut) return
   for (const { conversationId, personId, number, upTo, by, at, holds } of await summariesIn(store, run, opened?.caseKey ?? null)) {
     await writeLine({ kind: 'summary', areaId: run.areaId, runId: run.runId, conversation: conversationId, person: personId, number, upTo, by, at: at.toISOString(), ...(holds ? { holds: holds as unknown as Json } : { holds: null, lost: true }) })
+  }
+  for (const { conversationId, personId, sheet, version, by, at, title, holds } of await sheetsIn(store, run, opened?.caseKey ?? null)) {
+    await writeLine({ kind: 'sheet', areaId: run.areaId, runId: run.runId, conversation: conversationId, person: personId, sheet, version, by, at: at.toISOString(), title, ...(holds ? { holds: holds as unknown as Json } : { holds: null, lost: true }) })
   }
   const spoken = await spokenIn(store, run, opened?.caseKey ?? null)
   if (spoken) await writeSpoken(run, spoken, writeLine)
