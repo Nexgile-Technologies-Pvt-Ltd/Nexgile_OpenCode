@@ -90,7 +90,7 @@ import {
   CODE_SORT_PAUSES,
   PAST_WORK_CHANGES,
   PAST_WORK_PAUSES,
-  OLD_SYSTEM_CHANGES, OLD_SYSTEM_FILE_RULES, OLD_SYSTEM_FORMS, RULE_GRADES, RULE_SAMPLE_CHANGES, WORD_CHANGE_EVENTS, WORD_CHANGE_PAUSES, WORD_TEXT_KINDS,
+  OLD_SYSTEM_CHANGES, OLD_SYSTEM_FILE_RULES, OLD_SYSTEM_FORMS, RULE_GRADES, RULE_SAMPLE_CHANGES, VALUE_CHANGE_EVENTS, VALUE_CHANGE_KINDS, WORD_CHANGE_EVENTS, WORD_CHANGE_PAUSES, WORD_TEXT_KINDS,
   OLD_SPEC_PAUSES,
   RECHECK_CHANGES,
   FORK_CHANGES,
@@ -2028,6 +2028,16 @@ export const AUDIT_ACTIONS = {
     description:
       'A change of words in the rules of a project (OLD-6): somebody made it (`created`, with how many `rules` it is about) and its first ten were done (`tried`); had the new words of the rest made (`making`, `continued`) until all were there (`ready`), stopped it (`stopped`), or its agents made a break (`paused`, with the `reason`); decided about one text (`decided`); had the new words written into the documents (`putting`, then `put`), then into the names or the test cases (`followed`, with the `kind`); or took them back (`going_back`, then `back`). The entry has counts and never a word.',
     sample: { project_id: '01a2273d-97a2-7000-9e62-918f72541c90', change: 'put', kind: 'rule', rules: 3112 },
+  },
+  'specs.value_change.changed': {
+    targetType: 'value_change',
+    details: z.strictObject({
+      project_id: Uuid, document_id: Uuid, change: z.enum(VALUE_CHANGE_EVENTS), kind: z.enum(VALUE_CHANGE_KINDS),
+      places: Count.optional(), same: Count.optional(), other: Count.optional(), changed: Count.optional(), suggested: Count.optional(), flagged: Count.optional(), left: Count.optional(),
+    }),
+    description:
+      'A value, a name or a rule of a project is another one now, and other places still have the old one (SOU-3). The service found them (`found`, with how many `places`), an agent said which mean the same (`judged`, with how many are the `same` and how many `other`), or nothing is left to do (`over`). A person had the new one written into places that they ticked (`changing`, then `changed`: how many are `changed`, wait as `suggested`, have a comment as `flagged`, or are `left`), left them with a comment (`flagged`), said that places mean something else (`decided`), had everything written back (`going_back`, then `back`), or made the work item for the code (`item_made`). `kind`: what changed. The entry never has the value, the name or a sentence.',
+    sample: { project_id: '01a2273d-97a2-7000-9e62-918f72541c90', document_id: '01a2273d-97a2-7000-9e62-918f72541c91', change: 'changed', kind: 'value', changed: 6, suggested: 1, flagged: 0, left: 2 },
   },
   'specs.product_fork.changed': {
     targetType: 'product_fork',

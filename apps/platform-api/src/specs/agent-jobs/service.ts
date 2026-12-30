@@ -192,6 +192,8 @@ export interface CreateAgentJobInput {
   treeAsk?: { runId: string; features: number }
   /** OLD-6's `check_sentences`, `reword_rules` and `check_new_words`: how many rules of a change of words (never taken from a request body). */
   wordChange?: { changeId: string; texts: number }
+  /** SOU-3: the changed value whose places a `same_value` job looks at, and how many they are. */
+  valueChange?: { changeId: string; places: number }
   /** RPO-15's `fork_difference`: the feature or the folder of a fork that the agent reads (never taken from a request body). */
   forkCellId?: string
   /** REG-4's `point_changes`: the number of the open point whose changes the agent writes (never taken from a request body). */

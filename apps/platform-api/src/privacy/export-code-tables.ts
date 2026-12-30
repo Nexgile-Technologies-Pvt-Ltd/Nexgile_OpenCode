@@ -532,6 +532,36 @@ export const CODE_TABLE_FILES: Record<string, TableFile> = {
           and (${afterKey(after)}::uuid is null or t.id > ${afterKey(after)}::uuid)
         order by t.id limit ${limit}`,
   },
+  value_changes: {
+    columns: [
+      'id', 'org_id', 'project_id', 'kind', 'was', 'now', 'document_id', 'origins', 'how', 'decided_by', 'decided_at', 'suggestion_id', 'file_id',
+      'second', 'state', 'meaning', 'cost_usd', 'more', 'item_id', 'put_by', 'put_at', 'back_by', 'back_at', 'created_at', 'updated_at',
+    ],
+    pageRows: 50,
+    page: (tx, after, limit) => tx.named('privacy.export_t_value_changes')<Row>`
+        select t.id, t.org_id, t.project_id, t.kind, t.was, t.now, t.document_id, t.origins, t.how, t.decided_by, t.decided_at, t.suggestion_id, t.file_id,
+          t.second, t.state, t.meaning, t.cost_usd::float8 as cost_usd, t.more, t.item_id, t.put_by, t.put_at, t.back_by, t.back_at, t.created_at, t.updated_at
+        from value_changes t
+        where t.org_id = ${tx.orgId} and ${ofOpenProject(tx, tx.fragment`t.project_id`)}
+          and (${afterKey(after)}::uuid is null or t.id > ${afterKey(after)}::uuid)
+        order by t.id limit ${limit}`,
+  },
+  value_change_places: {
+    columns: [
+      'id', 'org_id', 'project_id', 'change_id', 'place', 'found_on', 'document_id', 'spec_id', 'object_id', 'page_kind', 'name', 'field', 'ref',
+      'heading', 'path', 'line', 'sentence', 'written', 'now_text', 'means', 'why', 'judged_by', 'stays', 'state', 'reason', 'suggestion_id',
+      'flag_id', 'created_at', 'updated_at',
+    ],
+    pageRows: 100,
+    page: (tx, after, limit) => tx.named('privacy.export_t_value_change_places')<Row>`
+        select t.id, t.org_id, t.project_id, t.change_id, t.place, t.found_on, t.document_id, t.spec_id, t.object_id, t.page_kind, t.name, t.field, t.ref,
+          t.heading, t.path, t.line, t.sentence, t.written, t.now_text, t.means, t.why, t.judged_by, t.stays, t.state, t.reason, t.suggestion_id,
+          t.flag_id, t.created_at, t.updated_at
+        from value_change_places t
+        where t.org_id = ${tx.orgId} and ${ofOpenProject(tx, tx.fragment`t.project_id`)}
+          and (${afterKey(after)}::uuid is null or t.id > ${afterKey(after)}::uuid)
+        order by t.id limit ${limit}`,
+  },
   word_change_texts: {
     columns: [
       'id', 'org_id', 'project_id', 'change_id', 'place', 'is_trial', 'kind', 'document_id', 'rule_id', 'case_id', 'title', 'ref', 'heading',

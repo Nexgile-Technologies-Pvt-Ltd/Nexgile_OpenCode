@@ -59,6 +59,7 @@ import { TREE_LIMITS as RECOVERY_TREE_SIZES } from '../src/specs/recovery/tree-s
 import { writeTree as writeRecoveryTree } from '../src/specs/recovery/tree-store.ts'
 import { rulesWithCode, type RuleWithCode } from '../src/specs/rule-verdicts/evidence.ts'
 import { insertVerdicts, verdictsByIds, writeVerdicts } from '../src/specs/rule-verdicts/store.ts'
+import { insertChange as insertValueChange, insertPlaces, placeRows } from '../src/specs/value-changes/store.ts'
 import { insertChange, insertTexts, readChange, writeChange } from '../src/specs/word-changes/store.ts'
 import { addDate as addClosingDate, addPoint as addClosingPoint, closeSystem, propose as proposeClosing, startClosing } from '../src/specs/parity/closing/service.ts'
 import { closingJson } from '../src/specs/parity/closing/reads.ts'
@@ -969,6 +970,41 @@ function wordChangeFixture(make: (c: { projectId: string; changeId: string; text
       )
       const input = make({ projectId: p.projectId, changeId, textId }, ctx)
       return { input, ids: [...p.ids, changeId, textId, nameId, secret], mixed: underB(ctx, input) }
+    },
+  }
+}
+
+/** SOU-3: a value that changed on a page of A's project, with a place that says the old one still; `written`: with one that says the new one. */
+function valueChangeFixture(make: (c: { projectId: string; changeId: string; placeId: string }, ctx: TwoOrgContext) => { params: Record<string, string>; query?: Record<string, string>; body?: unknown }, state: 'open' | 'changed' = 'open'): IsolationFixture {
+  return {
+    setup: async (ctx) => {
+      const p = await aSpecProject(ctx)
+      const documentId = p.documentIds[0]!
+      const userId = ctx.members.A.owner.userId
+      const at = new Date(ctx.world.clock.now)
+      const [changeId, secret] = [Bun.randomUUIDv7(), `secret${crypto.randomUUID().slice(0, 8)}`]
+      const change = { id: changeId, projectId: p.projectId }
+      const mark = { before: 'more than ', after: ' a day', written: secret, nth: 0 }
+      const place = {
+        foundOn: 'page' as const, documentId, specId: null, objectId: null, pageKind: 'requirements', name: `Limits of ${secret}`, field: null, ref: 'REQ-1.1', heading: null, path: null, line: 3,
+        sentence: `Not more than ${secret} a day.`, at: 14, written: secret, mark, nowText: 'price', isGrammar: false, fit: 'same' as const, stays: null,
+      }
+      const code = { ...place, foundOn: 'code' as const, documentId: null, name: `acme/${secret}`, path: `src/${secret}.ts`, nowText: null }
+      const [open, line] = placeRows(change, [place, code])
+      await ctx.world.t.db.withOrg(
+        ctx.orgA.id,
+        async (tx) => {
+          await insertValueChange(tx, {
+            ...change, kind: 'name', was: secret, now: 'price', changeKey: `${secret} price`, facts: { kind: 'name', was: secret, now: 'price', language: 'en' }, documentId, origins: [{ documentId, ref: null, was: secret, now: 'price' }],
+            how: 'typed', decidedBy: userId, decidedAt: at, suggestionId: null, fileId: null, second: null, state, meaning: 'said', meaningError: null, tries: 0, agentJobId: null, costUsd: 0, codeLooked: true, more: 0, error: null, itemId: null,
+            putBy: null, putAt: null, backBy: null, backAt: null, createdAt: at,
+          })
+          await insertPlaces(tx, [{ ...open!, means: 'same', ...(state === 'changed' ? { state: 'changed' as const, parts: { mark: { ...mark, written: 'price' }, line: null } } : {}) }, { ...line!, means: 'same' }], at)
+        },
+        { userId },
+      )
+      const input = make({ projectId: p.projectId, changeId, placeId: open!.id }, ctx)
+      return { input, ids: [...p.ids, changeId, open!.id, line!.id, secret], mixed: underB(ctx, input) }
     },
   }
 }
@@ -5947,6 +5983,13 @@ export const ISOLATION_FIXTURES: Record<RouteId, IsolationFixture> = {
   'specs.ruleSamples.next': ruleSampleFixture((p, ctx) => ({ params: { orgId: A(ctx), projectId: p.projectId, sampleId: p.sampleId } })),
   'specs.ruleSamples.grade': ruleSampleFixture((p, ctx) => ({ params: { orgId: A(ctx), projectId: p.projectId, sampleId: p.sampleId, ruleId: p.ruleId }, body: { answer: 'right' } })),
   'specs.ruleSamples.rules': ruleSampleFixture((p, ctx) => ({ params: { orgId: A(ctx), projectId: p.projectId, sampleId: p.sampleId } })),
+  'specs.valueChanges.list': valueChangeFixture((p, ctx) => ({ params: { orgId: A(ctx), projectId: p.projectId } })),
+  'specs.valueChanges.get': valueChangeFixture((p, ctx) => ({ params: { orgId: A(ctx), projectId: p.projectId, changeId: p.changeId } })),
+  'specs.valueChanges.change': valueChangeFixture((p, ctx) => ({ params: { orgId: A(ctx), projectId: p.projectId, changeId: p.changeId }, body: { placeIds: [p.placeId] } })),
+  'specs.valueChanges.flag': valueChangeFixture((p, ctx) => ({ params: { orgId: A(ctx), projectId: p.projectId, changeId: p.changeId }, body: { placeIds: [p.placeId] } })),
+  'specs.valueChanges.other': valueChangeFixture((p, ctx) => ({ params: { orgId: A(ctx), projectId: p.projectId, changeId: p.changeId }, body: { placeIds: [p.placeId] } })),
+  'specs.valueChanges.back': valueChangeFixture((p, ctx) => ({ params: { orgId: A(ctx), projectId: p.projectId, changeId: p.changeId } }), 'changed'),
+  'specs.valueChanges.item': valueChangeFixture((p, ctx) => ({ params: { orgId: A(ctx), projectId: p.projectId, changeId: p.changeId } })),
   'specs.wordChanges.list': wordChangeFixture((p, ctx) => ({ params: { orgId: A(ctx), projectId: p.projectId } })),
   'specs.wordChanges.look': wordChangeFixture((p, ctx) => ({ params: { orgId: A(ctx), projectId: p.projectId }, body: { way: 'exchange', words: [{ from: 'premium', to: 'price' }], writing: '' } })),
   'specs.wordChanges.create': wordChangeFixture((p, ctx) => ({ params: { orgId: A(ctx), projectId: p.projectId }, body: { way: 'exchange', words: [{ from: 'premium', to: 'price' }], writing: '', grammar: false } }), 'stopped'),

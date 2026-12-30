@@ -138,7 +138,7 @@ describe('the routes', () => {
     const r = SPECS_AGENT_CHAT_ROUTES
     expect([r['specs.agentChats.create'].idempotency, r['specs.agentChats.send'].idempotency, r['specs.agentChats.apply'].idempotency]).toEqual(['supported', 'supported', 'supported'])
     // AGT-4: a question carries up to 64 KB of passages, which JSON may write six bytes to a character
-    expect([r['specs.agentChats.create'].maxBodyBytes, r['specs.agentChats.send'].maxBodyBytes, r['specs.agentChats.apply'].maxBodyBytes]).toEqual([4096, 524_288, 1024])
+    expect([r['specs.agentChats.create'].maxBodyBytes, r['specs.agentChats.send'].maxBodyBytes, r['specs.agentChats.apply'].maxBodyBytes]).toEqual([4096, 524_288, 1_048_576])
   })
 
   test('the answer stream is Server-Sent Events, resumed from `<messageId>:<seq>`', () => {

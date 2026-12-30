@@ -1013,6 +1013,15 @@
   "word_changes": {
     "optional": true
   },
+  "value_changes": {
+    "optional": true
+  },
+  "value_change_places": {
+    "optional": true
+  },
+  "value_change_looks": {
+    "optional": true
+  },
   "word_change_jobs": {
     "optional": true
   },

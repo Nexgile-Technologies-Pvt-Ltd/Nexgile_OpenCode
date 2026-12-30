@@ -34,6 +34,7 @@ import { followScopeInTx } from '../scope/rows.ts'
 import { followSharedInTx } from '../shared-requirements/follow.ts'
 import { followRuleChangesInTx, hasLinkedCriteria } from '../rule-change-rows.ts'
 import { followSourcesInTx } from '../source-rows.ts'
+import { noticeChangeInTx } from '../value-changes/notice.ts'
 import { followWordsInTx, hasKeptWords } from '../work-items/begun-with.ts'
 
 /** A new revision of a document's Markdown, as handlers receive it. */
@@ -98,6 +99,10 @@ export interface MaterializeInput {
   actorUserId: string | null
   /** What made the server change these come from, when that was a program; a person or Nexgile itself without it. */
   program?: 'agent' | 'automation' | 'mcp' | 'api' | undefined
+  /** SOU-3: a change that was made in one go (a suggestion was accepted), and no typing that may go on. */
+  atOnce?: boolean | undefined
+  /** SOU-3: the suggestions whose words these are; their rows say a moment later that they were accepted. */
+  suggestionIds?: readonly string[] | undefined
   /** SPECS_MAX_DOCUMENT_BYTES. */
   maxBytes: number
   /** The last stored update the Markdown holds (a room's); absent when it was read from the database in this transaction. */
@@ -149,6 +154,7 @@ export async function materializeInTx(tx: OrgTx, ctx: SpecsEventContext, input: 
   const size = Buffer.byteLength(input.markdown)
   const maxBytes = documentMaxBytes(row.kind, input.maxBytes)
   if (size > maxBytes) return { status: 'too_large', revision: current, sizeBytes: size, maxBytes }
+  await noticeChangeInTx(tx, { documentId: input.documentId, projectId: row.projectId, kind: row.kind, actorUserId: input.actorUserId, atOnce: input.atOnce === true, suggestionIds: input.suggestionIds ?? [] })
   const [updated] = await tx.named('specs.collab.materialize.write')<{ revision: string }>`
     update spec_documents set markdown = ${input.markdown}, markdown_sha256 = ${sha}, size_bytes = ${size}, revision = revision + 1, updated_at = now(), text_changed_at = now()
     where id = ${input.documentId} and org_id = ${tx.orgId}

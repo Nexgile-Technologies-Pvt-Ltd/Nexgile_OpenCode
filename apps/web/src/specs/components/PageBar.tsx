@@ -78,6 +78,9 @@ export type PageBarAction = PressBase & Press & {
   controls?: string
 }
 
+/** What happened on this page and waits for an answer: a few words that lead there. */
+export type PageBarChip = Pick<PressBase, 'id' | 'label' | 'data'> & Extract<Press, { href?: undefined }>
+
 export type PageBarEntry = PressBase & Press & {
   /** Something that is on or off: a tick before the words. */
   checked?: boolean
@@ -102,6 +105,7 @@ export interface PageBarProps {
   state?: PageBarState | null
   /** One short sentence without a full stop: what it is, which version, when it changed. */
   fact?: string | null
+  chip?: PageBarChip | null
   people?: readonly PageBarPerson[]
   /** What the people are here, for a screen reader, the menu and the list of them all; without it "People here". */
   peopleLabel?: string
@@ -131,7 +135,7 @@ const useIsPhone = () => useSyncExternalStore(watchPhone, () => window.matchMedi
 
 const isThere = <T,>(value: T | false | '' | null | undefined): value is T => Boolean(value)
 
-export function PageBar({ title, isHeading = true, headingRef, state, fact, people = [], peopleLabel, actions = [], menu = [], menuOpen }: PageBarProps) {
+export function PageBar({ title, isHeading = true, headingRef, state, fact, chip, people = [], peopleLabel, actions = [], menu = [], menuOpen }: PageBarProps) {
   const { t, i18n } = useTranslation()
   const place = useContext(PlaceWordContext)
   const word = isHeading ? place : null
@@ -154,7 +158,7 @@ export function PageBar({ title, isHeading = true, headingRef, state, fact, peop
   const faces = people.slice(0, people.length > PAGE_BAR_FACES ? PAGE_BAR_FACES : undefined)
   const more = people.length - faces.length
   // Everything that has a width: what stands in the bar changed, so it is measured again before the page is painted
-  const drawn = JSON.stringify([title, word?.words.question, state?.label, !!state?.icon, fact, faces.map(p => p.name), more, buttons.map(b => [b.id, b.label, !!b.icon, !!b.primary])])
+  const drawn = JSON.stringify([title, word?.words.question, state?.label, !!state?.icon, fact, chip?.label, faces.map(p => p.name), more, buttons.map(b => [b.id, b.label, !!b.icon, !!b.primary])])
   useBeforePaint(measure, [measure, drawn])
   useEffect(() => {
     if (!bar.current || typeof ResizeObserver === 'undefined') return
@@ -177,7 +181,7 @@ export function PageBar({ title, isHeading = true, headingRef, state, fact, peop
   }, [fit])
 
   const leaving = byWeight.slice(fit.actions)
-  const inMenu = buttons.filter(action => leaving.includes(action))
+  const inMenu: PageBarAction[] = [...(chip && !fit.chip ? [chip] : []), ...buttons.filter(action => leaving.includes(action))]
   /** What goes on behind a button that is in the menu now: the button of the menu says it for it. */
   const goesOn = inMenu.find(action => action.goesOn)?.goesOn
   const menuWords = goesOn ? `${t('specs.pageBar.more')}. ${goesOn}` : t('specs.pageBar.more')
@@ -202,6 +206,7 @@ export function PageBar({ title, isHeading = true, headingRef, state, fact, peop
       )}
       {fact && <span className="page-bar-fact" title={fact} data-out={fit.fact === 'hidden' ? '' : undefined} data-cut={fit.fact === 'cut' ? '' : undefined} data-bar-part="fact">{fact}</span>}
       <div className="page-bar-end" data-print-hide="">
+        {chip && <button type="button" className="page-bar-chip" title={chip.label} onClick={event => chip.onSelect(event.currentTarget)} data-out={fit.chip ? undefined : ''} data-bar-part="chip" {...chip.data}>{chip.label}</button>}
         {people.length > 0 && (
           <ul className="page-bar-people" aria-label={label} data-out={fit.people ? undefined : ''} data-bar-part="people" data-people={people.length}>
             {faces.map(person => (
@@ -413,6 +418,7 @@ function widthsOf(bar: HTMLElement) {
       ...(bar.querySelector('[data-bar-part="state"][data-long]') ? { stateMax: LONG_STATE_MAX } : {}),
       fact: Math.ceil(part('fact')),
       people: Math.ceil(part('people')),
+      chip: Math.ceil(part('chip')),
       actions: mainFirst([...bar.querySelectorAll<HTMLElement>('[data-bar-action]')], button => button.dataset.primary !== undefined).map(button => Math.ceil(button.getBoundingClientRect().width)),
       // also while it is not there; wider for a finger (page-bar.css)
       menu: Math.ceil(part('menu')) || 16 * letters * (window.matchMedia('(pointer: coarse)').matches ? 2.25 : 1.75),

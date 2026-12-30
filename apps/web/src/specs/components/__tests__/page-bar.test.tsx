@@ -12,7 +12,7 @@ const WIDTHS: BarWidths = { room: 1200, gap: 8, title: 200, state: 90, fact: 300
 const at = (room: number, more: Partial<BarWidths> = {}, hasMenu = true) => fitBar({ ...WIDTHS, ...more, room }, hasMenu)
 
 /** What is not in the line as a word for each part, in the order it left. */
-const out = (fit: BarFit) => [fit.fact === 'hidden' && 'fact', !fit.people && 'people', fit.actions < 2 && 'second', fit.actions < 1 && 'first'].filter(Boolean)
+const out = (fit: BarFit) => [fit.fact === 'hidden' && 'fact', !fit.people && 'people', fit.actions < 2 && 'second', fit.actions < 1 && 'first', !fit.chip && 'chip'].filter(Boolean)
 
 /** How wide the line is with what `fitBar` left in it; what may be cut counts with its smallest width. */
 function taken(fit: BarFit, w: BarWidths) {
@@ -21,6 +21,7 @@ function taken(fit: BarFit, w: BarWidths) {
     fit.state === 'whole' ? w.state : Math.min(w.state, 60),
     fit.fact === 'whole' ? w.fact : fit.fact === 'cut' ? FACT_MIN : 0,
     fit.people ? w.people : 0,
+    fit.chip ? (w.chip ?? 0) : 0,
     ...w.actions.slice(0, fit.actions),
     fit.menu ? w.menu : 0,
   ].filter(width => width > 0)
@@ -29,7 +30,7 @@ function taken(fit: BarFit, w: BarWidths) {
 
 describe('what stands in the line', () => {
   test('with room everything does, in full', () => {
-    expect(at(1200)).toEqual({ title: 'whole', state: 'whole', fact: 'whole', people: true, actions: 2, menu: true })
+    expect(at(1200)).toEqual({ title: 'whole', state: 'whole', fact: 'whole', people: true, chip: true, actions: 2, menu: true })
   })
 
   test('the fact goes first, then the people, the second button, the first button', () => {
@@ -39,6 +40,16 @@ describe('what stands in the line', () => {
       if (JSON.stringify(order.at(-1)) !== JSON.stringify(now)) order.push(now)
     }
     expect(order).toEqual([[], ['fact'], ['fact', 'people'], ['fact', 'people', 'second'], ['fact', 'people', 'second', 'first']])
+  })
+
+  test('what happened on the page (SOU-3) stays longer than every button, and is in the menu after that', () => {
+    const order: string[][] = []
+    for (let room = 1200; room >= 200; room -= 1) {
+      const now = out(at(room, { chip: 110 })) as string[]
+      if (JSON.stringify(order.at(-1)) !== JSON.stringify(now)) order.push(now)
+    }
+    expect(order).toEqual([[], ['fact'], ['fact', 'people'], ['fact', 'people', 'second'], ['fact', 'people', 'second', 'first'], ['fact', 'people', 'second', 'first', 'chip']])
+    expect(at(200, { chip: 110 }, false).menu).toBe(true)
   })
 
   test('the main button is kept longest, wherever in the line it stands', () => {
@@ -68,14 +79,15 @@ describe('what stands in the line', () => {
     const facts = [0, 50, 900]
     const people = [0, 24, 96]
     const buttons = [[], [110], [110, 160]]
-    for (const title of titles) for (const state of states) for (const fact of facts) for (const persons of people) for (const actions of buttons) {
+    const chips = [0, 130]
+    for (const title of titles) for (const state of states) for (const fact of facts) for (const persons of people) for (const actions of buttons) for (const chip of chips) {
       for (const hasMenu of [true, false]) {
         for (let room = 280; room <= 1900; room += 45) {
-          const w = { room, gap: 8, title, state, fact, people: persons, actions, menu: 28 }
+          const w = { room, gap: 8, title, state, fact, people: persons, chip, actions, menu: 28 }
           const fit = fitBar(w, hasMenu)
           if (taken(fit, w) > room) throw new Error(`${JSON.stringify(w)} is wider than ${room}: ${JSON.stringify(fit)}`)
           // what is not there whole has a menu that says it
-          if (!fit.menu) expect(fit).toEqual({ title: 'whole', state: 'whole', fact: 'whole', people: true, actions: actions.length, menu: false })
+          if (!fit.menu) expect(fit).toEqual({ title: 'whole', state: 'whole', fact: 'whole', people: true, chip: true, actions: actions.length, menu: false })
         }
       }
     }
@@ -108,7 +120,7 @@ describe('what stands in the line', () => {
   test('an empty menu: no dots, until something had to leave the line', () => {
     expect(at(1200, {}, false)).toMatchObject({ menu: false, actions: 2 })
     expect(at(500, {}, false)).toMatchObject({ menu: true, fact: 'hidden' })
-    expect(at(300, { fact: 0, people: 0, actions: [], state: 0 }, false)).toEqual({ title: 'whole', state: 'whole', fact: 'whole', people: true, actions: 0, menu: false })
+    expect(at(300, { fact: 0, people: 0, actions: [], state: 0 }, false)).toEqual({ title: 'whole', state: 'whole', fact: 'whole', people: true, chip: true, actions: 0, menu: false })
   })
 })
 
@@ -125,6 +137,13 @@ describe('the bar as it is drawn', () => {
       menu: [{ id: 'go', entries: [{ id: 'history', label: 'History', href: '/o/acme/specs/NEX/activity' }] }],
     })
     expect([...html.matchAll(/data-bar-part="([^"]+)"/g)].map(match => match[1])).toEqual(['title', 'state', 'fact', 'people', 'approve', 'ask', 'menu'])
+  })
+
+  test('the chip stands before the people and is a button with its word', () => {
+    const html = bar({ chip: { id: 'value-changed', label: 'a value changed', onSelect: nothing }, people: persons(1), menu: [] })
+    expect([...html.matchAll(/data-bar-part="([^"]+)"/g)].map(match => match[1])).toEqual(['title', 'chip', 'people'])
+    expect(html).toMatch(/<button[^>]*class="page-bar-chip"[^>]*>a value changed<\/button>/)
+    expect(bar({})).not.toContain('page-bar-chip')
   })
 
   test('the name is the heading, whole for a screen reader and in the tooltip however long it is', () => {

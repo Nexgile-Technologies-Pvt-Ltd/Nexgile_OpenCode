@@ -254,7 +254,12 @@ const before = (text: string, value: { from: number }): string => text.slice(Mat
 const stemsBefore = (piece: Pick<TextPiece, 'text' | 'row' | 'column'>, value: { from: number }): string[] => (`${piece.column ?? ''} ${piece.row ?? ''} ${before(piece.text, value)}`.match(/\p{L}+/gu) ?? []).map(stemOf);
 
 /** The number that a criterion begins with is the name of its place, and no word of its sentence: its length. */
-const idLength = (text: string): number => /^(?:[A-Z][A-Z0-9]*(?:-[A-Z0-9]+)*-\d+(?:\.\d+)?|\d+(?:\.\d+)+)[:.)]?\s+(?=\p{L})/u.exec(text)?.[0].length ?? 0;
+const ID = /^(?:[A-Z][A-Z0-9]*(?:-[A-Z0-9]+)*-\d+(?:\.\d+)?|\d+(?:\.\d{1,2}(?!\d))+)[:.)]?\s+(?=\p{L})/u;
+const idLength = (text: string): number => {
+  const id = ID.exec(text)?.[0] ?? '';
+  // "5.000 EUR" and "1.5 seconds" begin with a value; "1.5 The system …" does not
+  return id === '' || (/^\d/.test(id) && /^(?:\p{Ll}|\p{Lu}{3}\b)/u.test(text.slice(id.length)) && valuesIn(text).some((v) => v.from === 0 && v.unit !== '')) ? 0 : id.length;
+};
 const withoutId = (text: string, s: { from: number; to: number }, before: number): { from: number; to: number } => {
   const id = s.from === 0 ? idLength(text) : 0;
   return id <= before ? { from: Math.max(s.from, id), to: s.to } : s;

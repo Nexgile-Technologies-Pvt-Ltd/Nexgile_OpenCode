@@ -34,6 +34,8 @@
  * heading: any insert with a line break) is suggested as whole blocks after the quoted one, and a whole paragraph is
  * replaced by several; elsewhere a text stays in its line, and one with further blocks answers `invalid_input`. A
  * number that the list has already answers `invalid_input` with the next free one.
+ * SOU-3: one that has another value in place of the old one ("10,000 euros" for "5,000 euros") says where else in the project the old one
+ * stands, so that the same answer brings the new one there (specs/value-changes/for-agent.ts).
  * RPO-1: text whose code links name a repository the project does not connect answers `invalid_input` with the
  * connected names, before anything is written.
  */
@@ -49,10 +51,12 @@ import { madeSuggestions } from '../../specs/made-suggestion-ids.ts'
 import { leftNote } from '../../specs/agent-chat/page-pieces.ts'
 import { notePiece, titlesLeft } from '../../specs/agent-chat/written-pages.ts'
 import { fullDepthOn } from '../../specs/full-depth.ts'
+import { otherPlacesNote, type SuggestedText } from '../../specs/value-changes/for-agent.ts'
 import { suggestionJson, createBlockSuggestion, makeSuggestion, SuggestionTrialDone, trialEnv, withdrawOwn, type MadeSuggestion, type SuggestionsEnv } from '../../specs/suggestions.ts'
 import { agentTurnOf, checkTurnWrite, withTurnWrite } from '../agent-turn.ts'
 import { checkTurnRules } from '../turn-rules.ts'
 import { McpToolFailure } from '../errors.ts'
+import type { McpOrganisation } from '../store.ts'
 import type { SpecsMcpToolInput } from '@nexgile/platform-client/mcp-tools'
 import { defineSpecsTool, type McpToolContext, type McpToolDeps } from './define.ts'
 import { authorizeAction, documentUrl, findOne, findVisibleDocument, inOrg, organisationsOf } from './lookup.ts'
@@ -191,7 +195,20 @@ async function suggest(deps: McpToolDeps, given: SpecsMcpToolInput<'suggest_spec
     markers,
     left,
   ].join('')
-  return { result: { suggestion: { id: s.id, status: s.status, url } }, text: `Suggested ${what} to the ${found.hit.kind} document; it waits for a person to accept it${resolves}: ${url}${said ? `.${said}` : ''}` }
+  const elsewhere = input.kind === 'replace' && input.quote && input.text !== undefined && kind !== 'knowledge' ? await placesOfOldValue(deps, ctx, found, { documentId: found.hit.id, before: input.quote.exact, after: input.text }) : ''
+  return { result: { suggestion: { id: s.id, status: s.status, url } }, text: `Suggested ${what} to the ${found.hit.kind} document; it waits for a person to accept it${resolves}: ${url}${said ? `.${said}` : ''}${elsewhere && `\n\n${elsewhere}`}` }
+}
+
+/** SOU-3: where else the value stands that this suggestion takes away. The suggestion is made by now, so nothing here refuses the call. */
+async function placesOfOldValue(deps: McpToolDeps, ctx: McpToolContext, found: { org: McpOrganisation; hit: { projectId: string } }, text: SuggestedText): Promise<string> {
+  const who = { orgId: found.org.id, userId: ctx.principal.userId }
+  if (!fullDepthOn(deps.app.flags, who.orgId, who.userId)) return ''
+  try {
+    return await inOrg(deps, ctx, found.org, 'suggest_spec_change.elsewhere', (tx) => otherPlacesNote(tx, { ...text, projectId: found.hit.projectId, userId: who.userId, testsOn: deps.app.flags.isEnabled('specs.tests', who) }))
+  } catch (err) {
+    ctx.log.warn('The other places of a changed value could not be read', { event: 'mcp.suggest_spec_change.elsewhere_failed', project_id: found.hit.projectId, err })
+    return ''
+  }
 }
 
 /**

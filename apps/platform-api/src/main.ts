@@ -101,6 +101,7 @@ import { registerPastWorkJobs, startPastWork } from './specs/past-work/index.ts'
 import { ruleVerdictsEnv, startRuleVerdicts } from './specs/rule-verdicts/env.ts'
 import { registerRuleVerdictJobs } from './specs/rule-verdicts/take-back.ts'
 import { oldSystemFilesEnv, registerOldSystemFilesJobs } from './specs/old-system-files/env.ts'
+import { registerValueChangesJobs, startValueChanges } from './specs/value-changes/env.ts'
 import { registerWordChangesJobs, startWordChanges } from './specs/word-changes/env.ts'
 import { registerOldSystemJobs, watchOldSystems } from './specs/old-system/index.ts'
 import { registerOldSpecsJobs, startOldSpecs } from './specs/old-specs/index.ts'
@@ -799,6 +800,9 @@ export async function startPlatform(config: PlatformConfig, logger: Logger, opti
     deps.lifecycle.onShutdown('specs.rule_verdicts', async () => stopRuleVerdicts())
     const stopWordChanges = startWordChanges(deps)
     deps.lifecycle.onShutdown('specs.word_changes', async () => stopWordChanges())
+    // SOU-3: a page that says another value, name or rule than a moment ago, and an agent that says where else it is meant
+    const stopValueChanges = startValueChanges(deps)
+    deps.lifecycle.onShutdown('specs.value_changes', async () => stopValueChanges())
     // DFT-4: what follows from the answer to a difference between code and documents, until it is carried out
     const stopDifferenceWork = startDifferenceWork(deps)
     deps.lifecycle.onShutdown('drift.differences.work', async () => stopDifferenceWork())
@@ -1348,6 +1352,7 @@ export async function startPlatform(config: PlatformConfig, logger: Logger, opti
     registerOldSpecsJobs(registry, deps)
     // OLD-2: the code cut into pieces, again after each push, and the agents that sort them
     registerWordChangesJobs(registry, deps)
+    registerValueChangesJobs(registry, deps)
     const removeCodeSortPushes = registerCodeSortsJobs(registry, deps)
     deps.lifecycle.onShutdown('specs.code_sorts.pushes', async () => removeCodeSortPushes())
     // PAS-1: the history of the code, read without an agent, and the agents that say what it was

@@ -183,6 +183,15 @@
     & > .frame-tab-words { position: absolute; overflow: hidden; width: 1px; height: 1px; clip-path: inset(50%); }
   }
 }
+/* With a fifth tab before them the open one keeps its word */
+@container panel-head (width < 33rem) {
+  .frame-panel .frame-tabs[data-passing] > button[aria-selected=false] {
+    padding-inline: .5rem;
+
+    & > svg { display: block; }
+    & > .frame-tab-words { position: absolute; overflow: hidden; width: 1px; height: 1px; clip-path: inset(50%); }
+  }
+}
 @container panel-head (width < 24.5rem) {
   .frame-panel .frame-tabs:is([data-marked='3'], [data-marked='4']) > button[aria-selected=false] {
     padding-inline: .5rem;

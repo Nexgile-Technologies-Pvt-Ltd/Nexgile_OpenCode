@@ -2195,6 +2195,10 @@ The base tables:
   `connection_tries`, a try of a connection in one organisation, one at a time for each system; `connection_try_steps`, what each of its steps counted and why
   it did not pass; and `connection_refusals`, how often an email or a message of a chat was not taken on a day, and why (30 days). `connection_proofs` is
   global (GLOBAL_TABLES.md): what is left of a try in which every step was seen, without the organisation. Nothing in them is a name, a secret or a text. Expand only.
+- `0594_value_changes.sql` (SOU-3, [a changed value](../specs/value-changes.md)) adds three tables on the tenant convention with `area_limit`.
+  `value_change_looks`: the text of a page before somebody changed it, for the seconds until the service looks at it. `value_changes`: a value, a name or a
+  rule that is another one now; one with the same old and new value is open in a project at a time (`value_changes_open_idx`). `value_change_places`: every
+  other place that still has the old one, with what it would say and what became of it. All go with the project and the page; people are set to null. Expand only.
 
 `bun packages/db/src/migrate.ts verify` (also `bun run --cwd packages/db migrate:check`) migrates a scratch database
 from zero and fails when:

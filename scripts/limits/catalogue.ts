@@ -726,6 +726,7 @@ export const ROUTE_OWNERS: ReadonlyArray<readonly [pattern: string, owner: strin
   ['specs.ruleVerdicts.*', 'OLD-3'],
   ['specs.ruleSamples.*', 'OLD-5'],
   ['specs.wordChanges.*', 'OLD-6'],
+  ['specs.valueChanges.*', 'SOU-3'],
   ['specs.oldSystemFiles.*', 'OLD-7'],
   ['specs.productMerges.*', 'RPL-8'],
   ['specs.comparisons.*', 'RPO-16'],

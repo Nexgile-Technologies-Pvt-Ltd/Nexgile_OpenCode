@@ -10,6 +10,7 @@
 import type { OrgTx } from '@nexgile/db'
 import { PAGE_ALERT_KINDS, PAGE_ALERT_LIMITS, type FindingKind, type PageAlert, type PageAlertKind, type SpecPhase } from '@nexgile/platform-client'
 import { currentPhase, type SpecWorkflowState } from '@nexgile/spec-model/flows'
+import { valueKey, valuesIn } from '@nexgile/spec-model/written-values'
 import { DIFFERENCES_FLAG } from '../../drift/differences/env.ts'
 import { waitsSql } from '../../drift/differences/store.ts'
 import type { FlagKey } from '../../flags/registry.ts'
@@ -21,6 +22,7 @@ import { canBeWalked } from '../review-walk/store.ts'
 import { changedSources } from '../source-changes/rows.ts'
 import { valuesElsewhere } from '../still-says.ts'
 import { behindSources, summariesOn } from '../summaries/service.ts'
+import { valuesShownOn } from '../value-changes/store.ts'
 import { uuidArray } from '../work-items/rules.ts'
 import { cut } from '../home-waits/words.ts'
 
@@ -36,6 +38,8 @@ export interface AlertsReader {
   userId: string
   /** Somebody with a part of the project (SGN-7): a question may quote a page that they do not see. */
   seesPart: boolean
+  /** The page has the panel **A value changed** (SOU-3): what it lists is not said a second time by a card. */
+  hasValuePanel?: boolean
   now: Date
 }
 
@@ -103,7 +107,10 @@ async function flags({ tx, ids }: Question): Promise<FoundAlert[]> {
 async function valueElsewhere({ tx, projectId, ids, reader }: Question): Promise<FoundAlert[]> {
   const found = await valuesElsewhere(tx, projectId, ids)
   const seen = reader.seesPart ? found.map((v) => ({ ...v, places: v.places.filter((p) => p.documentId === v.documentId) })).filter((v) => v.places.length > 0) : found
-  return byDocument(seen).map((own) => {
+  const inPanel = new Set<string>()
+  const keyOf = (documentId: string, was: string, now: string | null) => [documentId, ...[was, now ?? ''].map((v) => valuesIn(v).map(valueKey).join() || v)].join('\n')
+  if (reader.hasValuePanel) for (const id of new Set(seen.map((v) => v.documentId))) for (const { was, now } of await valuesShownOn(tx, projectId, id)) inPanel.add(keyOf(id, was, now))
+  return byDocument(seen.filter((v) => !inPanel.has(keyOf(v.documentId, v.was, v.now)))).map((own) => {
     const first = own[0]!
     return {
       kind: 'value_elsewhere',

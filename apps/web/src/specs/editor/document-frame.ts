@@ -10,7 +10,7 @@
  */
 import { useSyncExternalStore } from 'react'
 import { isKeptClosed, safeStorage } from '../agent/chat/drawer-state'
-import { SIDE_TABS, type SideTab } from './side-panel-places'
+import { isPassingTab, SIDE_TABS, type PassingTab, type SideTab } from './side-panel-places'
 
 export const TREE_WIDTH = { min: 180, max: 400, initial: 206 } as const
 export const PANEL_WIDTH = { min: 280, max: 640, initial: 360 } as const
@@ -37,8 +37,10 @@ export interface PartChoice {
 }
 /** A tab of the panel without the agent's: whether that one is open is the state of its drawer. */
 export type QuietTab = Exclude<SideTab, 'agent'>
+/** One of them that a person can keep open beside every document. */
+export type KeptTab = Exclude<QuietTab, PassingTab>
 export type FrameChoice = Record<FramePart, PartChoice> & {
-  tab: QuietTab
+  tab: KeptTab
   /** The outline under the tree is unfolded. */
   hasOutline: boolean
 }
@@ -191,7 +193,7 @@ export function readChoice(userId: string | null, storage: Pick<Storage, 'getIte
     return {
       tree: part(kept.tree, 'tree'),
       panel: part(kept.panel, 'panel'),
-      tab: SIDE_TABS.find((one): one is QuietTab => one !== 'agent' && one === kept.tab) ?? FIRST_CHOICE.tab,
+      tab: SIDE_TABS.find((one): one is KeptTab => one !== 'agent' && !isPassingTab(one) && one === kept.tab) ?? FIRST_CHOICE.tab,
       hasOutline: kept.hasOutline === true,
     }
   } catch {

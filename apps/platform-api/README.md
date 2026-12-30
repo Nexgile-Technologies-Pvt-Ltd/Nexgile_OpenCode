@@ -1393,6 +1393,31 @@ stop a run of the kind `check`, too.
 - **Events** `specs.word_change.changed`: ids, counts and codes, never a word. Kill switch `specs.word_changes`. Tests: `word-changes/__tests__/`,
   `packages/spec-model/src/__tests__/word-changes.test.ts`.
 
+**A changed value is changed everywhere (SOU-3, `src/specs/value-changes/`, migration `0594_value_changes.sql`).** What people read about it:
+[docs/specs/value-changes.md](../../docs/specs/value-changes.md). All paths are under `/spec-projects/:projectId/value-changes`; a session only, no token.
+
+| Method and path | Route id | Action |
+|---|---|---|
+| `GET …?documentId=` | `specs.valueChanges.list` | `specs.document.read` |
+| `GET …/:changeId` | `specs.valueChanges.get` | `specs.document.read` |
+| `POST …/:changeId/change` | `specs.valueChanges.change` | `specs.document.suggest`; each place by the rights that the person has there |
+| `POST …/:changeId/flag` | `specs.valueChanges.flag` | `specs.document.comment` |
+| `POST …/:changeId/other` | `specs.valueChanges.other` | `specs.document.suggest` |
+| `POST …/:changeId/back` | `specs.valueChanges.back` | `specs.document.suggest`, also while the switch is off |
+| `POST …/:changeId/item` | `specs.valueChanges.item` | `specs.workItem.write` |
+
+- **What is the same value** is pure, in `packages/spec-model`: `written-values.ts` reads the values of a sentence (`valuesIn`, `valueKey`), `value-places.ts` says
+  where else a value, a name or a rule stands (`placesOfValue`), `written-as.ts` what it says there afterwards (`writtenAs`), `what-changed.ts` what is another one
+  between two texts of a page (`whatChanged`), and `value-meaning.ts` holds the prompt of the agent. Take these and no second reading of numbers.
+- `notice.ts` keeps the text of a page before its change, in the transaction that writes the new one. `look.ts` compares the two when nobody types any more (4
+  seconds; at once after an accepted suggestion), finds out who decided it, and collects the places (`find.ts`). `work.ts` starts the agent (`kind.ts`), then the
+  code is looked through. `put.ts` writes, as the person who pressed, one page after the other, only where the words still are what they were (`document.ts`), and
+  as a suggestion or a comment where that person may do no more.
+- `for-agent.ts`: `suggest_spec_change` tells an agent that suggests another value where else the old one stands, as far as its person may open it. The
+  comparison of a requirement with the code (`spec-model/differences.ts`) reads the values of a document with `valuesIn`, too.
+- **Events** `specs.value_change.changed`: ids, counts and codes, never a value or a sentence. Switch `specs.full_depth`. Tests: `value-changes/__tests__/`,
+  `packages/spec-model/src/__tests__/{written-values,written-days,written-numbers,value-places,what-changed,value-meaning}.test.ts`.
+
 **What an old system does, published (OLD-7, `src/specs/old-system-files/`, migration `0506_old_system_files.sql`).** What people read about it:
 [docs/specs/publish-old-system.md](../../docs/specs/publish-old-system.md). All paths are under `/spec-projects/:projectId/old-systems/:systemId/publications`.
 

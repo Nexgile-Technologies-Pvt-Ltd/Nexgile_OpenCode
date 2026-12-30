@@ -72,6 +72,7 @@ import { SPECS_RULE_VERDICT_ROUTES } from './schemas/specs-rule-verdicts.ts'
 import { SPECS_RULE_SAMPLE_ROUTES } from './schemas/specs-rule-samples.ts'
 import { SPECS_OLD_SYSTEM_FILE_ROUTES } from './schemas/specs-old-system-files.ts'
 import { SPECS_WORD_CHANGE_ROUTES } from './schemas/specs-word-changes.ts'
+import { SPECS_VALUE_CHANGE_ROUTES } from './schemas/specs-value-changes.ts'
 import { SPECS_OLD_SYSTEM_ROUTES } from './schemas/specs-old-system.ts'
 import { SPECS_FORK_ROUTES } from './schemas/specs-forks.ts'
 import { SPECS_COMPARISON_ROUTES } from './schemas/specs-comparisons.ts'
@@ -269,6 +270,7 @@ export const ROUTES = {
   ...SPECS_RULE_VERDICT_ROUTES,
   ...SPECS_RULE_SAMPLE_ROUTES,
   ...SPECS_WORD_CHANGE_ROUTES,
+  ...SPECS_VALUE_CHANGE_ROUTES,
   ...SPECS_OLD_SYSTEM_FILE_ROUTES,
   ...SPECS_OLD_SYSTEM_ROUTES,
   ...SPECS_FORK_ROUTES,

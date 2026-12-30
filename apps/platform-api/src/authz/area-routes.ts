@@ -113,6 +113,13 @@ const ROUTES = [
   'specs.suggestions.decide',
   'specs.suggestions.undo',
   'specs.suggestions.withdraw',
+  // SOU-3: what changed on their pages; a place on another page is a number, and lines of code are not shown
+  'specs.valueChanges.list',
+  'specs.valueChanges.get',
+  'specs.valueChanges.change',
+  'specs.valueChanges.flag',
+  'specs.valueChanges.other',
+  'specs.valueChanges.back',
 
   // DFT-1: the differences with a passage in their parts; no repository is of a part, so what the code says is not there
   'specs.differences.list',

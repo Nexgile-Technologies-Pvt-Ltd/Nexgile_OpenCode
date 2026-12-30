@@ -285,6 +285,17 @@ export const SCANS: readonly Scan[] = [
       from word_changes c where c.org_id = ${tx.orgId} and c.id > ${after}::uuid order by c.id limit ${limit}`,
   },
   {
+    // SOU-3: the sentences that still have a value that changed, and the text of a page before a change that nobody looked at yet; one place for a change
+    kind: 'value_change',
+    tables: ['value_changes', 'value_change_places', 'value_change_looks'],
+    rows: 5,
+    read: (tx, after, limit) => tx.named('knowledge.places.value_changes')<ScanRow>`
+      select c.id::text as id, c.id::text as object, c.project_id as "projectId", c.document_id as "documentId", jsonb_build_array(c.was, c.now, c.facts, c.origins,
+        (select jsonb_agg(jsonb_build_array(p.name, p.heading, p.path, p.sentence, p.written, p.now_text, p.why, p.parts)) from value_change_places p where p.org_id = c.org_id and p.change_id = c.id),
+        (select l.markdown from value_change_looks l where l.org_id = c.org_id and l.document_id = c.document_id)) as text
+      from value_changes c where c.org_id = ${tx.orgId} and c.id > ${after}::uuid order by c.id limit ${limit}`,
+  },
+  {
     kind: 'question_set',
     tables: ['question_sets', 'question_set_questions', 'question_asks'],
     rows: 100,

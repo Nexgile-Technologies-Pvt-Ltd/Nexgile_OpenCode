@@ -12,7 +12,7 @@ import type { SpecsVerb } from './activity.ts'
 const GROUPS = [
   // the documents, and how they are agreed
   'attachment', 'comment', 'contract', 'contents', 'design_category', 'design_document', 'drawing', 'feature_retirement', 'goals', 'looked_after',
-  'project_document', 'source', 'spec', 'steering', 'suggestion', 'summary', 'term', 'version', 'word_change',
+  'project_document', 'source', 'spec', 'steering', 'suggestion', 'summary', 'term', 'value_change', 'version', 'word_change',
   // the work, the tests and the open points
   'open_point', 'test_bug', 'test_case', 'test_cases', 'test_execution', 'test_executions', 'test_run', 'work_item', 'work_items',
 ] as const

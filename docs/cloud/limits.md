@@ -1620,6 +1620,13 @@ The rules each route declares (PLT-13; the binder refuses a route without one). 
 | `specs.urgentFixes.reopen` (POST /api/v1/orgs/:orgId/urgent-fixes/:fixId/reopen) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | SPC-01 |
 | `specs.urgentFixes.settings` (PUT /api/v1/orgs/:orgId/spec-projects/:projectId/urgent-fixes/settings) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | SPC-01 |
 | `specs.urgentFixes.update` (PATCH /api/v1/orgs/:orgId/urgent-fixes/:fixId) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | SPC-01 |
+| `specs.valueChanges.back` (POST /api/v1/orgs/:orgId/spec-projects/:projectId/value-changes/:changeId/back) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | SOU-3 |
+| `specs.valueChanges.change` (POST /api/v1/orgs/:orgId/spec-projects/:projectId/value-changes/:changeId/change) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | SOU-3 |
+| `specs.valueChanges.flag` (POST /api/v1/orgs/:orgId/spec-projects/:projectId/value-changes/:changeId/flag) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | SOU-3 |
+| `specs.valueChanges.get` (GET /api/v1/orgs/:orgId/spec-projects/:projectId/value-changes/:changeId) | person | 600 | 1 min | 429 `rate_limited` with `Retry-After` | SOU-3 |
+| `specs.valueChanges.item` (POST /api/v1/orgs/:orgId/spec-projects/:projectId/value-changes/:changeId/item) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | SOU-3 |
+| `specs.valueChanges.list` (GET /api/v1/orgs/:orgId/spec-projects/:projectId/value-changes) | person | 600 | 1 min | 429 `rate_limited` with `Retry-After` | SOU-3 |
+| `specs.valueChanges.other` (POST /api/v1/orgs/:orgId/spec-projects/:projectId/value-changes/:changeId/other) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | SOU-3 |
 | `specs.variants.get` (GET /api/v1/orgs/:orgId/spec-projects/:projectId/variants) | person | 600 | 1 min | 429 `rate_limited` with `Retry-After` | SCP-10 |
 | `specs.variants.put` (PUT /api/v1/orgs/:orgId/spec-projects/:projectId/variants) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | SCP-10 |
 | `specs.variants.state` (GET /api/v1/orgs/:orgId/spec-projects/:projectId/variants/state) | person | 60 | 1 min | 429 `rate_limited` with `Retry-After` | SCP-10 |

@@ -13,7 +13,7 @@
  * - The panel has the four tabs of every document (PGE-3, `side-panel-places.ts`). **Agent** shows the agent's drawer
  *   (`AgentDrawer.tsx`), which stays where it is in the page, so that a chat goes on from page to page; the frame only says where
  *   it lies (`setAgentSeat`). The tab is open exactly while the drawer is, and the tab that was open last takes its place when it
- *   closes. Who has no agent here (a guest) has three tabs.
+ *   closes. Who has no agent here (a guest) has three tabs. **A value changed** comes before them while there is one (`useSideTabThere`).
  * - What a tab holds is drawn when it opens for the first time (`useFrameTabs`), and stays, hidden, with what was typed in it.
  * - Without room a part opens over the text. The tree goes away again when the person goes on elsewhere, and the panel
  *   when they close it, because they read and write beside it. On a phone the open part is the whole page.
@@ -23,7 +23,7 @@
 import { createContext, useCallback, useContext, useEffect, useId, useLayoutEffect, useMemo, useRef, useState, type ComponentType, type CSSProperties, type KeyboardEvent as ReactKeyboardEvent, type PointerEvent as ReactPointerEvent, type ReactNode } from 'react'
 import { createPortal, flushSync } from 'react-dom'
 import { useTranslation } from 'react-i18next'
-import { Bot, History, MessageSquareText, PanelLeftClose, PanelLeftOpen, PanelRightClose, PanelRightOpen, Waypoints, X, type LucideProps } from 'lucide-react'
+import { Bot, History, MessageSquareText, PanelLeftClose, PanelLeftOpen, PanelRightClose, PanelRightOpen, Replace, Waypoints, X, type LucideProps } from 'lucide-react'
 import { isFocusLost } from '@nexgile/ui/focus-soon'
 import { isMac } from '@/lib/platform'
 import { useOptionalCurrentOrg } from '../../shell/OrgRoute'
@@ -37,10 +37,10 @@ import { roomIn, roomInWindow, textScale } from '../components/text-scale'
 import { SpecsSearchBar } from '../search/SearchBox'
 import { DocumentAlerts, DocumentAlertsContext, type DocumentAlert } from './DocumentAlerts'
 import { DocumentMenu, DocumentMenuContext } from './document-menu'
-import { PageList } from './page-list'
+import { PageList, usePageList } from './page-list'
 import { askPanel, chooseFrame, chooseInFrame, fitFrame, holdPanel, keepFirstChoice, MARGIN_FROM_REM, onShowTab, onUncoverText, PANEL_WIDTH, roomOfText, stopAfter, TREE_WIDTH, useFrameChoice, usePanelRoom, WIDTH_STEP, type FramePart, type FrameStop, type PartPlace, type QuietTab, type RevealedBy } from './document-frame'
-import { SIDE_TABS, type SideTab } from './side-panel-places'
-import { nameWithMark, SideTabMarksContext, TabMark, useSideTabMarks, type SideTabMark, type SideTabMarkList } from './SideTabMarks'
+import { isPassingTab, SIDE_TABS, type SideTab } from './side-panel-places'
+import { nameWithMark, PassingTabsContext, SideTabMarksContext, TabMark, useSideTabMarks, type PassingTabList, type SideTabMark, type SideTabMarkList } from './SideTabMarks'
 import './document-frame.css'
 
 const useBeforePaint = typeof window === 'undefined' ? useEffect : useLayoutEffect
@@ -49,6 +49,7 @@ const useBeforePaint = typeof window === 'undefined' ? useEffect : useLayoutEffe
 
 /** What stands in each tab, from top to bottom. Each part is given by the page or by the document in it. */
 const PARTS_OF_TAB = {
+  value: ['value'],
   agent: ['agent'],
   comments: ['comments'],
   connections: ['facts', 'connected', 'work', 'connections', 'about'],
@@ -164,7 +165,11 @@ export function DocumentFrame({ label, tree, treeOf = 'requirements', isWide = f
   const page = measured ?? PAGE_AT_FIRST
   const [over, setOver] = useState<FramePart | null>(null)
   /** The address asked for something in this tab, such as a comment. No choice of the person: it goes with this page. */
-  const [askedTab, setAskedTab] = useState<QuietTab | null>(null)
+  const [askedOnce, setAskedTab] = useState<QuietTab | null>(null)
+  const [passing] = useState<PassingTabList>(() => new PageList())
+  const passingTabs = usePageList(passing)
+  const isThere = (one: SideTab) => !isPassingTab(one) || passingTabs.some(({ id: which }) => which === one)
+  const askedTab = askedOnce !== null && isThere(askedOnce) ? askedOnce : null
   /** The person opened a tab on this page: it stays, also one that has nothing here. */
   const [isTabChosen, setTabChosen] = useState(false)
   useBeforePaint(() => setTabChosen(false), [tabsWithWords, isWithoutComments])
@@ -269,12 +274,14 @@ export function DocumentFrame({ label, tree, treeOf = 'requirements', isWide = f
       if (!stands && by !== 'address') setOver('panel')
       return
     }
-    const isChoice = by === 'person' || (by === 'mark' && stands)
-    setAskedTab(isChoice ? null : which)
+    // a tab that goes again is open beside this page only
+    const isChoice = !isPassingTab(which) && (by === 'person' || (by === 'mark' && stands))
     if (!isChoice) {
-      if (by === 'link' && !stands) setOver('panel')
+      setAskedTab(which)
+      if ((by === 'link' || by === 'person') && !stands) setOver('panel')
       return
     }
+    setAskedTab(null)
     chooseInFrame(who, { tab: which })
     setTabChosen(true)
     if (isChatOpen) isSwitching.current = true
@@ -448,7 +455,7 @@ export function DocumentFrame({ label, tree, treeOf = 'requirements', isWide = f
   // LIV-4: while the agent works out of sight, its button says so
   const works = useAgentWorks(drawer.project) && !isAgentShown
   const agentHint = t('specs.agent.drawer.buttonHint', { keys: agentShortcutLabel(isMac) })
-  const tabs = SIDE_TABS.filter((one) => one !== 'agent' || hasAgent).map((one): FrameTab => {
+  const tabs = SIDE_TABS.filter((one) => (one !== 'agent' || hasAgent) && isThere(one)).map((one): FrameTab => {
     const [words, mark] = [t(TAB_LOOK[one].words), markOf.get(one)]
     const isBusy = one === 'agent' && works
     const hint = one !== 'agent' ? words : isBusy ? t('specs.agent.chat.helpers.worksHint', { hint: agentHint }) : agentHint
@@ -457,7 +464,7 @@ export function DocumentFrame({ label, tree, treeOf = 'requirements', isWide = f
   /** How many of them say something behind their word: with each there is less room for the words. */
   const marked = tabs.filter(({ mark }) => mark !== undefined).length + (works ? 1 : 0)
   /** The buttons beside the page: one that leads to nothing costs a look on every visit. */
-  const buttons = tabsWithWords ? tabs.filter(({ id: which, mark }) => tabsWithWords.includes(which) || mark !== undefined) : tabs
+  const buttons = tabsWithWords ? tabs.filter(({ id: which, mark }) => tabsWithWords.includes(which) || isPassingTab(which) || mark !== undefined) : tabs
   /** On a phone one button stands for all of them. */
   const phoneTab = (buttons.find((one) => one.id === tab) ?? buttons[0])?.id
   const phoneMark = tabs.find((one) => one.mark?.isUnsent || one.mark?.isNew)?.mark
@@ -503,6 +510,7 @@ export function DocumentFrame({ label, tree, treeOf = 'requirements', isWide = f
     <FrameContext.Provider value={context}>
     <FrameTabsContext.Provider value={tabsContext}>
     <SideTabMarksContext.Provider value={marks}>
+    <PassingTabsContext.Provider value={passing}>
     <DocumentMenuContext.Provider value={menu}>
     <DocumentAlertsContext.Provider value={alerts}>
       <div ref={frame} className="document-frame" data-document-frame="" data-on-paper={tabsWithWords && (isTreeFirst ? 'list' : 'page')} data-phone={isPhone ? '' : undefined} style={{ '--tree-w': `${fit.tree.width / 16}rem`, '--panel-w': `${fit.panel.width / 16}rem` } as CSSProperties}>
@@ -568,7 +576,7 @@ export function DocumentFrame({ label, tree, treeOf = 'requirements', isWide = f
         >
           {!isPhone && <Edge part="panel" at={fit.panel} label={t('specs.frame.panelWidth')} onWidth={(width) => chooseFrame(userId, 'panel', { width })} first={PANEL_WIDTH.initial} />}
           <div className="frame-head">
-            <div role="tablist" aria-label={t('specs.frame.panel')} className="frame-tabs" data-marked={marked} onKeyDown={onTabKey}>
+            <div role="tablist" aria-label={t('specs.frame.panel')} className="frame-tabs" data-marked={marked} data-passing={passingTabs.length > 0 ? '' : undefined} onKeyDown={onTabKey}>
               {tabs.map(({ id: which, words, hint, Icon, mark }) => (
                 <button
                   key={which}
@@ -592,7 +600,7 @@ export function DocumentFrame({ label, tree, treeOf = 'requirements', isWide = f
             <FrameButton icon={isPhone ? X : PanelRightClose} words={t('specs.frame.closePanel')} onClick={foldPanel} data={{ 'data-frame-close-panel': '' }} />
           </div>
           <DocumentAlerts list={alerts} tab={tab} hasLittleRoom={isPhone && tab === 'agent'} />
-          {SIDE_TABS.map((which) => (
+          {SIDE_TABS.filter(isThere).map((which) => (
             <div
               key={which}
               role="tabpanel"
@@ -613,6 +621,7 @@ export function DocumentFrame({ label, tree, treeOf = 'requirements', isWide = f
       </div>
     </DocumentAlertsContext.Provider>
     </DocumentMenuContext.Provider>
+    </PassingTabsContext.Provider>
     </SideTabMarksContext.Provider>
     </FrameTabsContext.Provider>
     </FrameContext.Provider>
@@ -660,6 +669,7 @@ interface FrameTab {
   mark: SideTabMark | undefined
 }
 const TAB_LOOK: Readonly<Record<SideTab, { words: string; Icon: FrameIcon }>> = {
+  value: { words: 'specs.frame.value', Icon: Replace },
   agent: { words: 'specs.frame.agent', Icon: Bot },
   comments: { words: 'specs.frame.comments', Icon: MessageSquareText },
   connections: { words: 'specs.frame.connections', Icon: Waypoints },

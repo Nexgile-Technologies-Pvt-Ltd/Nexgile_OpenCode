@@ -118,6 +118,7 @@ export const VERB_KEYS: Readonly<Record<string, string>> = {
   'specs.old_system.changed': 'specs.project.activity.oldSystemChanged',
   'specs.rule_sample.changed': 'specs.project.activity.ruleSampleChanged',
   'specs.word_change.changed': 'specs.project.activity.wordChangeChanged',
+  'specs.value_change.changed': 'specs.project.activity.valueChangeChanged',
   'specs.old_system.published': 'specs.project.activity.oldSystemPublished',
   // RPO-15: the forks of the product were named, compared or read
   'specs.product_fork.changed': 'specs.project.activity.productForkChanged',

@@ -927,6 +927,11 @@ Not a kill switch: the rollout of the plan "Specs in full depth" (#2219), off by
   ([../specs/work-items.md](../specs/work-items.md#the-work-that-is-already-done)). Off, nobody starts it (403 `feature_disabled`), a reading that
   runs pauses before its next step (`agent_unavailable`), and what an agent at work answers then is not used; what was read can be read, stopped and
   deleted.
+- A value, a name or a rule that changed in a page is noticed, and the panel **A value changed** lists every other place of the project that still
+  has the old one ([../specs/value-changes.md](../specs/value-changes.md)). While it is off nothing is kept of a text before its change, the routes
+  below `/value-changes` answer 403 `feature_disabled`, no agent job of the kind `same_value` starts, and writing that is under way ends after the
+  page at hand. What was changed everywhere can still be taken back (`specs.valueChanges.back`). What changed while it was off is not looked at
+  afterwards.
 
 - **For one organisation**: `set specs.full_depth --enabled true --allow-org <slug>`. It is off as well where `cloud.ai` is.
 - **When to take it away**: what it adds is wrong, or costs more than it should: `--remove-allow-org <slug>`, or `kill specs.full_depth` for all.

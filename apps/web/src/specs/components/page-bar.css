@@ -75,6 +75,22 @@
   margin-inline-start: auto;
 }
 
+.page-bar-chip {
+  position: relative;
+  flex: none;
+  padding: .0625rem .5rem;
+  border-radius: .4375rem;
+  background: var(--info-tint);
+  color: var(--info-text);
+  font-weight: 500;
+
+  /* what a pointer or a finger meets is as high as the line */
+  &::before { position: absolute; inset: -.4375rem 0; content: ""; }
+  &:hover { text-decoration: underline; }
+  &:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
+  @media (forced-colors: active) { border: 1px solid; }
+}
+
 .page-bar-people {
   display: flex;
   flex: none;
