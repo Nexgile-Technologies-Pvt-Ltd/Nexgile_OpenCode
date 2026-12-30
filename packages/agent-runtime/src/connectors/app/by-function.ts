@@ -166,6 +166,14 @@ async function writtenDown(write: () => Promise<unknown>, signal: AbortSignal): 
 export const refusedBefore = (error: ChangedThere | NotAllowed): CallFailure =>
   new (error instanceof KeptClosed ? NoRightHelps : CallFailure)('refused', error instanceof ChangedThere ? VERSION_CHANGED : 'not_allowed', error.message)
 
+/** What a function says that only asks, so nothing was changed, whatever it is. Everything else stays as it is. */
+export function saidByQuestion(error: unknown): unknown {
+  if (error instanceof NotYet) return new CallFailure('not_sent', 'timeout', error.message, true, error.clearInMs)
+  if (error instanceof NotReady) return new CallFailure('not_sent', TOO_MANY_CALLS, error.message)
+  if (error instanceof NotDone) return new CallFailure('refused', 'server_refused', error.message)
+  return error
+}
+
 /** A question before a change that went wrong: whatever came of it, nothing was changed. */
 export function beforeChange(failure: unknown): unknown {
   if (!(failure instanceof CallFailure) || (failure.kind !== 'not_known' && failure.kind !== 'unusable')) return failure

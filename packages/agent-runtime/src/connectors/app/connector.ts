@@ -33,7 +33,7 @@ import { outputSchemaOf } from '../output.ts'
 import { asRefusal, entriesIn, entryIn, meantBy, outputFrom, personalIn, type Reading, refusedBehind, type Run, versionIn } from './answer.ts'
 import { bodyOf, type FilesOfCall } from './body.ts'
 import { boundProblem } from './bounds.ts'
-import { answerFor, type Answered, appFileOf, beforeChange, byFunction, NoRightHelps, refusedBefore, WrongFunction } from './by-function.ts'
+import { answerFor, type Answered, appFileOf, beforeChange, byFunction, NoRightHelps, refusedBefore, saidByQuestion, WrongFunction } from './by-function.ts'
 import { LEAST_OWN_BYTES, MARK_OF_SECRET } from './events.ts'
 import { CompanyFields } from './fields.ts'
 import { choiceProblem, entryFor, isWanted, startOf } from './happened.ts'
@@ -388,7 +388,7 @@ export function createAppConnector({ apps = APPS, functions = FUNCTIONS, prepare
     } catch (error) {
       if (error instanceof BadInput) throw badOf(kind)(error.message)
       if (error instanceof ChangedThere || error instanceof NotAllowed) throw refusedBefore(error)
-      const failure = error instanceof TypeError ? new CallFailure('unusable', 'bad_answer', `The answer of ${system.name} is not what "${name}" of the catalogue expects.`) : error
+      const failure = error instanceof TypeError ? new CallFailure('unusable', 'bad_answer', `The answer of ${system.name} is not what "${name}" of the catalogue expects.`) : saidByQuestion(error)
       throw kind === 'write' ? beforeChange(failure) : failure
     }
   }
@@ -405,7 +405,7 @@ export function createAppConnector({ apps = APPS, functions = FUNCTIONS, prepare
     } catch (error) {
       if (error instanceof BadInput) throw badOf(kind)(error.message)
       if (error instanceof ChangedThere || error instanceof NotAllowed) throw refusedBefore(error)
-      throw error instanceof TypeError ? new CallFailure('unusable', 'bad_answer', `The answer of ${system.name} is not what "${name}" of the catalogue expects.`) : error
+      throw error instanceof TypeError ? new CallFailure('unusable', 'bad_answer', `The answer of ${system.name} is not what "${name}" of the catalogue expects.`) : saidByQuestion(error)
     }
   }
 
