@@ -1,0 +1,53 @@
+import { expect, test } from 'bun:test'
+import { deskRoutes } from '../apps/desk/src/routes.ts'
+import { shopRoutes } from '../apps/shop-web/src/routes.ts'
+import { html } from '../packages/pages/src/html.ts'
+import { shopInMemory } from './shop-in-memory.ts'
+
+process.env.DESK_CODE = 'greenhouse'
+
+/** A browser that follows where it is sent and keeps its cookies. */
+function browser(handle: (request: Request) => Promise<Response>) {
+  const cookies = new Map<string, string>()
+  return async function open(path: string, form?: Record<string, string>, from = '/'): Promise<{ status: number; text: string }> {
+    const headers = { cookie: [...cookies].map(([name, value]) => `${name}=${value}`).join('; '), referer: `http://shop.test${from}` }
+    const answer = await handle(new Request(`http://shop.test${path}`, form ? { method: 'POST', headers, body: new URLSearchParams(form).toString() } : { headers }))
+    for (const line of answer.headers.getSetCookie()) {
+      const [name, value] = line.split(';')[0]!.split('=')
+      cookies.set(name!, value ?? '')
+    }
+    return answer.status === 303 ? open(answer.headers.get('location')!) : { status: answer.status, text: await answer.text() }
+  }
+}
+
+test('values are escaped, HTML of our own is not', () => {
+  expect(html`<b title="${'"'}">${'<script>'}${html`<i>${1}</i>`}${null}${['a', html`<br>`]}</b>`.text).toBe('<b title="&quot;">&lt;script&gt;<i>1</i>a<br></b>')
+})
+
+test('from the first page to the order, and what the desk sees of it', async () => {
+  const shop = shopInMemory()
+  const open = browser(request => shopRoutes(shop.services).handle(request))
+  expect((await open('/')).text).toContain('4 found, page 1 of 1')
+  expect((await open('/?search=zz')).text).toContain('Nothing fits')
+  expect((await open('/products/rake', { quantity: '2' })).text).toContain('It is in your basket.')
+  expect((await open('/checkout')).text).toContain('Please sign in first.')
+  const after = await open('/register', { name: 'Nela Brook', email: 'nela@quillfern.test', password: 'garden-path-1' })
+  expect(after.status).toBe(200)
+  const checkout = (await open('/checkout')).text
+  const field = (name: string) => new RegExp(`name="${name}" value="([^"]*)"`).exec(checkout)![1]!
+  const wrongCard = await open('/checkout', { request: 'a', total: field('total'), name: 'Nela', street: 'Mill Lane 4', postcode: '20417', town: 'Aldern', number: '1234', expires: '08/29', code: '123' }, '/checkout')
+  expect(wrongCard.text).toContain('This is not the number of a card.')
+  const order = await open('/checkout', { request: field('request'), total: field('total'), name: 'Nela', street: 'Mill Lane 4', postcode: '20417', town: 'Aldern', number: '4242424242424242', expires: '08/29', code: '123' }, '/checkout')
+  expect(order.text).toContain('Thank you! We have your order.')
+  expect((await open('/orders')).text).toContain('QF-2026-000001')
+  expect((await open('/orders/QF-2026-000001/cancel', {})).text).toContain('Your order is cancelled.')
+
+  const desk = browser(request => deskRoutes(shop.services).handle(request))
+  expect((await desk('/')).status).toBe(401)
+  expect((await desk('/sign-in', { name: 'Kim', code: 'wrong' })).text).toContain('not the code')
+  await desk('/sign-in', { name: 'Kim', code: 'greenhouse' })
+  expect((await desk('/?find=qf-2026-000001')).text).toContain('You cancelled it')
+  expect((await desk('/?find=nela@quillfern.test')).text).toContain('QF-2026-000001')
+  expect((await desk('/stock/rake', { pieces: '3', page: '1' })).text).toContain('Saved.')
+  expect((await shop.stock.get('rake'))?.pieces).toBe(3)
+})

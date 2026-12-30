@@ -1,0 +1,10 @@
+{
+  "name": "quillfern-shop",
+  "version": "4.2.0",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "start": "docker compose up",
+    "test": "bun test"
+  }
+}

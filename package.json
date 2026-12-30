@@ -89,6 +89,7 @@
     "test:e2e:web": "playwright test --config apps/web/e2e/playwright.config.ts",
     "test:e2e:web:headed": "playwright test --config apps/web/e2e/playwright.config.ts --headed --project=chromium",
     "eval:journey": "bun run scripts/journey-eval.ts",
+    "specs:depth": "bun --no-env-file scripts/specs-depth.ts",
     "oss:harness": "bun run scripts/oss-harness.ts",
     "test:e2e:web:dev-runner": "playwright test --config apps/web/e2e/dev-runner/playwright.config.ts",
     "lint:electron": "cd apps/electron && bun run lint",

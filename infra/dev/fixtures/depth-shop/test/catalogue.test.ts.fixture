@@ -1,0 +1,40 @@
+import { expect, test } from 'bun:test'
+import { handClock } from '../packages/common/src/clock.ts'
+import { filtered, ON_A_PAGE, pageOf } from '../services/catalogue/src/browse.ts'
+import { plantingWords } from '../services/catalogue/src/planting-time.ts'
+import { priceToday } from '../services/catalogue/src/price.ts'
+import { found } from '../services/catalogue/src/search.ts'
+import { stockWords } from '../services/catalogue/src/stock.ts'
+import { PLANTS } from '../tools/seed/plants.ts'
+
+test('a search finds names and Latin names, with and without accents', () => {
+  expect(found(PLANTS, 'ACHILLÉA').map(p => p.id)).toEqual(['yarrow'])
+  expect(found(PLANTS, 'la').map(p => p.id).slice(0, 2)).toEqual(['lady-fern', 'lavender'])
+  expect(() => found(PLANTS, ' a ')).toThrow('at least 2 letters')
+})
+
+test('filters work together', () => {
+  const inStock = PLANTS.map((p, i) => ({ ...p, inStock: i % 2 }))
+  expect(filtered(inStock, { light: 'shade', month: 10 }).map(p => p.id)).toEqual(['lady-fern', 'barrenwort'])
+  expect(filtered(inStock, { light: 'shade', month: 10, onlyInStock: true }).map(p => p.id)).toEqual(['lady-fern'])
+})
+
+test('twelve on a page, and a page that does not exist is the last one', () => {
+  const list = Array.from({ length: 25 }, (_, i) => i)
+  expect(pageOf(list, 1).items).toHaveLength(ON_A_PAGE)
+  expect(pageOf(list, 9)).toMatchObject({ page: 3, pages: 3, items: [24] })
+  expect(pageOf([], 1)).toMatchObject({ page: 1, pages: 1, items: [] })
+})
+
+test('an offer counts to the end of its last day', () => {
+  const product = { price: 3_200, offer: { price: 2_750, until: '2027-03-31' } }
+  expect(priceToday(product, handClock('2027-03-31T23:00:00Z'))).toBe(2_750)
+  expect(priceToday(product, handClock('2027-04-01T00:00:00Z'))).toBe(3_200)
+})
+
+test('words for the stock and for the time to plant', () => {
+  expect([0, 4, 5].map(stockWords)).toEqual(['Sold out', 'Only a few left', 'In stock'])
+  expect(plantingWords({ plantingMonths: [10, 11, 12] })).toBe('October to December')
+  expect(plantingWords({ plantingMonths: [11, 12, 1] })).toBe('November to January')
+  expect(plantingWords({ plantingMonths: [6] })).toBe('June')
+})

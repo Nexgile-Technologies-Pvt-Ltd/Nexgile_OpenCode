@@ -1,0 +1,16 @@
+import { expect, test } from 'bun:test'
+import { euros } from '../packages/common/src/money.ts'
+import { deliveryPrice } from '../services/basket/src/delivery-price.ts'
+
+// A limit of our own, so that this test does not change when the shop changes its limit
+const FREE_FROM = euros(25)
+
+test('free from the limit on, not one cent before', () => {
+  expect(deliveryPrice(euros(24.99), false, FREE_FROM)).toBe(euros(4.9))
+  expect(deliveryPrice(euros(25), false, FREE_FROM)).toBe(0)
+})
+
+test('what comes on a truck costs more, also when the parcel is free', () => {
+  expect(deliveryPrice(euros(10), true, FREE_FROM)).toBe(euros(23.9))
+  expect(deliveryPrice(euros(200), true, FREE_FROM)).toBe(euros(19))
+})

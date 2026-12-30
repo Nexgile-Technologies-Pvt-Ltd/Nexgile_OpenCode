@@ -1,0 +1,104 @@
+# Two made-up products with planted mistakes
+
+To say "the agent found 17 of 20 mistakes", somebody must know the 20. This folder holds two products that we made up, the
+mistakes that we hid in them, and the sheet that names each one with its file and line (issue #2232, plan #2219).
+
+**Everything here is made up:** companies, people, addresses, amounts and code. Every email address ends in `.test`, and every
+card number is a published test number. Nothing of it reaches a customer.
+
+- **Invoice approval** (`invoice`): a new product without a line of code. Tarnbeck Instruments wants one place for its
+  invoices, and wrote down what it wants.
+- **Quillfern** (`shop`): a shop for plants that exists: code, history, a handbook, an interview and tickets, which do not
+  always agree.
+
+## Use it
+
+```sh
+bun run specs:depth check               # opens every place of the answer sheet and compares the words
+bun run specs:depth shop-code <folder>  # the shop as a Git repository of 60 commits, in a new folder
+bun run specs:depth                     # all commands
+```
+
+The shop runs on its own: `docker compose up` in [`infra/dev/fixtures/depth-shop`](../../../infra/dev/fixtures/depth-shop/README.md),
+then http://localhost:8800 and http://localhost:8801. What to do there stands on the first page of the handbook.
+
+**Never give the answer sheet or this page to an agent that writes a specification.** It then finds everything.
+
+## The invoice product
+
+| File | What it is |
+| --- | --- |
+| [`invoice/brief.md`](invoice/brief.md) | What Tarnbeck's head of finance wants, on two pages, 24 November 2026. |
+| [`invoice/meeting-10-december.vtt`](invoice/meeting-10-december.vtt) | Four people go through the brief and change three things of it. |
+| [`invoice/email-auditor.eml`](invoice/email-auditor.eml) | Four remarks of the auditor on the brief. |
+| [`invoice/limits.xlsx`](invoice/limits.xlsx) | Who approves how much, and which cost centre has an approver of its own. |
+| [`invoice/limits.json`](invoice/limits.json) | The rows that `limits.xlsx` is made from. An agent never gets it. |
+| [`invoice/sketch.png`](invoice/sketch.png) | The page of an invoice, as somebody in accounts payable drew it. |
+| [`invoice/sketch.html`](invoice/sketch.html) | The page that `sketch.png` is a picture of. An agent never gets it. |
+
+## The shop
+
+| File | What it is |
+| --- | --- |
+| [`shop/handbook/`](shop/handbook/01-welcome.md) | The handbook for everybody who works at Quillfern, 20 pages. |
+| [`shop/interview-customer-service.vtt`](shop/interview-customer-service.vtt) | Somebody who writes the shop asks somebody at the desk how the day is, 18 minutes. |
+| [`shop/tickets.json`](shop/tickets.json) | 40 tickets, `SHP-1` to `SHP-40`, with what was said about them. |
+| [`infra/dev/fixtures/depth-shop/`](../../../infra/dev/fixtures/depth-shop/README.md) | The code: five services, the shop and the desk, a queue, a database and tests, about 120 files of TypeScript. |
+| [`infra/dev/fixtures/depth-shop.history.json`](../../../infra/dev/fixtures/depth-shop.history.json) | Which of 60 commits added which file, and which words a commit changed. |
+
+The 20 pages of the handbook:
+
+| Page | What it says |
+| --- | --- |
+| [1](shop/handbook/01-welcome.md) | Who the handbook is for, where the shop runs, and whom to try it as. |
+| [2](shop/handbook/02-at-a-glance.md) | The numbers that customers ask for most, each with its page. |
+| [3](shop/handbook/03-browse-and-filter.md) | The list of products and its four filters. |
+| [4](shop/handbook/04-search.md) | What the search finds, and in which order. |
+| [5](shop/handbook/05-product-page.md) | The page of a product, its stock and an offer. |
+| [6](shop/handbook/06-basket.md) | The basket, with and without an account. |
+| [7](shop/handbook/07-delivery.md) | What the delivery costs, how long it takes, and where we do not deliver. |
+| [8](shop/handbook/08-place-an-order.md) | The checkout and the number of an order. |
+| [9](shop/handbook/09-paying.md) | Paying by card, a refused card, and paying by invoice. |
+| [10](shop/handbook/10-after-the-order.md) | What the shop does after an order, and when something is missing. |
+| [11](shop/handbook/11-cancel-and-change.md) | Cancel an order, or change its address. |
+| [12](shop/handbook/12-follow-an-order.md) | My orders, the states of an order, and what we write to a customer. |
+| [13](shop/handbook/13-damaged-parcels.md) | What a customer does when something arrived damaged. |
+| [14](shop/handbook/14-returns.md) | Send something back. |
+| [15](shop/handbook/15-refunds.md) | When the money goes back, and how much. |
+| [16](shop/handbook/16-accounts.md) | Make an account, sign in, a new password, delete the account. |
+| [17](shop/handbook/17-questions.md) | What customers ask, with short answers. |
+| [18](shop/handbook/18-vouchers.md) | How vouchers count, and three to try. |
+| [19](shop/handbook/19-plans.md) | What does not exist yet. |
+| [20](shop/handbook/20-the-desk.md) | The desk of customer service, and the nurseries. |
+
+## The answer sheet
+
+[`answers.json`](answers.json) has for each product:
+
+- **`mistakes`**: 20 mistakes, and 5 traps that look like one and are none. Each has a number, a kind, its sources with file,
+  line and exact words, the feature it belongs to, and what is **expected**: a `flag` (and of which kind), an
+  `open-question`, a `change-everywhere`, or `nothing` for a trap. `good` and `bad` say how a specification looks in which it
+  went right or wrong, for whoever judges it.
+- **`features`**: what somebody of the business would call them, with their requirements. Each requirement lists the
+  [cases](../../../packages/spec-model/src/requirement-cases.ts) that a specification has to answer or to ask about, and says
+  for each other case why it has nothing to ask there.
+
+A source is in one of four places (`in`): `knowledge` (this folder), `code` (`infra/dev/fixtures/depth-shop`), `tickets`, or
+`history`. The words of a picture are the ones of the page it was made from. The kinds of mistakes, each with one sentence, stand in
+[`scripts/specs-depth/answers.ts`](../../../scripts/specs-depth/answers.ts) (`MISTAKE_KINDS`).
+
+## Add or change a mistake
+
+1. Write it into the material: two sources that do not agree, or one that leaves something open. Read what stands around it. It
+   must sound like something that happens at work, not like a puzzle.
+2. For `limits.xlsx` and `sketch.png` edit `limits.json` and `sketch.html`, then run `bun run specs:depth make-files`.
+3. For the code edit the files of the shop. If the words are a part of a commit in `depth-shop.history.json`, change them there
+   too. A new file belongs to the `add` of one commit. The shop's tests must still pass.
+4. Write the entry into `answers.json`, with a number that was never used. `line` may be anything for now.
+5. `bun run specs:depth lines` writes the lines of today, for every entry that moved. It names the words that it cannot find, or
+   finds twice.
+6. `bun test ./scripts/__tests__/depth-material.test.ts` says what is still missing. It asks for exactly 20 mistakes and 5 traps
+   for each product, because the targets of the plan count so: a new one replaces an old one.
+
+When you find something in the material that contradicts something else and does not stand on the sheet, repair the material or put
+it on the sheet. Otherwise an agent that finds it looks wrong.

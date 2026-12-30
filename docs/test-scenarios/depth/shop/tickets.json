@@ -1,0 +1,604 @@
+{
+  "project": {
+    "key": "SHP",
+    "name": "Quillfern shop"
+  },
+  "tickets": [
+    {
+      "key": "SHP-1",
+      "type": "Epic",
+      "status": "In Progress",
+      "title": "Catalogue",
+      "by": "Adam Penhale",
+      "at": "2025-01-07",
+      "text": [
+        "Finding the right plant, with or without knowing its name."
+      ],
+      "comments": []
+    },
+    {
+      "key": "SHP-2",
+      "type": "Epic",
+      "status": "In Progress",
+      "title": "Basket and checkout",
+      "by": "Adam Penhale",
+      "at": "2025-01-07",
+      "text": [
+        "From the first product in the basket to the order."
+      ],
+      "comments": []
+    },
+    {
+      "key": "SHP-3",
+      "type": "Epic",
+      "status": "In Progress",
+      "title": "After the order",
+      "by": "Adam Penhale",
+      "at": "2025-01-07",
+      "text": [
+        "Paying, packing, following, cancelling, sending back."
+      ],
+      "comments": []
+    },
+    {
+      "key": "SHP-4",
+      "type": "Epic",
+      "status": "Done",
+      "title": "Accounts",
+      "by": "Adam Penhale",
+      "at": "2025-01-07",
+      "text": [
+        "Making an account, signing in, leaving again."
+      ],
+      "comments": []
+    },
+    {
+      "key": "SHP-5",
+      "type": "Epic",
+      "status": "In Progress",
+      "title": "The desk",
+      "by": "Adam Penhale",
+      "at": "2025-01-07",
+      "text": [
+        "What customer service needs to help somebody on the phone."
+      ],
+      "comments": []
+    },
+    {
+      "key": "SHP-6",
+      "type": "Story",
+      "status": "Done",
+      "title": "Show the products on several pages",
+      "by": "Adam Penhale",
+      "at": "2025-01-13",
+      "epic": "SHP-1",
+      "text": [
+        "With all products on one page the first page takes four seconds on a phone. Twelve on a page, then More."
+      ],
+      "comments": []
+    },
+    {
+      "key": "SHP-7",
+      "type": "Story",
+      "status": "Done",
+      "title": "Find a plant by its Latin name",
+      "by": "Adam Penhale",
+      "at": "2025-01-15",
+      "epic": "SHP-1",
+      "text": [
+        "Gardeners write to us with Latin names. The search has to know both."
+      ],
+      "comments": []
+    },
+    {
+      "key": "SHP-8",
+      "type": "Story",
+      "status": "Done",
+      "title": "Filter by the month in which something is planted",
+      "by": "Adam Penhale",
+      "at": "2025-01-13",
+      "epic": "SHP-1",
+      "text": [
+        "In October people want to see bulbs, not carrots."
+      ],
+      "comments": []
+    },
+    {
+      "key": "SHP-9",
+      "type": "Bug",
+      "status": "Done",
+      "title": "A word with an accent finds nothing",
+      "by": "Kim Sorrel",
+      "at": "2025-01-31",
+      "epic": "SHP-1",
+      "text": [
+        "I typed \"achilléa\", as it stands on the label of the plant. Nothing found.",
+        "Without the accent the shop finds yarrow."
+      ],
+      "comments": [
+        {
+          "by": "Suri Falk",
+          "at": "2025-02-11",
+          "text": "Accents are taken off on both sides now."
+        }
+      ]
+    },
+    {
+      "key": "SHP-10",
+      "type": "Story",
+      "status": "Done",
+      "title": "Say when only a few are left",
+      "by": "Adam Penhale",
+      "at": "2026-03-13",
+      "epic": "SHP-1",
+      "text": [
+        "Fewer than five pieces: \"Only a few left\". We do not show the number on the page of the product."
+      ],
+      "comments": []
+    },
+    {
+      "key": "SHP-11",
+      "type": "Story",
+      "status": "Done",
+      "title": "The basket comes along when somebody signs in",
+      "by": "Adam Penhale",
+      "at": "2025-02-17",
+      "epic": "SHP-2",
+      "text": [
+        "People fill a basket first and sign in at the checkout. Then the basket was empty."
+      ],
+      "comments": []
+    },
+    {
+      "key": "SHP-12",
+      "type": "Bug",
+      "status": "Done",
+      "title": "After signing in I had five ferns instead of four",
+      "by": "Kim Sorrel",
+      "at": "2025-02-21",
+      "epic": "SHP-2",
+      "text": [
+        "I had one fern in my basket from last week. Today I put four in without being signed in. After the sign-in there were five."
+      ],
+      "comments": [
+        {
+          "by": "Adam Penhale",
+          "at": "2025-03-04",
+          "text": "We take the larger number, not both together. Nobody complains about four when they wanted four."
+        }
+      ]
+    },
+    {
+      "key": "SHP-13",
+      "type": "Story",
+      "status": "Done",
+      "title": "Vouchers",
+      "by": "Adam Penhale",
+      "at": "2025-03-14",
+      "epic": "SHP-2",
+      "text": [
+        "A code for the basket. A share or an amount, with a last day, once for each customer."
+      ],
+      "comments": []
+    },
+    {
+      "key": "SHP-14",
+      "type": "Bug",
+      "status": "Done",
+      "title": "A voucher of 5 euros made the goods cheaper than nothing",
+      "by": "Kim Sorrel",
+      "at": "2025-03-18",
+      "epic": "SHP-2",
+      "text": [
+        "One bag of carrots for 2.40 euros with a voucher of 5 euros: the sum of the goods was -2.60 euros."
+      ],
+      "comments": []
+    },
+    {
+      "key": "SHP-15",
+      "type": "Story",
+      "status": "Done",
+      "title": "Raised beds come on a truck",
+      "by": "Adam Penhale",
+      "at": "2025-01-27",
+      "epic": "SHP-2",
+      "text": [
+        "They do not fit into a parcel. 19 euros, also when the parcel is free, once for each order."
+      ],
+      "comments": []
+    },
+    {
+      "key": "SHP-16",
+      "type": "Story",
+      "status": "Done",
+      "title": "Free delivery from 50 euros instead of 40",
+      "by": "Adam Penhale",
+      "at": "2025-04-18",
+      "epic": "SHP-2",
+      "text": [
+        "From 1 May 2025 on. Dapplepost has become more expensive."
+      ],
+      "comments": [
+        {
+          "by": "Suri Falk",
+          "at": "2025-04-28",
+          "text": "Changed in the shop and on page 7 of the handbook."
+        }
+      ]
+    },
+    {
+      "key": "SHP-17",
+      "type": "Task",
+      "status": "Done",
+      "title": "One minute to change one's mind, for the garden fair",
+      "by": "Adam Penhale",
+      "at": "2026-08-31",
+      "epic": "SHP-3",
+      "text": [
+        "At our stand we want to show a whole order from the first click to \"Paid\". With 15 minutes nobody waits for that.",
+        "Please set it to one minute for the fair, 11 to 13 September 2026. Put it back to 15 minutes afterwards."
+      ],
+      "comments": [
+        {
+          "by": "Benno Quist",
+          "at": "2026-09-09",
+          "text": "Set to one minute."
+        }
+      ]
+    },
+    {
+      "key": "SHP-18",
+      "type": "Story",
+      "status": "Done",
+      "title": "Cancel an order oneself",
+      "by": "Adam Penhale",
+      "at": "2025-05-09",
+      "epic": "SHP-3",
+      "text": [
+        "A button on the page of the order, so that nobody has to call us."
+      ],
+      "comments": [
+        {
+          "by": "Suri Falk",
+          "at": "2025-05-20",
+          "text": "A cancelled order that was charged already needs a refund, and we have none yet. For now the button is there only until the card is charged."
+        }
+      ]
+    },
+    {
+      "key": "SHP-19",
+      "type": "Story",
+      "status": "Done",
+      "title": "A smallest order of 20 euros",
+      "by": "Adam Penhale",
+      "at": "2025-06-13",
+      "epic": "SHP-2",
+      "labels": [
+        "declined"
+      ],
+      "text": [
+        "A parcel with one bag of seeds costs us more than it brings. Other shops take no order under 20 euros."
+      ],
+      "comments": [
+        {
+          "by": "Adam Penhale",
+          "at": "2025-06-17",
+          "text": "No. Many who begin with one bag of seeds come back for a tree. We leave it as it is: every order counts."
+        }
+      ]
+    },
+    {
+      "key": "SHP-20",
+      "type": "Bug",
+      "status": "Done",
+      "title": "A double click makes two orders",
+      "by": "Kim Sorrel",
+      "at": "2025-06-03",
+      "epic": "SHP-2",
+      "text": [
+        "A customer with a slow connection pressed \"Order and pay\" twice and got two parcels."
+      ],
+      "comments": []
+    },
+    {
+      "key": "SHP-21",
+      "type": "Story",
+      "status": "Done",
+      "title": "Pay again when the card was refused",
+      "by": "Adam Penhale",
+      "at": "2025-07-04",
+      "epic": "SHP-3",
+      "text": [
+        "The order is lost today when the bank says no. The customer fills the basket again, or does not.",
+        "Keep the order for 24 hours. Three tries in all, with the first one."
+      ],
+      "comments": []
+    },
+    {
+      "key": "SHP-22",
+      "type": "Bug",
+      "status": "Done",
+      "title": "Charged twice when Brackenpay was slow",
+      "by": "Kim Sorrel",
+      "at": "2025-08-13",
+      "epic": "SHP-3",
+      "text": [
+        "Brackenpay did not answer, we asked again, and both came through."
+      ],
+      "comments": [
+        {
+          "by": "Suri Falk",
+          "at": "2025-08-22",
+          "text": "Each try has a reference now, and Brackenpay charges a reference once. We ask again after 1, 5 and 15 minutes."
+        }
+      ]
+    },
+    {
+      "key": "SHP-23",
+      "type": "Task",
+      "status": "Done",
+      "title": "May an opened bag of seeds come back?",
+      "by": "Kim Sorrel",
+      "at": "2025-10-03",
+      "epic": "SHP-3",
+      "text": [
+        "A customer sent back four bags of seeds, two of them open. What do we do with them?"
+      ],
+      "comments": [
+        {
+          "by": "Kim Sorrel",
+          "at": "2025-10-06",
+          "text": "Nobody can say what is in an open bag. I would not sell it."
+        },
+        {
+          "by": "Adam Penhale",
+          "at": "2025-10-07",
+          "text": "Decided: an opened bag of seeds is not taken back. The customer has to read this before sending it. Closed bags come back like everything else."
+        }
+      ]
+    },
+    {
+      "key": "SHP-24",
+      "type": "Story",
+      "status": "Done",
+      "title": "Send something back",
+      "by": "Adam Penhale",
+      "at": "2025-10-03",
+      "epic": "SHP-3",
+      "text": [
+        "The customer enters what comes back and gets a number for the parcel. 30 days after we sent it."
+      ],
+      "comments": []
+    },
+    {
+      "key": "SHP-25",
+      "type": "Bug",
+      "status": "Done",
+      "title": "A fern that came back was sold again",
+      "by": "Kim Sorrel",
+      "at": "2025-11-03",
+      "epic": "SHP-3",
+      "text": [
+        "It had been on the way for six days and was brown when it reached the next customer."
+      ],
+      "comments": [
+        {
+          "by": "Suri Falk",
+          "at": "2025-11-12",
+          "text": "Plants that come back are not put into the stock any more."
+        }
+      ]
+    },
+    {
+      "key": "SHP-26",
+      "type": "Story",
+      "status": "To Do",
+      "title": "Print a label for the way back",
+      "by": "Kim Sorrel",
+      "at": "2025-12-02",
+      "epic": "SHP-3",
+      "text": [
+        "Today customers write the number of the return on the parcel by hand. A label to print would be nicer."
+      ],
+      "comments": []
+    },
+    {
+      "key": "SHP-27",
+      "type": "Task",
+      "status": "Done",
+      "title": "No live plants to the islands",
+      "by": "Adam Penhale",
+      "at": "2025-09-12",
+      "epic": "SHP-2",
+      "text": [
+        "Three parcels with plants came back from the islands. The plant office there wants a health certificate for each parcel with live plants, and one costs 45 euros.",
+        "Until we have a contract with the plant office, we send no live plants to postcodes that begin with 99. Seeds and bulbs need no certificate."
+      ],
+      "comments": []
+    },
+    {
+      "key": "SHP-28",
+      "type": "Story",
+      "status": "Done",
+      "title": "My orders on several pages",
+      "by": "Adam Penhale",
+      "at": "2025-03-10",
+      "epic": "SHP-3",
+      "text": [
+        "Ten on a page, the newest first."
+      ],
+      "comments": []
+    },
+    {
+      "key": "SHP-29",
+      "type": "Bug",
+      "status": "Done",
+      "title": "I can open the order of somebody else",
+      "by": "Kim Sorrel",
+      "at": "2025-06-23",
+      "epic": "SHP-3",
+      "labels": [
+        "security"
+      ],
+      "text": [
+        "I changed the last digit of the number in the address of the page and saw the name and the street of another customer."
+      ],
+      "comments": [
+        {
+          "by": "Suri Falk",
+          "at": "2025-07-02",
+          "text": "An order of somebody else is answered like one that does not exist."
+        }
+      ]
+    },
+    {
+      "key": "SHP-30",
+      "type": "Story",
+      "status": "Done",
+      "title": "Write to the customer when the parcel leaves",
+      "by": "Adam Penhale",
+      "at": "2025-04-04",
+      "epic": "SHP-3",
+      "text": [
+        "By email. Then half of the calls end."
+      ],
+      "comments": []
+    },
+    {
+      "key": "SHP-31",
+      "type": "Story",
+      "status": "To Do",
+      "title": "Emails in German",
+      "by": "Adam Penhale",
+      "at": "2026-05-11",
+      "epic": "SHP-3",
+      "text": [
+        "One customer in six writes to us in German."
+      ],
+      "comments": []
+    },
+    {
+      "key": "SHP-32",
+      "type": "Story",
+      "status": "Done",
+      "title": "A link for a new password",
+      "by": "Adam Penhale",
+      "at": "2025-02-11",
+      "epic": "SHP-4",
+      "text": [
+        "It works once and for one hour. The page must not say whether we know the address."
+      ],
+      "comments": []
+    },
+    {
+      "key": "SHP-33",
+      "type": "Story",
+      "status": "Done",
+      "title": "Stop somebody who tries passwords",
+      "by": "Adam Penhale",
+      "at": "2026-01-19",
+      "epic": "SHP-4",
+      "text": [
+        "After five wrong ones in a row the account is closed for 10 minutes."
+      ],
+      "comments": []
+    },
+    {
+      "key": "SHP-34",
+      "type": "Story",
+      "status": "Done",
+      "title": "Delete one's own account",
+      "by": "Adam Penhale",
+      "at": "2026-01-09",
+      "epic": "SHP-4",
+      "text": [
+        "With the password, and not while an order is open."
+      ],
+      "comments": [
+        {
+          "by": "Adam Penhale",
+          "at": "2026-01-20",
+          "text": "The orders have to stay for the tax office."
+        }
+      ]
+    },
+    {
+      "key": "SHP-35",
+      "type": "Story",
+      "status": "Done",
+      "title": "Find an order at the desk",
+      "by": "Kim Sorrel",
+      "at": "2025-10-10",
+      "epic": "SHP-5",
+      "text": [
+        "By the order number or by the email address, in one field."
+      ],
+      "comments": []
+    },
+    {
+      "key": "SHP-36",
+      "type": "Story",
+      "status": "Done",
+      "title": "Enter the stock after counting",
+      "by": "Kim Sorrel",
+      "at": "2025-11-07",
+      "epic": "SHP-5",
+      "text": [
+        "The hall counts on the first Monday of the month and tells us the numbers."
+      ],
+      "comments": []
+    },
+    {
+      "key": "SHP-37",
+      "type": "Story",
+      "status": "Done",
+      "title": "Tell the nurseries what is sold",
+      "by": "Adam Penhale",
+      "at": "2026-02-06",
+      "epic": "SHP-5",
+      "text": [
+        "Dellbrook Nursery wants to know how many of its ferns are sold. Nothing about the customer."
+      ],
+      "comments": []
+    },
+    {
+      "key": "SHP-38",
+      "type": "Bug",
+      "status": "To Do",
+      "title": "The desk shows other words than the shop",
+      "by": "Kim Sorrel",
+      "at": "2026-11-04",
+      "epic": "SHP-5",
+      "text": [
+        "On the page of the customer stands \"We look whether everything is there\", at the desk it says \"checking\"."
+      ],
+      "comments": []
+    },
+    {
+      "key": "SHP-39",
+      "type": "Story",
+      "status": "To Do",
+      "title": "Remind somebody of a basket they left",
+      "by": "Adam Penhale",
+      "at": "2026-06-15",
+      "epic": "SHP-2",
+      "text": [
+        "Many fill a basket and do not order. A friendly email after a day could help."
+      ],
+      "comments": []
+    },
+    {
+      "key": "SHP-40",
+      "type": "Task",
+      "status": "In Progress",
+      "title": "A list for the hall of what to pack",
+      "by": "Adam Penhale",
+      "at": "2026-11-09",
+      "epic": "SHP-5",
+      "text": [
+        "The hall writes the orders of the day on paper today. A page to print, in the order of the shelves."
+      ],
+      "comments": []
+    }
+  ]
+}
