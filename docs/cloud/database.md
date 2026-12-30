@@ -2236,6 +2236,10 @@ The base tables:
 - `0606_org_studio_parts_from_start.sql` (RDY-2, [on from the start](../agents/new-parts.md#on-from-the-start)) adds `from_start` to `org_studio_parts`: the organisation
   began with the part when it was made. It is written in that transaction only, so nothing goes on by itself in an organisation that exists. Expand only: a new
   column, false in every row of before.
+- `0607_security_findings.sql` (SCN-1, [security findings of the code](security-findings.md)) adds five tables on the tenant convention: `security_findings`, one
+  weakness in one repository with its state and the hashes by which it is known again; `security_finding_places`, which source sees it on which branch;
+  `security_finding_events`, its history; `security_takes`, each time a source brought what it found; and `security_settings`, what an organisation chose. They go
+  with the repository. Expand only: new tables.
 
 `bun packages/db/src/migrate.ts verify` (also `bun run --cwd packages/db migrate:check`) migrates a scratch database
 from zero and fails when:

@@ -22,6 +22,7 @@ export const FLAG_KEYS = [
   'cloud.ai',
   'cloud.workspace.create',
   'cloud.cowork.direct',
+  'cloud.findings',
   'cloud.runner.wake',
   'cloud.tasks.start',
   'cloud.browser_tool',

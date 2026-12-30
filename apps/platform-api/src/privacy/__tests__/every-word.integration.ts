@@ -35,6 +35,7 @@ import { registerReplacementWordsExportPart } from '../../specs/parity/own-words
 import { registerPlanWordsExportPart } from '../../specs/plan-words-export.ts'
 import { registerProjectWordsExportPart } from '../../specs/project-words-export.ts'
 import { registerQuestionAnswersExportPart } from '../../specs/question-sets/export.ts'
+import { registerSecurityExportParts } from '../../security/findings/privacy.ts'
 import { registerSkillProposalsExportPart } from '../../specs/skill-learning/privacy.ts'
 import { registerSavedViewsExportPart } from '../../specs/work-items/views-export.ts'
 import { registerStudioExportPart } from '../../studio/privacy.ts'
@@ -78,6 +79,7 @@ beforeAll(async () => {
   registerReplacementWordsExportPart()
   registerCodeWordsExportPart()
   registerProjectWordsExportPart()
+  registerSecurityExportParts(null)
   registerRunChangesExportPart()
   registerWorkspaceLineExportPart()
   registerTestsExportPart()

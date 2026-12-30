@@ -4309,6 +4309,13 @@ export const AUDIT_ACTIONS = {
     description: "A project Owner changed the project's security contacts (who was named and who no longer is; none named: the project's Owners are the contacts).",
     sample: { projectId: '01a2273d-97a2-7000-9e62-918f72541c90', added: ['01a2273d-97a2-7000-9e62-918f72541c91'], removed: [] },
   },
+  // SCN-1: no row holds what a finding says or the reason of a person
+  'security.findings_taken': {
+    targetType: 'repository',
+    details: z.strictObject({ source: z.string().max(140), branch: z.string().max(200), whole: z.boolean(), found: Count, added: Count, back: Count, gone: Count }),
+    description: 'A source brought what it found in a repository into the list of security findings: how many findings, how many of them are new or back after a repair, and how many are gone.',
+    sample: { source: 'scanner:SonarQube', branch: 'main', whole: true, found: 40, added: 3, back: 1, gone: 2 },
+  },
   'specs.finding.reported': {
     targetType: 'spec_security_finding',
     details: z.strictObject({ projectId: Uuid, findingId: Uuid, outcome: z.enum(['created', 'repeated', 'reopened']) }),

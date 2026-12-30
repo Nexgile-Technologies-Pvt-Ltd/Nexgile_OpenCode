@@ -24,6 +24,7 @@ import { REPLACEMENT_TABLE_FILES } from './export-replacement-tables.ts'
 import { SPEC_TABLE_FILES } from './export-spec-tables.ts'
 import { STUDIO_TABLE_FILES } from './export-studio-tables.ts'
 import { TEST_TABLE_FILES } from './export-test-tables.ts'
+import { SECURITY_ORG_COLUMNS, SECURITY_PERSONAL_COLUMNS } from '../security/findings/export-columns.ts'
 import type { ExportKind } from './exports.ts'
 
 type Row = Record<string, unknown>
@@ -522,6 +523,8 @@ export const EXPORTED_COLUMNS: Record<ExportKind, Record<string, readonly string
     // LRN-3: in the same file, each automation's notes as they are now
     automation_notes: ['org_id', 'automation_id', 'keeps', 'notes'],
     ...Object.fromEntries(Object.entries(TABLE_FILES).map(([table, f]) => [table, [...f.columns, ...(OPENED_COLUMNS[table] ?? [])]])),
+    // SCN-1's part (security/findings/privacy.ts), which leaves out what whoever asked may not open
+    ...SECURITY_ORG_COLUMNS,
   },
   personal: {
     // profile.json, identities.json, sign-in-sessions.json
@@ -605,6 +608,8 @@ export const EXPORTED_COLUMNS: Record<ExportKind, Record<string, readonly string
     studio_improve_decisions: ['org_id', 'id', 'project_id', 'decision', 'version', 'body_encrypted', 'decided_by', 'decided_at'],
     // studio-findings.json (EVA-7, the same file): what the person said about findings
     studio_finding_events: ['org_id', 'id', 'finding_id', 'project_id', 'at', 'what', 'details', 'body_encrypted', 'by_user'],
+    // security-findings.json (SCN-1, security/findings/privacy.ts): what the person said about findings
+    ...SECURITY_PERSONAL_COLUMNS,
     // studio-releases.json (STU-8): the releases that the person asked for, approved or refused, published or took back
     studio_releases: ['org_id', 'project_id', 'package', 'version', 'for_tests', 'asked_by', 'asked_at', 'asked_words', 'reviewed_by', 'reviewed_at', 'reviewed_words', 'published_by', 'published_at', 'signed_again_at', 'taken_back_by', 'taken_back_at', 'taken_back_words'],
     // studio-store.json (#1775): what the person put in the app store, and about which of its versions they decided
@@ -744,7 +749,7 @@ export const EXPORTED_COLUMNS: Record<ExportKind, Record<string, readonly string
 export const asWhoAsked = (ctx: Pick<ExportPartContext, 'userId'>) => ({ userId: ctx.userId, files: { userId: ctx.userId } })
 
 /** One table file, page by page; returns its row count. */
-async function writeTableFile(ctx: ExportPartContext, table: string, file: TableFile): Promise<number> {
+export async function writeTableFile(ctx: ExportPartContext, table: string, file: TableFile): Promise<number> {
   const encoder = new TextEncoder()
   const limit = file.pageRows ?? TABLE_PAGE_ROWS
   let after: Row | null = null

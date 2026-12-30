@@ -3083,6 +3083,18 @@ sent: their addresses stand in `STUDIO_GIVEN_CHECKERS` of platform-api. What the
   desktop app, the desktop's Specs and MCP sign-in.
 - **Back on**: `bun run admin flags set cloud.desktop_workspaces --enabled true …`; the desktop reconnects by itself.
 
+### cloud.findings
+
+Off by default until the owner turns it on (`set cloud.findings --enabled true`, or `--allow-org <slug>` for some organisations).
+
+- **When**: the list of [security findings](../cloud/security-findings.md) shows somebody a finding that they must not see, takes in wrong ones in
+  great number, or its jobs make the database slow.
+- **Command and back on**: `set cloud.findings --enabled false`, or `set cloud.findings --deny-org <slug>` for one organisation, then
+  `set cloud.findings --enabled true`. It counts at the next flag read (10 seconds).
+- **What people see**: the page Security is not in Cowork, and its addresses answer as if they were not there. Programs get 403 `feature_disabled`.
+- **What keeps working**: everything else. Searches, reviews and scanners go on, and bring nothing into the list meanwhile. What is in the list stays,
+  with its states. A search of the whole repository after it is on again brings the list up to date.
+
 ### Single sign-on enforcement (`PLATFORM_SSO_ENFORCEMENT_OFF`)
 
 Not a flag key: an environment variable of platform-api (PLT-18), so it takes a restart of the instances and no

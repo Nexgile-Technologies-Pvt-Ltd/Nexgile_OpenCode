@@ -223,6 +223,7 @@ import { registerPlanWordsExportPart } from './specs/plan-words-export.ts'
 import { registerArrivingMeetingsExportPart } from './knowledge/meetings/export.ts'
 import { registerKnowledgeWordsExportPart } from './knowledge/own-words-export.ts'
 import { registerSkillProposalsExportPart } from './specs/skill-learning/privacy.ts'
+import { registerSecurityExportParts } from './security/findings/privacy.ts'
 import { automationsEnvOf } from './automations/routes.ts'
 import { registerAutomationJobs, startAutomationTriggers } from './automations/triggers/index.ts'
 import { automationActionsOf } from './automations/actions/env.ts'
@@ -1286,6 +1287,8 @@ export async function startPlatform(config: PlatformConfig, logger: Logger, opti
     // TIM-4: what a person asked for that needed a workspace
     registerWorkspaceLineExportPart()
     registerTestsExportPart()
+    // SCN-1: the list of findings, and what a person said about them
+    registerSecurityExportParts(deps.git)
     // SCP-6, QAL-4: what the person answered to questions, and what they said while a project was planned
     registerQuestionAnswersExportPart()
     registerPlanWordsExportPart()

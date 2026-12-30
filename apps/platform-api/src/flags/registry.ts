@@ -183,6 +183,16 @@ export const FLAGS = [
     gates: { routes: ['ai.cowork', 'ai.cowork.models'] },
   },
   {
+    key: 'cloud.findings',
+    description: 'The page Security in Cowork: one list of what is weak in the code of an organisation, from every source, with its repair (SCN-1). Off: the page and its routes are not there, and no source brings anything into the list; what is in it stays.',
+    owner: OWNER,
+    killSwitch: false,
+    defaultOn: false,
+    created: '2026-12-30',
+    expires: '2027-06-27',
+    enforcedIn: 'security/findings/take.ts (what sources bring)',
+  },
+  {
     key: 'cloud.runner.wake',
     description: 'Starting and waking a stopped workspace (the start route, opening it, scheduled and GitHub wakes, platform calls). Running runners continue.',
     owner: OWNER,

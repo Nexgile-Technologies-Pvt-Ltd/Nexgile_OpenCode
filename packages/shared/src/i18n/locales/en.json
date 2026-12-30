@@ -20880,6 +20880,8 @@
   "specs.handover.kinds.changeRequest_other": "{{count}} change requests to decide",
   "specs.handover.kinds.closingPoint_one": "{{count}} point of closing an old system",
   "specs.handover.kinds.closingPoint_other": "{{count}} points of closing an old system",
+  "specs.handover.kinds.codeFinding_one": "{{count}} security finding",
+  "specs.handover.kinds.codeFinding_other": "{{count}} security findings",
   "specs.handover.kinds.connection_one": "{{count}} connection",
   "specs.handover.kinds.connection_other": "{{count}} connections",
   "specs.handover.kinds.cutoverStep_one": "{{count}} step of a switch-over",

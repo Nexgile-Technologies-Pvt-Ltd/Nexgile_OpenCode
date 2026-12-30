@@ -1992,5 +1992,20 @@
   },
   "studio_watch_months": {
     "optional": true
+  },
+  "security_finding_events": {
+    "optional": true
+  },
+  "security_finding_places": {
+    "optional": true
+  },
+  "security_findings": {
+    "optional": true
+  },
+  "security_settings": {
+    "optional": true
+  },
+  "security_takes": {
+    "optional": true
   }
 }
