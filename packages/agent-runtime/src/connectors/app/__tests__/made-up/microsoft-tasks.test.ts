@@ -266,6 +266,15 @@ describe('to-dos', () => {
     expect(await w.out('find-to-dos', {})).toEqual([])
     expect(await w.ask('delete-to-do', { todo })).toMatchObject({ kind: 'refused', code: 'not_found' })
   })
+  test('deleted while the system says that something broke there: the next try says that it is gone', async () => {
+    const { todo } = await w.out('make-to-do', { title: 'Call' })
+    w.onTheWay(async (_, send) => (await send(), new Response('{}', { status: 500 })))
+    const { call, written } = w.callOf('delete-to-do', { todo })
+    expect(await w.connector.write(call)).toMatchObject({ kind: 'not_known', code: 'server_error' })
+    w.onTheWay((_, send) => send())
+    expect(await w.done('delete-to-do', { todo }, { known: written() })).toMatchObject({ kind: 'done' })
+    expect(await w.out('find-to-dos', {})).toEqual([])
+  })
   test('from one list or all, by words, day and state', async () => {
     await byHand('mia', 'POST', '/me/todo/lists', { displayName: 'Trip & 😀' })
     await w.out('make-to-do', { title: 'Pack', list: 'trip & 😀', dueOn: '2027-01-02' })

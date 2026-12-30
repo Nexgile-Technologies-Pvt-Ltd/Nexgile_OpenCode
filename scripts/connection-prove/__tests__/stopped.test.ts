@@ -2,6 +2,7 @@
 import { afterAll, describe, expect, test } from 'bun:test'
 import { APPS } from '@nexgile/agent-connectors/all'
 import type { LeftBehind, Made } from '@nexgile/agent-connectors/proof'
+import { ROUNDS } from '@nexgile/agent-connectors/proof/rounds'
 import { COPIES } from '../../../infra/dev/connection-copies/accounts.ts'
 import { copyWorld } from './copies-world.ts'
 import { placesIn } from '../../../infra/dev/connection-copies/marks.ts'
@@ -87,8 +88,10 @@ async function broke(name: string, at: number, usual: AsUsual): Promise<string[]
   })
   count = 0
   const { report } = await run()
-  // nobody can say whether these are done, so nobody asks for them again
-  const isOnce = (action: string) => APPS[COPIES[name]!.system ?? name]!.actions[action]?.repeat === 'never'
+  // nobody can say whether these are done, so nobody asks for them again. An action that only the check has says it by saying nothing
+  const system = COPIES[name]!.system ?? name
+  const { tidies = {} } = await ROUNDS[system]!()
+  const isOnce = (action: string) => (APPS[system]!.actions[action] ?? { repeat: tidies[action]?.repeat ?? 'never' }).repeat === 'never'
   return [...unsaid(name, report.left, usual), ...report.results.filter((one) => one.state === 'differs' && !isOnce(one.name)).map((one) => `${one.name}: ${JSON.stringify(one.differences)}`)]
 }
 

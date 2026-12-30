@@ -209,6 +209,15 @@ describe('a draft', () => {
     // the try after one that nobody heard of
     expect(await w.done('delete-draft', { draft }, { known: removed.written })).toMatchObject({ kind: 'done' })
   }, 20_000)
+  test('that is thrown away while the system says that something broke there is gone, and the next try says so', async () => {
+    const { draft } = await w.out('draft-mail', { text: 'Not yet' })
+    w.onTheWay(async (_, send) => (await send(), new Response('{}', { status: 500 })))
+    const { call, written } = w.callOf('delete-draft', { draft })
+    expect(await w.connector.write(call)).toMatchObject({ kind: 'not_known', code: 'server_error' })
+    w.onTheWay((_, send) => send())
+    expect(await w.done('delete-draft', { draft }, { known: written() })).toMatchObject({ kind: 'done' })
+    expect(await draftsOf(MIA)).toBe(0)
+  }, 20_000)
   test('needs no recipient, and one of another call is not taken for it', async () => {
     await w.out('draft-mail', { text: 'Somebody else fills in the rest' })
     expect(await w.connector.findWrite!(w.callOf('draft-mail', { text: 'Somebody else fills in the rest' }).call)).toEqual({ kind: 'not_found' })
