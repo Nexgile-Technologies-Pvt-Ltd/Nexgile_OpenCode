@@ -1078,6 +1078,13 @@
   }
   /* the whole row leads there, its symbol too */
   a&::before { position: absolute; content: ""; inset: 0; }
+  @media (pointer: fine) {
+    :root:not([data-finger]) li:has(> .tree-menu):is(:hover, :focus-visible, :focus-within) > &,
+    :root:not([data-finger]) li:has(> .tree-menu button[data-state=open]) > & {
+      mask-image: linear-gradient(to right, #000 calc(100% - 2.5rem), transparent calc(100% - 1.75rem));
+      &:dir(rtl) { mask-image: linear-gradient(to left, #000 calc(100% - 2.5rem), transparent calc(100% - 1.75rem)); }
+    }
+  }
   @media (pointer: coarse) { padding-block: .625rem; }
 }
 
@@ -1166,12 +1173,15 @@
   .tree-reading-ring { animation: none; }
 }
 
-/* How many files are on their way */
+/* How many files are on their way: below the files, which stay where they are when it comes and goes */
 .tree-reading {
+  position: sticky;
+  inset-block-end: 0;
   display: flex;
   align-items: center;
   gap: .375rem;
   padding: .25rem .375rem;
+  background: var(--surface-raised);
   color: var(--text-secondary);
   font-size: var(--fs-label-sm);
 }
@@ -1197,21 +1207,31 @@
   [data-phone] & { display: flex; }
 }
 
-/* It takes room only while somebody is at the row */
+/*
+ * Shown while somebody is at the row, over the end of the name: with room of its own it would break a name into two lines, and move the
+ * rows below away from under the pointer. A finger sees it always, and there it has its room.
+ */
 .tree-menu {
   position: relative;
   z-index: 1;
   display: flex;
-  width: 0;
   flex: none;
-  overflow: hidden;
-  opacity: 0;
 
-  li:is(:hover, :focus-visible, :focus-within) > &,
-  [data-finger] &,
-  &:has(button[data-state=open]) { width: auto; overflow: visible; opacity: 1; }
-  @media (pointer: coarse) { width: auto; overflow: visible; opacity: 1; }
+  @media (pointer: fine) {
+    :root:not([data-finger]) & {
+      width: 0;
+      justify-content: flex-end;
+      margin-inline-start: -.5rem;
+      opacity: 0;
+      pointer-events: none;
+
+      li:is(:hover, :focus-visible, :focus-within) > &,
+      &:has(button[data-state=open]) { opacity: 1; pointer-events: auto; }
+    }
+  }
 }
+/* so the sign of a file stays at the end of its row */
+@media (pointer: fine) { :root:not([data-finger]) .document-tree > li > .tree-name ~ :not(.tree-menu) { order: 1; } }
 
 .tree-filter {
   position: sticky;

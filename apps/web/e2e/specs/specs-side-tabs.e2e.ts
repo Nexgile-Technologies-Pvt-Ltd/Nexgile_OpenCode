@@ -19,6 +19,7 @@ import { isPassingTab, SIDE_TABS as ALL_TABS, type SideTab } from '../../src/spe
 import { expectNoSeriousViolations } from '../support/axe.ts'
 import { gate } from '../support/scripted.ts'
 import { en } from '../support/session-checks.ts'
+import { steady } from '../support/waits.ts'
 import { finishWith, shareConnection } from './support/chat-turns.ts'
 import { inDocumentMenu, runSelectionAction } from './support/document-actions.ts'
 import { expectPanelOpen, openPanel, showTab } from './support/side-panel.ts'
@@ -463,7 +464,9 @@ test.describe('the four tabs beside a document', () => {
     // what stands behind each criterion is read after the text, and may take a line of its own
     await expect(editorContent(page).getByText(en('specs.tests.criterion.none'))).toHaveCount(4)
 
-    // One press: the comment with its answer, at the height of its words. The open tab stays, the text keeps its lines
+    // One press: the comment with its answer, at the height of its words. The open tab stays. Without a comment the text has the whole
+    // width; with one it goes into its reading column, and back when the comment is closed
+    const whole = await steady(wraps, 300)
     await mark(page, price.id).click()
     await expect(beside(page)).toContainText('Yes, up to the moment of paying.')
     await expect(beside(page)).toBeInViewport({ ratio: 1 })
@@ -475,7 +478,8 @@ test.describe('the four tabs beside a document', () => {
       return { above: Math.abs(card.y - line.y) < 40, isBeside: card.x >= column.x + column.width }
     }
     await expect.poll(() => apart(PRICE)).toEqual({ above: true, isBeside: true })
-    const withCard = await wraps()
+    const withCard = await steady(wraps, 300)
+    expect(withCard[0]).toBeLessThan(whole[0]!)
     await expectNoSeriousViolations(page)
 
     // It goes with its line
@@ -487,12 +491,13 @@ test.describe('the four tabs beside a document', () => {
     await expect(beside(page)).toContainText('cannot be tested')
     await expect(beside(page)).toHaveCount(1)
     await expect(beside(page)).toBeInViewport({ ratio: 1 })
+    await expect.poll(wraps).toEqual(withCard)
     await expect.poll(() => focused(page)).toBe('H3')
     await page.keyboard.press('Escape')
     await expect(beside(page)).toHaveCount(0)
     await expect.poll(() => focused(page)).toBe('mark')
     await expect(page.locator('[data-frame-scroll]')).not.toHaveAttribute('data-has-margin', '')
-    expect(await wraps()).toEqual(withCard)
+    await expect.poll(wraps).toEqual(whole)
 
     // Answered there, and a new one is written there
     await mark(page, price.id).click()

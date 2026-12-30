@@ -17,8 +17,11 @@ export const PANEL_WIDTH = { min: 280, max: 640, initial: 360 } as const
 export const TEXT_MIN_PX = 480
 /** What has something to say on a page where nothing is open yet, such as the map of the designs. */
 export const TABS_WITHOUT_DOCUMENT: readonly SideTab[] = ['agent', 'connections']
-/** From this width of the text's part on a comment stands beside its line: a column of 45rem, its margins, and a card. */
-export const MARGIN_FROM_REM = 69
+/**
+ * From this width of the text's part on a comment stands beside its line: a column of 45rem, its margins, a card, and the bar that scrolls.
+ * A window of 1920 pixels has two pixels more, with the project's menu, the tree and the panel as wide as they are at first.
+ */
+export const MARGIN_FROM_REM = 68.5
 /** What is left of a folded panel. */
 export const PANEL_EDGE_PX = 40
 /** How far one press of an arrow key moves an edge. */
