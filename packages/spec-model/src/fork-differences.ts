@@ -10,7 +10,7 @@
  */
 import { escapeUntrustedData, untrustedAttr } from './agent-jobs.ts';
 import { CODE_EVIDENCE_MAX_LINES } from './code-evidence.ts';
-import { FEATURE_RULE_MAX_CHARS, namedRuleLine, RULE_NAMES_PROMPT, ruleNamed, ruleNames, type FeatureRule } from './feature-rules.ts';
+import { FEATURE_RULE_MAX_CHARS, namedRuleLine, ruleNamed, ruleNames, ruleNamesPrompt, type FeatureRule } from './feature-rules.ts';
 import { fencedBlocks } from './text-ends.ts';
 
 export const FORK_DIFFERENCES_LANGUAGE = 'fork-differences';
@@ -135,7 +135,7 @@ export function buildForkPrompt({ feature, behind, files }: ForkDifferencesInput
     '   - The fork does nothing of the kind: `"fork": null`. The base does nothing of the kind: `"base": null`.',
     '   - What the base got after they parted is not there yet in the fork. Never say that the fork removed or dropped it.',
     `3. For each side copy one of its lines into \`line\` first, then say what that line does. Name the lines that show it on each side: the first number of a line is its number in the base, the second its number in the fork. At most ${CODE_EVIDENCE_MAX_LINES} lines.`,
-    ...(feature && feature.rules.length > 0 ? ['4. When it is about a rule of the feature, give the name of the rule. ' + RULE_NAMES_PROMPT + ' When the rule reads otherwise for the fork, give in `rule_in_fork` its sentence with only what differs changed, in the language of the rule. When all that differs is one number or amount, say in `value_name` what it is, in one to four words of the rule.'] : []),
+    ...(feature && feature.rules.length > 0 ? ['4. When it is about a rule of the feature, give the name of the rule. ' + ruleNamesPrompt(feature.rules) + ' When the rule reads otherwise for the fork, give in `rule_in_fork` its sentence with only what differs changed, in the language of the rule. When all that differs is one number or amount, say in `value_name` what it is, in one to four words of the rule.'] : []),
     'Leave out what nobody would notice: other names, another structure, logs, a newer library, a fix of a slip. When nothing is left, answer with an empty list.',
     'What belongs together is one difference, also when several files show it. Write in the present tense and in the words the feature uses.',
     '',

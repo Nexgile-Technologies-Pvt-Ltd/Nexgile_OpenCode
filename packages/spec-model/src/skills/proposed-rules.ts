@@ -7,7 +7,7 @@
  * (RUL-2), or by its id under the line **Rules without evidence** of an answer.
  * A comment alone is no evidence: it says what somebody meant, and the code below it can do something else.
  */
-import { parseFeatureRules } from '../feature-rules.ts';
+import { parseFeatureRules, statementsOf } from '../feature-rules.ts';
 import type { SkillRunAnswer } from './rubric-checks.ts';
 
 /** A piece of evidence as the call named it. */
@@ -42,7 +42,7 @@ export const RULE_READ_SHARE = 0.75;
 
 const str = (v: unknown): string => (typeof v === 'string' ? v : '');
 const idOf = (v: unknown): string => str(v).trim().toUpperCase();
-const RULE_ID = /\bREQ-[A-Z][A-Z0-9]*-\d{1,6}\b/gi;
+const RULE_ID = /\b(?:REQ-[A-Z][A-Z0-9]*-\d{1,6}|AC-[A-Z][A-Z0-9]*-\d{1,6}\.\d{1,4})\b/gi;
 
 const COMMENT_LINE = /^\s*(?:\/\/|\/\*|\*(?:\s|\/|$)|\*\/|#\s|--\s|<!--|<%--)/;
 
@@ -98,7 +98,8 @@ export function proposedRules(answers: readonly SkillRunAnswer[]): ProposedRule[
   return [...documents].flatMap(([document, args]) => {
     const evidence = evidenceOf(args.evidence);
     const concluded = conclusionsOf(args.states);
-    return parseFeatureRules(str(args.markdown)).map((r): ProposedRule => {
+    // a requirement with criteria says what it says in them: its title needs no evidence
+    return statementsOf(parseFeatureRules(str(args.markdown))).map((r): ProposedRule => {
       const id = r.ref?.toUpperCase() ?? null;
       return { document, id, text: r.text, evidence: (id && evidence.get(id)) || [], named: id !== null && without.has(id), concluded: (id && concluded.get(id)) || null };
     });

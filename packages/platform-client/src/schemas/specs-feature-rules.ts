@@ -20,6 +20,10 @@
  * person accepts them (PATCH `status: 'active'`) and count for nothing before. While the kill switch
  * `specs.rule_states` is off, every route here answers 403 `feature_disabled`.
  *
+ * DPH-1: a requirement in full depth is one rule for its title (`kind: 'requirement'`) and one for each criterion (`kind: 'criterion'`,
+ * `requirementId`). The criteria say what holds, so the title of a requirement that has some is not counted, confirmed, checked or tested
+ * (`hasCriteria`; confirming it answers 409 `conflict` with `details.reason` `has_criteria`).
+ *
  * RUL-2: each rule in the text also says how far it can be relied on (`certainty`): read in the code, concluded by the
  * agent, confirmed by a person, or without evidence, and the list counts them. Only a signed-in person confirms a rule:
  * no API token (these routes take none), no automation and no agent does. A confirmation is of the words the person saw
@@ -42,6 +46,8 @@ import { REQUIREMENT_SOURCE_LIMITS } from './specs-sources.ts'
 export const FEATURE_RULE_SECTIONS = ['requirements', 'behaviour'] as const
 export const RULE_CHANGE_ACTIONS = ['change', 'replace', 'remove'] as const
 export const SPEC_RULE_STATES = ['planned', 'in_work', 'finished', 'canceled'] as const
+/** DPH-1: the two levels of a requirement in full depth (`FEATURE_RULE_KINDS`; the same test). */
+export const REQUIREMENT_FORM_KINDS = ['requirement', 'criterion'] as const
 /** RUL-2: how far a rule can be relied on (`@nexgile/spec-model/rule-certainty`; the same test). */
 export const RULE_CERTAINTIES = ['read', 'concluded', 'observed', 'confirmed', 'without_evidence'] as const
 /** The states an agent gives a rule: only a person confirms one. */
@@ -173,6 +179,12 @@ export const FeatureRuleView = z.strictObject({
   text: RuleText,
   section: FeatureRuleSectionSchema,
   heading: z.string().max(200).nullable(),
+  /** DPH-1: `requirement`: the title of a requirement in full depth; `criterion`: one of its numbered criteria, whose `ref` is its number (`AC-MAT-001.2`). Absent for a rule of one line, and from an older server. */
+  kind: z.enum(REQUIREMENT_FORM_KINDS).optional(),
+  /** Of a criterion: the requirement it belongs to. */
+  requirementId: Id.optional(),
+  /** Of a requirement whose criteria say what holds: its title is not counted, confirmed, checked or tested by itself. Absent for any other. */
+  hasCriteria: z.literal(true).optional(),
   state: z.enum(FEATURE_RULE_STATES),
   /** Whether its line is in the document's text now. */
   inText: z.boolean(),
@@ -211,7 +223,14 @@ export const FeatureRuleList = z.strictObject({
   documentId: Id,
   /** The rules in the text, in its order, then those that left it: changing ones, then retired ones, newest first. */
   items: z.array(FeatureRuleView).max(FEATURE_RULE_LIMITS.perFeature + FEATURE_RULE_LIMITS.retiredListed * 2),
-  counts: z.strictObject({ live: z.number().int().min(0), changing: z.number().int().min(0), retired: z.number().int().min(0) }),
+  counts: z.strictObject({
+    live: z.number().int().min(0),
+    changing: z.number().int().min(0),
+    retired: z.number().int().min(0),
+    /** DPH-1: requirements in full depth in the text, and their criteria. `live` and `changing` count the criteria, not the titles of requirements that have some. Absent for a text without any, and from an older server. */
+    requirements: z.number().int().min(0).optional(),
+    criteria: z.number().int().min(0).optional(),
+  }),
   /** RUL-2: of the rules in the text; null while `specs.rule_certainty` is off. */
   certainty: RuleCertaintyCounts.nullable(),
   /** DBR-3.2: what the agent's answer to one **Why?** costs, in US dollars; only for who may ask. */

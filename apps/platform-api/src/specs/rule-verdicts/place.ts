@@ -23,7 +23,7 @@ import { syncFeatureRules } from '../feature-rules.ts'
 import { ruleWithCode } from '../open-points/behaviour.ts'
 import { createPoint, OpenPointExists } from '../open-points/service.ts'
 import { readPoint } from '../open-points/store.ts'
-import { wordingKey } from '../rule-certainty.ts'
+import { HOLDS, wordingKey } from '../rule-certainty.ts'
 import { raisesPoints } from '../rule-checks/code-wrong.ts'
 import { saidOfCode } from '../said-of-code.ts'
 import type { RuleVerdictsEnv } from './env.ts'
@@ -115,7 +115,7 @@ function ruleOf(rules: readonly FeatureRule[], row: VerdictRow): FeatureRule | n
 
 async function ruleWithWords(tx: OrgTx, documentId: string, key: string): Promise<string | null> {
   const rows = await tx.named('specs.rule_verdicts.rule_with_words')<{ id: string }>`
-    select id from feature_rules where org_id = ${tx.orgId} and document_id = ${documentId} and gone_at is null and text_key = ${key} order by position, id limit 1`
+    select id from feature_rules where org_id = ${tx.orgId} and document_id = ${documentId} and gone_at is null and ${HOLDS(tx, tx.fragment`feature_rules`)} and text_key = ${key} order by position, id limit 1`
   return rows[0]?.id ?? null
 }
 

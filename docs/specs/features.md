@@ -164,6 +164,55 @@ still recorded, so the spec shows as finished with its date either way.
 | Nobody could be named to run the update. | The person and the spec's author have both left. | Update by hand. |
 | The agent job could not start. | Anything else. | Update by hand. |
 
+## A requirement in full depth
+
+A rule can stand on the page as one line. It can also stand there in full depth, in the same form as in the requirements document of a
+spec: a title with its number, a user story, and numbered criteria. (DPH-1; `packages/spec-model/src/requirement-form.ts`
+knows the words of the form, `feature-rules.ts` reads the page.)
+
+```markdown
+## Requirements
+
+### REQ-ORD-002: A paid order cannot be cancelled
+
+**User Story:** As a customer, I want to know at once whether my order can still be stopped, so that I do not wait for nothing.
+
+#### Acceptance Criteria
+
+1. WHEN the customer cancels an order that is submitted, THEN the shop SHALL set it to Cancelled.
+2. IF the order is paid or shipped, THEN the shop SHALL refuse and say why.
+
+### REQ-ORD-003: The reason is kept
+
+- AC-ORD-003.1: WHEN an order is cancelled, THEN the shop SHALL ask why.
+
+## Behaviour and rules
+
+- REQ-ORD-001: A cancelled order stays in the list for 90 days.
+```
+
+| Part | How it is written | What it is |
+|---|---|---|
+| Title | a heading that begins with the number, `### REQ-ORD-002: …`, or with `Requirement 3: …` while it has none | the requirement. While it has no criteria, the title is what holds |
+| User story | a paragraph that begins with **User Story:** | says for whom and why. It is no rule, and nothing hangs on it |
+| Criteria | the list below **Acceptance Criteria**, as a heading or as a bold line | one rule each, with the number of the requirement and its own: the second one is `AC-ORD-002.2` |
+| Criterion with its number written | a list item that begins with `AC-ORD-003.1:` | keeps this number, wherever it stands in the list |
+
+- The words of the form may be English, German (**Nutzergeschichte**, **Akzeptanzkriterien**) or French, as on the page of a spec.
+- A criterion can have a table, a picture, code or a list of its own below it. They belong to it, and are no rules.
+- A requirement without a story is a requirement. A criterion without a requirement above it is a rule of one line.
+- Rules of one line stay valid, on the same page too. A page from before is read as before, and reading a page never changes it.
+- **Numbers stay.** `REQ-ORD-002` belongs to the title and `AC-ORD-002.2` to the criterion, so moving the requirement, or deleting the one
+  before it, changes no number. Numbers are given once in a project ([Rules with an id](rule-evidence.md)).
+- **What hangs on a criterion** is what can hang on any rule: lines of code, the reason for a conclusion, a confirmation, a check by an expert, a
+  test case, a difference, a link, a comment. The title of a requirement that has criteria takes none of these and is not counted among the
+  rules, because its criteria say what holds. A page with five requirements and 40 criteria has 40 rules.
+- **In a work item** a whole requirement (`REQ-ORD-002`) is said with all its criteria, and its brief lists them below it. An item can also
+  name one criterion.
+
+**In a file.** The text above is what an export writes and an import reads: the page's own Markdown, byte for byte
+([In a repository](#in-a-repository)). A file from before has rules of one line and is imported as before.
+
 ## How a feature works inside
 
 The feature document says what a feature does for people. How it is done (what it is made of, what happens in which order, what it
@@ -227,7 +276,8 @@ feature.
 ## Live, planned or retired
 
 Every list item and every paragraph under **Requirements** and under **Behaviour and rules** is a rule of the feature
-(table rows, code, quotes, pictures and lines of guidance in italics are not). While specs are in work, a
+(table rows, code, quotes, pictures and lines of guidance in italics are not), and so is each criterion of a
+[requirement in full depth](#a-requirement-in-full-depth). While specs are in work, a
 feature document says what holds today, and some of its rules are about to change. A rule can have an id
 (`REQ-BIL-014`), name the lines of code it comes from, and say whether it was read in the code, concluded by the agent or
 confirmed by a person: [rule-evidence.md](rule-evidence.md). A rule keeps today's words until the

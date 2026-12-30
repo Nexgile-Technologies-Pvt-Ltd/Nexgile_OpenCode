@@ -10,7 +10,8 @@ import type { OrgTx } from '@nexgile/db'
 import { PARITY_LIMITS } from '@nexgile/platform-client'
 import { ruleKey } from '@nexgile/spec-model/feature-rules'
 import { findLiveProject } from '../authz.ts'
-import { syncFeatureRules } from '../feature-rules.ts'
+import { BEHIND, syncFeatureRules } from '../feature-rules.ts'
+import { HOLDS } from '../rule-certainty.ts'
 import { arrangeFeatures, liveFeatures, type ArrangedFeature } from '../feature-tree.ts'
 import { uuidArray } from '../work-items/rules.ts'
 import { reconcile, type ItemRow, type Reconciled, type SideFeature, type SideNow, type SideRule, type TargetRow } from './reconcile.ts'
@@ -115,11 +116,11 @@ async function sidesNow(tx: OrgTx, trees: PlanSides, at: Date): Promise<{ old: S
   const texts = new Map<string, string>()
   if (ids.length > 0) {
     const behind = await tx.named('specs.parity.behind')<{ id: string }>`
-      select id from spec_documents where org_id = ${tx.orgId} and id = any(${uuidArray(ids)}::uuid[]) and rules_revision is distinct from revision order by id`
+      select id from spec_documents d where org_id = ${tx.orgId} and id = any(${uuidArray(ids)}::uuid[]) and ${BEHIND(tx)} order by id`
     for (const { id } of behind) await syncFeatureRules(tx, id, at)
     const rows = await tx.named('specs.parity.rules')<{ id: string; documentId: string; ref: string | null; text: string }>`
       select id, document_id as "documentId", ref, text from feature_rules
-      where org_id = ${tx.orgId} and document_id = any(${uuidArray(ids)}::uuid[]) and gone_at is null order by document_id, position, id`
+      where org_id = ${tx.orgId} and document_id = any(${uuidArray(ids)}::uuid[]) and gone_at is null and ${HOLDS(tx, tx.fragment`feature_rules`)} order by document_id, position, id`
     for (const r of rows) {
       const list = rules.get(r.documentId)
       const rule = { id: r.id, ref: r.ref, text: r.text, digest: digestOf(r.text) }

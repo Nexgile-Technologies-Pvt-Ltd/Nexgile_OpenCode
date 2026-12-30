@@ -111,6 +111,10 @@ function armsOf(tx: OrgTx, c: StepContext): Arm[] {
       select 1 from regexp_matches(${text}, '(?:^|[^[:alnum:]-])' || replace(regexp_replace(${number}, '[0-9]+$', ''), '.', '\\.') || '([0-9]{1,6})[[:space:]]*(?:to|through|until|bis|[-–—…]|\\.\\.\\.?)[[:space:]]*(?:' || replace(regexp_replace(${number}, '[0-9]+$', ''), '.', '\\.') || ')([0-9]{1,6})', 'g') as m
       where substring(${number} from '[0-9]{1,6}$')::int between m[1]::int and m[2]::int)))`
 
+  /** Whether a text names a criterion of the requirement `pl`, or the requirement of the criterion `pl`: what is said of one is said of the other too. */
+  const namesAround = (text: SqlFragment) => tx.fragment`(
+    ${text} ~* ('(^|[^[:alnum:]-])' || replace(pl.children, '.', '\\.') || '[0-9]') or ${text} ~* ('(^|[^[:alnum:]-])' || replace(pl.parent, '.', '\\.') || '($|[^[:alnum:].-])'))`
+
   /** The sources that count at the documents and the places of the step. */
   const sources = tx.fragment`(
     select o.r, o.w, r.* from own o join requirement_sources r on r.org_id = ${org} and r.document_id = o.id where o.whole and r.removed_at is null and r.activated_at is not null
@@ -138,8 +142,8 @@ function armsOf(tx: OrgTx, c: StepContext): Arm[] {
       where n.k = 'spec' and n.w in ('start', 'up')` },
     // a rule of a feature and the criteria that change it
     { part: 'documents', from: ['place'], ways: DOWN, sql: tx.fragment`
-      select pl.r, 'place:' || d.id || '/' || rc.criterion_id, 'changed_by', 'down', ${none}
-      from pl join feature_rules f on f.org_id = ${org} and f.document_id = pl.doc and f.ref = pl.id and f.gone_at is null
+      select pl.r, 'place:' || d.id || '/' || rc.criterion_id, 'changed_by', 'down', null::text, ${placeIfOther(tx.fragment`f.ref`)}, null::jsonb
+      from pl join feature_rules f on f.org_id = ${org} and f.document_id = pl.doc and ${isOf(tx.fragment`f.ref`)} and f.gone_at is null
         join spec_rule_changes rc on rc.org_id = f.org_id and rc.rule_id = f.id and rc.status = 'active' and rc.criterion_gone_at is null
         join spec_documents d on ${inProject} and d.spec_id = rc.spec_id and d.kind in ('requirements', 'bugfix')
       where pl.w in ('start', 'down')` },
@@ -165,7 +169,7 @@ function armsOf(tx: OrgTx, c: StepContext): Arm[] {
     { part: 'documents', from: ['place'], ways: DOWN, sql: tx.fragment`
       select pl.r, 'design:' || d.id, 'designed_in', 'down', ${none}
       from pl join spec_documents d on ${inProject} and d.design_feature_id = pl.doc and d.retired_at is null
-      where pl.w in ('start', 'down') and ${namesNumber(tx.fragment`d.markdown`, tx.fragment`pl.id`)}` },
+      where pl.w in ('start', 'down') and (${namesNumber(tx.fragment`d.markdown`, tx.fragment`pl.id`)} or ${namesAround(tx.fragment`d.markdown`)})` },
     { part: 'documents', from: ['design'], ways: UP, sql: tx.fragment`
       select n.r, 'feature:' || f.id, 'designed_in', 'up', ${none}
       from n join spec_documents d on ${inProject} and d.id = n.id join spec_documents f on f.org_id = ${org} and f.id = d.design_feature_id and f.project_id = ${c.projectId} and f.deleted_at is null
@@ -324,7 +328,7 @@ function armsOf(tx: OrgTx, c: StepContext): Arm[] {
       select pl.r, 'work_item:' || i.id, 'built_by', 'down', ${none}
       from pl join spec_documents f on f.org_id = ${org} and f.id = pl.doc and f.kind = 'feature' join work_item_context_links l on l.org_id = ${org} and l.document_id = pl.doc
         join work_items i on i.org_id = ${org} and i.id = l.item_id and i.project_id = ${c.projectId}
-      where pl.w in ('start', 'down') and pl.id !~ '^#' and ${namesRule(tx.fragment`pl.id`)}` },
+      where pl.w in ('start', 'down') and pl.id !~ '^#' and (${namesRule(tx.fragment`pl.id`)} or ${namesAround(tx.fragment`concat_ws(' ', i.title, i.purpose, i.acceptance::text)`)})` },
     { part: 'work', from: ['work_item'], ways: UP, sql: tx.fragment`
       select n.r, 'place:' || d.id || '/' || f.ref, 'built_by', 'up', ${none}
       from n join work_items i on i.org_id = ${org} and i.id = n.id join work_item_context_links l on l.org_id = ${org} and l.item_id = i.id
@@ -332,8 +336,9 @@ function armsOf(tx: OrgTx, c: StepContext): Arm[] {
       where n.k = 'work_item' and n.w in ('start', 'up') and f.ref is not null and ${namesRule(tx.fragment`f.ref`)}` },
     // an item without a spec names the rules it is for by their numbers (QAL-2)
     { part: 'work', from: ['place'], ways: DOWN, sql: tx.fragment`
-      select pl.r, 'work_item:' || u.id, 'built_by', 'down', ${none}
-      from pl join (select i.id, upper(substring(q from '[^:]*$')) as ref from work_items i cross join lateral unnest(i.requirement_ids) q where i.org_id = ${org} and i.project_id = ${c.projectId} and i.spec_id is null) u on u.ref = upper(pl.id)
+      select pl.r, 'work_item:' || u.id, 'built_by', 'down', null::text, case when u.ref <> upper(pl.id) then u.ref end, null::jsonb
+      from pl join (select i.id, upper(substring(q from '[^:]*$')) as ref from work_items i cross join lateral unnest(i.requirement_ids) q where i.org_id = ${org} and i.project_id = ${c.projectId} and i.spec_id is null) u
+          on u.ref = upper(pl.id) or u.ref = pl.parent or (pl.children is not null and starts_with(u.ref, pl.children))
         join spec_documents f on f.org_id = ${org} and f.id = pl.doc and f.kind = 'feature'
       where pl.w in ('start', 'down') and pl.id !~ '^#' and ${isNumberOf(tx.fragment`u.id`, tx.fragment`f.id`, tx.fragment`u.ref`)}` },
     { part: 'work', from: ['work_item'], ways: UP, sql: tx.fragment`
@@ -389,9 +394,9 @@ function armsOf(tx: OrgTx, c: StepContext): Arm[] {
           union all select pl.r, pl.w, cc.case_id, ${placeIfOther(tx.fragment`cc.criterion_id`)}, cc.spec_id, cc.criterion_id, cc.criterion_key from pl join test_case_criteria cc on cc.org_id = ${org} and cc.spec_id = pl.spec and ${isOf(tx.fragment`cc.criterion_id`)}) z
         join test_cases tc on tc.org_id = ${org} and tc.id = z.case_id and tc.deleted_at is null where z.w in ('start', 'down')` },
     { part: 'tests', from: ['feature', 'place'], ways: DOWN, sql: tx.fragment`
-      select z.r, 'test:' || c.id, 'proved_by', 'down', null::text, case when z.ref is null then coalesce(f.ref, left(f.text, 80)) end, jsonb_build_object('rule', f.id, 'position', f.position, 'fits', ${FITS(tx)})
-      from (select n.r, n.w, n.id, null::text as ref from n where n.k = 'feature' union all select pl.r, pl.w, pl.doc, pl.id from pl) z
-        cross join ${ACCEPTED_LINKS(tx, { retired: true })} where l.org_id = ${org} and f.document_id = z.id and (z.ref is null or f.ref = z.ref) and l.project_id = ${c.projectId} and z.w in ('start', 'down')` },
+      select z.r, 'test:' || c.id, 'proved_by', 'down', null::text, case when f.ref is distinct from z.ref then coalesce(f.ref, left(f.text, 80)) end, jsonb_build_object('rule', f.id, 'position', f.position, 'fits', ${FITS(tx)})
+      from (select n.r, n.w, n.id, null::text as ref, null::text as children from n where n.k = 'feature' union all select pl.r, pl.w, pl.doc, pl.id, pl.children from pl) z
+        cross join ${ACCEPTED_LINKS(tx, { retired: true })} where l.org_id = ${org} and f.document_id = z.id and (z.ref is null or f.ref = z.ref or (z.children is not null and starts_with(f.ref, z.children))) and l.project_id = ${c.projectId} and z.w in ('start', 'down')` },
     { part: 'tests', from: ['work_item'], ways: DOWN, sql: tx.fragment`
       select n.r, 'test:' || tc.id, 'proved_by', 'down', ${none}
       from n join test_case_work_items l on l.org_id = ${org} and l.work_item_id = n.id join test_cases tc on tc.org_id = l.org_id and tc.id = l.case_id and tc.deleted_at is null where n.k = 'work_item' and n.w in ('start', 'down')` },

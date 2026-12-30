@@ -33,6 +33,7 @@ import { ApiError } from '../../http/errors.ts'
 import { decodeCursor, encodeCursor } from '../../modules/orgs/store.ts'
 import { allowedSpecsActions, findLiveProject, isReadOnly, projectPeople, type ProjectPerson } from '../authz.ts'
 import { uuidArray } from '../work-items/rules.ts'
+import { HOLDS } from '../rule-certainty.ts'
 import { nextFolder } from './folders.ts'
 import { readProposals, type ProposalRow } from './proposals.ts'
 import { isOld, type ItemRow, type Judged, type TargetRow } from './reconcile.ts'
@@ -402,7 +403,7 @@ async function looksFor(tx: OrgTx, plan: PlanRow, rows: readonly FullItem[]): Pr
     select distinct t.feature_id as id, t.name from parity_targets t join parity_items i on i.org_id = t.org_id and i.id = t.item_id and i.level = 'feature'
     where t.org_id = ${tx.orgId} and t.plan_id = ${plan.id} and t.feature_id = any(${uuidArray(ids)}::uuid[]) and t.gone is null`
   const live = await tx.named('specs.parity.proposed_rules')<Omit<NewRule, 'digest'>>`
-    select id, document_id as "documentId", ref, text from feature_rules where org_id = ${tx.orgId} and document_id = any(${uuidArray(there.map((f) => f.id))}::uuid[]) and gone_at is null order by document_id, position, id`
+    select id, document_id as "documentId", ref, text from feature_rules where org_id = ${tx.orgId} and document_id = any(${uuidArray(there.map((f) => f.id))}::uuid[]) and gone_at is null and ${HOLDS(tx, tx.fragment`feature_rules`)} order by document_id, position, id`
   const rules = live.map((r) => ({ ...r, digest: digestOf(r.text) }))
   const missing = ids.filter((id) => !there.some((f) => f.id === id))
   const moved = missing.length === 0 ? [] : await tx.named('specs.parity.proposed_elsewhere')<{ id: string }>`

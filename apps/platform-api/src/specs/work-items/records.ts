@@ -502,10 +502,22 @@ const saidIn = (d: { kind: string; markdown: string }): Array<{ id: string; text
   return [...criteria, ...requirements.map((r) => ({ id: r.id, text: r.title }))]
 }
 
+/** A requirement's title and its criteria below it, as many as fit whole. */
+function wholeRequirement(title: string, criteria: readonly string[]): string {
+  let out = title
+  for (const [i, line] of criteria.entries()) {
+    const more = `\nand ${criteria.length - i} more`
+    if (out.length + 1 + line.length + (i < criteria.length - 1 ? more.length : 0) > 4000) return out + more
+    out += `\n${line}`
+  }
+  return out
+}
+
 /**
  * QAL-2: what an id says that is no criterion of the item's spec: a whole requirement of it, or a rule or requirement of another document of the
  * project (an item without a spec names `REQ-PRL-004`, a rule of a feature). A feature in the item's Context goes before the others. One with two
- * texts gets none: a wrong text would be worse.
+ * texts gets none: a wrong text would be worse. A requirement of a feature that has criteria is said with them, each on a line of its own
+ * (DPH-1): its title alone asks for nothing.
  */
 async function textsElsewhere(tx: OrgTx, item: Pick<WorkItemRow, 'id' | 'projectId'>, spec: SpecInfo | null, ids: readonly string[]): Promise<Map<string, string>> {
   const { projectId } = item
@@ -515,14 +527,15 @@ async function textsElsewhere(tx: OrgTx, item: Pick<WorkItemRow, 'id' | 'project
   for (const d of spec?.documents ?? []) for (const said of saidIn(d)) if (left().includes(bareId(said.id))) add(said.id, said.text)
   const inRules = left().filter((id) => STABLE_ID.test(id))
   if (inRules.length > 0) {
-    const rules = await tx.named('specs.work_items.rules_named')<{ ref: string; text: string; isInContext: boolean }>`
-      select r.ref, r.text, l.id is not null as "isInContext"
+    const rules = await tx.named('specs.work_items.rules_named')<{ ref: string; text: string; criteria: string[] | null; isInContext: boolean }>`
+      select r.ref, r.text, l.id is not null as "isInContext",
+        case when r.has_criteria then (select array_agg(concat_ws(' ', c.ref, c.text) order by c.position, c.id) from feature_rules c where c.org_id = r.org_id and c.requirement_id = r.id and c.gone_at is null) end as criteria
       from feature_rules r join spec_documents d on d.org_id = r.org_id and d.id = r.document_id and d.deleted_at is null
         left join work_item_context_links l on l.org_id = r.org_id and l.item_id = ${item.id} and l.document_id = r.document_id
       where r.org_id = ${tx.orgId} and r.project_id = ${projectId} and upper(r.ref) = any(${textArray(inRules)}::text[]) and r.gone_at is null
       limit 1000`
     const inContext = new Set(rules.flatMap((r) => (r.isInContext ? [bareId(r.ref)] : [])))
-    for (const r of rules) if (r.isInContext || !inContext.has(bareId(r.ref))) add(r.ref, r.text)
+    for (const r of rules) if (r.isInContext || !inContext.has(bareId(r.ref))) add(r.ref, r.criteria ? wholeRequirement(r.text, r.criteria) : r.text)
   }
   const inSpecs = left().filter((id) => STABLE_ID.test(id))
   if (inSpecs.length > 0) {

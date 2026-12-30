@@ -21,6 +21,7 @@ import { syncProjectRules } from '../feature-rules.ts'
 import { likePattern } from '../../automations/test-runs.ts'
 import { viewerOf } from '../parity/reads.ts'
 import { readPlans, syncPlan } from '../parity/sync.ts'
+import { HOLDS } from '../rule-certainty.ts'
 import { projectVariants, variantCalled } from '../variants/store.ts'
 import { uuidArray } from '../work-items/rules.ts'
 import { cellsOf, placeFeatures } from './service.ts'
@@ -172,7 +173,7 @@ export async function featuresInPlace(
       : await tx.named('specs.places.agent_rules')<RuleRow>`
           select "of", ref, text, n::int as n from (
             select document_id as "of", ref, text, position, count(*) over (partition by document_id) as n, row_number() over (partition by document_id order by position, id) as k
-            from feature_rules where org_id = ${tx.orgId} and document_id = any(${uuidArray(newOnes)}::uuid[]) and gone_at is null) r
+            from feature_rules where org_id = ${tx.orgId} and document_id = any(${uuidArray(newOnes)}::uuid[]) and gone_at is null and ${HOLDS(tx, tx.fragment`feature_rules`)}) r
           where k <= ${LIMITS.placeRules} order by "of", k`,
   )
   const variant = named ? variantCalled(variants, place.name) : null

@@ -23,8 +23,7 @@
  */
 import type { OrgTx } from '@nexgile/db'
 import type { SpecsMcpToolInput } from '@nexgile/platform-client/mcp-tools'
-import { ruleIdsOf } from '@nexgile/spec-model/feature-rule-ids'
-import { parseFeatureRules } from '@nexgile/spec-model/feature-rules'
+import { parseFeatureRules, statementsOf } from '@nexgile/spec-model/feature-rules'
 import { checkNamedSources, codeSource, conclusionSource, problemText, SourcesRefused, type CheckedSource, type InsertedSource, type NamedSource, type RefusedSource, type SuggestedSources } from '../../specs/requirement-sources.ts'
 import { checkCodeSources } from '../../specs/rule-evidence/check.ts'
 import { codeCheckEnv } from '../../specs/rule-evidence/env.ts'
@@ -174,13 +173,14 @@ const WITHOUT_NAMED = 10
 /**
  * What the answer says of the rules of a feature document that go without evidence, once some of its rules have any: a
  * rule nobody found code for is allowed, and one that was forgotten can still be given its lines. `accounted`: the ids
- * of rules with evidence, and of those the agent says it concluded.
+ * of rules with evidence, and of those the agent says it concluded. Of a requirement in full depth each criterion counts, by
+ * its number, and not its title.
  */
 export function withoutEvidenceNote(markdown: string, accounted: ReadonlySet<string>): string {
   if (accounted.size === 0) return ''
-  const rules = parseFeatureRules(markdown)
+  const rules = statementsOf(parseFeatureRules(markdown))
   const unnumbered = rules.filter((r) => r.ref === null).length
-  const without = ruleIdsOf(markdown).filter((id) => !accounted.has(id))
+  const without = [...new Set(rules.flatMap((r) => r.ref ?? []))].filter((id) => !accounted.has(id))
   const count = without.length + unnumbered
   if (count === 0) return ''
   const named = without.slice(0, WITHOUT_NAMED).join(', ')
@@ -195,7 +195,7 @@ export function withoutEvidenceNote(markdown: string, accounted: ReadonlySet<str
  * told. One rule with its lines, or one said to be concluded, and the answer names the others instead (`withoutEvidenceNote`).
  */
 export function noEvidenceAtAll(markdown: string): string | null {
-  const rules = parseFeatureRules(markdown).length
+  const rules = statementsOf(parseFeatureRules(markdown)).length
   if (rules === 0) return null
   return `evidence: ${rules === 1 ? 'the one rule of this document does not name' : `none of the ${rules} rules of this document names`} the lines of code that decide it, so nobody can check it against the code. In a Reverse engineering run each rule does. Propose the document again with, for each rule: its id, the path, the first and the last line (at most 20 lines), and those lines as the quote; read the files again where you no longer have them before you. A rule that no lines say goes into states instead, as concluded, with what you concluded it from.`
 }

@@ -2160,6 +2160,11 @@ The base tables:
   `recovery_features`: the features of the tree of a long recovery run, with their places, sources and differences, and when a person approved
   each; and `recovery_tree_changes`: what people and the agent changed in it, with what was there before for the newest ones. `recovery_runs` gets `tree` (what
   was read, what is no feature, the shared parts), `tree_version`, `model_word`, and the pause `part`. Expand only.
+- `0581_requirement_form.sql` (DPH-1, [a requirement in full depth](../specs/features.md#a-requirement-in-full-depth)) adds to `feature_rules` what a line of a
+  feature is: `kind` (`rule`, `requirement`, `criterion`), `requirement_id`, the row of the requirement of a criterion, and `has_criteria` of a requirement, whose
+  criteria then say what holds. `spec_documents.rules_form_revision` is the revision at which the requirements in full depth of a page were read last. Every row of before
+  is a `rule` and keeps its id, its number and its words, so its evidence, checks and tests stay on it. `kind` has no default: a row without one was written by the
+  release before, and its page is read again when it has the form. Expand only. `0582_requirement_form_index.sql` builds the index on `requirement_id` while people work.
 
 `bun packages/db/src/migrate.ts verify` (also `bun run --cwd packages/db migrate:check`) migrates a scratch database
 from zero and fails when:

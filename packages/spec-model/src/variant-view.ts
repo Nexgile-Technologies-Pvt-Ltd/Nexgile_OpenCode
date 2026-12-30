@@ -14,7 +14,7 @@
 import { LINE_BREAK, VARIANT_WORDS, VariantIndex, formatVariantMark, formatVariantValue, holdsFor, isVariantLine, markText, readVariantMark, readVariantValue, valueFor, variantKey, type Holds, type ProjectVariants, type VariantMark, type VariantSelection, type VariantValue } from './variant-marks.ts';
 import { parseRequirementsMd, type ParsedRequirementsMd } from './ears.ts';
 import type { SpecLanguage } from './ears-languages.ts';
-import { parseFeatureRules, plainRuleText, splitRuleRef } from './feature-rules.ts';
+import { parseFeatureRules, plainRuleText, splitRuleRef, statementsOf } from './feature-rules.ts';
 import { parseBugfix } from './grammar/spec/requirements.ts';
 
 /** A rule, an item, a paragraph or a section of a document, with its marks. Lines are 0-based. */
@@ -57,7 +57,13 @@ function idsByLine(markdown: string, kind: string, parsed: ParsedRequirementsMd 
       for (const c of r.criteria) ids.set(c.line, c.id);
     }
   } else if (kind === 'bugfix') for (const c of parseBugfix(markdown).criteria) ids.set(c.line - 1, c.id);
-  else if (kind === 'feature') for (const r of parseFeatureRules(markdown)) if (r.ref) ids.set(r.line, r.ref);
+  else if (kind === 'feature') {
+    const rules = parseFeatureRules(markdown);
+    rules.forEach((r, i) => {
+      if (r.ref) ids.set(r.line, r.ref);
+      if (r.kind === 'requirement') requirements.set(r.line, rules[i + 1]?.of === i ? rules[i + 1]!.line : Number.POSITIVE_INFINITY);
+    });
+  }
   return { ids, requirements };
 }
 
@@ -463,7 +469,7 @@ export function featureRulesFor(markdown: string, variants: ProjectVariants, sel
   const text = view?.markdown ?? markdown;
   const units = hasVariantMarks(text) ? variantUnits(text, 'feature') : [];
   const finder = new ValueFinder(units);
-  return parseFeatureRules(text).map(({ ref, text: words, line }) => {
+  return statementsOf(parseFeatureRules(text)).map(({ ref, text: words, line }) => {
     const at = units.findIndex((u) => u.line === line);
     if (at < 0) return { ref, text: words, marks: null };
     const values = new Set([...units[at]!.values.map((v) => v.value), ...placeholdersIn(words).flatMap((name) => finder.find(name, at)?.value ?? [])]);

@@ -2,19 +2,16 @@ import type { SpecBugfixFile, SpecCriterion, SpecDiagnostic, SpecRequirement, Sp
 import { headingOf, indentOf, specLines, type SpecLine } from "./lines.ts"
 import {
 	documentLanguage,
-	englishRequirementHeading,
-	isTranslatedCriteriaLabel,
 	isTranslatedHeading,
 	translatedHeadingSource,
-	translatedUserStory,
 	type SpecLanguage,
 } from "../../ears-languages.ts"
 import {
 	criterionIdFor,
 	parseStableCriterionId,
 	STABLE_CRITERION_ID_SOURCE,
-	STABLE_REQUIREMENT_ID_SOURCE,
 } from "../../requirement-ids.ts"
+import { isCriteriaLabel, opensCriteria, requirementHeadingOf, userStoryOf } from "../../requirement-form.ts"
 import { readQualityNote, type QualityNote } from "../../quality-note.ts"
 import { isVariantLine, LINE_BREAK } from "../../variant-marks.ts"
 
@@ -51,16 +48,10 @@ import { isVariantLine, LINE_BREAK } from "../../variant-marks.ts"
  * ```
  *
  * LNG-3: the headings and labels are read in German and French too (`## Anforderung 3: …`, `## Exigence 3 : …`,
- * `ears-languages.ts`); the IDs are the same in every language.
+ * `ears-languages.ts`); the IDs are the same in every language. The parts of a requirement are known in
+ * `../../requirement-form.ts`, which the page of a feature is read with too (DPH-1).
  */
 
-const REQUIREMENT_HEADING = new RegExp(
-	`^(?:requirement\\s+(\\d+)\\b|(?:requirement\\s+)?(${STABLE_REQUIREMENT_ID_SOURCE})(?![\\w-]))\\s*(?:[:.\\-–—]\\s*)?(?!\\s)(.*)$`,
-	"i",
-)
-const ACCEPTANCE_HEADING = /^acceptance\s+criteria\b/i
-const ACCEPTANCE_LABEL = /^\s*(?:\*\*|__)acceptance\s+criteria:?(?:\*\*|__):?\s*$/i
-const USER_STORY = /^\s*(?:\*\*|__)user\s+story:?(?:\*\*|__):?\s*(?!\s)(.*)$/i
 const NUMBERED_ITEM = /^ {0,3}(\d+)[.)][ \t]+(?![ \t])(.*)$/
 /**
  * A criterion written with its whole ID, `1.2 WHEN …` (also `1.2.`, `1.2:`,
@@ -224,13 +215,13 @@ export function parseRequirements(text: string, options: SpecParseOptions = {}):
 				title = documentTitle(heading.text, /^requirements(?:\s+document)?\s*:?\s*/i, TRANSLATED_REQUIREMENTS_TITLE)
 				continue
 			}
-			const match = REQUIREMENT_HEADING.exec(heading.text) ?? REQUIREMENT_HEADING.exec(englishRequirementHeading(heading.text))
-			if (match && heading.level >= 2 && heading.level <= 4) {
+			const named = heading.level >= 2 && heading.level <= 4 ? requirementHeadingOf(heading.text) : null
+			if (named) {
 				closeRequirement(line.number - 1)
-				const id = match[1] !== undefined ? String(Number(match[1])) : match[2]!.toUpperCase()
+				const id = named.id
 				requirement = {
 					id,
-					title: (match[3] ?? "").trim(),
+					title: named.title,
 					line: line.number,
 					endLine: line.number,
 					criteria: [],
@@ -251,7 +242,7 @@ export function parseRequirements(text: string, options: SpecParseOptions = {}):
 				}
 				continue
 			}
-			if (requirement && (ACCEPTANCE_HEADING.test(heading.text) || isTranslatedHeading("criteria", heading.text))) {
+			if (requirement && opensCriteria(heading.text)) {
 				inCriteria = true
 				continue
 			}
@@ -270,15 +261,15 @@ export function parseRequirements(text: string, options: SpecParseOptions = {}):
 			reader.endBreak()
 			continue
 		}
-		if (ACCEPTANCE_LABEL.test(line.text) || isTranslatedCriteriaLabel(line.text)) {
+		if (isCriteriaLabel(line.text)) {
 			reader.finish()
 			inCriteria = true
 			continue
 		}
-		const story = USER_STORY.exec(line.text)?.[1] ?? translatedUserStory(line.text)
-		if (story !== null && story !== undefined) {
+		const story = userStoryOf(line.text)
+		if (story !== null) {
 			reader.finish()
-			requirement.userStory = story.trim()
+			requirement.userStory = story
 			continue
 		}
 		const quality = inCriteria ? readQualityNote(line.text) : undefined

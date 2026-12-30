@@ -372,6 +372,12 @@ _Variants: CH_
     ['REQ-RET-003', 'The shop pays back at once.', null],
     ['REQ-RET-004', 'After {Days to return} days nothing is paid back.', 'Value: Days to return: 14; DE: 30. Variants: CH'],
   ]);
+  // a requirement in full depth: its criteria are the rules, with its values and marks
+  const deep = '# Returns\n\n## Requirements\n\n_Value: Days to return: 14; DE: 30_\n\n### REQ-RET-001: Goods come back\n\n#### Acceptance Criteria\n\n1. WHEN goods come back within {Days to return} days, THEN the shop SHALL take them.\n2. The label is free.\n';
+  expect(featureRulesFor(deep, COUNTRIES, ['DE']).map((r) => [r.ref, r.text])).toEqual([
+    ['AC-RET-001.1', 'WHEN goods come back within 30 days, THEN the shop SHALL take them.'],
+    ['AC-RET-001.2', 'The label is free.'],
+  ]);
   // a document without marks is read as it is
   expect(featureRulesFor('# A\n\n## Requirements\n\n- One rule.\n', COUNTRIES, ['DE'])).toEqual([{ ref: null, text: 'One rule.', marks: null }]);
 });

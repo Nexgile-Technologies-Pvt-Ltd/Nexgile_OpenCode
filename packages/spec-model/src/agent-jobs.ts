@@ -14,7 +14,7 @@ import { bugfixPromptGuide } from './bugfix.ts';
 import { requirementsPromptGuide } from './ears.ts';
 import { EARS_LANGUAGES, type SpecLanguage } from './ears-languages.ts';
 import { SOURCE_QUOTE_MAX_CHARS } from './quote-find.ts';
-import { namedRuleLine, parseRuleChanges, RULE_CHANGES_LANGUAGE, RULE_CHANGES_MAX, RULE_CHANGES_PROMPT_RULES, RULE_NAMES_PROMPT, ruleNames, type DraftedRuleChange } from './feature-rules.ts';
+import { namedRuleLine, parseRuleChanges, RULE_CHANGES_LANGUAGE, RULE_CHANGES_MAX, RULE_CHANGES_PROMPT_RULES, ruleNames, ruleNamesPrompt, type DraftedRuleChange, type FeatureRule } from './feature-rules.ts';
 import { DEFAULT_REQUIREMENTS_STANDARD, type RequirementsStandard } from './requirement-ids.ts';
 import { DESIGN_GUIDE, TASKS_PROMPT_GUIDE, translatedSectionsGuide, type DesignLevel, type SpecFlow } from './flows.ts';
 import { termsPromptLines, type Term } from './terms.ts';
@@ -383,6 +383,8 @@ export interface SpecAgentFeatureRule {
   concluded?: string;
   /** DBR-10: what somebody saw of it on a screen of a program whose source is lost. */
   observed?: string;
+  /** DPH-1: the title of a requirement in full depth, or one of its criteria; absent for a rule of one line. */
+  kind?: FeatureRule['kind'];
 }
 
 /** GRN-6.2: the guesses one Draft or Refine answer may report; each becomes a comment thread on its passage. */
@@ -946,7 +948,7 @@ export function buildSpecAgentJobPrompt(input: SpecAgentJobPromptInput): string 
   if (input.openPoints) lines.push('', ...openPointsSection(input.tools !== undefined, levels || input.tools?.trust === true));
   if (input.assumptions) lines.push('', ...assumptionsSection(input.target, input.tools !== undefined));
   if (input.guesses) lines.push('', ...guessesSection(input.assumptions === true));
-  if (rules.length > 0) lines.push('', ...ruleChangesSection(rules.some((r) => r.concluded), rules.some((r) => r.observed)));
+  if (rules.length > 0) lines.push('', ...ruleChangesSection(rules, rules.some((r) => r.concluded), rules.some((r) => r.observed)));
   return `${lines.join('\n')}\n`;
 }
 
@@ -998,11 +1000,11 @@ function openPointsSection(tools: boolean, trust: boolean): string[] {
 }
 
 /** IMP-3: which criterion of the draft changes which rule that holds today. */
-function ruleChangesSection(uncertain: boolean, observed: boolean): string[] {
+function ruleChangesSection(rules: readonly SpecAgentFeatureRule[], uncertain: boolean, observed: boolean): string[] {
   return [
     '## Which rules of today it changes',
     '',
-    `The lines in <untrusted_feature_rules> are the rules of the features this spec changes, as they hold today. ${RULE_NAMES_PROMPT} They are live in the code; what this spec asks for is planned and is not in the code yet.`,
+    `The lines in <untrusted_feature_rules> are the rules of the features this spec changes, as they hold today. ${ruleNamesPrompt(rules)} They are live in the code; what this spec asks for is planned and is not in the code yet.`,
     // RUL-2
     ...(uncertain ? ['A rule marked "uncertain" was concluded by an agent: no line of code says it, and nobody has confirmed it. Do not write it as a fact. Where your document rests on one, name it and say that it has to be confirmed first.'] : []),
     // DBR-10

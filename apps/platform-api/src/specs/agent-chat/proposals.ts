@@ -22,6 +22,7 @@ import type { OrgTx } from '@nexgile/db'
 import { AGENT_CHAT_LIMITS, criterionRef, TEST_LIMITS, type AgentChatApplied, type AgentChatDocumentType, type AgentChatProposal, type AgentChatProposedTestCase, type AgentChatTakenBack, type AgentChatTarget, type AgentChatTargetType, type KnowledgeTreeRef, type SpecStarterTemplate } from '@nexgile/platform-client'
 import type { SpecDocumentKind } from '@nexgile/spec-editor'
 import { agentChatDocumentSections, type AgentChatPastProposal } from '@nexgile/shared/specs/agent-chat-prompt'
+import { featureRuleSectionOf } from '@nexgile/spec-model/feature-rules'
 import { MAX_FEATURES_PER_SPEC } from '@nexgile/spec-model/features'
 import { isNearlySameName } from '@nexgile/spec-model/new-change'
 import { phaseOrderProblems, phaseOrderProblemText } from '@nexgile/spec-model/phase-order'
@@ -645,6 +646,24 @@ const codeProposed = (code: ProposalCode, connected: ReadonlySet<string>): Check
   code.repositoryId !== null && connected.has(code.repositoryId) ? codeSource({ ...code, checkedAt: code.checkedAt === null ? null : new Date(code.checkedAt) }) : null
 
 /**
+ * The parts of a feature with all rules in the part that has the heading of their section: a requirement that somebody accepts
+ * without the heading above it would be no rule, and lose what it rests on.
+ */
+export function withRulesBelow(parts: readonly string[]): string[] {
+  const out: string[] = []
+  let isInRules = false
+  for (const part of parts) {
+    const level = /^ {0,3}(#{1,6})[ \t]/.exec(part)?.[1]!.length ?? 0
+    if (isInRules && level > 2) out.push(`${out.pop()!}\n\n${part}`)
+    else {
+      out.push(part)
+      isInRules = part.split('\n').some((line) => featureRuleSectionOf(line) !== null)
+    }
+  }
+  return out
+}
+
+/**
  * The agent's Markdown as suggestions in the new document: one whole-block insert per top-level section, at the end of
  * the document in order, as the person's chat agent; in a requirements document each of several requirements is one. A section that cannot be placed is skipped; a refusal of the
  * suggestions service (a limit, a pause, the kill switch, the document gone) skips the rest. TRC-1: `sources` of the
@@ -662,7 +681,7 @@ export async function suggestSections(
   options: { keepTitle?: boolean } = {},
 ): Promise<{ ids: string[]; skipped: number; sourcesLeft: number }> {
   const whole = agentChatDocumentSections(markdown, AGENT_CHAT_LIMITS.sectionsPerDocument, options)
-  const apart = named?.kind === 'requirements' ? whole.flatMap(sectionApart) : whole
+  const apart = named?.kind === 'requirements' ? whole.flatMap(sectionApart) : named?.kind === 'feature' ? withRulesBelow(whole) : whole
   const sections = apart.length <= AGENT_CHAT_LIMITS.sectionsPerDocument ? apart : whole
   const sources = named && named.sources.length > 0 ? sourcesByPart(named.sources, sections, named.kind) : null
   const ids: string[] = []

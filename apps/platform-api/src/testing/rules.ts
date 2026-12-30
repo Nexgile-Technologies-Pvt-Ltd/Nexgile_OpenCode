@@ -33,7 +33,7 @@ import { ApiError } from '../http/errors.ts'
 import { eventActor, recordSpecsEvent } from '../specs/activity.ts'
 import { syncFeatureRules, syncProjectRules } from '../specs/feature-rules.ts'
 import { pickRule } from '../specs/open-points/behaviour.ts'
-import { checkableRules, type CheckableRule } from '../specs/rule-certainty.ts'
+import { checkableRules, HOLDS, type CheckableRule } from '../specs/rule-certainty.ts'
 import { FITS, IS_THERE, RULE_OF, WITHOUT_RULE } from './rule-rows.ts'
 import { caseRulesOn, requireRuleCases, requireRuleTests, ruleTestsOn } from './rule-tests.ts'
 import { clientRefOf, type TestsActor, type TestsEnv } from './service.ts'
@@ -116,7 +116,7 @@ export async function ruleLinks(tx: OrgTx, projectId: string, documentId: string
   }
 }
 
-/** The rules of a project's features with all of the words in their text, their id or the title of their feature. */
+/** The rules of a project's features that say what holds (`HOLDS`), with all of the words in their text, their id or the title of their feature. */
 export async function findRules(tx: OrgTx, projectId: string, q: string, at: Date): Promise<FoundTestRules> {
   await syncProjectRules(tx, projectId, at)
   const words = [...new Set(q.toLowerCase().split(/\s+/).filter(Boolean))].slice(0, 10)
@@ -128,7 +128,7 @@ export async function findRules(tx: OrgTx, projectId: string, q: string, at: Dat
   const rows = await tx.named('tests.rules_found')<Omit<LinkRow, 'id' | 'status' | 'reason' | 'createdAt' | 'limit' | 'side' | 'changed'>>`
     select f.id as "ruleId", f.document_id as "documentId", d.title as feature, d.name as "featureName", f.ref, f.text, false as gone
     from feature_rules f join spec_documents d on d.org_id = f.org_id and d.id = f.document_id and d.deleted_at is null and d.retired_at is null and d.kind = 'feature'
-    where f.org_id = ${tx.orgId} and f.project_id = ${projectId} and f.gone_at is null ${has}
+    where f.org_id = ${tx.orgId} and f.project_id = ${projectId} and f.gone_at is null and ${HOLDS(tx, tx.fragment`f`)} ${has}
     order by lower(d.title), d.id, f.position, f.id limit ${L.found + 1}`
   return { items: rows.slice(0, L.found).map(ruleJson), isMore: rows.length > L.found }
 }

@@ -5,7 +5,7 @@
 import type { OrgTx } from '@nexgile/db'
 import { RULE_VERDICT_LIMITS } from '@nexgile/platform-client'
 import { codeSigns } from '@nexgile/spec-model/code-evidence'
-import { RULES, wordingKey } from '../rule-certainty.ts'
+import { HOLDS, RULES, wordingKey } from '../rule-certainty.ts'
 import { storedLines } from '../rule-evidence/rows.ts'
 import { uuidArray } from '../work-items/rules.ts'
 import type { CodePlace } from './store.ts'
@@ -80,6 +80,7 @@ export async function rulesWithCode(tx: OrgTx, projectId: string, documentIds: r
   const titles = new Map(documents.map((d) => [d.id, d.title]))
   const rules = await tx.named('specs.rule_verdicts.rules')<Omit<RuleWithCode, 'title' | 'evidence' | 'earlier'> & { readText: string | null }>`
     select r.id, r.document_id as "documentId", r.anchor, r.heading, r.position, r.text, r.text_key as "textKey", r.read_text as "readText" from (${RULES(tx, tx.fragment`f.document_id = any(${ids}::uuid[])`)}) r
+    where ${HOLDS(tx, tx.fragment`r`)}
     order by r.document_id, r.position, r.id`
   const sources = await tx.named('specs.rule_verdicts.sources')<SourceRow>`
     select id, document_id as "documentId", anchor, wording_key as key, created_at as "addedAt" from requirement_sources

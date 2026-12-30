@@ -102,7 +102,9 @@ function statusWords(status: WorkItem['status'], name: string | null | undefined
   return own && own !== word ? `${own} (${word.toLowerCase()})` : word
 }
 
-const criterionLine = (c: WorkItemCriterion) => (c.text ? `**${criterionName(c)}** ${oneLine(c.text)}` : `**${c.id}** (not in the requirements document any more)`)
+const criterionLine = (c: WorkItemCriterion) => (c.text ? `**${criterionName(c)}** ${oneLine(requirementLines(c)[0]!)}` : `**${c.id}** (not in the requirements document any more)`)
+/** What an id says, by lines: a whole requirement of a feature has its criteria below its title (`criteriaOfItem`). */
+const requirementLines = (c: WorkItemCriterion): string[] => (c.text === null ? [] : /^REQ-/i.test(c.id.slice(c.id.lastIndexOf(':') + 1)) ? c.text.split('\n') : [c.text])
 
 /** Tests a line of a brief names; the others are a number. */
 const TESTS_NAMED = 8
@@ -126,7 +128,7 @@ function testsUnder(line: LineTests | undefined): string[] {
 function asks(criteria: readonly WorkItemCriterion[], own: ReadonlyArray<{ key: string; acceptance: readonly string[] }>, keys: readonly string[], tests: ItemTests | undefined): string[] {
   const known = keys.flatMap((key) => tests?.get(key) ?? [])
   return [
-    ...criteria.flatMap((c) => [`- ${criterionLine(c)}`, ...testsUnder(known.find((line) => line.criterion === c.id))]),
+    ...criteria.flatMap((c) => [`- ${criterionLine(c)}`, ...requirementLines(c).slice(1).map((line) => `  - ${oneLine(line)}`), ...testsUnder(known.find((line) => line.criterion === c.id))]),
     ...own.flatMap(({ key, acceptance }) => acceptance.flatMap((text) => [`- ${oneLine(text)}`, ...testsUnder(tests?.get(key)?.find((line) => line.criterion === null && line.text === text))])),
   ]
 }

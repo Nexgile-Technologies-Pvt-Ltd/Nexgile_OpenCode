@@ -5,7 +5,7 @@
 import { describe, expect, it } from 'bun:test'
 import { parseRequirementsMd } from '../ears.ts'
 import { EARS_LANGUAGES, SPEC_LANGUAGES } from '../ears-languages.ts'
-import { rulesOnTheirOwn, rulesWithoutId } from '../feature-rule-ids.ts'
+import { rulesWithoutId } from '../feature-rule-ids.ts'
 import { parseFeatureRules } from '../feature-rules.ts'
 import {
   builtInFeatureTemplate,
@@ -310,6 +310,13 @@ describe('the rules of a page made from it', () => {
   it('reads Rules, Regeln and Règles as the second section of rules, and leaves out what nobody filled in', () => {
     for (const heading of ['Rules', 'Regeln', 'Règles', 'Behaviour and rules']) expect(parseFeatureRules(`## ${heading}\n\n- One.\n`).map((r) => [r.section, r.text])).toEqual([['behaviour', 'One.']])
     for (const heading of ['Business rules', 'Rules of the house', 'Regelungen']) expect([heading, parseFeatureRules(`## ${heading}\n\n- One.\n`)]).toEqual([heading, []])
+    // a requirement of the template: none of it is a rule, then its first criterion is, below its title as it stands
+    expect(parseFeatureRules(renderFeatureTemplate(EN, { title: 'Return an order' }))).toEqual([])
+    const begun = renderFeatureTemplate(EN, { title: 'Return an order' }).replace(/^1\. .*$/m, (line) => `${line}\n2. IF 14 days are over, THEN the shop SHALL refuse.`)
+    expect(parseFeatureRules(begun).map((r) => [r.ref, r.kind, r.text, r.story, r.of])).toEqual([
+      ['REQ-RO-001', 'requirement', '<requirement title>', undefined, undefined],
+      ['AC-RO-001.2', 'criterion', 'IF 14 days are over, THEN the shop SHALL refuse.', undefined, 0],
+    ])
     expect(parseFeatureRules('## Requirements\n\n- WHEN <trigger> THEN THE shop SHALL <response>\n- A <b>bold</b> one.\n- One with `<trigger>` in code.\n').map((r) => r.text)).toEqual(['A <b>bold</b> one.', 'One with <trigger> in code.'])
   })
 })
@@ -318,9 +325,8 @@ describe('lines without an id', () => {
   const deep = ['# A', '', '## Requirements', '', '### REQ-A-001: Pay', '', '**User Story:** As a buyer, I want to pay, so that I get it', '', '#### Acceptance Criteria', '', '1. WHEN I press Pay THEN THE shop SHALL charge the card', '', '### Without a number', '', '- Alone.', '', '## Rules', '', '- REQ-A-002: At most 500 euros.', '- Also alone.', ''].join('\n')
 
   it('a story and criteria under a requirement with an id belong to it, everything else stands on its own', () => {
-    expect(rulesOnTheirOwn(deep).map((r) => r.text)).toEqual(['Alone.', 'Also alone.'])
-    expect(rulesWithoutId(deep)).toHaveLength(4)
-    expect(rulesOnTheirOwn('## Requirements\n\n- One.\n')).toHaveLength(1)
-    expect(rulesOnTheirOwn('')).toEqual([])
+    expect(rulesWithoutId(deep).map((r) => r.text)).toEqual(['Alone.', 'Also alone.'])
+    expect(rulesWithoutId('## Requirements\n\n- One.\n')).toHaveLength(1)
+    expect(rulesWithoutId('')).toEqual([])
   })
 })

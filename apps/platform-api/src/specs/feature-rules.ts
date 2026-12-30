@@ -8,6 +8,9 @@
  *   (`onDocumentMaterialized('features.rules')`) and before any answer about its rules when the rows are behind the
  *   text (`spec_documents.rules_revision`), under the document's row lock. The lines are matched to the rows by stable
  *   id, by words and by likeness (`matchFeatureRules`).
+ * - **A requirement in full depth** (DPH-1, migration 0581): the row of its title and the rows of its criteria say what they are
+ *   (`kind`), and to which requirement a criterion belongs. The title of a requirement that has criteria is a row like
+ *   every other, but it says nothing that holds by itself: it is not counted, checked, tested or compared (`has_criteria`).
  * - **Where a change stands** is worked out when it is read (`specRuleState`: workflow and work items), never stored.
  *   A deleted spec, and one whose work items were all canceled, leaves no mark on the feature.
  * - **Landing**: once a spec is finished, its change of a rule counts as live when the feature's text has it, that is,
@@ -28,7 +31,8 @@
  */
 import { wholeProject, type Db, type OrgTx, type SpecRow } from '@nexgile/db'
 import { FEATURE_RULE_LIMITS, type CreateRuleChangeBody, type FeatureRuleChange, type FeatureRuleList, type FeatureRuleView, type RuleCertaintyCounts, type RuleSpec, type SPECS_FEATURE_RULE_ROUTES, type SpecRuleChange, type SpecRuleChangeList, type UpdateRuleChangeBody } from '@nexgile/platform-client'
-import { isTouchUp, matchFeatureRules, ruleKey, ruleSimilarity, saysWording, specRuleState, wordingLanded, type FeatureRuleSection, type RuleChangeAction, type SpecRuleState } from '@nexgile/spec-model/feature-rules'
+import { isTouchUp, kindOfRule, matchFeatureRules, ruleKey, ruleSimilarity, saysWording, specRuleState, wordingLanded, type FeatureRuleKind, type FeatureRuleSection, type RuleMatchInput, type RuleChangeAction, type SpecRuleState } from '@nexgile/spec-model/feature-rules'
+import { writtenRuleId } from '@nexgile/spec-model/feature-rule-ids'
 import { rulesWithValues, ruleWords } from '@nexgile/spec-model/rule-values'
 import type { FinishItemStatus, FinishWorkflow } from '@nexgile/spec-model/features'
 import { isMarked } from '@nexgile/spec-model/rule-certainty'
@@ -85,12 +89,19 @@ export interface FeatureRuleRow {
   replacedBy: string | null
   /** RUL-2: the key of its words; null for a row that was last read before there was one. */
   textKey: string | null
+  /** DPH-1: null for a row that a release from before wrote; then it is a rule of one line. */
+  kind: FeatureRuleKind | null
+  /** Of a criterion: the row of its requirement. */
+  requirementId: string | null
+  /** Of a requirement: its criteria say what holds, not its title. */
+  hasCriteria: boolean
 }
 
 export async function ruleRows(tx: OrgTx, documentId: string): Promise<FeatureRuleRow[]> {
   return tx.named('specs.feature_rules.rows')<FeatureRuleRow>`
     select id, ref, text, section, heading, position, live_since as "liveSince", live_spec_id as "liveSpecId", gone_at as "goneAt",
-           retired_at as "retiredAt", retired_reason as "retiredReason", retired_spec_id as "retiredSpecId", replaced_by as "replacedBy", text_key as "textKey"
+           retired_at as "retiredAt", retired_reason as "retiredReason", retired_spec_id as "retiredSpecId", replaced_by as "replacedBy", text_key as "textKey",
+           kind, requirement_id as "requirementId", has_criteria as "hasCriteria"
     from feature_rules where org_id = ${tx.orgId} and document_id = ${documentId}
     order by (gone_at is not null), position, id`
 }
@@ -182,6 +193,9 @@ interface RuleWrite {
   retired_spec_id: string | null
   replaced_by: string | null
   text_key: string | null
+  kind: FeatureRuleKind | null
+  requirement_id: string | null
+  has_criteria: boolean
 }
 
 const writeOf = (r: FeatureRuleRow): RuleWrite => ({
@@ -199,6 +213,9 @@ const writeOf = (r: FeatureRuleRow): RuleWrite => ({
   retired_spec_id: r.retiredSpecId,
   replaced_by: r.replacedBy,
   text_key: r.textKey,
+  kind: r.kind,
+  requirement_id: r.requirementId,
+  has_criteria: r.hasCriteria,
 })
 
 const cut = (text: string, max: number) => (text.length <= max ? text : text.slice(0, max).replace(/[\ud800-\udbff]$/, ''))
@@ -212,9 +229,29 @@ export interface FeatureDocumentRow {
   title: string
 }
 
-/** Whether a feature's rules are not read up to its text (`d`: its row): it has a newer revision, or rows without a key (RUL-2). */
-const BEHIND = (tx: OrgTx) => tx.fragment`(d.rules_revision is distinct from d.revision or exists (
-  select 1 from feature_rules k where k.org_id = d.org_id and k.document_id = d.id and k.gone_at is null and k.text_key is null))`
+/** The words of a requirement in full depth, in every language of the specs, as PostgreSQL looks for them (migration 0581 has the same). */
+const FORM_WORDS = '(user[[:space:]-]+story|acceptance[[:space:]]+criteria|nutzergeschichte|anwendergeschichte|akzeptanzkriterien|abnahmekriterien|utilisateur|crit.res[[:space:]]+d.acceptation)'
+
+/**
+ * Whether a feature's rules are not read up to its text (`d`: its row): it has a newer revision, or rows without a key (RUL-2). Or a
+ * release that does not know requirements in full depth read a page that has some (DPH-1), as the one before does while this one starts.
+ */
+export const BEHIND = (tx: OrgTx) => tx.fragment`(d.rules_revision is distinct from d.revision or (d.rules_form_revision is not null and d.rules_form_revision <> d.revision) or exists (
+  select 1 from feature_rules k where k.org_id = d.org_id and k.document_id = d.id and k.gone_at is null and (k.text_key is null or (k.kind is null and d.markdown ~* ${FORM_WORDS}))))`
+
+/** Rows as `matchFeatureRules` compares them: each criterion with the place of its requirement in the list. */
+function matchable(rows: ReadonlyArray<FeatureRuleRow>, words: (row: FeatureRuleRow) => string): RuleMatchInput[] {
+  const at = new Map(rows.map((r, i) => [r.id, i]))
+  return rows.map((r) => {
+    const of = r.kind === 'criterion' && r.requirementId ? at.get(r.requirementId) : undefined
+    return { ref: r.ref, text: words(r), section: r.section, ...(r.kind === 'requirement' || r.kind === 'criterion' ? { kind: r.kind } : {}), ...(of === undefined ? {} : { of }) }
+  })
+}
+/** Whether a line that comes back is the rule a row was: by its id, else by its words. The number of a criterion is given again, so it says nothing. */
+const isBack = (row: FeatureRuleRow, line: { ref: string | null; text: string }): boolean => {
+  const [was, is] = [writtenRuleId(row), writtenRuleId(line)]
+  return was && is ? was === is : ruleKey(row.text) === ruleKey(line.text)
+}
 
 /** Bring every feature of a project up to its text that is not: before its rules are counted (RUL-2). */
 export async function syncProjectRules(tx: OrgTx, projectId: string, at: Date): Promise<void> {
@@ -259,7 +296,10 @@ export async function syncFeatureRules(tx: OrgTx, documentId: string, at: Date, 
   const takenAway = new Set(present.flatMap((r, i) => (waitingOf(r.id).some((l) => l.action !== 'change') ? [i] : [])))
   // OLD-6: a rule whose words were exchanged for others that mean the same is found by those
   const moved = movedTo(present.length > 0 ? await wholeProject(tx, () => movedWords(tx, documentId)) : new Map(), present, parsed.map((r) => wordingKey(r.text)))
-  const matched = matchFeatureRules(present.map((r) => ({ ...r, text: moved.get(r.id)?.text ?? r.text })), parsed, takenAway)
+  const matched = matchFeatureRules(matchable(present, (r) => moved.get(r.id)?.text ?? r.text), parsed, takenAway)
+  const withCriteria = new Set(parsed.flatMap((r) => (r.of === undefined ? [] : [r.of])))
+  /** The row of each line, in their order: a requirement comes before its criteria. */
+  const rowOf: string[] = []
 
   const writes = new Map<string, RuleWrite>()
   const landed = new Set<string>()
@@ -272,19 +312,31 @@ export async function syncFeatureRules(tx: OrgTx, documentId: string, at: Date, 
   const liveOf = (link: RuleLink) => ({ live_since: (link.finishedAt ?? at).toISOString(), live_spec_id: link.specId })
 
   parsed.forEach((line, position) => {
-    const place = { ref: line.ref, text: line.text, section: line.section, heading: line.heading, position, text_key: wordingKey(line.text) }
+    const place = {
+      ref: line.ref,
+      text: line.text,
+      section: line.section,
+      heading: line.heading,
+      position,
+      text_key: wordingKey(line.text),
+      kind: kindOfRule(line),
+      requirement_id: line.of === undefined ? null : rowOf[line.of]!,
+      has_criteria: withCriteria.has(position),
+    }
     let row = matched[position]! >= 0 ? present[matched[position]!]! : null
     if (!row) {
       // a line that comes back (an undo, a restored version): the rule it was, live again
-      const at_ = absent.findIndex((r) => (line.ref && r.ref ? r.ref === line.ref : ruleKey(r.text) === ruleKey(line.text)))
+      const at_ = absent.findIndex((r) => isBack(r, line))
       if (at_ >= 0) row = absent.splice(at_, 1)[0]!
     }
     if (!row) {
       const id = Bun.randomUUIDv7()
+      rowOf.push(id)
       added.push({ id, text: line.text })
       writes.set(id, { id, ...place, live_since: null, live_spec_id: null, gone_at: null, retired_at: null, retired_reason: null, retired_spec_id: null, replaced_by: null })
       return
     }
+    rowOf.push(row.id)
     const next: RuleWrite = { ...writeOf(row), ...place, gone_at: null, retired_at: null, retired_reason: null, retired_spec_id: null, replaced_by: null }
     // a row from before a rule was kept with its values says the same as its line now
     const isRekeyed = row.textKey === null && row.text !== line.text && ruleKey(row.text) === ruleKey(ruleWords(line.text))
@@ -340,12 +392,13 @@ export async function syncFeatureRules(tx: OrgTx, documentId: string, at: Date, 
   changed.sort((a, b) => Number(a.replaced_by !== null) - Number(b.replaced_by !== null))
   if (changed.length > 0) {
     await tx.named('specs.feature_rules.write')`
-      insert into feature_rules (id, org_id, project_id, document_id, ref, text, section, heading, position, live_since, live_spec_id, gone_at, retired_at, retired_reason, retired_spec_id, replaced_by, text_key, created_at, updated_at)
-      select w.id, ${tx.orgId}, ${doc.projectId}, ${doc.id}, w.ref, w.text, w.section, w.heading, w.position, w.live_since, w.live_spec_id, w.gone_at, w.retired_at, w.retired_reason, w.retired_spec_id, w.replaced_by, w.text_key, ${at}, ${at}
-      from jsonb_to_recordset(${changed}::jsonb) as w(id uuid, ref text, text text, section text, heading text, position integer, live_since timestamptz, live_spec_id uuid, gone_at timestamptz, retired_at timestamptz, retired_reason text, retired_spec_id uuid, replaced_by uuid, text_key text)
+      insert into feature_rules (id, org_id, project_id, document_id, ref, text, section, heading, position, live_since, live_spec_id, gone_at, retired_at, retired_reason, retired_spec_id, replaced_by, text_key, kind, requirement_id, has_criteria, created_at, updated_at)
+      select w.id, ${tx.orgId}, ${doc.projectId}, ${doc.id}, w.ref, w.text, w.section, w.heading, w.position, w.live_since, w.live_spec_id, w.gone_at, w.retired_at, w.retired_reason, w.retired_spec_id, w.replaced_by, w.text_key, w.kind, w.requirement_id, w.has_criteria, ${at}, ${at}
+      from jsonb_to_recordset(${changed}::jsonb) as w(id uuid, ref text, text text, section text, heading text, position integer, live_since timestamptz, live_spec_id uuid, gone_at timestamptz, retired_at timestamptz, retired_reason text, retired_spec_id uuid, replaced_by uuid, text_key text, kind text, requirement_id uuid, has_criteria boolean)
       on conflict (id) do update set ref = excluded.ref, text = excluded.text, section = excluded.section, heading = excluded.heading, position = excluded.position,
         live_since = excluded.live_since, live_spec_id = excluded.live_spec_id, gone_at = excluded.gone_at, retired_at = excluded.retired_at, retired_reason = excluded.retired_reason,
-        retired_spec_id = excluded.retired_spec_id, replaced_by = excluded.replaced_by, text_key = excluded.text_key, updated_at = excluded.updated_at`
+        retired_spec_id = excluded.retired_spec_id, replaced_by = excluded.replaced_by, text_key = excluded.text_key, kind = excluded.kind, requirement_id = excluded.requirement_id,
+        has_criteria = excluded.has_criteria, updated_at = excluded.updated_at`
   }
   if (reworded.length > 0) await keepReadWords(tx, doc.id, reworded)
   if (rekeyed.length > 0) await rekeyRules(tx, doc.id, rekeyed)
@@ -361,8 +414,8 @@ export async function syncFeatureRules(tx: OrgTx, documentId: string, at: Date, 
         and not exists (select 1 from spec_rule_changes c where c.org_id = r.org_id and c.rule_id = r.id)`
   }
   // RUL-1: the numbers of ids that somebody wrote are not given to another rule
-  await noteRuleIds(tx, { projectId: doc.projectId, documentId: doc.id }, parsed.flatMap((r) => (r.ref ? [r.ref] : [])))
-  await tx.named('specs.feature_rules.read_at')`update spec_documents set rules_revision = ${locked.revision}::bigint where org_id = ${tx.orgId} and id = ${doc.id}`
+  await noteRuleIds(tx, { projectId: doc.projectId, documentId: doc.id }, parsed.flatMap((r) => writtenRuleId(r) ?? []))
+  await tx.named('specs.feature_rules.read_at')`update spec_documents set rules_revision = ${locked.revision}::bigint, rules_form_revision = case when ${parsed.some((r) => r.kind)} then ${locked.revision}::bigint end where org_id = ${tx.orgId} and id = ${doc.id}`
   return doc
 }
 
@@ -474,13 +527,15 @@ export async function featureRules(tx: OrgTx, documentId: string, at: Date, opts
       text: r.text,
       section: r.section,
       heading: r.heading,
+      ...(r.kind === 'requirement' ? { kind: r.kind, ...(r.hasCriteria ? { hasCriteria: true as const } : {}) } : r.kind === 'criterion' ? { kind: r.kind, ...(r.requirementId ? { requirementId: r.requirementId } : {}) } : {}),
       state: changes.length > 0 && !retired ? 'changing' : retired ? 'retired' : 'live',
       inText: r.goneAt === null,
       certainty: certainty.get(r.id) ?? null,
       decision: decisions?.get(r.id) ?? null,
       ...(codeWrong?.has(r.id) && r.goneAt === null ? { codeWrong: codeWrong.get(r.id)! } : {}),
       ...(today?.has(r.id) ? { codeToday: today.get(r.id)! } : {}),
-      tests: tests?.get(r.id) ?? null,
+      // DPH-1: the criteria of a requirement are tested, not its title; what was linked to it before they came stays in sight
+      tests: r.hasCriteria && !tests?.get(r.id)?.cases ? null : (tests?.get(r.id) ?? null),
       ...(checks?.has(r.id) && r.goneAt === null ? { codeCheck: checks.get(r.id)! } : {}),
       ...(handbook?.has(r.id) ? { handbook: handbook.get(r.id)! } : {}),
       liveSince: opened(r.liveSpecId) ? null : (r.liveSince?.toISOString() ?? null),
@@ -501,13 +556,20 @@ export async function featureRules(tx: OrgTx, documentId: string, at: Date, opts
   const all = rows.map(view)
   const inText = all.filter((r) => r.inText)
   const left = all.filter((r) => !r.inText && r.state === 'changing').slice(0, FEATURE_RULE_LIMITS.retiredListed)
+  // the title of a requirement that has criteria says nothing that is live by itself
+  const said = [...inText, ...left].filter((r) => !r.hasCriteria)
   const retired = all.filter((r) => r.state === 'retired').sort((a, b) => b.retired!.at.localeCompare(a.retired!.at) || a.id.localeCompare(b.id))
   return {
     projectId: doc.projectId,
     list: {
       documentId: doc.id,
       items: [...inText, ...left, ...retired.filter((r) => end === null || !r.inText).slice(0, FEATURE_RULE_LIMITS.retiredListed)],
-      counts: { live: inText.filter((r) => r.state === 'live').length, changing: inText.filter((r) => r.state === 'changing').length + left.length, retired: retired.length },
+      counts: {
+        live: said.filter((r) => r.state === 'live').length,
+        changing: said.filter((r) => r.state === 'changing').length,
+        retired: retired.length,
+        ...(inText.some((r) => r.kind) ? { requirements: inText.filter((r) => r.kind === 'requirement').length, criteria: inText.filter((r) => r.kind === 'criterion').length } : {}),
+      },
       certainty: relied ? countsOf(relied) : null,
     },
   }
@@ -706,6 +768,8 @@ export interface PromptRule {
   ref: string | null
   text: string
   feature: string
+  /** DPH-1: the title of a requirement in full depth, or one of its criteria; absent for a rule of one line. */
+  kind?: 'requirement' | 'criterion'
   /** RUL-2: why an agent concluded it: the prompt calls it uncertain. */
   concluded?: string
   /** DBR-10: what was seen of it on a screen of a program whose source is lost: uncertain too. */
@@ -724,7 +788,7 @@ export async function rulesForDrafting(tx: OrgTx, specId: string, at: Date, max:
     if (!(await syncFeatureRules(tx, d.id, at))) continue
     const reasons = opts.certainty ? await uncertainRules(tx, d.id) : new Map<string, Uncertain>()
     for (const r of await ruleRows(tx, d.id)) {
-      if (r.goneAt === null && out.length < max) out.push({ id: r.id, ref: r.ref, text: r.text, feature: d.title, ...reasons.get(r.id) })
+      if (r.goneAt === null && out.length < max) out.push({ id: r.id, ref: r.ref, text: r.text, feature: d.title, ...(r.kind === 'requirement' || r.kind === 'criterion' ? { kind: r.kind } : {}), ...reasons.get(r.id) })
     }
   }
   return out

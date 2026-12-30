@@ -4,6 +4,7 @@
  * An anchor names a place of a spec document:
  * - an acceptance criterion by its ID (`1.2`, `AC-CHK-003.1`; `E2` in a bug report);
  * - a requirement by its ID (`3`, `REQ-CHK-003`); in a feature document a rule by the ID its line begins with (RUL-1);
+ *   and a requirement in full depth and its criteria as in the page of a change (DPH-1);
  * - any other heading by its slug after a `#` (`#payment-rules`), as GitHub makes it (`-1` after a slug seen before).
  * An ID that is written twice, as happens until a list with a new criterion is numbered again, names its first place;
  * the later ones are `1.2~2`, `1.2~3`.
@@ -18,7 +19,8 @@ import { englishRequirementHeading } from './ears-languages.ts';
 import { headingOf, specLines } from './grammar/spec/lines.ts';
 import { parseBugfix, parseRequirements } from './grammar/spec/requirements.ts';
 import { plainHeading } from './plain-heading.ts';
-import { normalizeCriterionId, parseStableRequirementId } from './requirement-ids.ts';
+import { criterionThatSays } from './feature-rules.ts';
+import { normalizeCriterionId, parseStableCriterionId, parseStableRequirementId } from './requirement-ids.ts';
 import { rulesWithValues } from './rule-values.ts';
 
 export type SourceAnchorKind = 'criterion' | 'requirement' | 'heading';
@@ -41,6 +43,10 @@ export interface SourceAnchor {
   repeated?: true;
   /** All the words of a rule that has more than `text` keeps: whether it was reworded is asked of these (RUL-2). */
   whole?: string;
+  /** DPH-1: a feature's rule of one line, or a criterion that kept the ID of one: `text` is all of it, and no title of a requirement. */
+  isLine?: true;
+  /** DPH-1: of a criterion that kept the ID of the rule it was: the ID of its requirement. */
+  of?: string;
 }
 
 /** The end of the ID of the second, third … place that is written with one ID. */
@@ -91,7 +97,7 @@ export function sourceAnchorsOf(markdown: string, kind: string): SourceAnchor[] 
     const id = same ? `${a.id}~${same.count + 1}` : a.id;
     if (id.length > SOURCE_ANCHOR_MAX_CHARS) return;
     const text = cut(a.text);
-    const anchor: SourceAnchor = { ...a, id, text, ...(same ? { repeated: true as const } : {}), ...(kind === 'feature' && a.kind === 'requirement' && text !== a.text ? { whole: a.text } : {}) };
+    const anchor: SourceAnchor = { ...a, id, text, ...(same ? { repeated: true as const } : {}), ...(kind === 'feature' && a.kind !== 'heading' && text !== a.text ? { whole: a.text } : {}) };
     if (same) {
       same.first.repeated = true;
       same.count++;
@@ -109,10 +115,20 @@ export function sourceAnchorsOf(markdown: string, kind: string): SourceAnchor[] 
   } else if (kind === 'bugfix') {
     for (const c of parseBugfix(markdown).criteria) add({ id: c.id, kind: 'criterion', text: c.text, line: c.line, endLine: c.endLine });
   } else if (kind === 'feature') {
-    for (const r of rulesWithValues(markdown)) {
+    const rules = rulesWithValues(markdown);
+    for (const r of rules) {
       if (!r.ref) continue;
       requirementLines.add(r.line + 1);
-      add({ id: r.ref, kind: 'requirement', text: r.text, line: r.line + 1, endLine: r.endLine });
+      const isRequirement = parseStableRequirementId(r.ref) !== null;
+      add({
+        id: r.ref,
+        kind: isRequirement ? 'requirement' : 'criterion',
+        text: r.text,
+        line: r.line + 1,
+        endLine: r.blockEnd ?? r.endLine,
+        ...(isRequirement && r.kind !== 'requirement' ? { isLine: true as const } : {}),
+        ...(isRequirement && r.of !== undefined && rules[r.of]!.ref ? { of: rules[r.of]!.ref! } : {}),
+      });
     }
   }
   const slugs = new Map<string, number>();
@@ -202,9 +218,12 @@ const COMPARED_PAIRS_MAX = 40_000;
  */
 export function followSourceAnchors(before: readonly SourceAnchor[], after: readonly SourceAnchor[]): Map<string, SourceAnchor | null> {
   const found = new Map<string, SourceAnchor | null>();
+  const across = followBetweenForms(before, after);
+  for (const [from, to] of across) found.set(from.id, to);
+  const reached = new Set(across.values());
   for (const kind of ['criterion', 'requirement', 'heading'] as const) {
-    const old = before.filter((a) => a.kind === kind);
-    const now = after.filter((a) => a.kind === kind);
+    const old = before.filter((a) => a.kind === kind && !across.has(a));
+    const now = after.filter((a) => a.kind === kind && !reached.has(a));
     const taken = new Set<string>();
     const take = (from: SourceAnchor, to: SourceAnchor) => {
       found.set(from.id, to);
@@ -256,6 +275,39 @@ export function followSourceAnchors(before: readonly SourceAnchor[], after: read
       else found.set(a.id, null);
     }
   }
+  return found;
+}
+
+/**
+ * DPH-1: the places of a feature that changed between the two forms of a rule: a line (`REQ-MAT-003: …`) that is a criterion
+ * now, below the requirement that has its number or below another one, and the other way round. A source was said of the
+ * words, so it goes with them and not with the title that has the number, as the rule's row does (`matchFeatureRules`).
+ */
+function followBetweenForms(before: readonly SourceAnchor[], after: readonly SourceAnchor[]): Map<SourceAnchor, SourceAnchor> {
+  const found = new Map<SourceAnchor, SourceAnchor>();
+  const between = (lines: readonly SourceAnchor[], others: readonly SourceAnchor[], take: (line: SourceAnchor, criterion: SourceAnchor) => void) => {
+    const one = lines.filter((a) => a.isLine);
+    const criteria = others.filter((a) => a.kind === 'criterion');
+    if (one.length === 0 || criteria.length === 0) return;
+    const byId = new Map(others.map((a) => [a.id, a]));
+    const below = Map.groupBy(criteria, (c) => parseStableCriterionId(writtenAnchorId(c.id).id)?.requirementId ?? '');
+    const known = new Set(lines.filter((a) => a.kind === 'criterion').map((a) => sameWords(a.text)));
+    const byWords = new Map(criteria.filter((c) => !known.has(sameWords(c.text))).map((c) => [sameWords(c.text), c]));
+    const used = new Set<SourceAnchor>();
+    for (const line of one) {
+      const title = byId.get(line.id);
+      if (title?.isLine) continue;
+      const own = title ? (below.get(line.id) ?? []) : [];
+      const criterion = title ? own[criterionThatSays(line, title, own) ?? -1] : byWords.get(sameWords(line.text));
+      if (!criterion || used.has(criterion)) continue;
+      used.add(criterion);
+      take(line, criterion);
+    }
+  };
+  between(before, after, (line, criterion) => found.set(line, criterion));
+  between(after, before, (line, criterion) => {
+    if (!found.has(criterion)) found.set(criterion, line);
+  });
   return found;
 }
 

@@ -19,6 +19,9 @@
  * of "at most 7", whoever changed the text. Rules are matched with their sources by the id their line begins with (the
  * second line with an id is `REQ-BIL-014~2`, as in `sourceAnchorsOf`), so only a rule with an id is read or concluded.
  *
+ * The title of a requirement that has criteria is no statement of its own (DPH-1): its criteria say what holds (`HOLDS`). It is in no state
+ * and in no count, nobody confirms or checks it, and what was named for it stays with it.
+ *
  * The callers check the kill switch `specs.rule_certainty`.
  */
 import { wholeProject, type OrgTx, type SqlFragment } from '@nexgile/db'
@@ -58,6 +61,9 @@ export async function rulesOfNow(tx: OrgTx, ruleIds: readonly string[]): Promise
   return new Map(rows.map((r) => [r.id, { ...r, textKey: r.textKey || wordingKey(r.text) }]))
 }
 
+/** Whether a rule (`f`: its row, or one of `RULES`) says something that holds by itself: every rule but the title of a requirement whose criteria say it. */
+export const HOLDS = (tx: OrgTx, f: SqlFragment) => tx.fragment`not ${f}.has_criteria`
+
 /**
  * The rules in the text of the documents that `which` picks (`f` is a row of `feature_rules`), each with its place among the sources.
  *
@@ -68,7 +74,7 @@ export async function rulesOfNow(tx: OrgTx, ruleIds: readonly string[]): Promise
 export const RULES = (tx: OrgTx, which: ReturnType<OrgTx['fragment']>) => tx.fragment`
   select n.*, case when n.ref is null then null when n.nth = 1 then n.ref else n.ref || '~' || n.nth end as anchor
   from (
-    select f.id, f.document_id, f.ref, f.text, f.section, f.heading, f.position, f.text_key, f.confirmed_at, f.confirmed_by, f.confirmed_text, f.confirmed_key, f.read_text,
+    select f.id, f.document_id, f.ref, f.text, f.section, f.heading, f.position, f.text_key, f.confirmed_at, f.confirmed_by, f.confirmed_text, f.confirmed_key, f.read_text, f.kind, f.requirement_id, f.has_criteria,
            row_number() over (partition by f.document_id, f.ref order by f.position, f.id) as nth
     from feature_rules f where f.org_id = ${tx.orgId} and f.gone_at is null and ${which}
   ) n offset 0`
@@ -166,7 +172,7 @@ export interface RuleCertaintyRow {
   readText: string | null
 }
 
-/** Every rule in the text of one feature (its rows read up to the text by the caller, `syncFeatureRules`), in its order. */
+/** Every rule in the text of one feature that says what holds (`HOLDS`; its rows read up to the text by the caller, `syncFeatureRules`), in its order. */
 export async function rulesOfFeature(tx: OrgTx, documentId: string): Promise<RuleCertaintyRow[]> {
   return tx.named('specs.rule_certainty.rules')<RuleCertaintyRow>`
     select r.id, r.document_id as "documentId", r.ref, r.text, ${CERTAINTY(tx)} as state, ${REASON(tx)} as reason,
@@ -175,6 +181,7 @@ export async function rulesOfFeature(tx: OrgTx, documentId: string): Promise<Rul
            case when e.earlier > 0 and e.earlier = e.pieces then r.read_text end as "readText"
     from (${RULES(tx, tx.fragment`f.document_id = ${documentId}`)}) r ${BASIS(tx)}
     left join users u on u.id = r.confirmed_by
+    where ${HOLDS(tx, tx.fragment`r`)}
     order by r.position, r.id`
 }
 
@@ -209,6 +216,7 @@ export async function checkableRules(tx: OrgTx, projectId: string, documentIds: 
         and (${documentIds === null} or f.document_id = any(array(select value::uuid from jsonb_array_elements_text((${{ v: [...(documentIds ?? [])] }}::jsonb) -> 'v'))))
         and exists (select 1 from spec_documents d where d.org_id = f.org_id and d.id = f.document_id and d.deleted_at is null and d.retired_at is null and d.kind = 'feature' and d.spec_id is null)`,
     )}) r ${BASIS(tx)}
+    where ${HOLDS(tx, tx.fragment`r`)}
     order by r.document_id, r.position, r.id`
 }
 
@@ -245,6 +253,7 @@ export async function projectRuleCounts(tx: OrgTx, projectId: string): Promise<{
   const rows = await tx.named('specs.rule_certainty.of_project')<{ documentId: string; state: RuleCertainty; n: number }>`
     select r.document_id as "documentId", ${CERTAINTY(tx)} as state, count(*)::int as n
     from (${RULES(tx, tx.fragment`f.project_id = ${projectId} and exists (select 1 from spec_documents d where d.org_id = f.org_id and d.id = f.document_id and d.deleted_at is null and d.retired_at is null and d.kind = 'feature' and d.spec_id is null)`)}) r ${BASIS(tx)}
+    where ${HOLDS(tx, tx.fragment`r`)}
     group by 1, 2`
   const counts = countRules([])
   for (const r of rows) {
