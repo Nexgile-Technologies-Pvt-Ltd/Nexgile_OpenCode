@@ -423,6 +423,22 @@ describe('Outside', () => {
   })
 })
 
+describe('While the area is stopped', () => {
+  test('a new value is tested and holds all the same, and the calls go on with it when the stop is taken away', async () => {
+    shop.accepts.add('stop-key-1').add('stop-key-2')
+    await make('for-the-stop', 'stop-key-1')
+    expect(await connect('shop-stop', { named: { '': 'for-the-stop' } })).toMatchObject({ status: 200, state: 'changed' })
+    const { stop } = await api('POST', '/stops', { covers: 'area', form: 'pause', reason: 'We look at something' }, olga)
+    const next = await put('for-the-stop', 'stop-key-2')
+    expect(next).toMatchObject({ status: 200, state: 'waits' })
+    expect(looks(await api('POST', '/secrets/for-the-stop/test'))).toEqual(['connections.shop-stop: works'])
+    expect(await api('POST', '/secrets/for-the-stop/take', { id: next.id })).toMatchObject({ status: 200 })
+    expect((await api('DELETE', `/stops/${stop.stopId}`, { reason: 'It is good' }, olga)).status).toBe(204)
+    expect(await order(program, 'finance', 'shop-stop')).toBe('A-7')
+    await gone('shop-stop')
+  })
+})
+
 describe('Deleting', () => {
   test('one that nobody uses goes with its value, and its history stays', async () => {
     await make('short-lived', 'v')
