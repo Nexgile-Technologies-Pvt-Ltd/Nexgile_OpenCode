@@ -131,10 +131,8 @@ for (const [what, breakStorage] of Object.entries(BROKEN_STORAGE))
   test(`a browser that ${what}: the document opens and is stored, and offline the page says that it keeps nothing`, async ({ page, browser, specsTeam, consoleGuard }) => {
     test.setTimeout(120_000)
     consoleGuard.allow(OFFLINE_ERRORS)
-    // y-indexeddb leaves the first write that the browser gave up to nobody; there is no second one
-    consoleGuard.allow('AbortError: The transaction was aborted')
-    // the same in Firefox's words
-    consoleGuard.allow('AbortError: A request was aborted')
+    // y-indexeddb leaves the first write that the browser gave up to nobody; there is no second one. In the words of Chromium, Firefox and Safari
+    consoleGuard.allow(/AbortError: (The transaction|A request|The operation) was aborted/)
     const team = await specsTeam(browser, [])
     const target = await editorSpec(team, {})
     await page.addInitScript(breakStorage)
