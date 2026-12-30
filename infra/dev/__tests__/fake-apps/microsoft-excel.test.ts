@@ -313,6 +313,16 @@ describe('the rest of a workbook', () => {
     expect((await done('GET', '/worksheets/Old/names')).value).toEqual([])
     await expect(make({ path: 'Wrong.xlsx', names: { 'May!Head': 'April!$A$1' } })).rejects.toThrow('names: there is no sheet "May"')
   })
+  it('says which rows a filter leaves, and fills one formula down over a range', async () => {
+    await done('POST', '/tables/Costs/columns/Plan/filter/apply', { criteria: { filterOn: 'Custom', criterion1: '>100' } })
+    expect(await done('GET', `${cells('A1:B4')}/visibleView`)).toMatchObject({ rowCount: 3, columnCount: 2, values: [['Item', 'Plan'], ['Rent', 1200], ['Power', 310.5]], cellAddresses: [['April!A1', 'April!B1'], ['April!A2', 'April!B2'], ['April!A3', 'April!B3']] })
+    expect(await done('GET', `${cells('A1:B4')}/visibleView?$select=rowCount`)).toMatchObject({ rowCount: 3 })
+    // https://learn.microsoft.com/en-us/graph/api/resources/excel#single-input-copy
+    await done('PATCH', cells('I2:J3'), { formulas: '=B2*$B$2' })
+    expect(await read('I2:J3', 'April', 'formulas')).toEqual([['=B2*$B$2', '=C2*$B$2'], ['=B3*$B$2', '=C3*$B$2']])
+    expect(await done('GET', '/names/rate')).toMatchObject({ name: 'Rate', value: '=April!$G$1' })
+    expect(await refused('GET', '/names/Nothing')).toBe('404 itemNotFound')
+  })
   it('has names and comments with their answers, and keeps them when it is written', async () => {
     id = (await make({ comments: [{ sheet: 'April', at: 'B2', by: 'Nora Nord', text: 'Too <high>?', replies: ['No', 'Yes'] }] })).id
     const { value: [comment] } = await done('GET', '/comments')

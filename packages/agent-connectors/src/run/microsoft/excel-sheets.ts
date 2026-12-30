@@ -182,20 +182,20 @@ const moveSheet: AppFunction = async (parts) => inSession(parts, async (book) =>
   if (book.known === null) await book.writeDown({ before })
   if (position === now && book.known === null) parts.note(`"${sheet}" was at place ${position + 1} before.`)
   if (position !== now) await movedTo(book, sheet, position)
-  return { sheet, position: position + 1, positionBefore: before + 1 }
+  return { sheet, position: position + 1, wasAt: before + 1 }
 })
 /** Takes back a new name or a new place. */
 const putSheetBack: AppFunction = async (parts) => {
   const { input } = parts
   const before = isText(input.before) ? nameOfSheet(input.before) : null
-  if (before === null && (input.positionBefore === undefined || input.positionBefore === null)) throw new BadInput('Say what the sheet had before: its name in "before", or its place in "positionBefore".')
+  if (before === null && (input.wasAt === undefined || input.wasAt === null)) throw new BadInput('Say what the sheet had before: its name in "before", or its place in "wasAt".')
   return inSession(parts, async (book) => {
     const sheets = await sheetsOf(book)
     const isNamed = before !== null && book.known !== null && placeIn(sheets, String(input.sheet)) < 0 && placeIn(sheets, before) >= 0
     const { name: sheet } = isNamed ? sheets[placeIn(sheets, before)]! : sheetNamed(sheets, input.sheet)
     const now = placeIn(sheets, sheet)
     if (before !== null && !isNamed && !sameName(before, sheet) && placeIn(sheets, before) >= 0) throw new ChangedThere(`Somebody has given another sheet the name "${before}" in the meantime. Nothing was put back.`)
-    const position = input.positionBefore === undefined || input.positionBefore === null ? now : positionIn(input.positionBefore, sheets.length)
+    const position = input.wasAt === undefined || input.wasAt === null ? now : positionIn(input.wasAt, sheets.length)
     if (position !== now && input.position !== undefined && input.position !== null && Number(input.position) !== now + 1) throw new ChangedThere(`Somebody has moved the sheets in the meantime: "${sheet}" is at place ${now + 1} now. Nothing was put back.`)
     if (book.known === null) await book.writeDown({ begun: true })
     if (position !== now) await movedTo(book, sheet, position)

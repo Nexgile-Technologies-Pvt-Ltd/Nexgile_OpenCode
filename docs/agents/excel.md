@@ -75,6 +75,31 @@ A hidden sheet is found by its name. Without a name, an action takes one that ca
 
 **A password for a sheet** cannot be set from here, because Microsoft takes none. A protection keeps people from changing something by mistake. It is no lock.
 
+## Tables
+
+A table is a range that Excel knows by a name: it grows with its rows, and a column is called by its head. `table` can be left out when the workbook has only one.
+
+| Action | What it does | Taken back by |
+| --- | --- | --- |
+| `find-row` | Finds rows by what stands in one column: exactly this, with it in the text, or beginning with it | |
+| `change-row` | Changes some columns of one row | `put-cells-back` |
+| `delete-row` | Deletes one row. The rows below move up, and what stands beside the table stays | Nothing. A person is asked first, and sees the row |
+| `add-column` | Adds a column: empty, with a value for each row, or with one formula for all of them | `delete-column` |
+| `delete-column` | Deletes a column. Formulas that need it show `#REF!` then | Nothing. A person is asked first, and sees the column |
+| `sort-table` | Puts the rows in another order, by up to ten columns | `put-cells-back` |
+| `filter-table`, `clear-table-filter` | Hides rows that do not fit, and shows all of them again. Everybody who opens the workbook sees it so | `clear-table-filter` |
+| `make-table` | Makes a table of cells whose first row has the names of the columns | `delete-table-keep-cells` |
+| `change-table` | Changes the name, the look, and the row with the totals | `put-table-back` |
+| `delete-table-keep-cells` | The table is gone, and everything in it stays as plain cells | `make-table` |
+
+**Which row.** `row` is its number in the sheet, as `find-row` and `read-rows` give it. `column` and `value` name it by what stands in it, such as the number of an invoice. With both, nothing is written when somebody has moved the rows in the meantime, and the refusal says so. When several rows fit, the refusal lists them.
+
+**A column that calculates** is not written over by `change-row`. The refusal says so, and `change-cells` does it when it is meant.
+
+**A filter** compares with what a cell holds: `1200` finds what Excel shows as `1.200,00 €`. `conditions` takes one or two, such as `>=1000`, `<2027-03-01`, `<>Open` or `*rent*`. A second filter on the same column takes the place of the first one, and the answer says so.
+
+**Totals.** `change-table` with `sums` puts a sum, an average, a count, or the largest or smallest value under a column. What stood in this row before is in the answer, and `put-table-back` writes it again.
+
 ## Names and comments
 
 `list-named-ranges` lists the names in a workbook with the cells or the value behind each one. A name that belongs to one sheet says which one.

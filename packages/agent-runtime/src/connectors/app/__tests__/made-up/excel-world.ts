@@ -66,6 +66,8 @@ export function excelWorld() {
         }, 60_000)
       }
     },
+    /** What a person sees before they say yes. */
+    shown: async (action: string, input: JsonObject): Promise<any> => ((await w.connector.shows!(w.callOf(action, input).call)) as any).output,
     says: async (action: string, input: JsonObject, words: string, kind = 'not_sent') => {
       const outcome = (await w.ask(action, { file: FILE, ...input })) as any
       expect({ action, input, kind: outcome.kind, message: outcome.message }).toEqual({ action, input, kind, message: expect.stringContaining(words) })

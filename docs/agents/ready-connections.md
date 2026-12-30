@@ -9,7 +9,7 @@ It works in an area that has the [switch](new-parts.md) `connections`. In Studio
 ## The systems
 
 <!-- systems: written by `bun run catalogue` in packages/agent-connectors -->
-31 systems with 680 actions, of which 308 only read and 372 change something, and 84 starts.
+31 systems with 692 actions, of which 309 only read and 383 change something, and 84 starts.
 
 | System | Actions that only read | Actions that change something | Starts | Tried with |
 | --- | --- | --- | --- | --- |
@@ -31,7 +31,7 @@ It works in an area that has the [switch](new-parts.md) `connections`. In Studio
 | [Jira](work-systems.md#jira) | 8 | 9 | 4 | A made-up service |
 | [Jira Data Center](work-systems.md#jira) | 8 | 9 | 4 | A made-up service |
 | [Linear](work-systems.md#linear) | 8 | 11 | 4 | A made-up service |
-| [Microsoft 365](microsoft-365.md) | 29 | 46 | 1 | A made-up service |
+| [Microsoft 365](microsoft-365.md) | 30 | 57 | 1 | A made-up service |
 | [Notion](work-systems.md#notion) | 8 | 12 | 3 | A made-up service |
 | [Salesforce](customer-systems.md#salesforce) | 29 | 35 | 9 | A made-up service |
 | [SAP S/4HANA](finance-systems.md#sap-s4hana) | 13 | 11 | 2 | A made-up service |

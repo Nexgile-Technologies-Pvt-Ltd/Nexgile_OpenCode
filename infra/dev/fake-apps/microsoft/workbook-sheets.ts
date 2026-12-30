@@ -13,7 +13,7 @@ import { resultOf } from './workbook-math.ts'
 import { closeUp, crosses, holds, isSame, makeRoom, sheetNamed } from './workbook-moves.ts'
 import { EMPTY, excel, hindered, missing, notPlayed, taken, wrong, type Do, type Kit } from './workbook-kit.ts'
 import { sortRows } from './workbook-sort.ts'
-import { addressOf, cellKey, hiddenRows, isWhole, placeOf, PROTECTED, type Cell, type Look, type Place, type Sheet, type Workbook } from './xlsx.ts'
+import { addressOf, cellKey, columnName, hiddenRows, isWhole, placeOf, PROTECTED, type Cell, type Look, type Place, type Sheet, type Workbook } from './xlsx.ts'
 import type { Answer } from '../core.ts'
 import type { GraphCall } from './graph.ts'
 
@@ -227,6 +227,13 @@ export function sheetsOf(kit: Kit): Record<string, Do> {
       if (sheet.merged) sheet.merged = sheet.merged.filter(one => !crosses(one, at))
       return { status: 204 }
     }),
+    // the rows that no filter hides: https://learn.microsoft.com/en-us/graph/api/workbookrange-visibleview
+    [`GET ${ON}/visibleView`]: place(({ sheet, place: at }, book, c) => {
+      const hidden = new Set(book.tables.filter(one => one.sheet === sheet).flatMap(hiddenRows))
+      const rows = lines(at.top, at.bottom).filter(row => !hidden.has(row))
+      const each = <T>(one: (row: number, column: number) => T) => rows.map(row => lines(at.left, at.right).map(column => one(row, column)))
+      return base.one(c, { '@odata.type': '#microsoft.graph.workbookRangeView', cellAddresses: each((row, column) => withSheet(sheet.name, `${columnName(column)}${row + 1}`)), columnCount: at.right - at.left + 1, index: 0, rowCount: rows.length, values: each((row, column) => kit.valueAt(sheet, row, column)) })
+    }),
     [`POST ${ON}/sort/apply`]: place(({ sheet, place: at }, book, c) => {
       open(sheet)
       const tables = book.tables.filter(one => one.sheet === sheet && crosses(one.place, at))
@@ -374,6 +381,12 @@ export function sheetsOf(kit: Kit): Record<string, Do> {
     // ── Names, comments, functions
     'GET /names': (book, _at, c) => list(c, (book.names ?? []).filter(one => one.sheet === null).map(one => nameShown(one))),
     'GET /worksheets/{sheet}/names': (book, at, c) => list(c, (book.names ?? []).filter(one => one.sheet === sheetIn(book, at.sheet!)).map(one => nameShown(one))),
+    // https://learn.microsoft.com/en-us/graph/api/nameditem-get
+    'GET /names/{name}': (book, at, c) => {
+      const found = (book.names ?? []).find(one => one.sheet === null && isSame(one.name, at.name!))
+      if (!found) throw missing(`the name ${JSON.stringify(at.name!.slice(0, 80))}`)
+      return base.one(c, nameShown(found))
+    },
     'GET /names/{name}/range': (book, at, c) => {
       const found = (book.names ?? []).find(one => one.sheet === null && isSame(one.name, at.name!))
       if (!found) throw missing(`the name ${at.name!.slice(0, 80)}`)

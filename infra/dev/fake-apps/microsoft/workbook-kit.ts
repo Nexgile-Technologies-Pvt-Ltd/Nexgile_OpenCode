@@ -5,7 +5,7 @@
 import { isRecord, type Answer } from '../core.ts'
 import { GraphError, type GraphBase, type GraphCall } from './graph.ts'
 import { calculate, typedIn, textOf, type Language } from './workbook-math.ts'
-import { at as placeOfKey, crosses, isSame, tableNamed } from './workbook-moves.ts'
+import { at as placeOfKey, copied, crosses, isSame, tableNamed } from './workbook-moves.ts'
 import { withSheet } from './xlsx-chart.ts'
 import { addressOf, addressShown, bodyOf, isWhole, cellKey, columnsOf, hiddenRows, placeOf, STYLE, type Cell, type Look, type Place, type Sheet, type Table, type Value, type Workbook } from './xlsx.ts'
 
@@ -66,7 +66,8 @@ export function kitOf(base: GraphBase, language: () => Language, now: () => numb
   /** A grid of the size of the place; one value alone fills all of it. */
   function gridIn(value: unknown, place: Place, what: string): unknown[][] {
     const [height, width] = [place.bottom - place.top + 1, place.right - place.left + 1]
-    if (!Array.isArray(value)) return Array.from({ length: height }, () => Array(width).fill(value))
+    // one formula for all cells goes in as with Ctrl+Enter, so its places move along: https://learn.microsoft.com/en-us/graph/api/resources/excel#single-input-copy
+    if (!Array.isArray(value)) return Array.from({ length: height }, (_r, r) => Array.from({ length: width }, (_c, c) => (typeof value === 'string' && value.startsWith('=') ? copied(value, r, c) : value)))
     if (value.length !== height || value.some(row => !Array.isArray(row) || row.length !== width)) throw wrong(`The number of rows or columns in the input array doesn't match the size or dimensions of the range: ${what} has ${height} rows and ${width} columns.`)
     return value as unknown[][]
   }

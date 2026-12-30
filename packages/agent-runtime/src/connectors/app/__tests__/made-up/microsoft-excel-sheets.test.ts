@@ -92,7 +92,7 @@ describe('a name and a place', () => {
     expect(renamed.output).toEqual({ sheet: 'Q2 "new"', before: 'April' })
     expect((await w.raw('Sum', 'A1:A1', 'formulas'))[0]![0]).toContain('\'Q2 "new"\'!B4')
     const moved = await w.done('move-sheet', { file, sheet: 'Q2 "new"', position: 4 })
-    expect(moved.output).toEqual({ sheet: 'Q2 "new"', position: 4, positionBefore: 1 })
+    expect(moved.output).toEqual({ sheet: 'Q2 "new"', position: 4, wasAt: 1 })
     expect(await names()).toEqual(["Bob's", 'Empty', 'Sum', 'Q2 "new"'])
     await w.undone('move-sheet', { file }, moved.output as JsonObject)
     await w.undone('rename-sheet', { file }, renamed.output as JsonObject)

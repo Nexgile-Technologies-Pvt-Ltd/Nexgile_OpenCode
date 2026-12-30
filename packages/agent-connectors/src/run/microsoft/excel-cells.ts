@@ -17,7 +17,7 @@ import {
 } from './workbook.ts'
 import { below } from './files.ts'
 
-const objects = (value: Json | undefined): JsonObject[] => (Array.isArray(value) ? (value as JsonObject[]) : [])
+export const objects = (value: Json | undefined): JsonObject[] => (Array.isArray(value) ? (value as JsonObject[]) : [])
 const RANGE = "/worksheets/{sheet}/range(address='{cells}')"
 const at = (area: Area): JsonObject => ({ sheet: area.sheet, cells: cellsOf(area) })
 export const some = (cells: readonly string[]): string => `${cells.slice(0, 10).join(', ')}${cells.length > 10 ? ` and ${cells.length - 10} more` : ''}`
@@ -199,20 +199,26 @@ const changeCells: AppFunction = async (parts) => {
   const wanted = cells.map(({ given, row, column }) => ({ given, row, column, held: heldFrom(given, nameOfCell(row, column), zone, input.formulas === true) }))
   return inSession(parts, async (book) => {
     const sheet = own ?? (await sheetFor(book, undefined))
-    const blocks = blocksOf(wanted) as Array<Block & { cells: typeof wanted }>
-    const seen = new Map<string, Seen>()
-    for (const { cells: _, ...box } of blocks) for (const one of byCell(await seenAt(book, { sheet, ...box })).values()) seen.set(keyOf(one), one)
-    const known = beforeIn(book.known)
-    const before = new Map((known ?? wanted.map((cell) => beforeOf(seen.get(keyOf(cell))!))).map((one) => [one[0], one]))
-    if (known === null) {
-      const others = wanted.filter((cell) => cell.given.was !== undefined && cell.given.was !== null && !isAsRead(cell.given.was, seen.get(keyOf(cell))!))
-      if (others.length > 0) throw new ChangedThere(`${CHANGED}: ${some(others.map(keyOf))} ${others.length === 1 ? 'does' : 'do'} not hold what "was" says. Nothing was written. Read them again.`)
-      await book.writeDown({ cells: [...before.values()] as unknown as Json }, 'before')
-    }
-    await written(book, sheet, blocks.map((block) => ({ ...block, cells: block.cells.map((cell) => ({ ...cell, format: formatFor(cell.held, before.get(keyOf(cell))![3]) })) })), before, seen, known !== null)
-    told(parts, wanted.map((cell) => ({ cell, now: seen.get(keyOf(cell))! })))
-    return { sheet, cells: wanted.map((cell) => changedOf(before.get(keyOf(cell))!, seen.get(keyOf(cell))!)) }
+    return { sheet, cells: await writtenOver(parts, book, sheet, wanted) }
   })
+}
+/** Cells of the input, each with what somebody has read there before in `was`. `also`: what the next try has to know beside it. */
+export type Given = Wish & { given: JsonObject }
+/** Writes them once, and says for each one what stood there before and what stands there now, as "put-cells-back" takes it. */
+export async function writtenOver(parts: Pick<FunctionParts, 'note'>, book: Book, sheet: string, wanted: Given[], also: JsonObject = {}): Promise<JsonObject[]> {
+  const blocks = blocksOf(wanted) as Array<Block & { cells: Given[] }>
+  const seen = new Map<string, Seen>()
+  for (const { cells: _, ...box } of blocks) for (const one of byCell(await seenAt(book, { sheet, ...box })).values()) seen.set(keyOf(one), one)
+  const known = beforeIn(book.known)
+  const before = new Map((known ?? wanted.map((cell) => beforeOf(seen.get(keyOf(cell))!))).map((one) => [one[0], one]))
+  if (known === null) {
+    const others = wanted.filter((cell) => cell.given.was !== undefined && cell.given.was !== null && !isAsRead(cell.given.was, seen.get(keyOf(cell))!))
+    if (others.length > 0) throw new ChangedThere(`${CHANGED}: ${some(others.map(keyOf))} ${others.length === 1 ? 'does' : 'do'} not hold what "was" says. Nothing was written. Read them again.`)
+    await book.writeDown({ ...also, cells: [...before.values()] as unknown as Json }, 'before')
+  }
+  await written(book, sheet, blocks.map((block) => ({ ...block, cells: block.cells.map((cell) => ({ ...cell, format: formatFor(cell.held, before.get(keyOf(cell))![3]) })) })), before, seen, known !== null)
+  told(parts, wanted.map((cell) => ({ cell, now: seen.get(keyOf(cell))! })))
+  return wanted.map((cell) => changedOf(before.get(keyOf(cell))!, seen.get(keyOf(cell))!))
 }
 /** What whoever wrote the cells would not see in them. */
 function told({ note }: Pick<FunctionParts, 'note'>, all: ReadonlyArray<{ cell: Wish; now: Seen }>): void {
@@ -279,15 +285,19 @@ const sortCells: AppFunction = async (parts) => {
     const heads = Array.from({ length: widthOf(area) }, (_, column) => (hasHead ? (seen.get(nameOfCell(area.top, area.left + column))?.held.text ?? '') : ''))
     const columnOf = columnFinder(heads, { width: widthOf(area), from: area.left, what: addressOf(area), where: 'Its first row' })
     const fields = objects(input.by).map(({ column, down }) => ({ key: columnOf(String(column)), ascending: down !== true }))
-    const before = beforeIn(book.known) ?? [...seen.values()].map(beforeOf)
-    if (book.known === null) await book.writeDown({ cells: before as unknown as Json }, 'before')
     // what is in its order stays in it, so a second time changes nothing
-    await change(book, 'POST', `${RANGE}/sort/apply`, { sheet: area.sheet, values: at(area), body: { fields, matchCase: false, hasHeaders: hasHead, orientation: 'Rows' }, how: { mayRepeat: true } })
-    const now = byCell(await seenAll(book, area))
-    const moved = before.filter((one) => { const there = now.get(one[0]); return there !== undefined && !(isHeld(heldBefore(one), contentOf(there)) && one[3] === there.format) })
-    if (moved.length === 0) note('The rows were in this order before.')
-    return { sheet: area.sheet, range: addressOf(area), cells: moved.map((one) => changedOf(one, now.get(one[0])!)) }
+    const cells = await changedBy(book, area, () => change(book, 'POST', `${RANGE}/sort/apply`, { sheet: area.sheet, values: at(area), body: { fields, matchCase: false, hasHeaders: hasHead, orientation: 'Rows' }, how: { mayRepeat: true } }), seen)
+    if (cells.length === 0) note('The rows were in this order before.')
+    return { sheet: area.sheet, range: addressOf(area), cells }
   })
+}
+/** Which cells hold something else after `work`, that Excel does on its own. It is written down what they held. */
+export async function changedBy(book: Book, area: Area, work: () => Promise<unknown>, there?: ReadonlyMap<string, Seen>): Promise<JsonObject[]> {
+  const before = beforeIn(book.known) ?? [...(there ?? byCell(await seenAll(book, area))).values()].map(beforeOf)
+  if (book.known === null) await book.writeDown({ cells: before as unknown as Json }, 'before')
+  await work()
+  const now = byCell(await seenAll(book, area))
+  return before.flatMap((one) => { const cell = now.get(one[0]); return cell === undefined || (isHeld(heldBefore(one), contentOf(cell)) && one[3] === cell.format) ? [] : [changedOf(one, cell)] })
 }
 
 // ── Moving ────────────────────────────────────────────────────────────────────────────

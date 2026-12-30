@@ -12,7 +12,7 @@ const looks = async () => {
 
 w.everywhere([
   ['move-sheet', { file, sheet: 'April', position: 2 }, APRIL],
-  ['put-sheet-back', { file, sheet: 'April', before: 'May', position: 1, positionBefore: 2 }, APRIL],
+  ['put-sheet-back', { file, sheet: 'April', before: 'May', position: 1, wasAt: 2 }, APRIL],
   ['protect-sheet', { file, sheet: 'April', allow: ['sort'] }, APRIL],
   ['unprotect-sheet', { file, sheet: 'April' }, LOCKED],
   ['delete-sheet', { file, sheet: 'Other', used: 'A1' }, APRIL],

@@ -1277,7 +1277,7 @@ actions:
     right: *files_write
     right_with: *book_right
     input: { type: object, properties: { file: *book, sheet: *which_sheet, position: { type: integer, title: "New place. The first one is 1", minimum: 1 }, library: *library }, required: [file, sheet, position] }
-    output: { type: object, properties: { sheet: { type: string, title: Name of the sheet }, position: { type: integer, title: Its place now }, positionBefore: { type: integer, title: Its place before } }, required: [sheet, position, positionBefore] }
+    output: { type: object, properties: { sheet: { type: string, title: Name of the sheet }, position: { type: integer, title: Its place now }, wasAt: { type: integer, title: Its place before } }, required: [sheet, position, wasAt] }
     bounds: *bound_book
     code: move-sheet
 
@@ -1305,7 +1305,7 @@ actions:
         sheet: *which_sheet
         before: { type: string, title: Name that it had before, maxLength: 100 }
         position: { type: integer, title: "Its place now, as the action that moved it has said", minimum: 1 }
-        positionBefore: { type: integer, title: Place that it had before, minimum: 1 }
+        wasAt: { type: integer, title: Place that it had before, minimum: 1 }
         library: *library
       required: [file, sheet]
     output: { type: object, properties: { sheet: { type: string, title: Name of the sheet }, position: { type: integer, title: Its place } }, required: [sheet, position] }
@@ -1768,6 +1768,441 @@ actions:
     output: *which_range
     bounds: *bound_book
     code: format-cells
+
+  # Tables: https://learn.microsoft.com/en-us/graph/api/resources/table
+  find-row:
+    version: "1"
+    part: tables
+    added: 2026-12-30
+    title: { en: Find a row of a table, de: Eine Zeile einer Tabelle finden }
+    about:
+      en: "By what stands in one of its columns. A number is compared as a number, however Excel shows it. An empty text finds the rows where nothing stands there."
+      de: "Nach dem, was in einer ihrer Spalten steht. Eine Zahl wird als Zahl verglichen, egal wie Excel sie zeigt. Ein leerer Text findet die Zeilen, in denen dort nichts steht."
+    words:
+      en: [look up a row in excel, search in a table, which row has this number, find an entry in a list in excel, vlookup]
+      de: [Zeile in Excel nachschlagen, in einer Tabelle suchen, welche Zeile hat diese Nummer, Eintrag in einer Excel-Liste finden, SVERWEIS]
+    docs: https://learn.microsoft.com/en-us/graph/api/table-databodyrange
+    changes: false
+    right: *files_write
+    right_with: *book_right
+    input:
+      type: object
+      properties:
+        file: *book
+        table: &only_table { type: string, title: "Name of the table. Without it, the only one", maxLength: 255 }
+        column: &column_name { type: string, title: "Column, by its head or its letter", maxLength: 500 }
+        value: { type: string, title: 'What stands there, such as "4711" or "2027-03-30"', maxLength: 1000 }
+        how: { type: string, title: "Whether it is exactly this, has it in it, or begins with it. Without it, exactly this", enum: [same, contains, begins] }
+        zone: *cell_zone
+        library: *library
+      required: [file, column, value]
+    output:
+      type: array
+      items:
+        type: object
+        properties:
+          table: { type: string, title: Name of the table }
+          sheet: { type: string, title: Name of the sheet }
+          row: { type: integer, title: Number of the row in the sheet }
+          cells:
+            type: array
+            title: Its cells
+            items:
+              type: object
+              properties:
+                column: { type: string, title: Name of the column }
+                cell: { type: string, title: 'Its name, such as "C5"' }
+                text: { type: string, title: Text }
+                number: { type: string, title: 'Number, such as "1234.5"' }
+                date: { type: string, format: date, title: Day }
+                moment: { type: string, format: date-time, title: Day and time }
+                time: { type: string, title: 'Time or length, such as "09:30:00"' }
+                percent: { type: string, title: 'Percentage: "19" is 19 %' }
+                yesNo: { type: boolean, title: Yes or no }
+                error: { type: string, title: 'What Excel shows in place of a value, such as "#DIV/0!"' }
+                formula: { type: string, title: Formula behind it }
+              required: [column, cell]
+        required: [table, sheet, row, cells]
+    code: find-row
+    answer: { list: rows }
+
+  change-row:
+    version: "1"
+    part: tables
+    added: 2026-12-30
+    title: { en: Change a row of a table, de: Eine Zeile einer Tabelle ändern }
+    about:
+      en: "Only the columns that are listed. The row is named by its number, or by what stands in one of its columns. With both, nothing is written when that number is another row by now."
+      de: "Nur die genannten Spalten. Die Zeile wird mit ihrer Nummer genannt oder mit dem, was in einer Spalte steht. Mit beidem wird nichts geschrieben, wenn die Nummer jetzt eine andere Zeile ist."
+    words:
+      en: [update a row in excel, set the status in a list, change an entry of a table, mark as paid in excel]
+      de: [Zeile in Excel aktualisieren, Status in einer Liste setzen, Eintrag einer Tabelle ändern, in Excel als bezahlt markieren]
+    docs: https://learn.microsoft.com/en-us/graph/api/range-update
+    changes: true
+    undo: put-cells-back
+    repeat: key
+    right: *files_write
+    right_with: *book_right
+    input:
+      type: object
+      properties:
+        file: *book
+        table: *only_table
+        row: &row_number { type: integer, title: Number of the row in the sheet, minimum: 1, maximum: 1048576 }
+        column: &key_column { type: string, title: "Or the column that says which row, by its head or its letter", maxLength: 500 }
+        value: &key_value { type: string, title: What stands in this column, maxLength: 1000 }
+        cells:
+          type: array
+          title: What is to stand in it
+          minItems: 1
+          maxItems: 200
+          items:
+            type: object
+            properties:
+              column: *column_name
+              text: { type: string, title: 'Text. An empty one makes the cell empty' }
+              number: { type: string, title: 'Number, such as "1234.5"' }
+              date: { type: string, format: date, title: Day }
+              moment: { type: string, format: date-time, title: Day and time }
+              time: { type: string, title: 'Time or length, such as "09:30" or "37:15"', maxLength: 10 }
+              percent: { type: string, title: 'Percentage: "19" is 19 %' }
+              yesNo: { type: boolean, title: Yes or no }
+              formula: { type: string, title: 'Formula as in an English Excel, such as "=[@Plan]-[@Real]"', maxLength: 8192 }
+              was: { type: string, title: What stood there when it was read. An empty text means an empty cell }
+            required: [column]
+        formulas: &may_formulas { type: boolean, title: 'Whether formulas may be written. Without it, no' }
+        zone: *cell_zone
+        library: *library
+      required: [file, cells]
+    output: { type: object, properties: { table: { type: string, title: Name of the table }, sheet: { type: string, title: Name of the sheet }, row: { type: integer, title: Number of the row }, cells: *changed_cells }, required: [table, sheet, row, cells] }
+    bounds: *bound_book
+    code: change-row
+
+  delete-row:
+    version: "1"
+    part: tables
+    added: 2026-12-30
+    title: { en: Delete a row of a table, de: Eine Zeile einer Tabelle löschen }
+    about:
+      en: "Shows what stands in it first. The rows below move up, and nothing brings it back. What stands beside the table stays where it is."
+      de: "Zeigt vorher, was darin steht. Die Zeilen darunter rücken nach, und nichts bringt sie zurück. Was neben der Tabelle steht, bleibt an seinem Platz."
+    words:
+      en: [remove a row from an excel list, take an entry out of a table, delete a line in excel]
+      de: [Zeile aus einer Excel-Liste entfernen, Eintrag aus einer Tabelle nehmen, Zeile in Excel löschen]
+    docs: https://learn.microsoft.com/en-us/graph/api/tablerow-delete
+    changes: true
+    undo: null
+    repeat: key
+    asks_first: [{ because: deletes }]
+    shows: row-that-goes
+    right: *files_write
+    right_with: *book_right
+    input: { type: object, properties: { file: *book, table: *only_table, row: *row_number, column: *key_column, value: *key_value, library: *library }, required: [file] }
+    output: { type: object, properties: { table: { type: string, title: Name of the table }, sheet: { type: string, title: Name of the sheet }, row: { type: integer, title: Number that the row had } }, required: [table, sheet, row] }
+    bounds: *bound_book
+    code: delete-row
+
+  add-column:
+    version: "1"
+    part: tables
+    added: 2026-12-30
+    title: { en: Add a column to a table, de: Eine Spalte an eine Tabelle anfügen }
+    about:
+      en: "Empty, with a value for each row, or with one formula for all of them. What stands to the right of the table moves on."
+      de: "Leer, mit einem Wert für jede Zeile oder mit einer Formel für alle. Was rechts neben der Tabelle steht, rückt weiter."
+    words:
+      en: [new column in excel, insert a column into a table, calculated column, column with a formula]
+      de: [neue Spalte in Excel, Spalte in eine Tabelle einfügen, berechnete Spalte, Spalte mit einer Formel]
+    docs: https://learn.microsoft.com/en-us/graph/api/table-post-columns
+    changes: true
+    undo: delete-column
+    repeat: key
+    right: *files_write
+    right_with: *book_right
+    input:
+      type: object
+      properties:
+        file: *book
+        table: *only_table
+        name: { type: string, title: Name of the new column, maxLength: 255 }
+        position: { type: integer, title: 'Its place in the table: 1 is the first. Without it, the last', minimum: 1, maximum: 16384 }
+        formula: { type: string, title: 'One formula for all rows, such as "=[@Plan]-[@Real]"', maxLength: 8192 }
+        cells:
+          type: array
+          title: Or a value for each row, from the first one on
+          maxItems: 10000
+          items:
+            type: object
+            properties:
+              text: { type: string, title: Text }
+              number: { type: string, title: 'Number, such as "1234.5"' }
+              date: { type: string, format: date, title: Day }
+              moment: { type: string, format: date-time, title: Day and time }
+              time: { type: string, title: 'Time or length, such as "09:30" or "37:15"', maxLength: 10 }
+              percent: { type: string, title: 'Percentage: "19" is 19 %' }
+              yesNo: { type: boolean, title: Yes or no }
+        formulas: *may_formulas
+        zone: *cell_zone
+        library: *library
+      required: [file, name]
+    output:
+      type: object
+      properties:
+        table: { type: string, title: Name of the table }
+        sheet: { type: string, title: Name of the sheet }
+        column: { type: string, title: Name of the column }
+        range: { type: string, title: Its cells }
+        state: &column_state { type: string, title: "The check number of its content. With it, a column that somebody has written into since is not deleted", maxLength: 100 }
+      required: [table, sheet, column, range, state]
+    bounds: *bound_book
+    code: add-column
+
+  delete-column:
+    version: "1"
+    part: tables
+    added: 2026-12-30
+    title: { en: Delete a column of a table, de: Eine Spalte einer Tabelle löschen }
+    about:
+      en: "Shows what stands in it first. Nothing brings it back, and formulas that calculate with it show an error then."
+      de: "Zeigt vorher, was darin steht. Nichts bringt sie zurück, und Formeln, die mit ihr rechnen, zeigen dann einen Fehler."
+    words:
+      en: [remove a column from an excel table, take a column out of a list, drop a column]
+      de: [Spalte aus einer Excel-Tabelle entfernen, Spalte aus einer Liste nehmen, Spalte wegwerfen]
+    docs: https://learn.microsoft.com/en-us/graph/api/tablecolumn-delete
+    changes: true
+    undo: null
+    repeat: key
+    asks_first: [{ because: deletes }]
+    shows: column-that-goes
+    right: *files_write
+    right_with: *book_right
+    input: { type: object, properties: { file: *book, table: *only_table, column: *column_name, state: *column_state, library: *library }, required: [file, column] }
+    output: { type: object, properties: { table: { type: string, title: Name of the table }, column: { type: string, title: Name of the column that is gone } }, required: [table, column] }
+    bounds: *bound_book
+    code: delete-column
+
+  sort-table:
+    version: "1"
+    part: tables
+    added: 2026-12-30
+    title: { en: Sort a table in Excel, de: Eine Tabelle in Excel sortieren }
+    about:
+      en: "By up to ten columns. The names of the columns and the row with the totals stay where they are. Rows that a filter hides are not moved."
+      de: "Nach bis zu zehn Spalten. Die Namen der Spalten und die Zeile mit den Ergebnissen bleiben, wo sie sind. Zeilen, die ein Filter verbirgt, werden nicht verschoben."
+    words:
+      en: [order a table in excel, newest entries first, sort a list by date, highest amount on top]
+      de: [Tabelle in Excel ordnen, neueste Einträge zuerst, Liste nach Datum sortieren, höchster Betrag oben]
+    docs: https://learn.microsoft.com/en-us/graph/api/tablesort-apply
+    changes: true
+    undo: put-cells-back
+    repeat: key
+    right: *files_write
+    right_with: *book_right
+    input: { type: object, properties: { file: *book, table: *only_table, by: *sort_by, library: *library }, required: [file, by] }
+    output: *changed_range
+    bounds: *bound_book
+    code: sort-table
+
+  filter-table:
+    version: "1"
+    part: tables
+    added: 2026-12-30
+    title: { en: Filter a table in Excel, de: Eine Tabelle in Excel filtern }
+    about:
+      en: "Hides the rows that do not fit, for everybody who opens the workbook. No row is lost. Filters on several columns work together."
+      de: "Verbirgt die Zeilen, die nicht passen, für alle, die die Mappe öffnen. Keine Zeile geht verloren. Filter auf mehreren Spalten wirken zusammen."
+    words:
+      en: [show only open rows in excel, hide rows, autofilter, only amounts above, narrow down a list in excel]
+      de: [nur offene Zeilen in Excel zeigen, Zeilen ausblenden, Autofilter, nur Beträge über, Liste in Excel eingrenzen]
+    docs: https://learn.microsoft.com/en-us/graph/api/filter-apply
+    changes: true
+    undo: clear-table-filter
+    repeat: key
+    right: *files_write
+    right_with: *book_right
+    input:
+      type: object
+      properties:
+        file: *book
+        table: *only_table
+        column: *column_name
+        values: { type: array, title: What may stand in this column, maxItems: 1000, items: { type: string } }
+        conditions: { type: array, title: 'Or one or two conditions, such as ">=1000", "<2027-03-01", "<>Open" or "*rent*"', maxItems: 2, items: { type: string, maxLength: 255 } }
+        either: { type: boolean, title: 'With two conditions: one of them is enough. Without it, both have to hold' }
+        library: *library
+      required: [file, column]
+    output:
+      type: object
+      properties:
+        table: { type: string, title: Name of the table }
+        sheet: { type: string, title: Name of the sheet }
+        column: { type: string, title: Name of the column }
+        shown: &rows_shown { type: integer, title: How many rows can be seen now }
+        rows: &rows_all { type: integer, title: How many rows the table has }
+      required: [table, sheet, column, shown, rows]
+    bounds: *bound_book
+    code: filter-table
+
+  clear-table-filter:
+    version: "1"
+    part: tables
+    added: 2026-12-30
+    title: { en: Show all rows of a table again, de: Alle Zeilen einer Tabelle wieder zeigen }
+    about:
+      en: "Takes away the filter of one column, or of all of them. Nothing in the table changes, and \"filter-table\" sets a filter again."
+      de: "Nimmt den Filter einer Spalte weg oder die Filter aller Spalten. In der Tabelle ändert sich nichts, und „filter-table“ setzt wieder einen Filter."
+    words:
+      en: [remove the filter in excel, unhide filtered rows, reset autofilter]
+      de: [Filter in Excel entfernen, gefilterte Zeilen einblenden, Autofilter zurücksetzen]
+    docs: https://learn.microsoft.com/en-us/graph/api/table-clearfilters
+    changes: true
+    undo: null
+    repeat: key
+    right: *files_write
+    right_with: *book_right
+    input: { type: object, properties: { file: *book, table: *only_table, column: { type: string, title: "Only the filter of this column, by its head or its letter", maxLength: 500 }, library: *library }, required: [file] }
+    output: { type: object, properties: { table: { type: string, title: Name of the table }, sheet: { type: string, title: Name of the sheet }, shown: *rows_shown, rows: *rows_all }, required: [table, sheet, shown, rows] }
+    bounds: *bound_book
+    code: clear-table-filter
+
+  make-table:
+    version: "1"
+    part: tables
+    added: 2026-12-30
+    title: { en: Make a table of cells, de: Aus Zellen eine Tabelle machen }
+    about:
+      en: "The first row has to have the names of the columns. A table grows with its rows, can be filtered, and is called by its name."
+      de: "Die erste Zeile muss die Namen der Spalten haben. Eine Tabelle wächst mit ihren Zeilen, lässt sich filtern und wird mit ihrem Namen genannt."
+    words:
+      en: [format as table in excel, turn a list into a table, new table in a workbook]
+      de: [als Tabelle formatieren in Excel, aus einer Liste eine Tabelle machen, neue Tabelle in einer Mappe]
+    docs: https://learn.microsoft.com/en-us/graph/api/worksheet-post-tables
+    changes: true
+    undo: delete-table-keep-cells
+    repeat: key
+    right: *files_write
+    right_with: *book_right
+    input:
+      type: object
+      properties:
+        file: *book
+        range: *range
+        name: &new_table_name { type: string, title: "Its name, such as \"Costs_2027\": letters, digits, points and _. Without it, Excel gives one", maxLength: 255 }
+        style: &table_style { type: string, title: 'Its look: "light" 1 to 21, "medium" 1 to 28 or "dark" 1 to 11, such as "medium 2"', maxLength: 9 }
+        stripes: &table_stripes { type: boolean, title: Every other row in another shade }
+        library: *library
+      required: [file, range]
+    output:
+      type: object
+      properties:
+        table: { type: string, title: Name of the table }
+        sheet: { type: string, title: Name of the sheet }
+        range: { type: string, title: Its cells }
+        columns: { type: array, title: Its columns, items: { type: string } }
+      required: [table, sheet, range, columns]
+    bounds: *bound_book
+    code: make-table
+
+  change-table:
+    version: "1"
+    part: tables
+    added: 2026-12-30
+    title: { en: Change a table in Excel, de: Eine Tabelle in Excel ändern }
+    about:
+      en: "Its name, its look, and the row with the totals: a sum, an average or a count under each column. Excel changes the formulas that name it."
+      de: "Ihren Namen, ihr Aussehen und die Zeile mit den Ergebnissen: eine Summe, ein Durchschnitt oder eine Anzahl unter jeder Spalte. Excel ändert die Formeln, die sie nennen."
+    words:
+      en: [rename a table in excel, total row, sum under a column, colours of a table]
+      de: [Tabelle in Excel umbenennen, Ergebniszeile, Summe unter einer Spalte, Farben einer Tabelle]
+    docs: https://learn.microsoft.com/en-us/graph/api/table-update
+    changes: true
+    undo: put-table-back
+    repeat: key
+    right: *files_write
+    right_with: *book_right
+    input:
+      type: object
+      properties:
+        file: *book
+        table: *only_table
+        name: { type: string, title: 'Its new name: letters, digits, points and _', maxLength: 255 }
+        totals: { type: boolean, title: Whether it has a row with the totals }
+        sums:
+          type: array
+          title: What stands in the row with the totals
+          maxItems: 200
+          items: { type: object, properties: { column: *column_name, as: { type: string, title: What it shows, enum: [sum, average, count, largest, smallest] } }, required: [column, as] }
+        style: *table_style
+        stripes: *table_stripes
+        library: *library
+      required: [file]
+    output:
+      type: object
+      properties:
+        table: { type: string, title: Name of the table }
+        sheet: { type: string, title: Name of the sheet }
+        range: { type: string, title: Its cells }
+        before: &table_before
+          type: object
+          title: What it was before
+          properties:
+            name: { type: string, title: Name, maxLength: 255 }
+            totals: { type: boolean, title: Whether it had a row with the totals }
+            style: *table_style
+            stripes: *table_stripes
+            row:
+              type: array
+              title: What stood in the row with the totals
+              maxItems: 16384
+              items: { type: object, properties: { column: { type: string, title: Column, maxLength: 500 }, kind: { type: string, title: What it was, enum: [text, number, date, moment, time, percent, yesNo, error, formula] }, text: { type: string, title: What stood there } }, required: [column, kind, text] }
+          required: [name, totals]
+      required: [table, sheet, range, before]
+    bounds: *bound_book
+    code: change-table
+
+  put-table-back:
+    version: "1"
+    part: tables
+    added: 2026-12-30
+    title: { en: Give a table its old name and look, de: Einer Tabelle den alten Namen und das alte Aussehen geben }
+    about:
+      en: "Takes back a change of a table, with what this change has given as \"before\". What stands in its rows stays."
+      de: "Nimmt die Änderung einer Tabelle zurück, mit dem, was diese Änderung als „before“ ergeben hat. Was in ihren Zeilen steht, bleibt."
+    words:
+      en: [undo a change of a table, old name of a table, bring the total row back]
+      de: [Änderung einer Tabelle rückgängig machen, alter Name einer Tabelle, Ergebniszeile zurückholen]
+    docs: https://learn.microsoft.com/en-us/graph/api/table-update
+    changes: true
+    undo: null
+    repeat: key
+    right: *files_write
+    right_with: *book_right
+    input: { type: object, properties: { file: *book, table: *only_table, before: *table_before, library: *library }, required: [file, before] }
+    output: { type: object, properties: { table: { type: string, title: Name of the table }, sheet: { type: string, title: Name of the sheet } }, required: [table, sheet] }
+    bounds: *bound_book
+    code: put-table-back
+
+  delete-table-keep-cells:
+    version: "1"
+    part: tables
+    added: 2026-12-30
+    title: { en: Make plain cells of a table, de: Aus einer Tabelle wieder Zellen machen }
+    about:
+      en: "The table is gone, and everything that stands in it stays. Formulas that named it name its cells then."
+      de: "Die Tabelle ist weg, und alles, was darin steht, bleibt. Formeln, die sie genannt haben, nennen dann ihre Zellen."
+    words:
+      en: [convert a table to a range, remove a table but keep the data, no table any more]
+      de: [Tabelle in Bereich konvertieren, Tabelle entfernen und Daten behalten, keine Tabelle mehr]
+    docs: https://learn.microsoft.com/en-us/graph/api/table-converttorange
+    changes: true
+    undo: make-table
+    repeat: key
+    right: *files_write
+    right_with: *book_right
+    input: { type: object, properties: { file: *book, table: *only_table, library: *library }, required: [file] }
+    output: { type: object, properties: { name: { type: string, title: Name that the table had }, sheet: { type: string, title: Name of the sheet }, range: { type: string, title: Its cells }, style: *table_style }, required: [name, sheet, range] }
+    bounds: *bound_book
+    code: delete-table-keep-cells
 
   # ── Lists of SharePoint ───────────────────────────────────────────────────────────────
   find-lists:

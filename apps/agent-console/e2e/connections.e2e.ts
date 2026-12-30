@@ -450,17 +450,20 @@ test('a system with many actions shows them under headings, and the list can be 
   await fits(page)
 })
 
-test('Microsoft 365: every action and the start in full on a small phone, with an example, and nothing is cut in either language', async ({ page, context, bench }) => {
-  test.setTimeout(180_000)
+/** So many actions fit well into one test, and Microsoft 365 has far more. */
+const AT_ONCE = 30
+const OF_MICROSOFT = ((): Array<{ rest: string; title: { en: string; de: string } }> => {
   const { actions, starts } = SUMMARIES.find(({ id }) => id === 'microsoft-365')!
-  const all = [...actions.map(({ id, title }) => ({ rest: `action=${id}`, title })), ...starts.map(({ id, title }) => ({ rest: `start=${id}`, title }))]
-  expect(all.length).toBeGreaterThan(40)
-  await asAdministrator(bench, context, 'chandlery')
-  await page.setViewportSize({ width: 320, height: 700 })
-  for (const language of ['en', 'de'] as const) {
+  return [...actions.map(({ id, title }) => ({ rest: `action=${id}`, title })), ...starts.map(({ id, title }) => ({ rest: `start=${id}`, title }))]
+})()
+for (const language of ['en', 'de'] as const) for (let from = 0; from < OF_MICROSOFT.length; from += AT_ONCE) {
+  test(`Microsoft 365: every action and the start in full on a small phone, with an example, and nothing is cut (${language}, from ${from + 1})`, async ({ page, context, bench }) => {
+    test.setTimeout(120_000)
+    await asAdministrator(bench, context, 'chandlery')
+    await page.setViewportSize({ width: 320, height: 700 })
     await open(page, bench, 'chandlery', '/ready/microsoft-365')
     if (language === 'de') await german(page)
-    for (const { rest, title } of all) {
+    for (const { rest, title } of OF_MICROSOFT.slice(from, from + AT_ONCE)) {
       await main(page).locator(`a[href$="${rest}"]`).click()
       const chosen = main(page).getByRole('region', { name: title[language], exact: true })
       await expect(chosen.getByRole('heading', { name: title[language], exact: true })).toBeFocused()
@@ -469,8 +472,8 @@ test('Microsoft 365: every action and the start in full on a small phone, with a
       await fits(page)
       if (language === 'en') await expectAccessible(page)
     }
-  }
-})
+  })
+}
 
 test('Slack, Discord, Telegram and Calendly: what each one can do, that it is for good, and to whom it may write, in both languages', async ({ page, context, bench }) => {
   await asAdministrator(bench, context, 'chandlery')
