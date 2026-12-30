@@ -6,7 +6,7 @@
  *   (docs/agents/other-agents.md).
  * - The MCP servers, in `connections?list=mcp`, `connections/new-mcp`: add one, and `connections/<name>`: one of them (docs/agents/mcp.md).
  */
-import { loadSummaries } from '@nexgile/agent-connectors/late'
+import { loadSystems } from '@nexgile/agent-connectors/late'
 import type { ComponentProps } from 'react'
 import { connectionsPath } from '../connections/address.ts'
 import { withLateTexts } from '../i18n/index.ts'
@@ -24,8 +24,8 @@ const ADD = { path: 'connections/new', load: async () => (await withLateTexts(im
 const CATALOGUE = {
   path: 'connections/catalogue',
   load: async () => {
-    const [{ CataloguePage }, apps] = await Promise.all([import('../systems/pages/CataloguePage.tsx'), loadSummaries()])
-    return (props: Pick<ComponentProps<typeof CataloguePage>, 'area' | 'above'>) => <CataloguePage {...props} apps={apps} />
+    const [{ CataloguePage }, systems] = await Promise.all([import('../systems/pages/CataloguePage.tsx'), loadSystems()])
+    return (props: Pick<ComponentProps<typeof CataloguePage>, 'area' | 'above'>) => <CataloguePage {...props} systems={systems} />
   },
 }
 const SYSTEM = { path: 'connections/system', load: async () => (await import('../systems/pages/SystemPage.tsx')).SystemPage }

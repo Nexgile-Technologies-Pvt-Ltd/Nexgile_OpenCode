@@ -1,5 +1,5 @@
 /** All systems with which agents can work without anybody having to write something: found by their name, or by the task, "send a mail". */
-import type { AppSummary } from '@nexgile/agent-connectors/late'
+import { type AppSummary, loadSummaries, type SystemSummary } from '@nexgile/agent-connectors/late'
 import { type Group, GROUPS } from '@nexgile/agent-connectors/schema'
 import { Fragment, memo, type ReactNode, useDeferredValue, useEffect, useMemo, useRef, useState } from 'react'
 import { addPath, connectionsPath, onePath } from '../../connections/address.ts'
@@ -10,7 +10,7 @@ import { AreaClock } from '../../ui/AreaClock.tsx'
 import { Button } from '../../ui/Button.tsx'
 import { FIELD } from '../../ui/field.ts'
 import { Link } from '../../ui/Link.tsx'
-import { Page } from '../../ui/Page.tsx'
+import { Page, Waiting } from '../../ui/Page.tsx'
 import { Pill } from '../../ui/Pill.tsx'
 import { useFocusAfterDrawing } from '../../ui/use-focus.ts'
 import { useHeard } from '../../ui/Voice.tsx'
@@ -35,11 +35,40 @@ function askedIn(query: URLSearchParams): Asked {
   return { find: query.get('find') ?? '', group: GROUPS.find((one) => one === group) ?? null, system: query.get('system') }
 }
 
-/** `apps`: the systems of the catalogue, which are loaded beside the code of this page. `above`: the way to the other lists of this page. */
-export function CataloguePage({ apps, area, above }: { apps: readonly AppSummary[]; area: AreaOfMe; above?: ReactNode }) {
+/** All that every system can do, kept for the next time that somebody opens the page. */
+let whole: readonly AppSummary[] | null = null
+/** The list stands there at once, and what the systems can do comes after it: that is many times as much, and only the search and an open system need it. */
+function useApps(systems: readonly SystemSummary[]): { apps: readonly AppSummary[]; isWhole: boolean } {
+  const [known, setKnown] = useState(whole)
+  const [fault, setFault] = useState<{ error: unknown } | null>(null)
+  useEffect(() => {
+    if (known) return
+    let isGone = false
+    loadSummaries().then(
+      (all) => {
+        whole = all
+        if (!isGone) setKnown(all)
+      },
+      (error: unknown) => {
+        if (!isGone) setFault({ error })
+      },
+    )
+    return () => {
+      isGone = true
+    }
+  }, [known])
+  // the frame around the page says so, as for a page whose code does not come
+  if (fault) throw fault.error
+  const alone = useMemo(() => systems.map((one) => ({ ...one, actions: [], starts: [] })), [systems])
+  return { apps: known ?? alone, isWhole: known !== null }
+}
+
+/** `systems`: those of the catalogue, which are loaded beside the code of this page. `above`: the way to the other lists of this page. */
+export function CataloguePage({ systems, area, above }: { systems: readonly SystemSummary[]; area: AreaOfMe; above?: ReactNode }) {
   const { t, language } = useTexts()
   const { address } = useConsole()
   const place = usePlace()
+  const { apps, isWhole } = useApps(systems)
   const catalogue = useMemo(() => new Catalogue(apps), [apps])
   const known = useAnswer('connections.list', { params: { area: area.id } })
   const [asked, setAsked] = useState<Asked>(() => askedIn(address.query()))
@@ -61,7 +90,9 @@ export function CataloguePage({ apps, area, above }: { apps: readonly AppSummary
   const webAt = isWebShown ? placeOfWeb(cards, { name: t('connections.web'), isUsed: webs.length > 0, inUse: new Set(used.split(' ')), isSearch: text.trim() !== '' }) : cards.length
   const [found, all] = [cards.length + (isWebShown ? 1 : 0), catalogue.apps.length + (hasWeb ? 1 : 0)]
   const count = found === all ? t('connections.count', { count: all }) : t('connections.count.of', { found, all })
-  useHeard(() => (found === 0 ? t('connections.find.none') : count), { when: `${text.trim()} ${group}` })
+  // a search in the names alone would say that nothing is there
+  const isSearching = !isWhole && text.trim() !== ''
+  useHeard(() => (isSearching ? null : found === 0 ? t('connections.find.none') : count), { when: `${text.trim()} ${group}` })
 
   const focusOn = useFocusAfterDrawing()
   const panel = useRef<HTMLHeadingElement>(null)
@@ -91,9 +122,11 @@ export function CataloguePage({ apps, area, above }: { apps: readonly AppSummary
             </Button>
           ))}
         </div>
-        <p className="ms-auto pb-2 text-label text-secondary">{count}</p>
+        {!isSearching && <p className="ms-auto pb-2 text-label text-secondary">{count}</p>}
       </div>
-      {found === 0 ? (
+      {isSearching ? (
+        <Waiting />
+      ) : found === 0 ? (
         <div className="space-y-3 rounded-lg border border-subtle bg-paper px-4 py-4">
           <p className="font-medium">{t('connections.find.none')}</p>
           <p className="text-label text-secondary">{t('connections.find.none.more')}</p>
@@ -118,7 +151,8 @@ export function CataloguePage({ apps, area, above }: { apps: readonly AppSummary
           ))}
         </ul>
       )}
-      {chosen && <SystemPanel key={chosen.id} heading={panel} area={area} app={chosen} connections={bySystem.get(chosen.id) ?? NONE} known={known} timeZone={known.data?.timeZone} />}
+      {chosen && !isWhole && <Waiting />}
+      {chosen && isWhole && <SystemPanel key={chosen.id} heading={panel} area={area} app={chosen} connections={bySystem.get(chosen.id) ?? NONE} known={known} timeZone={known.data?.timeZone} />}
       {chosen && <AreaClock timeZone={known.data?.timeZone} />}
     </Page>
   )
