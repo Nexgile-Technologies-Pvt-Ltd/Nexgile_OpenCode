@@ -32,8 +32,12 @@ export function outputOf(action: ActionDescription, answer: Json, { settings = {
 const withDecimals = ({ properties }: ObjectData, entry: JsonObject): JsonObject =>
   Object.fromEntries(Object.entries(entry).map(([name, value]) => [name, typeof value === 'number' && (properties[name] as { sent_as?: string } | undefined)?.sent_as === 'number' ? String(value) : value]))
 
+/** Each description is read once: the reading of all of them takes seconds, and no test gets more than five. */
+const READ = new Map(appIds().map((id) => [id, readApp(id)]))
+const appOf = (id: string) => READ.get(id)!
+
 describe.each(appIds())('%s', (id) => {
-  const app = readApp(id)
+  const app = appOf(id)
   const examples = readExamples(id)
   const actions = Object.entries(app.actions)
 
@@ -144,7 +148,7 @@ describe.each(appIds())('%s', (id) => {
 })
 
 test('the files that the programs read are those of today', () => {
-  const apps = appIds().map((id) => readApp(id))
+  const apps = appIds().map(appOf)
   for (const [name, text] of modulesOf(apps)) expect(readFileSync(join(import.meta.dir, '..', 'catalogue', 'files', name), 'utf8') === text ? name : `${name} is old: run "bun run catalogue" in packages/agent-connectors`).toBe(name)
   expect(readFileSync(join(APPS, 'app.schema.json'), 'utf8')).toBe(schemaFile())
   expect(versionProblems(JSON.parse(readFileSync(join(APPS, 'versions.json'), 'utf8')) as Record<string, string>, Object.assign({}, ...apps.map(versionsOf)) as Record<string, string>)).toEqual([])
@@ -161,7 +165,7 @@ test('the guide of a system has the table of its rights, and it is of today', ()
 })
 
 test('the page about ready connections counts the systems, their actions and their starts, and it is of today', () => {
-  const apps = appIds().map((id) => readApp(id))
+  const apps = appIds().map(appOf)
   const list = listOfSystems(apps)
   expect(readFileSync(list.path, 'utf8') === list.text ? 'of today' : 'old: run "bun run catalogue" in packages/agent-connectors').toBe('of today')
   // counted once more in another way: from the names of all versions that a release may use

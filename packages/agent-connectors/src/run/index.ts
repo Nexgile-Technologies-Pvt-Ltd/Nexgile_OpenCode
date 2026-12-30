@@ -88,6 +88,8 @@ export interface AskHow {
    * many. `mayRepeat` beside it for what leaves nothing behind.
    */
   prepares?: true
+  /** For a system that says "yes" to a request with many parts and refuses each part inside: whether this answer has changed anything at all. */
+  hasDone?(answer: Json | undefined): boolean
 }
 
 export interface AskedAnswer {

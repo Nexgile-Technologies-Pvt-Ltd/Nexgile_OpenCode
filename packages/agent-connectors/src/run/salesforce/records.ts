@@ -17,7 +17,7 @@ import type { AppFunction, FunctionParts, Prepare, PrepareParts } from '../index
 
 export interface Kind {
   /** Our name for the number of such a record in an input. */
-  one: 'case' | 'contact' | 'company' | 'lead' | 'opportunity' | 'record'
+  one: 'case' | 'contact' | 'company' | 'lead' | 'opportunity' | 'record' | 'campaign' | 'task' | 'event'
   /** As Salesforce calls it. Null: the input says it. */
   object: string | null
   /** Our names, and those of the fields. */
@@ -28,6 +28,8 @@ export interface Kind {
   linked: Readonly<Record<string, { by: string; path: string; object?: string }>>
   /** Where the words of a question are looked for. */
   words: string
+  /** Its amounts have a currency, which only a company with more than one writes at the record. */
+  hasMoney?: true
 }
 export const TIMES = { madeAt: 'CreatedDate', changedAt: 'LastModifiedDate' }
 export const OWNER = { ownerName: { by: 'OwnerId', path: 'Owner.Name' } }
@@ -61,6 +63,15 @@ export const KINDS: readonly Kind[] = [
   // any kind, also one that the company has made. Which fields it has says the package
   { one: 'record', object: null, words: 'Name', fixed: [], fields: { name: 'Name', ...TIMES }, linked: {} },
 ]
+/** The kinds whose actions are functions, because Salesforce gives a part of what they say somewhere else. */
+export const CAMPAIGN: Kind = {
+  one: 'campaign', object: 'Campaign', words: 'Name', hasMoney: true, fixed: ['leads', 'converted', 'contacts', 'answers', 'opportunities', 'won', 'amount', 'amountWon', 'madeAt', 'changedAt'],
+  fields: {
+    name: 'Name', status: 'Status', type: 'Type', isActive: 'IsActive', startsOn: 'StartDate', endsOn: 'EndDate', budget: 'BudgetedCost', cost: 'ActualCost', expected: 'ExpectedRevenue', about: 'Description', partOf: 'ParentId', owner: 'OwnerId',
+    leads: 'NumberOfLeads', converted: 'NumberOfConvertedLeads', contacts: 'NumberOfContacts', answers: 'NumberOfResponses', opportunities: 'NumberOfOpportunities', won: 'NumberOfWonOpportunities', amount: 'AmountAllOpportunities', amountWon: 'AmountWonOpportunities', ...TIMES,
+  },
+  linked: { partOfName: { by: 'ParentId', path: 'Parent.Name' }, ...OWNER },
+}
 export const CASE = KINDS[0]!
 export const ANY = KINDS.at(-1)!
 
@@ -130,6 +141,9 @@ export function includes(name: string, value: string, choices: RecordField['choi
   return `${name} INCLUDES (${quoted(value)})`
 }
 
+/** "Available only for organizations with the multicurrency feature enabled." */
+export const CURRENCY = 'CurrencyIsoCode'
+
 export const objectOf = (kind: Kind, input: JsonObject): string => {
   const object = kind.object ?? input.object
   if (typeof object !== 'string' || !NAME.test(object)) throw new BadInput('"object" has to be the name of a kind of record in Salesforce, such as "Case" or "Machine__c".')
@@ -149,7 +163,7 @@ export async function columnsOf(kind: Kind, parts: PrepareParts, there: RecordKi
     else away.push(name)
   }
   if (away.length > 0) parts.note(`${away.map((name) => `"${name}"`).join(', ')} ${away.length === 1 ? 'is' : 'are'} missing: the account of the connection may not see ${away.length === 1 ? 'it' : 'them'} in Salesforce. This does not mean that ${away.length === 1 ? 'it is' : 'they are'} empty.`)
-  return [...new Set(['Id', ...usual.map(([, field]) => field).filter((field) => seen.has(field)), ...linked, ...parts.own.filter((name) => seen.has(name))])]
+  return [...new Set(['Id', ...(kind.hasMoney && seen.has(CURRENCY) ? [CURRENCY] : []), ...usual.map(([, field]) => field).filter((field) => seen.has(field)), ...linked, ...parts.own.filter((name) => seen.has(name))])]
 }
 export async function isSeen({ fields }: PrepareParts, object: string, field: string): Promise<boolean> {
   try {
@@ -272,9 +286,13 @@ export async function written(kind: Kind, parts: PrepareParts, isNew: boolean): 
   const { more } = input
   const own = typeof more === 'object' && more !== null && !Array.isArray(more) ? more : {}
   const usual = Object.fromEntries(Object.entries(kind.fields).flatMap(([name, field]): Array<[string, Json]> => (input[name] === undefined || kind.fixed.includes(name) ? [] : [[field, input[name]]])))
-  const twice = Object.keys(own).find((name) => Object.hasOwn(usual, name))
+  const twice = Object.keys(own).find((name) => Object.hasOwn(usual, name) || (name === CURRENCY && kind.hasMoney && input.currency !== undefined))
   if (twice !== undefined) throw new BadInput(`"${twice}" stands in the input twice.`)
   const object = objectOf(kind, input)
+  if (kind.hasMoney && isText(input.currency)) {
+    if ((await fields(object)).fields.some(({ name }) => name === CURRENCY)) usual[CURRENCY] = input.currency
+    else if ((await moneyOfCompany(parts)) !== input.currency) throw new BadInput(`This company has one currency in Salesforce, and it is not "${input.currency.slice(0, 3)}". Leave "currency" out.`)
+  }
   if (isText(usual.RecordTypeId)) usual.RecordTypeId = await formNamed(parts, object, usual.RecordTypeId)
   const there = await fields(object, Object.keys(own))
   // an account that may write nothing at all: Salesforce says it, with the right that is missing
@@ -332,3 +350,21 @@ export async function moneyOfCompany({ ask }: Pick<PrepareParts, 'ask'>): Promis
   const { features } = (status === 404 ? {} : value) as { features?: { multiCurrency?: boolean; defaultCurrencyIsoCode?: string | null } }
   return features?.multiCurrency === false && isText(features.defaultCurrencyIsoCode) ? features.defaultCurrencyIsoCode : null
 }
+
+/** Records with their currency, also where the company has only one and says it nowhere. */
+export async function withMoney(parts: PrepareParts, kind: Kind, rows: JsonObject[]): Promise<JsonObject[]> {
+  const isThere = (row: JsonObject): boolean => Object.entries(row).some(([name, value]) => typeof value === 'number' && !name.startsWith('NumberOf'))
+  if (!kind.hasMoney || !rows.some((row) => !isText(row[CURRENCY]) && isThere(row))) return rows
+  const currency = await moneyOfCompany(parts)
+  return rows.map((row) => (isText(row[CURRENCY]) || currency === null ? row : { ...row, [CURRENCY]: currency }))
+}
+/** `find-…` of a kind with amounts: so many as are wanted, and one more. */
+export const found = (kind: Kind): AppFunction => async (parts) => {
+  const { question: asks } = (await question(kind)(parts)) as { question: string }
+  return { found: await withMoney(parts, kind, await rowsOf(parts, `${asks} LIMIT ${parts.limit + 1}`)) }
+}
+export const readWithMoney = (kind: Kind): AppFunction => async (parts) => (await withMoney(parts, kind, [(await read(kind)(parts)) as JsonObject]))[0]!
+
+/** Numbers of one kind in a condition. */
+export const among = (field: string, ids: readonly string[]): string => `${field} IN (${ids.map(quoted).join(', ')})`
+export const isSameId = (a: Json | undefined, b: Json | undefined): boolean => typeof a === 'string' && typeof b === 'string' && a.slice(0, 15) === b.slice(0, 15)

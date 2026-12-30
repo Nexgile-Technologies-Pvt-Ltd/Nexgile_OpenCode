@@ -82,6 +82,7 @@ fields_of:
 # the headings under which the pages list the actions
 parts:
   reports: { en: Reports, de: Berichte }
+  campaigns: { en: Campaigns, de: Kampagnen }
   offers: { en: "Offers and leads", de: "Angebote und Leads" }
   cases: { en: Cases, de: Vorgänge }
   people: { en: "Contacts and companies", de: "Kontakte und Firmen" }
@@ -1793,6 +1794,385 @@ actions:
             required: [tile, columns, groupedBy, total, groups, rows, isCut]
       required: [dashboard, name, tiles]
     code: read-dashboard
+
+  find-campaigns:
+    version: "1"
+    part: campaigns
+    added: 2026-12-30
+    title: { en: "Find campaigns", de: "Kampagnen finden" }
+    about:
+      en: "With the numbers that Salesforce counts itself: people, answers, deals and what they bring in. Only what the account of the connection may see is found."
+      de: "Mit den Zahlen, die Salesforce selbst zählt: Personen, Antworten, Verkaufschancen und ihr Betrag. Gefunden wird nur, was das Konto der Verbindung sehen darf."
+    words:
+      en: [search campaigns, running campaigns, trade fairs, webinars, marketing campaigns, what did a campaign bring in]
+      de: [Kampagnen suchen, laufende Kampagnen, Messen, Webinare, Marketingkampagnen, was hat eine Kampagne gebracht]
+    docs: https://developer.salesforce.com/docs/platform/object-reference/references/standard-objects/object-campaign.html
+    changes: false
+    right: api
+    input:
+      type: object
+      properties:
+        words: { type: string, title: Words in the name, maxLength: 200 }
+        name: { type: string, title: "Name", maxLength: 80 }
+        status: { type: string, title: "Status, such as Planned or In Progress", maxLength: 255 }
+        type: { type: string, title: "Type, such as Conference or Email", maxLength: 255 }
+        isActive: { type: boolean, title: "It is active" }
+        partOf: { type: string, title: "Number of the campaign that it is a part of", maxLength: 18 }
+        owner: { type: string, title: "Number of the person who has it", maxLength: 18 }
+        conditions: *conditions
+        changedSince: { type: string, title: Changed since, format: date-time }
+        madeSince: { type: string, title: Made since, format: date-time }
+        sortBy: { type: string, title: "Sort by this field. Without it, by the time when it was made", maxLength: 80 }
+        descending: { type: boolean, title: "The largest or newest first. Without it, yes" }
+    output:
+      type: array
+      items:
+        type: object
+        properties: &campaign_fields
+          campaign: { type: string, title: Number of the campaign }
+          name: { type: string, title: "Name", nullable: true }
+          status: { type: string, title: "Status", nullable: true }
+          type: { type: string, title: "Type", nullable: true }
+          isActive: { type: boolean, title: "It is active" }
+          startsOn: { type: string, title: "First day", format: date, nullable: true }
+          endsOn: { type: string, title: "Last day", format: date, nullable: true }
+          currency: { type: string, title: "Currency of its amounts", nullable: true }
+          budget: { type: string, title: "What it may cost", format: decimal, sent_as: number, nullable: true }
+          cost: { type: string, title: "What it has cost", format: decimal, sent_as: number, nullable: true }
+          expected: { type: string, title: "What it is expected to bring in", format: decimal, sent_as: number, nullable: true }
+          contacts: { type: integer, title: "Contacts in it", nullable: true }
+          leads: { type: integer, title: "Leads in it", nullable: true }
+          converted: { type: integer, title: "Leads of it that have become customers", nullable: true }
+          answers: { type: integer, title: "People who have answered", nullable: true }
+          opportunities: { type: integer, title: "Deals that came of it", nullable: true }
+          won: { type: integer, title: "Deals of it that are won", nullable: true }
+          amount: { type: string, title: "Amount of all its deals", format: decimal, sent_as: number, nullable: true }
+          amountWon: { type: string, title: "Amount of its deals that are won", format: decimal, sent_as: number, nullable: true }
+          about: { type: string, title: "What else there is to know", nullable: true }
+          partOf: { type: string, title: "Number of the campaign that it is a part of", nullable: true }
+          partOfName: { type: string, title: "Name of the campaign that it is a part of", nullable: true }
+          owner: { type: string, title: "Number of the person who has it", nullable: true }
+          ownerName: { type: string, title: "Name of the person who has it", nullable: true }
+          link: { type: string, title: Its page }
+          madeAt: { type: string, title: Made at, format: date-time }
+          changedAt: { type: string, title: Changed at, format: date-time }
+          more: { type: object, title: Fields of your own, properties: {} }
+        required: &campaign_there [campaign, link, madeAt, changedAt]
+    own_fields: &campaign_own { of: { kind: Campaign }, output: more, texts: { between: ";" } }
+    code: find-campaigns
+    answer:
+      list: found
+      fields: &from_campaign
+        campaign: Id
+        name: Name
+        status: Status
+        type: Type
+        isActive: IsActive
+        startsOn: StartDate
+        endsOn: EndDate
+        currency: CurrencyIsoCode
+        budget: BudgetedCost
+        cost: ActualCost
+        expected: ExpectedRevenue
+        contacts: NumberOfContacts
+        leads: NumberOfLeads
+        converted: NumberOfConvertedLeads
+        answers: NumberOfResponses
+        opportunities: NumberOfOpportunities
+        won: NumberOfWonOpportunities
+        amount: AmountAllOpportunities
+        amountWon: AmountWonOpportunities
+        about: Description
+        partOf: ParentId
+        partOfName: { linked: Parent.Name }
+        owner: OwnerId
+        ownerName: { linked: Owner.Name }
+        link: { text: "https://${settings.site}.lightning.force.com/lightning/r/Campaign/{Id}/view" }
+        madeAt: { time: CreatedDate }
+        changedAt: { time: LastModifiedDate }
+
+  read-campaign:
+    version: "1"
+    part: campaigns
+    added: 2026-12-30
+    title: { en: "Read a campaign", de: "Eine Kampagne lesen" }
+    about:
+      en: "With its numbers and with the states that a person can have in it, such as \"Sent\" and \"Responded\". Each campaign has states of its own."
+      de: "Mit ihren Zahlen und mit den Zuständen, die eine Person darin haben kann, etwa „Sent“ und „Responded“. Jede Kampagne hat ihre eigenen."
+    words:
+      en: [look up a campaign, result of a campaign, how many have answered, states of a campaign, budget of a campaign]
+      de: [Kampagne nachsehen, Ergebnis einer Kampagne, wie viele haben geantwortet, Zustände einer Kampagne, Budget einer Kampagne]
+    docs: https://developer.salesforce.com/docs/platform/object-reference/references/standard-objects/object-campaignmemberstatus.html
+    changes: false
+    right: api
+    input: { type: object, properties: { campaign: { type: string, title: Number of the campaign, maxLength: 18 } }, required: [campaign] }
+    output:
+      type: object
+      properties:
+        <<: *campaign_fields
+        states:
+          type: array
+          title: "States that a person can have in it"
+          items: { type: object, properties: { state: { type: string, title: Name of the state }, isAnswer: { type: boolean, title: "Whoever has it has answered" }, isUsual: { type: boolean, title: "It is taken when nobody names one" } }, required: [state, isAnswer, isUsual] }
+      required: [campaign, link, madeAt, changedAt, states]
+    record: "Campaign/{campaign}"
+    own_fields: *campaign_own
+    code: read-campaign
+    answer:
+      version: { http_date: LastModifiedDate }
+      fields:
+        <<: *from_campaign
+        states: states
+
+  make-campaign:
+    version: "1"
+    part: campaigns
+    added: 2026-12-30
+    title: { en: "Make a campaign", de: "Eine Kampagne anlegen" }
+    about:
+      en: "The user of the connection needs the box \"Marketing User\" and the right to create campaigns. An administrator of Salesforce sets both."
+      de: "Der Benutzer der Verbindung braucht das Häkchen „Marketing User“ und das Recht, Kampagnen anzulegen. Beides setzt eine Administratorin oder ein Administrator von Salesforce."
+    words:
+      en: [new campaign, plan a trade fair, plan a webinar, set up a mailing]
+      de: [neue Kampagne, Messe planen, Webinar planen, Aussendung anlegen]
+    docs: https://developer.salesforce.com/docs/platform/user-interface/guide/ui-api-features-records-idempotent.html
+    changes: true
+    undo: delete-campaign
+    repeat: key
+    right: api
+    input:
+      type: object
+      properties:
+        name: { type: string, title: "Name", minLength: 1, maxLength: 80 }
+        status: { type: string, title: "Status, such as Planned or In Progress", maxLength: 255 }
+        type: { type: string, title: "Type, such as Conference or Email", maxLength: 255 }
+        isActive: { type: boolean, title: "It is active. People see only active ones when they choose a campaign" }
+        startsOn: { type: string, title: "First day", format: date }
+        endsOn: { type: string, title: "Last day", format: date }
+        currency: { type: string, title: "Currency of its amounts, such as EUR. Without it, that of the user", minLength: 3, maxLength: 3 }
+        budget: { type: string, title: "What it may cost", format: decimal, sent_as: number }
+        cost: { type: string, title: "What it has cost", format: decimal, sent_as: number }
+        expected: { type: string, title: "What it is expected to bring in", format: decimal, sent_as: number }
+        about: { type: string, title: "What else there is to know", maxLength: 32000 }
+        partOf: { type: string, title: "Number of the campaign that it is a part of", maxLength: 18 }
+        owner: { type: string, title: "Number of the person who has it. Without it, the account", maxLength: 18 }
+        more: { type: object, title: Fields of your own, properties: {} }
+      required: [name]
+    output: { type: object, properties: { campaign: { type: string, title: Number of the campaign }, link: { type: string, title: Its page } }, required: [campaign, link] }
+    prepare: make-campaign
+    own_fields: { of: { kind: Campaign }, input: more, is_new: true, filled: &campaign_filled { name: Name, status: Status, type: Type, isActive: IsActive, startsOn: StartDate, endsOn: EndDate, currency: CurrencyIsoCode, budget: BudgetedCost, cost: ActualCost, expected: ExpectedRevenue, about: Description, partOf: ParentId, owner: OwnerId } }
+    request: { method: POST, path: /ui-api/records, headers: { Idempotency-Key: "${run.uuid4}" }, body: { apiName: Campaign, fields: "${made.fields}" } }
+    answer: { fields: { campaign: id, link: { text: "https://${settings.site}.lightning.force.com/lightning/r/Campaign/{id}/view" } } }
+
+  change-campaign:
+    version: "1"
+    part: campaigns
+    added: 2026-12-30
+    title: { en: "Change a campaign", de: "Eine Kampagne ändern" }
+    about:
+      en: "Only what you name changes. Salesforce does not keep what stood there before, so read the campaign first when you may need it again."
+      de: "Es ändert sich nur, was Sie nennen. Was vorher dastand, behält Salesforce nicht: Lesen Sie die Kampagne vorher, wenn Sie es noch brauchen könnten."
+    words:
+      en: [close a campaign, start a campaign, move a campaign, write down the costs of a campaign]
+      de: [Kampagne abschließen, Kampagne starten, Kampagne verschieben, Kosten einer Kampagne eintragen]
+    docs: https://developer.salesforce.com/docs/platform/api-rest/guide/resources-sobject-retrieve-patch.html
+    changes: true
+    undo: null
+    repeat: look
+    right: api
+    input:
+      type: object
+      properties:
+        campaign: { type: string, title: Number of the campaign, maxLength: 18 }
+        name: { type: string, title: "Name", minLength: 1, maxLength: 80 }
+        status: { type: string, title: "Status, such as Planned or In Progress", maxLength: 255, nullable: true }
+        type: { type: string, title: "Type, such as Conference or Email", maxLength: 255, nullable: true }
+        isActive: { type: boolean, title: "It is active. People see only active ones when they choose a campaign" }
+        startsOn: { type: string, title: "First day", format: date, nullable: true }
+        endsOn: { type: string, title: "Last day", format: date, nullable: true }
+        currency: { type: string, title: "Currency of its amounts, such as EUR", minLength: 3, maxLength: 3 }
+        budget: { type: string, title: "What it may cost", format: decimal, sent_as: number, nullable: true }
+        cost: { type: string, title: "What it has cost", format: decimal, sent_as: number, nullable: true }
+        expected: { type: string, title: "What it is expected to bring in", format: decimal, sent_as: number, nullable: true }
+        about: { type: string, title: "What else there is to know", maxLength: 32000, nullable: true }
+        partOf: { type: string, title: "Number of the campaign that it is a part of", maxLength: 18, nullable: true }
+        owner: { type: string, title: "Number of the person who has it", maxLength: 18 }
+        more: { type: object, title: Fields of your own, properties: {} }
+      required: [campaign]
+    output: { type: object, properties: { campaign: { type: string, title: Number of the campaign } } }
+    record: "Campaign/{campaign}"
+    prepare: change-campaign
+    own_fields: { of: { kind: Campaign }, input: more, filled: *campaign_filled }
+    request: { method: PATCH, path: "/sobjects/Campaign/{campaign}", headers: { If-Unmodified-Since: "${run.version}" }, body: "${made.fields}" }
+    look: { code: changed-campaign, answer: { list: found, fields: { campaign: Id } } }
+
+  delete-campaign:
+    version: "1"
+    part: campaigns
+    added: 2026-12-30
+    title: { en: "Delete a campaign", de: "Eine Kampagne löschen" }
+    about:
+      en: "It lies in the recycle bin of Salesforce for 15 days. Who was in it goes with it. The people themselves and the deals stay."
+      de: "Sie liegt 15 Tage im Papierkorb von Salesforce. Wer darin war, geht mit. Die Personen selbst und die Verkaufschancen bleiben."
+    words:
+      en: [remove a campaign, take back a campaign]
+      de: [Kampagne entfernen, Kampagne zurücknehmen]
+    docs: https://developer.salesforce.com/docs/platform/api-rest/guide/dome-delete-record.html
+    changes: true
+    undo: null
+    repeat: look
+    asks_first: [{ because: deletes }]
+    right: api
+    input: { type: object, properties: { campaign: { type: string, title: Number of the campaign, maxLength: 18 } }, required: [campaign] }
+    output: { type: object, properties: {} }
+    record: "Campaign/{campaign}"
+    request: { method: DELETE, path: "/sobjects/Campaign/{campaign}" }
+    look: { code: deleted-campaign, answer: { list: found } }
+
+  list-people-in-campaign:
+    version: "1"
+    part: campaigns
+    added: 2026-12-30
+    title: { en: "List the people in a campaign", de: "Die Personen in einer Kampagne auflisten" }
+    about:
+      en: "Contacts and leads, those who came first at the top, each with their state, and whether they want no mail."
+      de: "Kontakte und Leads, die ersten oben, jeweils mit ihrem Zustand und ob sie keine E-Mails wollen."
+    words:
+      en: [members of a campaign, who has answered, who was invited, participants, attendees]
+      de: [Mitglieder einer Kampagne, wer hat geantwortet, wer wurde eingeladen, Teilnehmende, Gäste]
+    docs: https://developer.salesforce.com/docs/platform/object-reference/references/standard-objects/object-campaignmember.html
+    changes: false
+    right: api
+    input:
+      type: object
+      properties:
+        campaign: { type: string, title: Number of the campaign, maxLength: 18 }
+        words: { type: string, title: Words in the name, maxLength: 200 }
+        state: { type: string, title: "State in the campaign, such as Sent", maxLength: 255 }
+        hasAnswered: { type: boolean, title: "They have answered" }
+        wantsNoMail: { type: boolean, title: "They want no mail" }
+      required: [campaign]
+    output:
+      type: array
+      items:
+        type: object
+        properties:
+          person: { type: string, title: Number of the contact or lead, nullable: true }
+          kind: { type: string, title: "What they are", enum: [contact, lead] }
+          name: { type: string, title: "Name", nullable: true }
+          mail: { type: string, title: "Mail address", nullable: true }
+          companyName: { type: string, title: "Name of the company", nullable: true }
+          state: { type: string, title: "State in the campaign", nullable: true }
+          hasAnswered: { type: boolean, title: "They have answered" }
+          answeredOn: { type: string, title: "Day of the first answer", format: date, nullable: true }
+          wantsNoMail: { type: boolean, title: "They want no mail" }
+          addedAt: { type: string, title: "In the campaign since", format: date-time }
+        required: [person, kind]
+    code: people-in-campaign
+    answer: { list: found, fields: { person: Person, kind: Kind, name: Name, mail: Email, companyName: CompanyOrAccount, state: Status, hasAnswered: HasResponded, answeredOn: FirstRespondedDate, wantsNoMail: HasOptedOutOfEmail, addedAt: { time: CreatedDate } } }
+
+  add-to-campaign:
+    version: "1"
+    part: campaigns
+    added: 2026-12-30
+    title: { en: "Put people into a campaign", de: "Personen in eine Kampagne aufnehmen" }
+    about:
+      en: "Up to 200 contacts and leads at once. Nobody comes in twice: whoever was there keeps their state. The answer names each one that was refused, and why."
+      de: "Bis zu 200 Kontakte und Leads auf einmal. Niemand kommt zweimal hinein: Wer schon da war, behält den Zustand. Die Antwort nennt alle, die abgelehnt wurden, mit dem Grund."
+    words:
+      en: [add leads to a campaign, add contacts to a campaign, invite to a trade fair, invite to a webinar, campaign members]
+      de: [Leads in eine Kampagne, Kontakte in eine Kampagne, zur Messe einladen, zum Webinar einladen, Kampagnenmitglieder]
+    docs: https://developer.salesforce.com/docs/platform/object-reference/references/standard-objects/object-campaignmember.html
+    changes: true
+    undo: take-out-of-campaign
+    repeat: key
+    right: api
+    input:
+      type: object
+      properties:
+        campaign: { type: string, title: Number of the campaign, maxLength: 18 }
+        people: { type: array, title: "Numbers of the contacts and leads", minItems: 1, maxItems: 200, items: { type: string, maxLength: 18 } }
+        state: { type: string, title: "State that they get, one of the campaign. Without it, the usual one", maxLength: 255 }
+      required: [campaign, people]
+    output:
+      type: object
+      properties:
+        campaign: { type: string, title: Number of the campaign }
+        people: { type: array, title: "Those who came in with this", items: { type: string } }
+        wereThere: { type: array, title: "Those who were in it before", items: { type: string } }
+        refused: &people_refused
+          type: array
+          title: "Those that Salesforce refused"
+          items: { type: object, properties: { person: { type: string, title: Number of the contact or lead }, name: { type: string, title: Name, nullable: true }, why: { type: string, title: Why } }, required: [person, name, why] }
+      required: [campaign, people, wereThere, refused]
+    code: add-to-campaign
+
+  change-state-in-campaign:
+    version: "1"
+    part: campaigns
+    added: 2026-12-30
+    title: { en: "Change the state of people in a campaign", de: "Den Zustand von Personen in einer Kampagne ändern" }
+    about:
+      en: "Up to 200 at once. The answer says which state each one had, because Salesforce does not keep it. People had different ones, so it is not taken back in one step."
+      de: "Bis zu 200 auf einmal. Die Antwort nennt den früheren Zustand, denn Salesforce behält ihn nicht. Er war nicht bei allen gleich, darum geht es nicht in einem Schritt zurück."
+    words:
+      en: [has answered, has come, mark as sent, mark as registered, campaign member status]
+      de: [hat geantwortet, war da, als gesendet markieren, als angemeldet markieren, Status eines Kampagnenmitglieds]
+    docs: https://developer.salesforce.com/docs/platform/object-reference/references/standard-objects/object-campaignmember.html
+    changes: true
+    undo: null
+    repeat: key
+    right: api
+    input:
+      type: object
+      properties:
+        campaign: { type: string, title: Number of the campaign, maxLength: 18 }
+        people: { type: array, title: "Numbers of the contacts and leads", minItems: 1, maxItems: 200, items: { type: string, maxLength: 18 } }
+        state: { type: string, title: "New state, one of the campaign", minLength: 1, maxLength: 255 }
+      required: [campaign, people, state]
+    output:
+      type: object
+      properties:
+        campaign: { type: string, title: Number of the campaign }
+        state: { type: string, title: New state }
+        changed: &state_before { type: array, title: "Those whose state has changed", items: { type: object, properties: { person: { type: string, title: Number of the contact or lead }, before: { type: string, title: State before, nullable: true } }, required: [person, before] } }
+        hadIt: { type: array, title: "Those who had this state already", items: { type: string } }
+        refused: *people_refused
+      required: [campaign, state, changed, hadIt, refused]
+    code: change-state-in-campaign
+
+  take-out-of-campaign:
+    version: "1"
+    part: campaigns
+    added: 2026-12-30
+    title: { en: "Take people out of a campaign", de: "Personen aus einer Kampagne nehmen" }
+    about:
+      en: "Up to 200 at once. The people themselves stay. Their state in the campaign and the day of their answer are gone, also when they come in again."
+      de: "Bis zu 200 auf einmal. Die Personen selbst bleiben. Ihr Zustand in der Kampagne und der Tag ihrer Antwort sind weg, auch wenn sie wieder hineinkommen."
+    words:
+      en: [remove from a campaign, take off the list, does not want to be invited]
+      de: [aus der Kampagne entfernen, von der Liste nehmen, will nicht eingeladen werden]
+    docs: https://developer.salesforce.com/docs/platform/object-reference/references/standard-objects/object-campaignmember.html
+    changes: true
+    undo: null
+    repeat: key
+    asks_first: [{ because: deletes }]
+    right: api
+    input:
+      type: object
+      properties:
+        campaign: { type: string, title: Number of the campaign, maxLength: 18 }
+        people: { type: array, title: "Numbers of the contacts and leads", maxItems: 200, items: { type: string, maxLength: 18 } }
+      required: [campaign, people]
+    output:
+      type: object
+      properties:
+        campaign: { type: string, title: Number of the campaign }
+        takenOut: { type: array, title: "Those who were taken out, with the state that they had", items: { type: object, properties: { person: { type: string, title: Number of the contact or lead }, before: { type: string, title: State before, nullable: true } }, required: [person, before] } }
+        wereNot: { type: array, title: "Those who were not in it", items: { type: string } }
+        refused: *people_refused
+      required: [campaign, takenOut, wereNot, refused]
+    code: take-out-of-campaign
 
 starts:
   case-made:

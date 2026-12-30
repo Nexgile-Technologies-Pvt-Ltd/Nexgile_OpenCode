@@ -21,6 +21,8 @@ export interface SalesforceWorld {
   read(action: string, input?: JsonObject, more?: Partial<ToolCall>): Promise<any>
   write(action: string, input: JsonObject, more?: Partial<ToolCall>): Promise<ToolOutcome>
   done(action: string, input: JsonObject, more?: Partial<ToolCall>): Promise<any>
+  /** The same call as often as somebody tries it, each time with what the tries before have written down. */
+  tries(action: string, input: JsonObject, more?: Partial<ToolCall>): () => Promise<ToolOutcome>
   /** What a person would see before they say yes. */
   shown(action: string, input: JsonObject): Promise<any>
   /** So many calls have gone out since the last time that somebody asked. */
@@ -48,6 +50,11 @@ export function salesforceWorld(): SalesforceWorld {
     read: async (action, input, more) => outputOf(await world.ask(action, input, more)),
     write: (action, input, more) => world.connector.write(world.call(action, input, more)),
     done: async (action, input, more) => outputOf(await world.write(action, input, more)),
+    tries: (action, input, more) => {
+      const wants = world.call(action, input, more)
+      let known: JsonObject | null = null
+      return () => world.connector.write({ ...wants, memory: { known, write: async (value) => { known = value } } })
+    },
     shown: async (action, input) => outputOf((await world.connector.shows!(world.call(action, input))) as ToolOutcome),
     calls: () => {
       const all: number = world.state().calls_today

@@ -14,7 +14,7 @@ import { NO_FILES } from './no-files.ts'
 const VALUES: Readonly<Record<string, string>> = { salesforce: '500000000000001AAA', dynamics: '00000000-0000-4000-8000-000000000001', hubspot: '1' }
 /** What says which record it is, what stands beside a field, and what is no field of the record but a link to another one. */
 const NO_FIELDS: Readonly<Record<string, readonly string[]>> = {
-  salesforce: ['object', 'case', 'contact', 'company', 'lead', 'opportunity', 'record', 'allowDouble', 'byRules'],
+  salesforce: ['object', 'case', 'contact', 'company', 'lead', 'opportunity', 'campaign', 'record', 'allowDouble', 'byRules'],
   dynamics: ['object', 'case', 'contact', 'company', 'opportunity', 'record', 'allowDouble', 'ownerKind'],
   hubspot: ['contact', 'company', 'deal', 'ticket'],
 }
