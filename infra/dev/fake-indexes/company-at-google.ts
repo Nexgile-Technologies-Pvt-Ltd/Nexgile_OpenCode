@@ -1,5 +1,6 @@
-/** What a company has in Vertex AI Search already, for development and for the browser tests: a website, documents with pages, a table, and documents of which each person sees their own. */
+/** What a company has at Google already, for development and for the browser tests: a website, documents with pages, a table, and documents of which each person sees their own. */
 import { PROJECT } from './google.ts'
+import type { RagFake } from './rag-engine.ts'
 import type { VertexFake } from './vertex-ai-search.ts'
 
 export interface OwnPart {
@@ -34,4 +35,12 @@ export async function bringCompany(fake: VertexFake, parts: readonly OwnPart[], 
     for (const [at, text] of own.entries()) fake.bring(names.personal, { id: `own-${n + 1}-${at + 1}`, title: `Notes ${at + 1}.docx`, uri: `https://drive.example.test/${n + 1}/${at + 1}`, pages: [text], readers: [email] })
   }
   return names
+}
+
+/** The same company in the RAG Engine: its handbook, which says who may see a file, and a folder of a drive, of which nobody has said anything. Gives the numbers of the two. */
+export function bringCorpora(fake: RagFake, parts: readonly OwnPart[], { after = '', field = 'roles' }: { after?: string; field?: string } = {}): { handbook: string; drive: string } {
+  const [handbook, drive] = [fake.corpus({ displayName: `Handbook${after}` }), fake.corpus({ displayName: `Drive of the help desk${after}` })]
+  for (const [n, { title, text, roles }] of parts.entries()) fake.bring(handbook, { title: `${title}.pdf`, uri: `gs://handbook/${n + 1}.pdf`, pages: [text], data: { [field]: [...roles], number: n + 1 } })
+  for (const [n, { title, text }] of parts.filter(({ roles }) => roles.length === 1).entries()) fake.bring(drive, { title, uri: `https://drive.google.com/file/d/made-up-${n + 1}`, pages: [text] })
+  return { handbook, drive }
 }

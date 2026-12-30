@@ -6,8 +6,8 @@
 import type { JsonObject } from '../contracts/index.ts'
 import { likelyFields, likelyRights, matched, type MatchedField } from './matching.ts'
 import { type AboutReaders, addressFor, type OutsideIndex, type OutsideSearch, type OutsideSearchParts, type RightsIn, titleOf, valuesFor, whoIsAsked } from './outside.ts'
-import { type Can, type FieldKind, IndexAway, type IndexFields, type IndexHit, type IndexLook, type IndexNote, type IndexOf, type IndexPlace, stillFits } from './stores/index.ts'
-import { valuesOf } from '@nexgile/agent-spec/documents'
+import { type Can, type FieldKind, fieldNamed, type Filter, IndexAway, type IndexFields, type IndexHit, type IndexLook, type IndexNote, type IndexOf, type IndexPlace, readBy, stillFits } from './stores/index.ts'
+import { searchWords, tellingWords, valuesOf } from '@nexgile/agent-spec/documents'
 import type { NoVector } from './question.ts'
 import type { VectorModel } from './vectors.ts'
 
@@ -85,9 +85,11 @@ export async function tryIndex(parts: TryParts, areaId: string, index: Omit<Outs
   const said = { parts: look.parts, documents: look.documents ?? null, of: look.of ?? null, isPersonal: look.isPersonal ?? false, notes: [...(look.notes ?? [])], fields: look.fields.map(({ name, kind, size }) => ({ name, kind, size: size ?? null })), read: samples.length }
   const readers = fields.rights === undefined || rights === null ? null : await strangers(parts.readers, areaId, rights, everybody, samples, fields.rights)
   const may = fields.rights === undefined || rights === null ? null : { field: fields.rights, values: await valuesFor(parts.readers, areaId, { in: rights, everybody }, reader) }
-  const examples = examplesOf(samples.filter(({ values }) => stillFits(values, { rights: may, conditions: [], look })), fields.title)
   const texts = fields.text === undefined ? [] : samples.flatMap(({ id, values }) => (textIn(values, fields.text!) === '' ? [] : [{ id, text: textIn(values, fields.text!) }]))
   const can = await index.run(around, (store) => Promise.resolve(store.can(place)))
+  const examples = examplesOf(await seenBy(may, samples, { look, title: fields.title }, (words, filter) => (can.question || can.words !== null
+    ? index.run(around, (store, line, signal) => (can.question ? store.byQuestion!(line, place, { question: words, most: READ, filter, signal }) : store.byWords(line, place, { words: tellingWords(searchWords(words)), most: READ, filter, signal })))
+    : Promise.resolve([]))), fields.title)
   const hasOwnOrder = can.question === true
   if (fields.text === undefined || !matched(fields, look, samples, null).every(({ isUsable }) => isUsable)) {
     return { ...said, examples, matched: matched(fields, look, samples, null), rights, readers, can: { words: null, meaning: false, question: hasOwnOrder }, model: null, questions: { asked: 0, found: 0, ms: null } }
@@ -109,6 +111,14 @@ function allOf(index: string, look: IndexLook, fields: IndexFields | null): Inde
   const shown = look.fields.filter(({ kind, shows }) => shows && kind !== 'vector')
   const text = fields?.text ?? shown.find(({ kind }) => kind === 'text')?.name ?? shown[0]?.name ?? 'text'
   return { index, look, fields: { ...fields, text }, also: shown.slice(0, 100).map(({ name }) => name) }
+}
+
+/** Those of the parts that this person may see. A store that does not give back who may see one is asked for some of theirs. */
+async function seenBy(may: { field: string; values: string[] } | null, samples: readonly IndexHit[], { look, title }: { look: IndexLook; title: string | undefined }, find: (words: string, filter: Filter) => Promise<IndexHit[]>): Promise<readonly IndexHit[]> {
+  const field = may && fieldNamed(look, may.field)
+  if (!field || field.shows) return samples.filter(({ values }) => stillFits(values, { rights: may, conditions: [], look }))
+  const [words] = title === undefined ? [] : samples.map(({ values }) => textIn(values, title)).filter((one) => one !== '')
+  return words === undefined || may.values.length === 0 || !field.filters ? [] : find(words, readBy(field.name, may.values, look))
 }
 
 const textIn = (values: IndexHit['values'], field: string): string => (valuesOf(values[field]) ?? []).join('\n').trim()

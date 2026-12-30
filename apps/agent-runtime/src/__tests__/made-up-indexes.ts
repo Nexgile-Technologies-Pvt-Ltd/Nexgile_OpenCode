@@ -1,6 +1,6 @@
 /** For the browser tests of KBS-7 (#2000): a made-up Qdrant of the company, and in it an index for each test, filled as its owner did it long before the Runtime came. */
-import { bringCompany } from '../../../../infra/dev/fake-indexes/company-at-google.ts'
-import { PROJECT, startQdrant, startVertexAiSearch } from '../../../../infra/dev/fake-indexes/index.ts'
+import { bringCompany, bringCorpora } from '../../../../infra/dev/fake-indexes/company-at-google.ts'
+import { PROJECT, startQdrant, startRagEngine, startVertexAiSearch } from '../../../../infra/dev/fake-indexes/index.ts'
 
 /** Each test about an index has an area of its own where it needs one. The buttons are pressed in the first. */
 export const INDEX_AREAS = ['herbarium', 'arboretum', 'rosarium', 'fernery']
@@ -36,6 +36,7 @@ export interface GivenIndex {
 export class MadeUpIndexes {
   private started: ReturnType<typeof startQdrant> | null = null
   private atGoogle: ReturnType<typeof startVertexAiSearch> | null = null
+  private corpora: ReturnType<typeof startRagEngine> | null = null
   private count = 0
 
   /** `embed`: the model that made the vectors. */
@@ -75,6 +76,12 @@ export class MadeUpIndexes {
     }
     return { url: fake.url, project: PROJECT, region: 'eu', keyFile: fake.keyFile(), stores }
   }
+  /** What the company has in the RAG Engine, with what somebody types to connect it. */
+  async corpus({ groups = ['staff'] }: { groups?: string[] } = {}) {
+    const fake = await (this.corpora ??= startRagEngine())
+    const stores = bringCorpora(fake, TEXTS.map(([title, text], n) => ({ title, text, roles: n === 1 ? ['nobody-here', 'legal'] : groups })), { after: ` ${++this.count}`, field: 'groups' })
+    return { url: fake.url, project: PROJECT, region: 'europe-west3', keyFile: fake.keyFile(), stores }
+  }
   /** The data stores that the Runtime has made there for itself, and how many of their rows came with a text. */
   async oursAtGoogle(): Promise<Array<{ name: string; rows: number; texts: number }>> {
     const fake = await this.atGoogle
@@ -108,5 +115,6 @@ export class MadeUpIndexes {
   async close(): Promise<void> {
     await (await this.started)?.close()
     await (await this.atGoogle)?.close()
+    await (await this.corpora)?.close()
   }
 }

@@ -2,7 +2,7 @@
 import { afterAll, afterEach, describe, expect, test } from 'bun:test'
 import { createServer } from 'node:http'
 import type { AddressInfo } from 'node:net'
-import { type IndexFake, PROJECT, startAzure, startLucene, startMilvus, startMongo, startNeptune, startPinecone, startQdrant, startVertexAiSearch, startWeaviate } from '../../../../../../infra/dev/fake-indexes/index.ts'
+import { type IndexFake, PROJECT, startAzure, startLucene, startMilvus, startMongo, startNeptune, startPinecone, startQdrant, startRagEngine, startVertexAiSearch, startWeaviate } from '../../../../../../infra/dev/fake-indexes/index.ts'
 import { type IndexPlace, StoreProblem } from '../../../search/stores/index.ts'
 import { type Around, CompanyIndexLines, type CompanyIndexSettings, IndexAway, type StoreName } from '../index.ts'
 import { handbook, question } from './handbook.ts'
@@ -16,11 +16,11 @@ const caught = (work: Promise<unknown>): Promise<unknown> => work.then(() => 'it
 const linesTo = (settings: Partial<CompanyIndexSettings>, secret: () => string | null, more: Partial<ConstructorParameters<typeof CompanyIndexLines>[0]> = {}): CompanyIndexLines =>
   new CompanyIndexLines({ connectionOf: () => Promise.resolve({ settings: { base: 'handbook', use: 'read', ...settings } as CompanyIndexSettings, secret: secret() }), ...more })
 const look = async (lines: CompanyIndexLines, store: StoreName, { index, fields }: Pick<IndexPlace, 'index' | 'fields'>): Promise<IndexPlace> => ({ index, fields, also: [], look: await lines.with(store, around(), (one, line, signal) => one.look(line, index, signal)) })
-const near = (lines: CompanyIndexLines, store: StoreName, place: IndexPlace, more: Partial<Around> = {}) => lines.with(store, around(more), (one, line, signal) => one.byMeaning(line, place, { vector: question(SIZE), most: 3, filter: null, signal }))
+const near = (lines: CompanyIndexLines, store: StoreName, place: IndexPlace, more: Partial<Around> = {}) => lines.with(store, around(more), (one, line, signal) => (place.fields.vector === undefined ? one.byQuestion!(line, place, { question: WORD, most: 3, filter: null, signal }) : one.byMeaning(line, place, { vector: question(SIZE), most: 3, filter: null, signal })))
 
 const KEY = 'made-up-key-for-faults'
 type Fake = Pick<IndexFake, 'url' | 'order' | 'settle' | 'close'>
-const HTTP: Array<{ store: StoreName; start(): Promise<Fake & { /** Takes this from now on. */ signIn?: IndexFake['signIn']; /** For a sign-in with more than one word. */ given?: { secret: string; headers: Owner['headers'] } }>; settings: Partial<CompanyIndexSettings>; secret: string; headers: Owner['headers'] }> = [
+const HTTP: Array<{ store: StoreName; start(): Promise<Fake & { /** Takes this from now on. */ signIn?: IndexFake['signIn']; /** For a sign-in with more than one word. */ given?: { secret: string; headers: Owner['headers'] }; /** Where not a request but the service itself puts it there. */ fill?(): Pick<IndexPlace, 'index' | 'fields'> }>; settings: Partial<CompanyIndexSettings>; secret: string; headers: Owner['headers'] }> = [
   { store: 'azure-ai-search', start: () => startAzure({ key: KEY }), settings: { sign_in: 'key' }, secret: KEY, headers: { 'api-key': KEY } },
   { store: 'qdrant', start: () => startQdrant({ key: KEY }), settings: { sign_in: 'key' }, secret: KEY, headers: { 'api-key': KEY } },
   { store: 'opensearch', start: () => startLucene('opensearch', { authorization: `Basic ${btoa(`reader:${KEY}`)}` }), settings: { sign_in: 'password', user: 'reader' }, secret: KEY, headers: { authorization: `Basic ${btoa(`reader:${KEY}`)}` } },
@@ -36,6 +36,18 @@ const HTTP: Array<{ store: StoreName; start(): Promise<Fake & { /** Takes this f
     },
   },
   {
+    store: 'rag-engine', settings: { sign_in: 'key', project: PROJECT, region: 'europe-west3' }, secret: '', headers: {},
+    async start() {
+      const fake = await startRagEngine()
+      const fill = () => {
+        const index = fake.corpus({ displayName: 'faults' })
+        for (const { title, address, text } of parts) fake.bring(index, { title, uri: address, pages: [text] })
+        return { index, fields: { text: '(text)', title: '(title)' } }
+      }
+      return { ...fake, given: { secret: fake.keyFile(), headers: {} }, fill }
+    },
+  },
+  {
     store: 'neptune-analytics', start: () => startNeptune('neptune-analytics'), settings: { sign_in: { aws: { service: 'neptune-graph', region: 'eu-central-1' } } },
     secret: JSON.stringify({ access_key_id: 'MADEUPACCESSKEYID001', secret_access_key: KEY }), headers: {},
   },
@@ -47,7 +59,7 @@ for (const { store, start, settings, ...usual } of HTTP) {
     const { secret, headers } = fake.given ?? usual
     let given = secret
     const lines = linesTo({ store, url: fake.url, ...settings }, () => given)
-    const place = await look(lines, store, await OWNERS[store]!({ url: fake.url, headers }, { name: 'faults', parts, size: SIZE, element: 'float32' }))
+    const place = await look(lines, store, fake.fill?.() ?? await OWNERS[store]!({ url: fake.url, headers }, { name: 'faults', parts, size: SIZE, element: 'float32' }))
     afterEach(() => fake.settle())
     afterAll(() => fake.close())
     const isClean = (error: unknown): IndexAway => {

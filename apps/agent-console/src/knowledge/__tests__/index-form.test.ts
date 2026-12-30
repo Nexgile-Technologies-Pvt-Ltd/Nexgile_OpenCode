@@ -275,7 +275,7 @@ describe('a store at Google', () => {
     expect(rightsText(en, { ...FOUND, isPersonal: true }).text).toBe('Rights by person: in the store')
     expect(rightsText(en, FOUND).text).toBe('Rights by person: on our side')
     expect(rightsText(en, { ...FOUND, matched: [] })).toEqual({ tone: 'bad', text: 'Rights by person: none' })
-    for (const code of ['own_order', 'only_snippets', 'not_one_piece']) for (const texts of [en, de]) expect([code, noteText(texts, code)]).toEqual([code, expect.not.stringMatching(/bases\./)])
+    for (const code of ['own_order', 'only_snippets', 'not_one_piece', 'own_model', 'no_fields']) for (const texts of [en, de]) expect([code, noteText(texts, code)]).toEqual([code, expect.not.stringMatching(/bases\./)])
     // the Runtime is newer, and says it itself
     for (const code of ['something_new', 'constructor']) expect(noteText(en, code)).toBeNull()
   })
@@ -288,8 +288,8 @@ describe('a store at Google', () => {
 describe('the cards of the stores', () => {
   const some = (count: number, first: Store['store'][] = []): Store[] => [...Array.from({ length: count }, (_, at) => ({ ...QDRANT, title: `Store ${at + 1}` })), ...first.map((store) => ({ ...QDRANT, store }))]
   test('show the first ones, and the others behind one card', () => {
-    const { first, more } = firstStores(some(11, ['vertex-ai-search']))
-    expect([first.length, more.length, first[0]!.store]).toEqual([6, 6, 'vertex-ai-search'])
+    const { first, more } = firstStores(some(10, ['rag-engine', 'vertex-ai-search']))
+    expect([first.length, more.length, ...first.slice(0, 2).map(({ store }) => store)]).toEqual([6, 6, 'vertex-ai-search', 'rag-engine'])
     expect([...first, ...more].map(({ title }) => title)).toHaveLength(12)
   })
   test('show all of them when only one would be left', () => {

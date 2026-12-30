@@ -41,10 +41,14 @@ export interface AtGoogle {
   keyFile: string
   stores: { website: string; files: string; table: string; personal: string }
 }
+/** What `bench.tell('corpora')` answers: the numbers of its corpora in the RAG Engine. */
+export interface Corpora extends Omit<AtGoogle, 'stores'> {
+  stores: { handbook: string; drive: string }
+}
 export const KEY_FILE = 'Key file of the service account, never shown again'
 
 /** The made-up Google is on this machine alone, so it is reached at an address of its own and without encryption. */
-export async function typeProject(page: Page, { project, region, url, keyFile }: AtGoogle): Promise<void> {
+export async function typeProject(page: Page, { project, region, url, keyFile }: Omit<AtGoogle, 'stores'>): Promise<void> {
   await fieldOf(page, 'Project').fill(project)
   await fieldOf(page, 'Region').selectOption(region)
   await main(page).locator('[data-field="way"] select').selectOption('key')

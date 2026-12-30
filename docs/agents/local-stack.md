@@ -24,7 +24,7 @@ With `--telemetry` the Runtime also sends its traces, numbers and log to a Grafa
 | Made-up warehouses, with `--features=connections` | http://127.0.0.1:4160/_dev | `infra/dev/fake-warehouses.ts`: a Snowflake, a Databricks, a BigQuery and a Redshift on the five ports after it, and a DynamoDB on 4171, each with the same small shop. The page says what to type into the form of a database ([databases.md](databases.md)). With `--features=connections,settings` an administrator of `finance` connects them |
 | Made-up website, with `--features=knowledge` | http://127.0.0.1:4166 | `infra/dev/fake-website.ts`: a help site with guides, circles, odd addresses and a part behind a sign-in, which a knowledge base reads ([websites as a source](knowledge-bases.md#websites-as-a-source)). http://127.0.0.1:4166/_dev lists what to change on it, or how to switch it off |
 | Made-up document systems, with `--features=knowledge` | http://127.0.0.1:4172/_dev | `infra/dev/fake-document-company.ts`: a SharePoint, a Google Drive, a Confluence and a Notion with the documents of an IT service, which a knowledge base reads ([document-systems.md](document-systems.md)). The area `finance` has a connection to each, and the test people have an account there ([below](#the-made-up-document-systems)) |
-| Made-up indexes, with `--features=knowledge,outside_index` | http://127.0.0.1:4167/_dev | `infra/dev/fake-indexes.ts`: a Qdrant, an Azure AI Search, an OpenSearch and a Vertex AI Search on the four ports after it, each with the handbook of a help desk that a company has cut into parts already. The page says what to type into **Where the index of a knowledge base lies** ([company-index.md](company-index.md#connect-one-on-a-page)). With `--features=knowledge,outside_index,settings` an administrator of `finance` connects them |
+| Made-up indexes, with `--features=knowledge,outside_index` | http://127.0.0.1:4180/_dev | `infra/dev/fake-indexes.ts`: a Qdrant, an Azure AI Search, an OpenSearch, a Vertex AI Search and a RAG Engine on the five ports after it, each with the handbook of a help desk that a company has cut into parts already. The page says what to type into **Where the index of a knowledge base lies** ([company-index.md](company-index.md#connect-one-on-a-page)). With `--features=knowledge,outside_index,settings` an administrator of `finance` connects them |
 | Console | http://127.0.0.1:5182 | `apps/agent-console` in Vite's development mode: sign in here ([console.md](console.md)). It passes `/api`, `/sign-in` and `/sign-out` on to the Runtime |
 | Sealed boxes | http://127.0.0.1:4155 | With `--boxes` only: `apps/agent-runtime/src/main.ts boxes serve`, which has Docker make a box for each program. An administrator of the area allows code on the page **Sealed box** |
 | PostgreSQL | 127.0.0.1:5443 | A cluster of its own in `infra/.data/agents-pg`, with the Runtime's database `agent_runtime` and the made-up database `stockly` ([below](#stockly-a-made-up-database)) |
@@ -481,15 +481,15 @@ const reader = stocklyUrl('postgres://postgres@127.0.0.1:5433/my_stockly', 'read
 | 4158 | `NEXGILE_DEV_MADE_UP_WEB_PORT` |
 | 4160 | `NEXGILE_DEV_WAREHOUSES_PORT` |
 | 4166 | `NEXGILE_DEV_WEBSITE_PORT` |
-| 4167 | `NEXGILE_DEV_INDEXES_PORT` |
 | 4172 | `NEXGILE_DEV_DOCUMENT_COMPANY_PORT` |
+| 4180 | `NEXGILE_DEV_INDEXES_PORT` |
 | 5182 | `NEXGILE_DEV_AGENT_CONSOLE_PORT` |
 | 5443 | `NEXGILE_DEV_AGENTS_PG_PORT` |
 
 The shell comes first, then `infra/.env.local`, then the port of the table. When a port is taken, the command says which one and prints the settings for a second clone, ready to copy:
 
 ```sh
-NEXGILE_DEV_AGENT_RUNTIME_PORT=4250 NEXGILE_DEV_BUSINESS_PORT=4251 NEXGILE_DEV_BUSINESS_TLS_PORT=4257 NEXGILE_DEV_AGENTS_LLM_PORT=4252 NEXGILE_DEV_AGENTS_SIGN_IN_PORT=4253 NEXGILE_DEV_APPS_PORT=4254 NEXGILE_DEV_AGENTS_BOXES_PORT=4255 NEXGILE_DEV_AGENTS_MCP_PORT=4256 NEXGILE_DEV_MADE_UP_WEB_PORT=4258 NEXGILE_DEV_WAREHOUSES_PORT=4260 NEXGILE_DEV_WEBSITE_PORT=4266 NEXGILE_DEV_INDEXES_PORT=4267 NEXGILE_DEV_DOCUMENT_COMPANY_PORT=4272 NEXGILE_DEV_AGENT_CONSOLE_PORT=5282 NEXGILE_DEV_AGENTS_PG_PORT=5543 bun run agents:dev --detach
+NEXGILE_DEV_AGENT_RUNTIME_PORT=4250 NEXGILE_DEV_BUSINESS_PORT=4251 NEXGILE_DEV_BUSINESS_TLS_PORT=4257 NEXGILE_DEV_AGENTS_LLM_PORT=4252 NEXGILE_DEV_AGENTS_SIGN_IN_PORT=4253 NEXGILE_DEV_APPS_PORT=4254 NEXGILE_DEV_AGENTS_BOXES_PORT=4255 NEXGILE_DEV_AGENTS_MCP_PORT=4256 NEXGILE_DEV_MADE_UP_WEB_PORT=4258 NEXGILE_DEV_WAREHOUSES_PORT=4260 NEXGILE_DEV_WEBSITE_PORT=4266 NEXGILE_DEV_DOCUMENT_COMPANY_PORT=4272 NEXGILE_DEV_INDEXES_PORT=4280 NEXGILE_DEV_AGENT_CONSOLE_PORT=5282 NEXGILE_DEV_AGENTS_PG_PORT=5543 bun run agents:dev --detach
 ```
 
 `stop` and `status` know the ports of the start that they belong to: they need the variables only for a new start. Each clone stops only what it started itself.

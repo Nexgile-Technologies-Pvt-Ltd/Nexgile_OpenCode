@@ -119,6 +119,16 @@ describe('the whole look', () => {
     expect((await world(open).tried()).examples).toEqual([{ title: 'Twice', place: null }, { title: 'Once', place: null }])
     expect((await world({ ...open, fields: { text: 'content' } }).tried()).examples).toEqual([])
   })
+  test('of a store that does not give back who may see a part, the titles come from a search for this person', async () => {
+    const people = (groups: string[]): About['parts_'] => ({ readers: { groups: () => Promise.resolve(groups), email: () => Promise.resolve(null), known: () => Promise.resolve(0) } })
+    const usual = HELP.map(({ id }) => id)
+    for (const about of [{ hidden: ['groups'], order: usual }, { hidden: ['groups'] }] as About[]) {
+      const titles = async (groups: string[]) => (await world({ ...about, parts_: people(groups) }).tried({ rights: 'groups', reader: ['person:ann'] })).examples.map(({ title }) => title)
+      expect(await titles(['desk'])).toEqual(['Page refund-staff', 'Page outage'])
+      expect(await titles(['staff'])).not.toContain('Page refund-staff')
+      expect(await titles([])).toEqual([])
+    }
+  })
   test('a store with an order of its own is tried with whole questions, and says what works otherwise there', async () => {
     const found = await world({ ...OPEN, order: HELP.map(({ id }) => id), fields: { text: 'content', title: 'title' }, says: { documents: 5, of: 'files', notes: [{ code: 'own_order', text: 'It has an order of its own.' }] } }).tried()
     expect(why(found)).toBeNull()

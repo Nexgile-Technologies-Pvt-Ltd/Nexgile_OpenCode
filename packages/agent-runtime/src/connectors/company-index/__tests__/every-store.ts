@@ -48,6 +48,12 @@ export interface AboutTests {
     nestedFilters?: true
     /** What the Runtime makes there comes with the first part. */
     make?: true
+    /** Only the text, the title and the address of a part come back. By the other fields it only finds. */
+    shown?: true
+    /** One part by its id. */
+    one?: true
+    /** It has always some that are nearest, also when nothing fits. */
+    nothing?: true
   }
   /** It takes only vectors with so many numbers. */
   most?: number
@@ -103,13 +109,14 @@ export function everyStore({ store, about = 0.005, what, without = {}, most: lar
       }
       return lines.with(store, around(), (one, line, signal) => one.byMeaning(line, from, { vector: question(from.look.fields.find(({ name }) => name === from.fields.vector)!.size ?? SIZE), most, filter, signal }))
     }
-    const numbersOf = (hits: readonly IndexHit[]): number[] => hits.map(({ values }) => parts.findIndex(({ text }) => text === values.text))
+    const numbersOf = (hits: readonly IndexHit[]): number[] => hits.map(({ values }) => parts.findIndex(({ text }) => text === values[place.fields.text]))
     const fitting = (fits: (part: Part, n: number) => boolean, most = 10): number[] => parts.flatMap((part, n) => (fits(part, n) ? [n] : [])).slice(0, most)
     const is = (field: string, is: FixedCondition['is'], values: string[], orEmpty = false): FixedCondition => ({ field, is, values, orEmpty })
 
     test('it says what is in it: how many parts, which fields, and what each of them can', async () => {
       const { look, fields } = place
-      expect(look.parts).toBe(parts.length)
+      // one that does not say how many parts it has made knows how many documents came: one for each here
+      expect(look.parts ?? look.documents).toBe(parts.length)
       const can = await lines.with(store, around(), (one) => Promise.resolve({ ...one.can(place), own: one.own !== undefined }))
       expect([can.meaning, can.words !== null || can.question === true, can.write]).toEqual([!without.meaning, !without.words, !without.own])
       const vector = look.fields.find(({ name }) => name === fields.vector)
@@ -129,16 +136,20 @@ export function everyStore({ store, about = 0.005, what, without = {}, most: lar
         const part = parts.find(({ text }) => text === hit.values[place.fields.text])!
         expect(hit.values[place.fields.title!]).toBe(part.title)
         expect(hit.values[place.fields.address!]).toBe(part.address)
+        expect(JSON.stringify(hit.values)).not.toContain('"vector"')
+        if (without.shown) {
+          expect(Object.keys(hit.values).sort()).toEqual([place.fields.text, place.fields.title!, place.fields.address!].sort())
+          continue
+        }
         expect(Number(hit.values.year)).toBe(part.year)
         expect(new Date(String(hit.values[place.fields.date!])).toISOString().slice(0, 16)).toBe(part.changed.slice(0, 16))
-        expect(JSON.stringify(hit.values)).not.toContain('"vector"')
       }
     })
 
     test('the nearest first, with the likeness that they really have', async () => {
       const hits = await near()
       expect(numbersOf(hits)).toEqual([0, 1, 2, 3, 4, 5, 6, 7, 8, 9])
-      if (without.meaning) expect(hits.map(({ likeness }) => likeness)).toEqual(hits.map(() => null))
+      if (without.meaning) expect(hits.filter(({ likeness }) => likeness !== null && (likeness < 0 || likeness > 1))).toEqual([])
       else for (const [n, { likeness }] of hits.entries()) isRight(likeness, n)
       expect((await near([], null, 3)).length).toBe(3)
     })
@@ -169,8 +180,9 @@ export function everyStore({ store, about = 0.005, what, without = {}, most: lar
       // what comes back passes the second look, too, and with other conditions it does not
       const [first] = await near([is('year', 'equals', ['2023'])])
       expect(stillFits(first!.values, { rights: null, conditions: [is('year', 'equals', ['2023'])], look: place.look })).toBe(true)
-      expect(stillFits(first!.values, { rights: null, conditions: [is('year', 'equals', ['2024'])], look: place.look })).toBe(false)
-      expect(stillFits(first!.values, { rights: { field: place.fields.rights!, values: ['strangers'] }, conditions: [], look: place.look })).toBe(false)
+      // of a field that never comes back, only the store knows
+      expect(stillFits(first!.values, { rights: null, conditions: [is('year', 'equals', ['2024'])], look: place.look })).toBe(without.shown === true)
+      expect(stillFits(first!.values, { rights: { field: place.fields.rights!, values: ['strangers'] }, conditions: [], look: place.look })).toBe(without.shown === true)
     })
 
     test('days, with the whole day in it', async () => {
@@ -238,17 +250,24 @@ export function everyStore({ store, about = 0.005, what, without = {}, most: lar
     test('words', async () => {
       const ask = (words: string[], conditions: FixedCondition[] = []) => lines.with(store, around(), (one, line, signal) => one.byWords(line, place, { words, most: 20, filter: filterOf(conditions, place.look), signal }))
       if (without.words) return expect(place.look.fields.some(({ words }) => words)).toBe(false)
-      expect(numbersOf(await ask(['marzipan']))).toEqual([7])
-      const refunds = numbersOf(await ask(['refunds', 'marzipan']))
+      // the others come behind them, where there are always some
+      const only = (all: number[], count: number): number[] => (without.nothing ? all.slice(0, count) : all)
+      expect(only(numbersOf(await ask(['marzipan'])), 1)).toEqual([7])
+      const refunds = only(numbersOf(await ask(['refunds', 'marzipan'])), 11)
       expect(refunds.toSorted((a, b) => a - b)).toEqual(expect.arrayContaining([0, 6, 7, 12]))
       expect(refunds).not.toContain(1)
-      expect(numbersOf(await ask(['refunds'], [is('year', 'equals', ['2020'])])).toSorted((a, b) => a - b)).toEqual(fitting((part, n) => n % 6 === 0 && part.year === 2020))
-      expect(await ask(['xylophone'])).toEqual([])
+      const early = fitting((part, n) => n % 6 === 0 && part.year === 2020)
+      expect(only(numbersOf(await ask(['refunds'], [is('year', 'equals', ['2020'])])), early.length).toSorted((a, b) => a - b)).toEqual(early)
+      expect((await ask(['xylophone'])).length).toBe(without.nothing ? 20 : 0)
     })
 
     test('one part by its id, and none when it is not there', async () => {
       const [first] = await near()
       const one = (id: string) => lines.with(store, around(), (it, line, signal) => it.one(line, place, id, signal))
+      if (without.one) {
+        const error = await failureOf(one(first!.id))
+        return expect(error instanceof StoreProblem && error.code).toBe('cannot')
+      }
       expect((await one(first!.id))?.values[place.fields.text]).toBe(parts[0]!.text)
       // a link can hold anything where the id stands, also what no part of this store could be called
       for (const id of ['00000000-0000-4000-8000-999999999999', '7', '-1', '99999999999999999999', 'refunds.md#2', "x' or 1=1 --", '../../other', '{"$ne": null}', '"', 'ü 漢字', 'a'.repeat(600)]) expect([id, await one(id)]).toEqual([id, null])

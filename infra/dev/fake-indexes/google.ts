@@ -26,6 +26,7 @@ export interface AskedGoogle {
   method: string
   /** `v1`, `v1beta` or `v1alpha`. */
   version: string
+  isUpload: boolean
   /** The rest of the way, cut at each stroke and read. */
   steps: string[]
   /** What stands behind the last ":", such as `search`. */
@@ -171,7 +172,9 @@ export async function startGoogle({ port = 0, answer, kindOf = () => null, now =
       if (signed) return signed
       const who = tokens.get((call.headers.authorization ?? '').replace(/^Bearer /, ''))
       if (!who || who.endsAt < now() || gone.has(who.account)) return saysNo(401, 'Request had invalid authentication credentials. Expected OAuth 2 access token, login cookie or other valid authentication credential.', 'ACCESS_TOKEN_EXPIRED')
-      const [version = '', ...rest] = call.path.split('/').slice(1).map(decodeURIComponent)
+      // a file is sent to the same way with one more word before it
+      const [, isUpload, version = '', way = ''] = /^\/(upload\/)?([^/]*)\/?(.*)$/.exec(call.path)!
+      const rest = way.split('/').map(decodeURIComponent)
       const [last = '', verb = null] = (rest.at(-1) ?? '').split(/:(?=[a-zA-Z]+$)/) as [string, string?]
       let body: unknown = null
       if (/^application\/json/.test(call.headers['content-type'] ?? '') && call.text !== '') {
@@ -181,7 +184,7 @@ export async function startGoogle({ port = 0, answer, kindOf = () => null, now =
           return saysNo(400, 'Invalid JSON payload received.')
         }
       }
-      const asked: AskedGoogle = { method: call.method, version, steps: [...rest.slice(0, -1), last], verb, query: call.query, body, call, who }
+      const asked: AskedGoogle = { method: call.method, version, isUpload: isUpload !== undefined, steps: [...rest.slice(0, -1), last], verb, query: call.query, body, call, who }
       try {
         const [projects, project] = asked.steps
         if (projects !== 'projects' || project !== PROJECT || who.role === 'none') throw new GoogleNo(403, `Permission denied on resource project ${project} (or it may not exist).`, 'IAM_PERMISSION_DENIED')

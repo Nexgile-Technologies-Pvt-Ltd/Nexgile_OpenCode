@@ -14,7 +14,7 @@
  *   web               infra/dev/fake-web.ts on 4158, with --features=web: made-up searches, and a few sites that are reached through it as a proxy
  *   website           infra/dev/fake-website.ts on 4166, with --features=knowledge: a made-up help site that a knowledge base can read, with a part behind a sign-in
  *   documents         infra/dev/fake-document-company.ts on 4172, with --features=knowledge: a made-up SharePoint, Google Drive, Confluence and Notion that a knowledge base can read, each reached under its real name through it as a proxy
- *   indexes           infra/dev/fake-indexes.ts on 4167 to 4171, with --features=knowledge,outside_index: a made-up Qdrant, Azure AI Search, OpenSearch and Vertex AI Search, with the index that a company has already
+ *   indexes           infra/dev/fake-indexes.ts on 4180 to 4185, with --features=knowledge,outside_index: a made-up Qdrant, Azure AI Search, OpenSearch, Vertex AI Search and RAG Engine, with the index that a company has already
  *   the console       apps/agent-console on 5182
  *   sealed boxes      with --boxes only, on 4155: the service that runs programs in boxes. It alone needs Docker
  *
@@ -134,14 +134,14 @@ export const AGENTS_PORTS = {
   web: 'NEXGILE_DEV_MADE_UP_WEB_PORT',
   warehouses: 'NEXGILE_DEV_WAREHOUSES_PORT',
   website: 'NEXGILE_DEV_WEBSITE_PORT',
-  indexes: 'NEXGILE_DEV_INDEXES_PORT',
   documents: 'NEXGILE_DEV_DOCUMENT_COMPANY_PORT',
+  indexes: 'NEXGILE_DEV_INDEXES_PORT',
   console: 'NEXGILE_DEV_AGENT_CONSOLE_PORT',
   postgres: 'NEXGILE_DEV_AGENTS_PG_PORT',
 } as const
 export type PortName = keyof typeof AGENTS_PORTS
 /** The made-up warehouses and indexes have one port each, so many after the one of their page. */
-const PORTS_AFTER: Partial<Record<PortName, readonly number[]>> = { warehouses: PORTS_AFTER_PAGE, indexes: [1, 2, 3, 4] }
+const PORTS_AFTER: Partial<Record<PortName, readonly number[]>> = { warehouses: PORTS_AFTER_PAGE, indexes: [1, 2, 3, 4, 5] }
 const portsOf = (name: PortName, ports: AgentsPorts): number[] => [0, ...(PORTS_AFTER[name] ?? [])].map((after) => ports[name] + after)
 export type AgentsPorts = Record<PortName, number>
 
@@ -774,7 +774,7 @@ function parts(repoRoot: string, dataDir: string, ports: AgentsPorts, database: 
       name: 'indexes' as const,
       label: 'indexes',
       port: 'indexes' as const,
-      where: `${local(ports.indexes, '/_dev')}   (Qdrant, Azure AI Search, OpenSearch and Vertex AI Search: what to type into the page "Where the index of a knowledge base lies"; faults: infra/dev/fake-indexes.ts)`,
+      where: `${local(ports.indexes, '/_dev')}   (Qdrant, Azure AI Search, OpenSearch, Vertex AI Search and RAG Engine: what to type into the page "Where the index of a knowledge base lies"; faults: infra/dev/fake-indexes.ts)`,
       health: local(ports.indexes, '/_dev'),
       isOurs: (body: string) => body.includes('"fake-indexes"'),
       cmd: [BUN, '--no-env-file', 'infra/dev/fake-indexes.ts', '--port', String(ports.indexes), '--keep', join(dataDir, INDEXES_FILE), ...(isOn.vectorModel ? ['--model', isOn.vectorModel] : [])],

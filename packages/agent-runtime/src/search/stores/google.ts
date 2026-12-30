@@ -15,6 +15,7 @@ export interface GoogleService {
 }
 
 export const VERTEX: GoogleService = { title: 'Vertex AI Search', api: 'Discovery Engine API', roles: { read: 'Discovery Engine Viewer', write: 'Discovery Engine Editor' } }
+export const RAG: GoogleService = { title: 'RAG Engine', api: 'Agent Platform API', roles: { read: 'Agent Platform Viewer', write: 'Agent Platform User' } }
 /** `collection/data-store`, where a connector of Google has made a collection of its own. */
 export function pathOf({ home }: Pick<HttpLine, 'home'>, index: string): string {
   const [first, second] = index.split('/') as [string, string?]

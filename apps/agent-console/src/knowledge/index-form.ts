@@ -192,14 +192,14 @@ const AT_GOOGLE: Readonly<Record<string, Words>> = {
   project: words('bases.index.google.project'), region: words('bases.index.google.region'), url: words('bases.index.google.url', 'bases.index.google.url.hint'),
 }
 /** What an index is called where it is. */
-const INDEXES: Readonly<Record<string, TextKey>> = { 'vertex-ai-search': 'bases.index.called.dataStore' }
+const INDEXES: Readonly<Record<string, TextKey>> = { 'vertex-ai-search': 'bases.index.called.dataStore', 'rag-engine': 'bases.index.called.corpus' }
 export function wordsOf(store: string): FormWords {
   const called = INDEXES[store]
   const own: FormWords = { ...OF_INDEX, field: (place) => (place === 'index' && called ? words(called) : OF_INDEX.field(place)) }
   if (!IN_A_PROJECT.has(store)) return own
   return { ...own, way: (way) => AT_GOOGLE[way] ?? own.way(way), field: (place) => AT_GOOGLE[place] ?? own.field(place), part: (part) => (part.name === 'key' ? words('bases.index.google.file', 'bases.index.google.file.hint') : own.part(part)) }
 }
-const IN_A_PROJECT: ReadonlySet<string> = new Set(['vertex-ai-search'])
+const IN_A_PROJECT: ReadonlySet<string> = new Set(['vertex-ai-search', 'rag-engine'])
 
 /** What a store gives without a field of its own for it stands in brackets, which no field there can have. */
 const GIVEN: Readonly<Record<string, TextKey>> = { '(text)': 'bases.index.given.text', '(title)': 'bases.index.given.title', '(address)': 'bases.index.given.address', '(row)': 'bases.index.given.row' }
@@ -275,7 +275,7 @@ export function sizeText({ t, language }: Pick<Texts, 't' | 'language'>, { docum
   return all.length === 0 ? null : all.join(', ')
 }
 
-const NOTES: Readonly<Record<string, TextKey>> = { own_order: 'bases.index.note.own_order', only_snippets: 'bases.index.note.only_snippets', not_one_piece: 'bases.index.note.not_one_piece' }
+const NOTES: Readonly<Record<string, TextKey>> = { own_order: 'bases.index.note.own_order', only_snippets: 'bases.index.note.only_snippets', not_one_piece: 'bases.index.note.not_one_piece', own_model: 'bases.index.note.own_model', no_fields: 'bases.index.note.no_fields' }
 /** Null: the Runtime is newer than these words, and has its own. */
 export const noteText = ({ t }: Pick<Texts, 't'>, code: string): string | null => (Object.hasOwn(NOTES, code) ? t(NOTES[code]!) : null)
 

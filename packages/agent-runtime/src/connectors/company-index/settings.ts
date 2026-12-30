@@ -61,6 +61,10 @@ export const STORES = {
     title: 'Vertex AI Search', over: 'http', ways: ['machine', 'key'], example: 'example-knowledge', isOnlyMadeUp: true, lists: true, asPerson: true, byQuestion: true, texts: 'may',
     google: { regions: SEARCH_REGIONS, at: (region) => `https://${region === 'global' ? '' : `${region}-`}discoveryengine.googleapis.com`, page: 'https://docs.cloud.google.com/generative-ai-app-builder/docs/locations' },
   },
+  'rag-engine': {
+    title: 'RAG Engine', over: 'http', ways: ['machine', 'key'], example: 'example-knowledge', isOnlyMadeUp: true, lists: true, byQuestion: true, texts: 'must',
+    google: { regions: RAG_REGIONS, at: (region) => `https://${region}-aiplatform.googleapis.com`, page: 'https://docs.cloud.google.com/gemini-enterprise-agent-platform/build/rag-engine/rag-overview' },
+  },
 } as const satisfies Record<string, AboutStore>
 export type StoreName = keyof typeof STORES
 export const STORE_NAMES = Object.keys(STORES) as [StoreName, ...StoreName[]]
@@ -172,6 +176,7 @@ export const CompanyIndexSchema = Settings.superRefine((settings, ctx) => {
 
   if (use === 'write') {
     if (store === 'neptune' || store === 'neptune-analytics') say(['use'], `The Runtime does not write into ${about.title}: what is in a graph is more than parts of documents.`)
+    if (store === 'rag-engine') say(['use'], `The Runtime does not write into ${about.title} yet.`)
     for (const name of OF_READ) if (settings[name] !== undefined) say([name], 'Leave this out: the Runtime makes the index, and knows what is in it.')
     if (settings.texts !== undefined && about.texts === undefined) say(['texts'], `Leave this out: only vectors go into ${about.title}, and no text does.`)
     if (settings.texts === undefined && about.texts === 'must') say(['texts'], `${about.title} makes its vectors itself, so it needs the texts of the documents. Say why they may lie there: { texts: { reason: … } }.`)

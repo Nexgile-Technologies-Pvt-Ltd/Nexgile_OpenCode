@@ -43,7 +43,7 @@ const AT_GOOGLE = ['project', 'region', 'url']
 const MORE = ['tls', 'ca', 'at_once', 'per_second']
 /** Only whoever runs the machine says who it is in the cloud of AWS. */
 const ONLY_IN_FILE = ['access']
-const NOT_WRITTEN: readonly StoreName[] = ['neptune', 'neptune-analytics']
+const NOT_WRITTEN: readonly StoreName[] = ['neptune', 'neptune-analytics', 'rag-engine']
 
 let made: IndexForm[] | null = null
 /** The schema is the same as long as the program runs. */

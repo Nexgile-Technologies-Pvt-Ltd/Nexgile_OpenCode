@@ -6,13 +6,13 @@ export type IndexNow = Answer<'knowledge_bases.index'>
 export type Store = IndexNow['stores'][number]
 
 const AT: Readonly<Partial<Record<Store['store'], TextKey>>> = {
-  'vertex-ai-search': 'bases.index.at.google', 'azure-ai-search': 'bases.index.at.azure', neptune: 'bases.index.at.aws', 'neptune-analytics': 'bases.index.at.aws', pinecone: 'bases.index.at.hosted', 'mongodb-atlas': 'bases.index.at.hosted',
+  'vertex-ai-search': 'bases.index.at.google', 'rag-engine': 'bases.index.at.google', 'azure-ai-search': 'bases.index.at.azure', neptune: 'bases.index.at.aws', 'neptune-analytics': 'bases.index.at.aws', pinecone: 'bases.index.at.hosted', 'mongodb-atlas': 'bases.index.at.hosted',
 }
 /** Who runs it, below its name. */
 export const atText = ({ t }: Pick<Texts, 't'>, store: Store['store']): string => t(AT[store] ?? 'bases.index.at.own')
 
 /** Those that a company asks for first. The others stand behind one card, so that nobody reads through all of them. */
-const FIRST: readonly Store['store'][] = ['vertex-ai-search']
+const FIRST: readonly Store['store'][] = ['vertex-ai-search', 'rag-engine']
 const SHOWN = 6
 export function firstStores(stores: readonly Store[]): { first: Store[]; more: Store[] } {
   const rank = ({ store }: Store): number => (FIRST.includes(store) ? FIRST.indexOf(store) : FIRST.length)

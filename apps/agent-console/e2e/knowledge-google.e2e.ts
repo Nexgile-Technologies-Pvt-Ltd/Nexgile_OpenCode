@@ -4,7 +4,7 @@ import { expectAccessible } from './support/axe.ts'
 import { type GivenBase, madeBase, rule } from './support/bases.ts'
 import { type Bench, expect, test } from './support/bench.ts'
 import { fits } from './support/fits.ts'
-import { type AtGoogle, fieldOf, INDEX_AREA, KEY_FILE, testedWell, typeProject, unfold } from './support/indexes.ts'
+import { type AtGoogle, type Corpora, fieldOf, INDEX_AREA, KEY_FILE, testedWell, typeProject, unfold } from './support/indexes.ts'
 import { settled } from './support/settled.ts'
 
 const REASON = 'Reason, for the record'
@@ -125,6 +125,45 @@ test('a website, a table, and documents of which each person sees their own: eac
   // nobody opens it to all, and no field of it holds the rights
   await expect(main(page).getByText('Without a field for the rights')).toHaveCount(0)
   await expect(fieldOf(page, 'Field in the index for “Who may see it”')).toHaveCount(0)
+})
+
+test('a corpus of the RAG Engine has a number and a name, says what works differently, and gives each person what is theirs', async ({ context, bench }) => {
+  const base = await madeBase(bench, { title: 'Help desk', area: INDEX_AREA })
+  const given = (await bench.tell('corpora', {})) as Corpora
+  const page = await open(bench, context, `knowledge-bases/${base}/index`)
+  // both stores of Google stand first
+  await expect(main(page).getByRole('link', { name: /RAG Engine/ })).toContainText('Google')
+  await main(page).getByRole('link', { name: /RAG Engine/ }).click()
+  await expect(fieldOf(page, 'Region').locator('option')).not.toContainText(['global'])
+  await typeProject(page, given)
+  await settled(page)
+  await button(page, 'Look at it').click()
+  const there = main(page).getByRole('region', { name: /are there$/ })
+  await there.getByRole('button', { name: new RegExp(`^Handbook .*${given.stores.handbook}`) }).click()
+  await testedWell(page)
+  await expect(fieldOf(page, 'Corpus')).toHaveValue(given.stores.handbook)
+  await expect(seen(page)).toContainText(`${given.stores.handbook} · 6 documents`)
+  await expect(seen(page).getByRole('table', { name: 'Examples of what is in it' })).toContainText('.pdf')
+  await expect(seen(page)).not.toContainText('Refunds of large groups')
+  await expect(seen(page)).toContainText('Rights by person: on our side')
+  await seen(page).getByText('What works differently here').click()
+  await expect(seen(page)).toContainText('It compares only what is meant, with a model of its own, and looks for no words.')
+  await expect(fieldOf(page, 'Field in the index for “Who may see it”')).toHaveValue('groups')
+  await expectAccessible(page)
+  await keep(page)
+  await expect(usedNow(page)).toContainText(`RAG Engine, ${given.stores.handbook}`)
+  expect(await page.content()).not.toContain('PRIVATE KEY')
+
+  await page.goto(`${bench.address}/areas/${INDEX_AREA}/knowledge-bases/${base}/test`)
+  await searches(page, 'How much is the refund for a night?')
+  await expect(main(page).locator('[data-part]').first()).toContainText('The refund is 80 euros for a night.')
+  await expect(main(page)).not.toContainText('900 euros')
+  const other = await context.browser()!.newContext()
+  const legal = await open(bench, other, `knowledge-bases/${base}/test`, { name: 'Leah Legal', groups: ['legal'] })
+  await searches(legal, 'What is the refund of a large group?')
+  await expect(main(legal).locator('[data-part]')).toHaveCount(1)
+  await expect(main(legal).locator('[data-part]')).toContainText('900 euros')
+  await other.close()
 })
 
 test('a base with documents keeps its vectors there, and their texts only after somebody has said why and somebody else has agreed', async ({ context, bench }) => {
