@@ -1,18 +1,20 @@
 /**
- * What agents remember, asked once with the memory of this database and once with a service of another company behind it (#2083): the same tests
+ * What agents remember, asked once with the memory of this database and once with each service of another company behind it (#2083, REM-1): the same tests
  * for writing, finding, correcting, deleting, forgetting somebody, and the lists of the pages. Whoever adds a service runs them with it.
  */
 import { afterAll, beforeAll, beforeEach, describe, expect, test } from 'bun:test'
 import type { RunScope } from '../../../contracts/index.ts'
 import { type RecordWorld, recordWorld } from '../../../record/__tests__/db.ts'
 import { deleteOldMemory, forgetCase, listOpenMemoryDeletions, moveRun } from '../../../store/index.ts'
-import { deleteOnward, type MemoryPlace } from '../../index.ts'
+import { deleteOnward, MEMORY_SERVICE_NAMES, type MemoryPlace, type MemoryServiceName } from '../../index.ts'
 import { type ServiceWorld, serviceWorld } from './world.ts'
 
 const DAY_MS = 86_400_000
 const OLGA = { kind: 'person', id: 'olga' } as const
 
-describe.each(['this database', 'a service of another company'])('the memory is kept in %s', (where) => {
+const PLACES: Array<'this database' | MemoryServiceName> = ['this database', ...MEMORY_SERVICE_NAMES]
+
+describe.each(PLACES)('the memory is kept in %s', (where) => {
   const isOutside = where !== 'this database'
   let w: RecordWorld
   let one: ServiceWorld
@@ -21,7 +23,7 @@ describe.each(['this database', 'a service of another company'])('the memory is 
   beforeAll(async () => {
     w = await recordWorld()
     scope = await w.newRun()
-    one = await serviceWorld(w)
+    one = await serviceWorld(w, isOutside ? { kind: where } : {})
     if (!isOutside) return
     await one.connect()
     await one.round()

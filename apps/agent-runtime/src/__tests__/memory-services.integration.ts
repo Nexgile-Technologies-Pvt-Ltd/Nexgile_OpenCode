@@ -78,8 +78,8 @@ describe('connecting one', () => {
 
   test('an administrator says yes with a reason, the entries go there, and everybody who looks after the memory sees since when, who and why', async () => {
     await keep(['Has a dog.', 'Pays with an invoice.'])
-    expect(await at()).toMatchObject({ entries: 2, service: null, offers: [{ id: 'mem0', title: 'Mem0', address: 'https://api.mem0.ai' }], waits: null, canChange: true, timeZone: 'Europe/Berlin' })
-    expect(await connect()).toMatchObject({ status: 200, body: { state: 'connected' } })
+    expect(await at()).toMatchObject({ entries: 2, service: null, offers: [{ id: 'mem0', title: 'Mem0', address: 'https://api.mem0.ai' }, { id: 'agentcore' }, { id: 'azurefoundry' }, { id: 'vertex' }], others: [], waits: null, canChange: true, timeZone: 'Europe/Berlin' })
+    expect(await connect()).toMatchObject({ status: 200, body: { state: 'connected', foundAfterMs: expect.any(Number) } })
     const now = await inState('used')
     expect(now).toMatchObject({
       entries: 2,
@@ -253,8 +253,8 @@ test('where the settings file asks for two, another administrator agrees first, 
   await program.stop()
   program = await t.start({ parts: PARTS, fetch: undefined }, t.settings((text) => text.replace(/^( {2}finance:\n)/m, '$1    twoPeople: [memoryServices]\n')))
   await keep(['Has a dog.'])
-  expect((await connect()).body).toEqual({ state: 'waits' })
-  expect(await at()).toMatchObject({ service: null, waits: { by: { id: adam.id, name: 'Adam' } } })
+  expect((await connect()).body).toEqual({ state: 'waits', foundAfterMs: null })
+  expect(await at()).toMatchObject({ service: null, waits: { by: { id: adam.id, name: 'Adam' }, service: 'mem0' } })
   const { proposals } = (await call(program, ada, 'GET', '/api/v1/areas/finance/settings/proposals')).body
   const [{ id, digest }] = proposals
   expect((await call(program, adam, 'POST', `/api/v1/areas/finance/settings/proposals/${id}/approve`, { digest })).status).toBe(403)

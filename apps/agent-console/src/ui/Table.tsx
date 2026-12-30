@@ -82,10 +82,12 @@ export const RowName = ({ className = '', children }: { className?: string; chil
 export function Cell({ of, className = '', children }: { of?: string; className?: string; children: ReactNode }) {
   const column = useContext(Around).columns.find(({ id }) => id === of)
   const look = useLook()
+  // where the rows stand below each other, a name with nothing behind it would look as if something was missing
+  const isEmpty = children === null || children === undefined || children === ''
   return (
     <td role="cell" className={`${CELL} ${look.cell} ${className}`}>
       {/* the head of the column says it to whoever hears the page */}
-      {column && (
+      {column && !isEmpty && (
         <span aria-hidden className={`text-secondary ${look.name}`}>
           {column.name}:{' '}
         </span>

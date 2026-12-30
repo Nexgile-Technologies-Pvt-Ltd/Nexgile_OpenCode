@@ -8,7 +8,6 @@
 import { createHash } from 'node:crypto'
 import { readFileSync } from 'node:fs'
 import { dirname, isAbsolute, resolve } from 'node:path'
-import type { MemoryPeople } from '@nexgile/agent-runtime/agent-memory'
 import { ALERT_ID, type AlertRules, alertSchema, MOST_ALERTS } from '@nexgile/agent-runtime/alerts'
 import { type AreaSchedules, problemsOfKey, SCHEDULE_KEY, scheduleSchema } from '@nexgile/agent-runtime/schedules'
 import { ADDRESS_KEY, addressSchema, type EventAddresses, isOwnAddress, problemsOfAddress } from '@nexgile/agent-runtime/event-addresses'
@@ -43,7 +42,7 @@ import { hashKeysSchema, type HashKeySetting } from './hash-keys.ts'
 import { isFeature, notAFeature, type AreaFeature } from './features.ts'
 import { filesSchema, type FilesSettings, fromProblems } from './files-settings.ts'
 import { type WorkLook, workSchema } from './work-look.ts'
-import { memorySchema } from './memory-part.ts'
+import { type MemoryOfArea, memorySchema } from './memory-part.ts'
 
 export const DEFAULT_PORT = 4150
 /** Two weeks: longer than most holidays of an owner, and short enough that a wrong limit is not used for a quarter. */
@@ -131,8 +130,8 @@ export interface AreaSettings {
   conversations: { textsFor: Role[]; releaseDays: number; messageDays: number | null; summaryDays: number | null }
   /** How the pages for employees look. They are there where the feature `chat` is on. */
   work: WorkLook
-  /** Which fields of an input name a person who signs in here, and by what. It counts where the feature `memory` is on. */
-  memory: { people: MemoryPeople }
+  /** Which fields of an input name a person who signs in here, and by what, and which memory services of other companies the area may use. It counts where the feature `memory` is on. */
+  memory: MemoryOfArea
   /** How long the sums of what agents cost stay, whether they name people, and the cost centres. It counts where the feature `usage` is on. */
   usage: UsageRules
   /** Which model answers questions about runs, and what the answers of a day may cost. It counts where the feature `run_questions` is on. */

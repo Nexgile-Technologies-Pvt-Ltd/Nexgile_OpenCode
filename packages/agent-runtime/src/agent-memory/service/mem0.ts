@@ -8,12 +8,12 @@
  * - Filters of an entity must be there for a list and a search. A metadata filter compares one field on the first level.
  */
 import type { Fetch } from '../../http/index.ts'
+import { askService, isObject, type Json, notAsDescribed, objectsIn, problemOf } from './http.ts'
 import { type MemoryService, type OutsideEntry, ServiceProblem, type StandingEntry, type Within } from './service.ts'
 
 const PAGE = 200
 /** So many are deleted with one request. */
 const MOST_AT_ONCE = 500
-const MOST_BYTES = 8_000_000
 /** The service forgets an entry by itself only when this Runtime had two days to do it. */
 const GRACE_MS = 2 * 86_400_000
 
@@ -24,33 +24,15 @@ export interface Mem0Options {
   fetch: Fetch
 }
 
-type Json = Record<string, unknown>
-const isObject = (value: unknown): value is Json => typeof value === 'object' && value !== null && !Array.isArray(value)
-
 export function mem0({ address, key, fetch }: Mem0Options): MemoryService {
   /** Null: 404. */
   async function ask(method: string, path: string, body: Json | null, signal: AbortSignal): Promise<Json | null> {
-    const headers = { authorization: `Token ${await key()}`, accept: 'application/json', ...(body && { 'content-type': 'application/json' }) }
-    let answer: Response
-    let text: string
-    try {
-      // the key goes to this address and to no other one
-      answer = await fetch(`${address}${path}`, { method, headers, redirect: 'error', signal, ...(body && { body: JSON.stringify(body) }) })
-      text = await textOf(answer)
-    } catch (error) {
-      if (error instanceof ServiceProblem) throw error
-      throw new ServiceProblem('away', signal.aborted ? 'It did not answer in time.' : 'It cannot be reached.')
-    }
-    const { status } = answer
-    if (status === 404) return null
-    if (status === 401 || status === 403) throw new ServiceProblem('key', `It does not take the key (${status}).`)
-    if (status === 429) throw new ServiceProblem('busy', 'It asks for patience (429).', waitIn(answer.headers.get('retry-after')))
-    if (status >= 500) throw new ServiceProblem('away', `It answers that something is wrong there (${status}).`, waitIn(answer.headers.get('retry-after')))
-    if (!answer.ok) throw new ServiceProblem('refused', `It does not take this request (${status}).`)
-    if (text === '') return {}
-    const json = parsed(text)
-    if (!isObject(json)) throw new ServiceProblem('away', 'Its answer is not JSON as its interface describes it.')
-    return json
+    const answer = await askService(fetch, { method, url: `${address}${path}`, headers: { authorization: `Token ${await key()}` }, body }, signal)
+    if (answer.status === 404) return null
+    if (answer.status < 200 || answer.status > 299) throw problemOf(answer)
+    if (answer.isEmpty) return {}
+    if (answer.json === null) throw new ServiceProblem('away', 'Its answer is not JSON as its interface describes it.')
+    return answer.json
   }
 
   const metadataOf = ({ key: own, version, memory, package: name, agent }: OutsideEntry): Json => ({ entry: own, version, memory, package: name, agent, from: 'nexgile-runtime' })
@@ -67,7 +49,7 @@ export function mem0({ address, key, fetch }: Mem0Options): MemoryService {
         messages: [{ role: 'user', content: entry.text }], user_id: entry.about, app_id: space, metadata: metadataOf(entry), infer: false, expiration_date: dayOf(entry.until), timestamp: Math.floor(entry.at.getTime() / 1000),
       }, signal)
       if (answer === null) throw new ServiceProblem('refused', 'There is no memory service of this kind at the address (404).')
-      const [made, ...others] = Array.isArray(answer.results) ? answer.results.filter(isObject) : []
+      const [made, ...others] = objectsIn(answer.results) ?? []
       if (others.length > 0) {
         await service.delete(space, [made!, ...others].flatMap(({ id }) => (typeof id === 'string' ? [id] : [])), signal)
         throw new ServiceProblem('refused', 'It has made several entries out of one.')
@@ -91,16 +73,17 @@ export function mem0({ address, key, fetch }: Mem0Options): MemoryService {
         for (const id of some) await ask('DELETE', `/v1/memories/${encodeURIComponent(id)}/`, null, signal)
       }
     },
-    async list(within, page, signal) {
+    async list(within, after, signal) {
+      const page = Number(after ?? 1)
       const answer = await ask('POST', `/v3/memories/?page=${page}&page_size=${PAGE}`, { filters: filterOf(within) }, signal)
-      const results = answer && Array.isArray(answer.results) ? answer.results.filter(isObject) : null
-      if (!results) throw new ServiceProblem('away', 'Its list is not as its interface describes it.')
-      return { entries: results.map(standing), all: typeof answer!.count === 'number' ? answer!.count : results.length, more: typeof answer!.next === 'string' }
+      const results = objectsIn(answer?.results)
+      if (!results) throw notAsDescribed('Its list')
+      return { entries: results.map(standing), next: typeof answer!.next === 'string' ? String(page + 1) : null }
     },
     async find(within, question, most, signal) {
       const answer = await ask('POST', '/v3/memories/search/', { query: question, filters: filterOf(within), top_k: most, threshold: 0 }, signal)
-      const results = answer && Array.isArray(answer.results) ? answer.results.filter(isObject) : null
-      if (!results) throw new ServiceProblem('away', 'What it finds is not as its interface describes it.')
+      const results = objectsIn(answer?.results)
+      if (!results) throw notAsDescribed('What it finds')
       return results.flatMap(({ id, score }) => (typeof id === 'string' && typeof score === 'number' && Number.isFinite(score) ? [{ id, likeness: Math.min(1, Math.max(0, score)) }] : []))
     },
   }
@@ -119,29 +102,3 @@ const isTaken = (asked: Promise<Json | null>): Promise<boolean> =>
     if (error instanceof ServiceProblem && error.code === 'refused') return false
     throw error
   })
-
-function parsed(text: string): unknown {
-  try {
-    return JSON.parse(text)
-  } catch {
-    return null
-  }
-}
-
-/** Seconds, or a time. At most an hour. */
-function waitIn(header: string | null): number | null {
-  if (header === null) return null
-  const ms = /^\d+$/.test(header.trim()) ? Number(header) * 1000 : Date.parse(header) - Date.now()
-  return Number.isFinite(ms) && ms > 0 ? Math.min(ms, 3_600_000) : null
-}
-
-async function textOf(answer: Response): Promise<string> {
-  const parts: Uint8Array[] = []
-  let size = 0
-  for await (const part of (answer.body ?? []) as unknown as AsyncIterable<Uint8Array>) {
-    size += part.length
-    if (size > MOST_BYTES) throw new ServiceProblem('away', 'Its answer is larger than 8 MB.')
-    parts.push(part)
-  }
-  return new TextDecoder().decode(Buffer.concat(parts))
-}

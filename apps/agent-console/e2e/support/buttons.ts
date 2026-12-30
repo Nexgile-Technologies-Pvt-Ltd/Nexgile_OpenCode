@@ -423,7 +423,7 @@ async function inDialog(page: Page, button: Locator | null, label: string, confi
  * The page of an area whose memory is in the database alone, or with `isThere` at the made-up memory service of another company. `isChanged`: somebody has
  * taken an entry away there. `isLeft`: the service does not answer while it is to delete everything.
  */
-async function memoryPlace(bench: Bench, context: BrowserContext, { path = 'memory', isThere = true, isChanged = false, isLeft = false } = {}) {
+async function memoryPlace(bench: Bench, context: BrowserContext, { path = 'memory/where?service=mem0', isThere = true, isChanged = false, isLeft = false } = {}) {
   const [area, text] = ['icehouse', `Wants mail, ${unique('mark')}.`]
   const { address } = await bench.tell('memoryService', { fault: 'none' })
   const opened = await at(bench, context, area, path, ['administrator', 'operator'], {
@@ -447,7 +447,7 @@ async function memoryPlace(bench: Bench, context: BrowserContext, { path = 'memo
       }
     },
   })
-  return { ...opened, address, card: main(opened.page).getByRole('region', { name: 'Where memory is kept' }), now: () => opened.get('memory-service'), changed: async (): Promise<number> => (await opened.get('memory-service-differences')).entries.length }
+  return { ...opened, address, card: main(opened.page).getByRole('region', { name: 'How it is now' }), now: () => opened.get('memory-service'), changed: async (): Promise<number> => (await opened.get('memory-service-differences')).entries.length }
 }
 
 /** What a workflow keeps for one customer, or the list of what it has seen, open on the page. */
@@ -2578,7 +2578,7 @@ export const BUTTONS: Record<string, PressedButton> = {
     hears: /^The service is connected\. The entries are on their way\.$/,
     async open(bench, context) {
       const { page, address, card, now } = await memoryPlace(bench, context, { isThere: false })
-      const form = await inDialog(page, card.getByRole('button', { name: 'Connect' }), 'Reason, for the record', 'Try it and connect')
+      const form = await inDialog(page, main(page).getByRole('button', { name: 'Connect: Mem0' }), 'Reason, for the record', 'Try it and connect')
       await dialog(page).getByLabel('Address').fill(address)
       await dialog(page).getByLabel('Key', { exact: true }).fill('m0-first')
       await dialog(page).getByRole('checkbox', { name: /^I agree/ }).check()

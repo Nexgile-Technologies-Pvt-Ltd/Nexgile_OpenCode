@@ -16,7 +16,7 @@ import { systemClock } from '@nexgile/agent-runtime/clock'
 import { leaveStudio } from '@nexgile/agent-runtime/studio-link'
 import { MadeUpStudio } from '@nexgile/agent-runtime/studio-link/testing'
 import { createDocumentReader, serveOffice, type WholeType } from '@nexgile/agent-runtime/documents'
-import { COMPANY_SECRET, companyServer, KNOWN, MADE_UP_AWS, MADE_UP_KEY, madeUpMem0, opaServer, pdfFile, startContentVendors } from '@nexgile/agent-runtime/testing'
+import { COMPANY_SECRET, companyServer, KNOWN, MADE_UP_AWS, MADE_UP_CLOUD_MEMORIES, MADE_UP_KEY, madeUpMem0, opaServer, pdfFile, startContentVendors } from '@nexgile/agent-runtime/testing'
 import { StoredAgentMemory } from '@nexgile/agent-runtime/agent-memory'
 import { testClamd } from '@nexgile/agent-runtime/files/testing'
 import { fillBase, type GivenDocument } from '@nexgile/agent-runtime/knowledge-bases'
@@ -498,12 +498,17 @@ const MEMORY_AREAS = ['annals', 'memoirs', 'blankbook', 'gleanings', 'hayloft', 
 // and those whose memory goes to a memory service of another company (#2083): for one test each, one with a thousand entries, one where a second person has to agree, and one whose pages change no settings. The buttons are pressed in `icehouse`
 const MOVING_AREAS = ['orangery', 'dovecote', 'icehouse', 'sacristy', 'refectory', 'catacomb', 'undercroft', 'gatehouse']
 const [TWO_AGREE, WITHOUT_SETTING_PAGES] = ['undercroft', 'gatehouse']
+// and those whose memory goes to a cloud, from one to another and back (REM-1): one for each test, and one that may use Mem0 alone
+const [CLOUD_AREAS, ONLY_MEM0] = [['oriel', 'moorgate', 'lychgate', 'brickyard', 'weirside'], 'millrace']
+MOVING_AREAS.push(...CLOUD_AREAS, ONLY_MEM0)
 MEMORY_AREAS.push(...MOVING_AREAS)
 BOOKING_AREAS.push(...MEMORY_AREAS)
 const memoryService = madeUpMem0({ keys: { 'm0-first': 'first', 'm0-again': 'first', 'm0-other': 'other' } })
 await memoryService.service.open()
+const memoryClouds = { agentcore: MADE_UP_CLOUD_MEMORIES.agentcore(), azurefoundry: MADE_UP_CLOUD_MEMORIES.azurefoundry(), vertex: MADE_UP_CLOUD_MEMORIES.vertex() }
+for (const one of Object.values(memoryClouds)) await one.service.open()
 for (const area of ['folklore', 'legends', FACT_AREA, ...INDEX_AREAS]) MODEL_AREAS[area] = MODEL_AREAS.papyrus!
-const peopleIn = (area: string): string => (MEMORY_AREAS.includes(area) ? '    memory: { people: { employee_email: email, employee_id: { group: "staff-*" } } }\n' : '')
+const peopleIn = (area: string): string => (MEMORY_AREAS.includes(area) ? '    memory: { people: { employee_email: email, employee_id: { group: "staff-*" } }SERVICES }\n'.replace('SERVICES', area === ONLY_MEM0 ? ', services: [mem0]' : '') : '')
 const withLetters = new Map<string, Promise<unknown>>()
 /** The example "letters". A run of "Letters of a day" also takes the number of the last letter by its name, so that its record says what it found. */
 const lettersIn = async (area: string): Promise<void> => {
@@ -753,7 +758,7 @@ Object.assign(installation.env, boxes.env, { CHECK_SECRET: COMPANY_SECRET })
 const start = async (consoleFolder = CONSOLE_FOLDER) => {
   // The browser asks the real sign-in service, so the Runtime does too
   // The watch would take away each change that a test makes: no source is really another one here
-  program = await installation.start({ env: { ...LEDGERLY_ENV, ...APPS_ENV, ...CLOUDS_ENV, ...cloud.appEnv, ...figures.world.env, ...customers.env, ...suppliers.env, MADE_UP_MODELS: 'made-up', MEANING_KEY: 'made-up-key', MEMBERS_PASSWORD: FAKE_SITE_PASSWORD }, connectionsIn: 'database', fetch: (url, init) => fetch(url, init), callsWith: programAt, release: () => release, computers: suppliers.computers, channels, consoleFolder, alertTimes: { roundMs: 1_000, sendMs: 500 }, parts: (base) => partsOf(base).filter((part) => part !== base.watch) })
+  program = await installation.start({ env: { ...LEDGERLY_ENV, ...APPS_ENV, ...CLOUDS_ENV, ...cloud.appEnv, ...figures.world.env, ...customers.env, ...suppliers.env, ...memoryClouds.vertex.env, MADE_UP_MODELS: 'made-up', MEANING_KEY: 'made-up-key', MEMBERS_PASSWORD: FAKE_SITE_PASSWORD }, connectionsIn: 'database', fetch: (url, init) => fetch(url, init), callsWith: programAt, release: () => release, computers: suppliers.computers, channels, consoleFolder, alertTimes: { roundMs: 1_000, sendMs: 500 }, parts: (base) => partsOf(base).filter((part) => part !== base.watch) })
 }
 await start()
 
@@ -1438,9 +1443,21 @@ const DEEDS: Record<string, (input: any) => Promise<unknown>> = {
     }
     return { address: memoryService.service.url, texts: memoryService.shown().map(({ memory }) => memory).filter((text) => text.includes(about)) }
   },
-  /** The Runtime looks at every entry of the area in the memory service now, and not only when a week is over. */
+  /** The same for the memory of a cloud: also its key and what an administrator writes about its place. Google is asked as the machine, and the others with a key. */
+  async memoryCloud({ kind, does = {}, fault, change = {}, take = [], about = '' }: { kind: keyof typeof memoryClouds; does?: object; fault?: 'none' | 'no_answer' | { status: number }; change?: Record<string, string>; take?: string[]; about?: string }) {
+    const cloud = memoryClouds[kind]
+    Object.assign(cloud.does, does)
+    if (fault !== undefined) cloud.service.fault = fault
+    for (const one of [...cloud.kept.values()]) {
+      if (take.some((text) => one.text.startsWith(text))) cloud.kept.delete(one.id)
+      else for (const [from, to] of Object.entries(change)) if (one.text.startsWith(from)) one.text = one.text.replace(from, () => to)
+    }
+    return { ...cloud.setting({ isMachine: kind === 'vertex', isDirect: true }), key: cloud.key, texts: cloud.shown().map(({ text }) => text).filter((text) => text.includes(about)) }
+  },
+  /** The Runtime looks at every entry of the area in the memory service now, and not only when a week is over. And it waits no more for one that the service was given and has not shown. */
   async lookAtMemoryService({ area }: { area: string }) {
     await installation.owner`update memory_outside set seen_at = now() - interval '8 days' where area_id = ${area} and seen_at is not null`
+    await installation.owner`update memory_outside set tried_at = now() - interval '10 minutes' where area_id = ${area} and seen_at is null and tried_at is not null`
     program!.runtime.memoryServices.ring(area)
     return {}
   },

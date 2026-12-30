@@ -88473,6 +88473,98 @@
                                 "null"
                               ]
                             },
+                            "place": {
+                              "type": "object",
+                              "properties": {
+                                "region": {
+                                  "type": "string"
+                                },
+                                "memory": {
+                                  "type": "string"
+                                },
+                                "store": {
+                                  "type": "string"
+                                },
+                                "project": {
+                                  "type": "string"
+                                },
+                                "engine": {
+                                  "type": "string"
+                                },
+                                "tenant": {
+                                  "type": "string"
+                                },
+                                "client": {
+                                  "type": "string"
+                                }
+                              },
+                              "additionalProperties": false
+                            },
+                            "signIn": {
+                              "anyOf": [
+                                {
+                                  "type": "string",
+                                  "enum": [
+                                    "machine",
+                                    "workload",
+                                    "key"
+                                  ]
+                                },
+                                {
+                                  "type": "null"
+                                }
+                              ]
+                            },
+                            "promises": {
+                              "anyOf": [
+                                {
+                                  "type": "object",
+                                  "properties": {
+                                    "owner": {
+                                      "type": "string",
+                                      "enum": [
+                                        "there",
+                                        "here"
+                                      ]
+                                    },
+                                    "ends": {
+                                      "type": "string",
+                                      "enum": [
+                                        "there",
+                                        "here"
+                                      ]
+                                    },
+                                    "area": {
+                                      "type": "string",
+                                      "enum": [
+                                        "there",
+                                        "here"
+                                      ]
+                                    },
+                                    "foundAfter": {
+                                      "type": [
+                                        "number",
+                                        "null"
+                                      ]
+                                    },
+                                    "ownFacts": {
+                                      "type": "string"
+                                    }
+                                  },
+                                  "required": [
+                                    "owner",
+                                    "ends",
+                                    "area",
+                                    "foundAfter",
+                                    "ownFacts"
+                                  ],
+                                  "additionalProperties": false
+                                },
+                                {
+                                  "type": "null"
+                                }
+                              ]
+                            },
                             "state": {
                               "type": "string",
                               "enum": [
@@ -88519,7 +88611,8 @@
                               "enum": [
                                 "kept",
                                 "missing",
-                                "elsewhere"
+                                "elsewhere",
+                                "none"
                               ]
                             },
                             "keyGivenAt": {
@@ -88564,6 +88657,9 @@
                                 {
                                   "type": "object",
                                   "properties": {
+                                    "number": {
+                                      "type": "number"
+                                    },
                                     "by": {
                                       "type": "object",
                                       "properties": {
@@ -88619,6 +88715,7 @@
                                     }
                                   },
                                   "required": [
+                                    "number",
                                     "by",
                                     "approvedBy",
                                     "at",
@@ -88639,6 +88736,9 @@
                             "id",
                             "title",
                             "address",
+                            "place",
+                            "signIn",
+                            "promises",
                             "state",
                             "since",
                             "counts",
@@ -88654,6 +88754,301 @@
                           "type": "null"
                         }
                       ]
+                    },
+                    "others": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "properties": {
+                          "id": {
+                            "type": "string"
+                          },
+                          "title": {
+                            "type": "string"
+                          },
+                          "address": {
+                            "type": [
+                              "string",
+                              "null"
+                            ]
+                          },
+                          "place": {
+                            "type": "object",
+                            "properties": {
+                              "region": {
+                                "type": "string"
+                              },
+                              "memory": {
+                                "type": "string"
+                              },
+                              "store": {
+                                "type": "string"
+                              },
+                              "project": {
+                                "type": "string"
+                              },
+                              "engine": {
+                                "type": "string"
+                              },
+                              "tenant": {
+                                "type": "string"
+                              },
+                              "client": {
+                                "type": "string"
+                              }
+                            },
+                            "additionalProperties": false
+                          },
+                          "signIn": {
+                            "anyOf": [
+                              {
+                                "type": "string",
+                                "enum": [
+                                  "machine",
+                                  "workload",
+                                  "key"
+                                ]
+                              },
+                              {
+                                "type": "null"
+                              }
+                            ]
+                          },
+                          "promises": {
+                            "anyOf": [
+                              {
+                                "type": "object",
+                                "properties": {
+                                  "owner": {
+                                    "type": "string",
+                                    "enum": [
+                                      "there",
+                                      "here"
+                                    ]
+                                  },
+                                  "ends": {
+                                    "type": "string",
+                                    "enum": [
+                                      "there",
+                                      "here"
+                                    ]
+                                  },
+                                  "area": {
+                                    "type": "string",
+                                    "enum": [
+                                      "there",
+                                      "here"
+                                    ]
+                                  },
+                                  "foundAfter": {
+                                    "type": [
+                                      "number",
+                                      "null"
+                                    ]
+                                  },
+                                  "ownFacts": {
+                                    "type": "string"
+                                  }
+                                },
+                                "required": [
+                                  "owner",
+                                  "ends",
+                                  "area",
+                                  "foundAfter",
+                                  "ownFacts"
+                                ],
+                                "additionalProperties": false
+                              },
+                              {
+                                "type": "null"
+                              }
+                            ]
+                          },
+                          "state": {
+                            "type": "string",
+                            "enum": [
+                              "moving",
+                              "used",
+                              "leaving"
+                            ]
+                          },
+                          "since": {
+                            "type": "string",
+                            "format": "date-time",
+                            "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$"
+                          },
+                          "counts": {
+                            "type": "object",
+                            "properties": {
+                              "there": {
+                                "type": "number"
+                              },
+                              "waiting": {
+                                "type": "number"
+                              },
+                              "kept": {
+                                "type": "number"
+                              },
+                              "changed": {
+                                "type": "number"
+                              },
+                              "deleting": {
+                                "type": "number"
+                              }
+                            },
+                            "required": [
+                              "there",
+                              "waiting",
+                              "kept",
+                              "changed",
+                              "deleting"
+                            ],
+                            "additionalProperties": false
+                          },
+                          "key": {
+                            "type": "string",
+                            "enum": [
+                              "kept",
+                              "missing",
+                              "elsewhere",
+                              "none"
+                            ]
+                          },
+                          "keyGivenAt": {
+                            "anyOf": [
+                              {
+                                "type": "string",
+                                "format": "date-time",
+                                "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$"
+                              },
+                              {
+                                "type": "null"
+                              }
+                            ]
+                          },
+                          "away": {
+                            "anyOf": [
+                              {
+                                "type": "object",
+                                "properties": {
+                                  "since": {
+                                    "type": "string",
+                                    "format": "date-time",
+                                    "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$"
+                                  },
+                                  "why": {
+                                    "type": "string"
+                                  }
+                                },
+                                "required": [
+                                  "since",
+                                  "why"
+                                ],
+                                "additionalProperties": false
+                              },
+                              {
+                                "type": "null"
+                              }
+                            ]
+                          },
+                          "change": {
+                            "anyOf": [
+                              {
+                                "type": "object",
+                                "properties": {
+                                  "number": {
+                                    "type": "number"
+                                  },
+                                  "by": {
+                                    "type": "object",
+                                    "properties": {
+                                      "id": {
+                                        "type": "string"
+                                      },
+                                      "name": {
+                                        "type": [
+                                          "string",
+                                          "null"
+                                        ]
+                                      }
+                                    },
+                                    "required": [
+                                      "id",
+                                      "name"
+                                    ],
+                                    "additionalProperties": false
+                                  },
+                                  "approvedBy": {
+                                    "anyOf": [
+                                      {
+                                        "type": "object",
+                                        "properties": {
+                                          "id": {
+                                            "type": "string"
+                                          },
+                                          "name": {
+                                            "type": [
+                                              "string",
+                                              "null"
+                                            ]
+                                          }
+                                        },
+                                        "required": [
+                                          "id",
+                                          "name"
+                                        ],
+                                        "additionalProperties": false
+                                      },
+                                      {
+                                        "type": "null"
+                                      }
+                                    ]
+                                  },
+                                  "at": {
+                                    "type": "string",
+                                    "format": "date-time",
+                                    "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$"
+                                  },
+                                  "reason": {
+                                    "type": "string"
+                                  }
+                                },
+                                "required": [
+                                  "number",
+                                  "by",
+                                  "approvedBy",
+                                  "at",
+                                  "reason"
+                                ],
+                                "additionalProperties": false
+                              },
+                              {
+                                "type": "null"
+                              }
+                            ]
+                          },
+                          "isBroken": {
+                            "type": "boolean"
+                          }
+                        },
+                        "required": [
+                          "id",
+                          "title",
+                          "address",
+                          "place",
+                          "signIn",
+                          "promises",
+                          "state",
+                          "since",
+                          "counts",
+                          "key",
+                          "keyGivenAt",
+                          "away",
+                          "change",
+                          "isBroken"
+                        ],
+                        "additionalProperties": false
+                      }
                     },
                     "last": {
                       "anyOf": [
@@ -88702,15 +89097,167 @@
                           "title": {
                             "type": "string"
                           },
-                          "address": {
+                          "vendor": {
                             "type": "string"
+                          },
+                          "address": {
+                            "type": [
+                              "string",
+                              "null"
+                            ]
+                          },
+                          "addressExample": {
+                            "type": "string"
+                          },
+                          "needsAddress": {
+                            "type": "boolean"
+                          },
+                          "fields": {
+                            "type": "array",
+                            "items": {
+                              "type": "object",
+                              "properties": {
+                                "name": {
+                                  "type": "string",
+                                  "enum": [
+                                    "region",
+                                    "memory",
+                                    "store",
+                                    "project",
+                                    "engine",
+                                    "tenant",
+                                    "client"
+                                  ]
+                                },
+                                "example": {
+                                  "type": "string"
+                                },
+                                "choices": {
+                                  "type": "array",
+                                  "items": {
+                                    "type": "string"
+                                  }
+                                },
+                                "onlyWith": {
+                                  "anyOf": [
+                                    {
+                                      "type": "array",
+                                      "items": {
+                                        "type": "string",
+                                        "enum": [
+                                          "machine",
+                                          "workload",
+                                          "key"
+                                        ]
+                                      }
+                                    },
+                                    {
+                                      "type": "null"
+                                    }
+                                  ]
+                                },
+                                "optionalWith": {
+                                  "type": "array",
+                                  "items": {
+                                    "type": "string",
+                                    "enum": [
+                                      "machine",
+                                      "workload",
+                                      "key"
+                                    ]
+                                  }
+                                }
+                              },
+                              "required": [
+                                "name",
+                                "example",
+                                "choices",
+                                "onlyWith",
+                                "optionalWith"
+                              ],
+                              "additionalProperties": false
+                            }
+                          },
+                          "signIn": {
+                            "type": "array",
+                            "items": {
+                              "type": "string",
+                              "enum": [
+                                "machine",
+                                "workload",
+                                "key"
+                              ]
+                            }
                           },
                           "keyAt": {
                             "type": "string"
                           },
+                          "keyForm": {
+                            "anyOf": [
+                              {
+                                "type": "string",
+                                "enum": [
+                                  "aws",
+                                  "service_account"
+                                ]
+                              },
+                              {
+                                "type": "null"
+                              }
+                            ]
+                          },
+                          "promises": {
+                            "type": "object",
+                            "properties": {
+                              "owner": {
+                                "type": "string",
+                                "enum": [
+                                  "there",
+                                  "here"
+                                ]
+                              },
+                              "ends": {
+                                "type": "string",
+                                "enum": [
+                                  "there",
+                                  "here"
+                                ]
+                              },
+                              "area": {
+                                "type": "string",
+                                "enum": [
+                                  "there",
+                                  "here"
+                                ]
+                              },
+                              "foundAfter": {
+                                "type": [
+                                  "number",
+                                  "null"
+                                ]
+                              },
+                              "ownFacts": {
+                                "type": "string"
+                              }
+                            },
+                            "required": [
+                              "owner",
+                              "ends",
+                              "area",
+                              "foundAfter",
+                              "ownFacts"
+                            ],
+                            "additionalProperties": false
+                          },
                           "change": {
                             "type": [
                               "number",
+                              "null"
+                            ]
+                          },
+                          "whyNot": {
+                            "type": [
+                              "string",
                               "null"
                             ]
                           }
@@ -88718,9 +89265,17 @@
                         "required": [
                           "id",
                           "title",
+                          "vendor",
                           "address",
+                          "addressExample",
+                          "needsAddress",
+                          "fields",
+                          "signIn",
                           "keyAt",
-                          "change"
+                          "keyForm",
+                          "promises",
+                          "change",
+                          "whyNot"
                         ],
                         "additionalProperties": false
                       }
@@ -88748,10 +89303,14 @@
                                 "name"
                               ],
                               "additionalProperties": false
+                            },
+                            "service": {
+                              "type": "string"
                             }
                           },
                           "required": [
-                            "by"
+                            "by",
+                            "service"
                           ],
                           "additionalProperties": false
                         },
@@ -88770,6 +89329,7 @@
                   "required": [
                     "entries",
                     "service",
+                    "others",
                     "last",
                     "offers",
                     "waits",
@@ -88883,6 +89443,30 @@
                     "minLength": 1,
                     "maxLength": 2000
                   },
+                  "place": {
+                    "type": "object",
+                    "propertyNames": {
+                      "type": "string",
+                      "maxLength": 40
+                    },
+                    "additionalProperties": {
+                      "type": "string",
+                      "maxLength": 500
+                    }
+                  },
+                  "signIn": {
+                    "type": "string",
+                    "enum": [
+                      "machine",
+                      "workload",
+                      "key"
+                    ]
+                  },
+                  "signInAddress": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 2000
+                  },
                   "key": {
                     "anyOf": [
                       {
@@ -88965,8 +89549,6 @@
                   }
                 },
                 "required": [
-                  "address",
-                  "key",
                   "textsLeaveTheNetwork",
                   "replaces",
                   "reason"
@@ -88990,10 +89572,17 @@
                         "connected",
                         "waits"
                       ]
+                    },
+                    "foundAfterMs": {
+                      "type": [
+                        "number",
+                        "null"
+                      ]
                     }
                   },
                   "required": [
-                    "state"
+                    "state",
+                    "foundAfterMs"
                   ],
                   "additionalProperties": false
                 }
@@ -89127,6 +89716,10 @@
                   "value": {
                     "type": "string",
                     "maxLength": 20000
+                  },
+                  "service": {
+                    "type": "string",
+                    "pattern": "^[a-z0-9]{1,40}$"
                   }
                 },
                 "required": [
@@ -89656,6 +90249,10 @@
                     "type": "string",
                     "minLength": 1,
                     "maxLength": 2000
+                  },
+                  "service": {
+                    "type": "string",
+                    "pattern": "^[a-z0-9]{1,40}$"
                   }
                 },
                 "required": [

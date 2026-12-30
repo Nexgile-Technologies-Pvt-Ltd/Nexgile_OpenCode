@@ -152,7 +152,7 @@ export function areaSettingKinds({ areas, checks, models, development, signIn, f
       write: (value) => value,
       needs: (_id, would, now) => (would !== false && !(JUDGE in (now('models') as object)) ? [{ path: [], message: 'needs a model that says what cases have in common: "models.judge"' }] : []),
     }),
-    memoryServices: memoryServicesKind({ areas }, clock, rules),
+    memoryServices: memoryServicesKind({ areas, development }, clock, rules),
     modelConnections: modelConnectionsKind({ areas, models, development }, clock, rules),
     // it gives no right and says nothing about where data goes: a price, a size, or the day on which a model ends
     modelFacts: keyedKind<ModelFacts>({

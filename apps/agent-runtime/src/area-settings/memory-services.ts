@@ -1,18 +1,35 @@
 /**
  * The memory service of another company that an area uses (MEM-3, #2083), as the setting `memoryServices.<kind>`: where it is, where its key lies, and
- * the yes to that texts leave the network. The settings file names none: who says yes, when and why stands in the record of the area. An area has one at
- * most. With the change that sets it up the entries begin to go there, and with the one that takes it away they come back (agent-memory/service).
+ * the yes to that texts leave the network. The settings file names none: who says yes, when and why stands in the record of the area. With the change
+ * that sets it up the entries begin to go there, and with the one that takes it away they come back (agent-memory/service). An area reads from one, and
+ * moves to another one at most.
+ *
+ * What the settings file says about them: which ones an area may use at all (`memory.services`), and at which cloud the Runtime signs in as its own
+ * machine (`connectionHosts`), because what this identity may do is a right of the installation.
  */
 import { type KeyedKind, keyedKind, type SettingProblem } from '@nexgile/agent-runtime/area-settings'
-import { beginService, dropServiceKey, leaveService, MEMORY_SERVICE_NAMES, memoryServiceKind, memoryServiceSchema, type MemoryServiceSettings, setService, whyNotService } from '@nexgile/agent-runtime/agent-memory'
-import type { Clock } from '@nexgile/agent-runtime/contracts'
-import { readValue, type Settings } from '../settings.ts'
+import { beginService, dropServiceKey, isMachineSignIn, leaveService, MEMORY_SERVICE_NAMES, memoryServiceKind, memoryServiceSchema, type MemoryServiceKind, type MemoryServiceSettings, movedMeanwhile, setService, whyNotService } from '@nexgile/agent-runtime/agent-memory'
+import type { Clock, JsonObject } from '@nexgile/agent-runtime/contracts'
+import { type AreaSettings, readValue, type Settings } from '../settings.ts'
 import type { ServerRules } from './connections.ts'
 
-const inAddress = (message: string | null): SettingProblem[] => (message === null ? [] : [{ path: ['address'], message }])
+/** Every address that these settings lead to, with the field that says it. */
+const addressesOf = (kind: MemoryServiceKind, settings: MemoryServiceSettings): Array<[field: string, address: string]> => [['address', kind.addressOf(settings)], ...(settings.signInAddress === undefined ? [] : [['signInAddress', settings.signInAddress] as [string, string]])]
 
-export function memoryServicesKind({ areas }: Pick<Settings, 'areas'>, clock: Pick<Clock, 'now'>, rules: ServerRules): KeyedKind<MemoryServiceSettings> {
-  const withPart = new Set(areas.filter(({ features }) => features.includes('memory')).map(({ id }) => id))
+/** Why this area may not use the service, whatever its settings are. Null: it may. */
+export function whyNotHere({ memory }: Pick<AreaSettings, 'memory'>, service: string): string | null {
+  if (memory.services === null || memory.services.includes(service)) return null
+  return memory.services.length === 0 ? 'Whoever runs the Runtime has said in the settings file that what agents remember stays in this network ("memory.services" of the area).' : 'Whoever runs the Runtime has said in the settings file which memory services this area may use, and this one is not among them ("memory.services" of the area).'
+}
+
+/** The Runtime signs in as its own machine only where whoever runs it has said so. Null: it may. */
+export function whyNotMachine({ connectionHosts }: Pick<AreaSettings, 'connectionHosts'>, isInDevelopment: boolean, address: string): string | null {
+  const host = new URL(address).hostname
+  return isInDevelopment || connectionHosts.includes(host) ? null : `is the identity of the installation, so the settings file says where it signs in. Whoever runs the Runtime can name the host "${host}" there, under "connectionHosts" of the area`
+}
+
+export function memoryServicesKind({ areas, development }: Pick<Settings, 'areas' | 'development'>, clock: Pick<Clock, 'now'>, rules: ServerRules): KeyedKind<MemoryServiceSettings> {
+  const withPart = new Map(areas.filter(({ features }) => features.includes('memory')).map((area) => [area.id, area]))
   return keyedKind<MemoryServiceSettings>({
     key: new RegExp(`^(?:${MEMORY_SERVICE_NAMES.join('|')})$`),
     console: { how: 'free' },
@@ -22,18 +39,37 @@ export function memoryServicesKind({ areas }: Pick<Settings, 'areas'>, clock: Pi
     isThere: (id) => withPart.has(id),
     ofFile: () => ({}),
     read(id, value, key) {
-      const reading = readValue(memoryServiceSchema(memoryServiceKind(key!)!), value)
-      const problems = reading.ok ? inAddress(rules.check(id, reading.value.address, 'memory')) : []
+      const kind = memoryServiceKind(key!)!
+      const reading = readValue(memoryServiceSchema(kind), value)
+      if (!reading.ok) return reading
+      const area = withPart.get(id)
+      const isForbidden = area ? whyNotHere(area, key!) : null
+      if (isForbidden !== null) return { ok: false, problems: [{ path: [], message: isForbidden }] }
+      const notMachine = area && isMachineSignIn(reading.value) ? whyNotMachine(area, development !== null, kind.addressOf(reading.value)) : null
+      const problems: SettingProblem[] = [
+        ...addressesOf(kind, reading.value).flatMap(([field, address]) => {
+          const message = rules.check(id, address, 'memory')
+          return message === null ? [] : [{ path: [field], message }]
+        }),
+        ...(notMachine === null ? [] : [{ path: ['signIn'], message: notMachine }]),
+      ]
       return problems.length > 0 ? { ok: false, problems } : reading
     },
-    write: (value) => value,
+    write: (value) => value as unknown as JsonObject,
     isNoSecret: (path) => path.length === 1 && path[0] === 'key',
-    look: async (id, { address }) => inAddress(await rules.look(id, address, 'memory')),
+    async look(id, value, key) {
+      const looked = await Promise.all(addressesOf(memoryServiceKind(key!)!, value).map(async ([field, address]) => ({ path: [field], message: await rules.look(id, address, 'memory') })))
+      return looked.flatMap(({ path, message }) => (message === null ? [] : [{ path, message }]))
+    },
     users: async () => ({
       hold: async () => {},
       async problems(tx, { key, before, after }) {
         const message = after ? await whyNotService(tx, key, before, after) : null
         return message === null ? [] : [{ path: [], message }]
+      },
+      async doubts(tx, { key, after }) {
+        const message = after ? null : await movedMeanwhile(tx, key)
+        return message === null ? [] : [{ code: 'has_moved', message }]
       },
     }),
     async apply(tx, { key: kind, before, after, number, by, at }) {

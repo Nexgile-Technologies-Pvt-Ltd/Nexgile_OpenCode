@@ -184,7 +184,7 @@ export class StoredAgentMemory implements AgentMemory, OwnerFinder {
       if (!memory) return null
       const now = clock.now()
       const all = await listMemoryEntries(tx, memory.id, now)
-      const outside = (await services?.standing(tx, memory.id, looked)) ?? null
+      const outside = (await services?.standing(tx, memory.id, looked, new Map(all.map(({ number, text }) => [number, text])))) ?? null
       const rows = outside ? all.filter(({ number }) => !outside.not.has(number)) : all
       const meanings = outside?.meanings ?? (asked && search ? await search.meaningsIn(tx, memory.id, asked) : null)
       const chosen = chosenEntries(rows, words, MOST_RECALLED, meanings !== null && 'likeness' in meanings ? meanings : null)

@@ -50,9 +50,13 @@ export interface MemoryService {
   correct(space: string, id: string, entry: OutsideEntry, signal: AbortSignal): Promise<boolean>
   /** What is not there needs no deletion. It may take a moment in the service: whoever calls asks again. */
   delete(space: string, ids: readonly string[], signal: AbortSignal): Promise<void>
-  /** A page, from the first one, 1. */
-  list(within: Within, page: number, signal: AbortSignal): Promise<{ entries: StandingEntry[]; all: number; more: boolean }>
-  /** Those that a question is about, the best one first, with how much they say the same, up to 1. */
+  /** A page. `after`: what the page before has said of the next one; null is the first one. */
+  list(within: Within, after: string | null, signal: AbortSignal): Promise<{ entries: StandingEntry[]; next: string | null }>
+  /** Which of these entries of one memory stand there now. Only for a service that cannot list the entries of one memory. */
+  standing?(within: Within, ids: readonly string[], signal: AbortSignal): Promise<StandingEntry[]>
+  /** Nothing of this area is there any more: what the service keeps for its place goes too. Only for one that counts places. */
+  close?(space: string, signal: AbortSignal): Promise<void>
+  /** Those that a question is about, the best one first, with how much they say the same, up to 1. `Within.about` is always there when the kind finds in one person alone (`kinds.ts`). */
   find(within: Within, question: string, most: number, signal: AbortSignal): Promise<Array<{ id: string; likeness: number }>>
 }
 

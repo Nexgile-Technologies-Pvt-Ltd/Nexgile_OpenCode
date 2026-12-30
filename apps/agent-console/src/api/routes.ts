@@ -11108,6 +11108,23 @@ export interface ApiRoutes {
         id: string
         title: string
         address: string | null
+        place: {
+          region?: string
+          memory?: string
+          store?: string
+          project?: string
+          engine?: string
+          tenant?: string
+          client?: string
+        }
+        signIn: "machine" | "workload" | "key" | null
+        promises: {
+          owner: "there" | "here"
+          ends: "there" | "here"
+          area: "there" | "here"
+          foundAfter: number | null
+          ownFacts: string
+        } | null
         state: "moving" | "used" | "leaving"
         since: string
         counts: {
@@ -11117,13 +11134,14 @@ export interface ApiRoutes {
           changed: number
           deleting: number
         }
-        key: "kept" | "missing" | "elsewhere"
+        key: "kept" | "missing" | "elsewhere" | "none"
         keyGivenAt: string | null
         away: {
           since: string
           why: string
         } | null
         change: {
+          number: number
           by: {
             id: string
             name: string | null
@@ -11137,6 +11155,57 @@ export interface ApiRoutes {
         } | null
         isBroken: boolean
       } | null
+      others: Array<{
+        id: string
+        title: string
+        address: string | null
+        place: {
+          region?: string
+          memory?: string
+          store?: string
+          project?: string
+          engine?: string
+          tenant?: string
+          client?: string
+        }
+        signIn: "machine" | "workload" | "key" | null
+        promises: {
+          owner: "there" | "here"
+          ends: "there" | "here"
+          area: "there" | "here"
+          foundAfter: number | null
+          ownFacts: string
+        } | null
+        state: "moving" | "used" | "leaving"
+        since: string
+        counts: {
+          there: number
+          waiting: number
+          kept: number
+          changed: number
+          deleting: number
+        }
+        key: "kept" | "missing" | "elsewhere" | "none"
+        keyGivenAt: string | null
+        away: {
+          since: string
+          why: string
+        } | null
+        change: {
+          number: number
+          by: {
+            id: string
+            name: string | null
+          }
+          approvedBy: {
+            id: string
+            name: string | null
+          } | null
+          at: string
+          reason: string
+        } | null
+        isBroken: boolean
+      }>
       last: {
         title: string
         overAt: string
@@ -11146,15 +11215,36 @@ export interface ApiRoutes {
       offers: Array<{
         id: string
         title: string
-        address: string
+        vendor: string
+        address: string | null
+        addressExample: string
+        needsAddress: boolean
+        fields: Array<{
+          name: "region" | "memory" | "store" | "project" | "engine" | "tenant" | "client"
+          example: string
+          choices: Array<string>
+          onlyWith: Array<"machine" | "workload" | "key"> | null
+          optionalWith: Array<"machine" | "workload" | "key">
+        }>
+        signIn: Array<"machine" | "workload" | "key">
         keyAt: string
+        keyForm: "aws" | "service_account" | null
+        promises: {
+          owner: "there" | "here"
+          ends: "there" | "here"
+          area: "there" | "here"
+          foundAfter: number | null
+          ownFacts: string
+        }
         change: number | null
+        whyNot: string | null
       }>
       waits: {
         by: {
           id: string
           name: string | null
         }
+        service: string
       } | null
       canChange: boolean
       timeZone: string
@@ -11168,8 +11258,11 @@ export interface ApiRoutes {
     }
     query: undefined
     body: {
-      address: string
-      key: {
+      address?: string
+      place?: Record<string, string>
+      signIn?: "machine" | "workload" | "key"
+      signInAddress?: string
+      key?: {
         value: string
       } | {
         vault: string
@@ -11184,6 +11277,7 @@ export interface ApiRoutes {
     }
     answer: {
       state: "connected" | "waits"
+      foundAfterMs: number | null
     }
   }
   /** Gives another key for the memory service of the area. It has to open the same account: a key with which the entries of the area cannot be seen is refused (`other_account`). No route gives a key out again. */
@@ -11194,6 +11288,7 @@ export interface ApiRoutes {
     query: undefined
     body: {
       value: string
+      service?: string
     }
     answer: null
   }
@@ -11250,6 +11345,7 @@ export interface ApiRoutes {
     query: undefined
     body: {
       reason: string
+      service?: string
     }
     answer: {
       left: number
