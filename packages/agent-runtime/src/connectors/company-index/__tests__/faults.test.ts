@@ -2,7 +2,7 @@
 import { afterAll, afterEach, describe, expect, test } from 'bun:test'
 import { createServer } from 'node:http'
 import type { AddressInfo } from 'node:net'
-import { type IndexFake, startAzure, startLucene, startMilvus, startMongo, startNeptune, startPinecone, startQdrant, startWeaviate } from '../../../../../../infra/dev/fake-indexes/index.ts'
+import { type IndexFake, PROJECT, startAzure, startLucene, startMilvus, startMongo, startNeptune, startPinecone, startQdrant, startVertexAiSearch, startWeaviate } from '../../../../../../infra/dev/fake-indexes/index.ts'
 import { type IndexPlace, StoreProblem } from '../../../search/stores/index.ts'
 import { type Around, CompanyIndexLines, type CompanyIndexSettings, IndexAway, type StoreName } from '../index.ts'
 import { handbook, question } from './handbook.ts'
@@ -19,7 +19,8 @@ const look = async (lines: CompanyIndexLines, store: StoreName, { index, fields 
 const near = (lines: CompanyIndexLines, store: StoreName, place: IndexPlace, more: Partial<Around> = {}) => lines.with(store, around(more), (one, line, signal) => one.byMeaning(line, place, { vector: question(SIZE), most: 3, filter: null, signal }))
 
 const KEY = 'made-up-key-for-faults'
-const HTTP: Array<{ store: StoreName; start(): Promise<IndexFake>; settings: Partial<CompanyIndexSettings>; secret: string; headers: Owner['headers'] }> = [
+type Fake = Pick<IndexFake, 'url' | 'order' | 'settle' | 'close'>
+const HTTP: Array<{ store: StoreName; start(): Promise<Fake & { /** Takes this from now on. */ signIn?: IndexFake['signIn']; /** For a sign-in with more than one word. */ given?: { secret: string; headers: Owner['headers'] } }>; settings: Partial<CompanyIndexSettings>; secret: string; headers: Owner['headers'] }> = [
   { store: 'azure-ai-search', start: () => startAzure({ key: KEY }), settings: { sign_in: 'key' }, secret: KEY, headers: { 'api-key': KEY } },
   { store: 'qdrant', start: () => startQdrant({ key: KEY }), settings: { sign_in: 'key' }, secret: KEY, headers: { 'api-key': KEY } },
   { store: 'opensearch', start: () => startLucene('opensearch', { authorization: `Basic ${btoa(`reader:${KEY}`)}` }), settings: { sign_in: 'password', user: 'reader' }, secret: KEY, headers: { authorization: `Basic ${btoa(`reader:${KEY}`)}` } },
@@ -28,14 +29,22 @@ const HTTP: Array<{ store: StoreName; start(): Promise<IndexFake>; settings: Par
   { store: 'milvus', start: () => startMilvus({ password: KEY }), settings: { sign_in: 'password', user: 'reader' }, secret: KEY, headers: { authorization: `Bearer reader:${KEY}` } },
   { store: 'pinecone', start: () => startPinecone({ key: KEY, size: SIZE }), settings: { sign_in: 'key' }, secret: KEY, headers: { 'api-key': KEY } },
   {
+    store: 'vertex-ai-search', settings: { sign_in: 'key', project: PROJECT, region: 'eu' }, secret: '', headers: {},
+    async start() {
+      const fake = await startVertexAiSearch()
+      return { ...fake, given: { secret: fake.keyFile(), headers: fake.signedIn() } }
+    },
+  },
+  {
     store: 'neptune-analytics', start: () => startNeptune('neptune-analytics'), settings: { sign_in: { aws: { service: 'neptune-graph', region: 'eu-central-1' } } },
     secret: JSON.stringify({ access_key_id: 'MADEUPACCESSKEYID001', secret_access_key: KEY }), headers: {},
   },
 ]
 
-for (const { store, start, settings, secret, headers } of HTTP) {
+for (const { store, start, settings, ...usual } of HTTP) {
   describe(`${store}: faults`, async () => {
     const fake = await start()
+    const { secret, headers } = fake.given ?? usual
     let given = secret
     const lines = linesTo({ store, url: fake.url, ...settings }, () => given)
     const place = await look(lines, store, await OWNERS[store]!({ url: fake.url, headers }, { name: 'faults', parts, size: SIZE, element: 'float32' }))
@@ -82,7 +91,7 @@ for (const { store, start, settings, secret, headers } of HTTP) {
     }, 30_000)
 
     test('a key that somebody has changed there: a sentence, and with the new one in the vault the next question works', async () => {
-      if (store === 'neptune-analytics') return
+      if (!fake.signIn || store === 'neptune-analytics') return
       const other = 'another-made-up-key'
       fake.signIn(Object.values(headers)[0]!.startsWith('Basic ') ? `Basic ${btoa(`reader:${other}`)}` : Object.values(headers)[0]!.replace(KEY, other))
       const error = isClean(await caught(near(lines, store, place)))

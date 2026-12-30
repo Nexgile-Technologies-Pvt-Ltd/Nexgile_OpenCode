@@ -2,6 +2,7 @@
 import * as stores from '../../search/stores/index.ts'
 import type { CommandLine, HttpLine, IndexStore, SqlLine, Work } from '../../search/stores/index.ts'
 import { asDatabase, DatabaseLines } from './databases.ts'
+import { isAtGoogle, keyFileOf } from './google.ts'
 import { type Around, asHttp, HttpLines, type LineParts } from './line.ts'
 import type { HttpSettings } from '../http/settings.ts'
 import { secretOf as databaseSecret } from '../sql/secret.ts'
@@ -14,13 +15,17 @@ export * from './settings.ts'
 export { testOfIndex } from './test.ts'
 
 const OVER_HTTP: Partial<Record<StoreName, IndexStore<HttpLine>>> = {
-  'azure-ai-search': stores.azureAiSearch, opensearch: stores.opensearch, elasticsearch: stores.elasticsearch, qdrant: stores.qdrant, weaviate: stores.weaviate, milvus: stores.milvus, pinecone: stores.pinecone, neptune: stores.neptune, 'neptune-analytics': stores.neptuneAnalytics,
+  'azure-ai-search': stores.azureAiSearch, opensearch: stores.opensearch, elasticsearch: stores.elasticsearch, qdrant: stores.qdrant, weaviate: stores.weaviate, milvus: stores.milvus, pinecone: stores.pinecone, 'vertex-ai-search': stores.vertexAiSearch, neptune: stores.neptune, 'neptune-analytics': stores.neptuneAnalytics,
 }
 
 /** What a secret of an index is held to before it is kept: the settings of a service, or nothing more where `secretOf` of a database reads it. */
 export function settingsOfSecret(settings: CompanyIndexSettings, secret: string): { http: HttpSettings; text: string } | null {
   if (aboutStore(settings.store).over !== 'http') {
     if (wayOf(settings.sign_in) === 'certificate') databaseSecret(asDatabase(settings), secret)
+    return null
+  }
+  if (isAtGoogle(settings)) {
+    keyFileOf(settings, secret)
     return null
   }
   const { settings: http, secret: text } = asHttp({ settings, secret })

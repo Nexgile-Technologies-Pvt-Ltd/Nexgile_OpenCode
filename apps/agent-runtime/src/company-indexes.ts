@@ -5,12 +5,12 @@
  */
 import { createHash } from 'node:crypto'
 import { mayGoOn } from '@nexgile/agent-runtime/connectors'
-import { aboutStore, type Around, CompanyIndexLines, type CompanyIndexSettings, IndexAway, type LineParts, ownNamesOf, StoreProblem, testOfIndex } from '@nexgile/agent-runtime/connectors/company-index'
+import { aboutStore, addressOf, type Around, CompanyIndexLines, type CompanyIndexSettings, IndexAway, type LineParts, ownNamesOf, StoreProblem, testOfIndex } from '@nexgile/agent-runtime/connectors/company-index'
 import type { Clock, ConnectionTest, JsonObject, Stops, TestAsked } from '@nexgile/agent-runtime/contracts'
 import { StoredSignIns } from '@nexgile/agent-runtime/gateway'
 import type { Network } from '@nexgile/agent-runtime/http'
 import type { IndexOfBase } from '@nexgile/agent-runtime/knowledge-bases'
-import { type OutsideIndex, OutsideSearch, type OutsideSearchParts, OwnIndexSearch, type OwnIndexPlace, type OwnIndexPlaces, ownName, readersOf, type TriedIndex, type TriedOwn, tryIndex, tryOwnIndex } from '@nexgile/agent-runtime/search'
+import { type IndexThere, type OutsideIndex, OutsideSearch, type OutsideSearchParts, OwnIndexSearch, type OwnIndexPlace, type OwnIndexPlaces, ownName, readersOf, type TriedIndex, type TriedOwn, tryIndex, tryOwnIndex } from '@nexgile/agent-runtime/search'
 import { type AreaSecrets, localSecrets } from '@nexgile/agent-runtime/secrets'
 import { getConnection, listOwnIndexes, type Store } from '@nexgile/agent-runtime/store'
 import type { ConnectionSettings, ConnectionsNow } from './connectors-part.ts'
@@ -130,9 +130,9 @@ export class CompanyIndexes {
     if (one?.settings.use !== 'read') return null
     const known = this.known.get(one)
     if (known) return known
-    const made = outsideOf(one.name, one.settings as unknown as CompanyIndexSettings, async ({ timeoutMs, signal }, work) => {
+    const made = outsideOf(one.name, one.settings as unknown as CompanyIndexSettings, async (around, work) => {
       try {
-        return await this.lines.with((one.settings as unknown as CompanyIndexSettings).store, { areaId, connection: one.name, timeoutMs, ...(signal && { signal }) }, work)
+        return await this.lines.with((one.settings as unknown as CompanyIndexSettings).store, { areaId, connection: one.name, ...around }, work)
       } catch (error) {
         if (error instanceof IndexAway && error.code === 'sign_in_needed') await this.signIns.tell(areaId, one.name, 'key')
         throw error
@@ -146,22 +146,37 @@ export class CompanyIndexes {
   async test({ areaId, connection, signal }: TestAsked): Promise<ConnectionTest | null> {
     const row = await this.base.store.inArea(areaId, (tx) => getConnection(tx, connection), 'indexes.test')
     if (row?.kind !== 'index' || !this.isOn(areaId)) return null
-    const { store, base, index = null, tls, url } = row.settings as unknown as CompanyIndexSettings
+    const settings = row.settings as unknown as CompanyIndexSettings
+    const { store, base, index = null, tls, host } = settings
     // one of ours has the name that the Runtime gave it
     const own = index === null ? await this.base.store.inArea(areaId, async (tx) => (await listOwnIndexes(tx, base)).findLast((one) => one.connection === connection && (one.state === 'ready' || one.state === 'fills')), 'indexes.test') : null
     const name = index ?? own?.name ?? ownName({ names: ownNamesOf(store)! }, { area: areaId, base, chance: 'none' })
-    return testOfIndex({ title: aboutStore(store).title, isEncrypted: url?.startsWith('https:') ?? tls !== 'off', notMadeYet: index === null && !own }, () => this.lines.with(store, { areaId, connection, timeoutMs: TEST_MS, ...(signal && { signal }) }, (its, line, within) => its.look(line, name, within)))
+    return testOfIndex({ title: aboutStore(store).title, isEncrypted: host === undefined ? addressOf(settings).startsWith('https:') : tls !== 'off', notMadeYet: index === null && !own }, () => this.lines.with(store, { areaId, connection, timeoutMs: TEST_MS, ...(signal && { signal }) }, (its, line, within) => its.look(line, name, within)))
   }
 
   /** One look at an index with settings and a secret that nobody has saved yet. Nothing of them stays. `matched`: what of the settings somebody has chosen, and what is only there so that they have the form. */
-  async tryOut(areaId: string, { name, settings }: IndexConnection, secret: string | null, matched: { fields: boolean; rights: boolean }, limits: { withinMs: number; signal: AbortSignal }): Promise<TriedIndex> {
+  async tryOut(areaId: string, { name, settings }: IndexConnection, secret: string | null, matched: { fields: boolean; rights: boolean }, reader: readonly string[], limits: { withinMs: number; signal: AbortSignal }): Promise<TriedIndex> {
     const { isHeld, models, questions, readers, onStrange: _, onWithout: __, ...parts } = this.searchParts
     if (await isHeld(areaId, name)) throw new IndexAway('stopped', `A person holds the connection "${name}" back, so nothing leaves over it.`, false)
     const lines = new CompanyIndexLines({ ...this.lineParts, connectionOf: () => Promise.resolve({ settings, secret }) })
     try {
-      const { fields, ...index } = outsideOf(name, settings, ({ timeoutMs, signal }, asked) => lines.with(settings.store, { areaId, connection: name, timeoutMs, ...(signal && { signal }) }, asked))
+      const { fields, ...index } = outsideOf(name, settings, (around, asked) => lines.with(settings.store, { areaId, connection: name, ...around }, asked))
       const search = new OutsideSearch({ ...parts, isHeld, models, questions, readers })
-      return await tryIndex({ models, questions, readers, search }, areaId, index, { fields: matched.fields ? fields : null, rights: matched.rights ? settings.rights! : null }, limits)
+      return await tryIndex({ models, questions, readers, search }, areaId, index, { fields: matched.fields ? fields : null, rights: matched.rights ? settings.rights! : null, reader }, limits)
+    } finally {
+      lines.close()
+    }
+  }
+
+  /** The indexes that such an account sees there, not more than `most`. Nothing in them is read. */
+  async there(areaId: string, { name, settings }: IndexConnection, secret: string | null, { most, withinMs, signal }: { most: number; withinMs: number; signal: AbortSignal }): Promise<IndexThere[]> {
+    if (await this.isHeld(areaId, name)) throw new IndexAway('stopped', `A person holds the connection "${name}" back, so nothing leaves over it.`, false)
+    const lines = new CompanyIndexLines({ ...this.lineParts, connectionOf: () => Promise.resolve({ settings, secret }) })
+    try {
+      return await lines.with(settings.store, { areaId, connection: name, timeoutMs: withinMs, signal }, (its, line, within) => {
+        if (!its.all) throw new StoreProblem('cannot', `${its.title} does not say which indexes it has. Write the name.`)
+        return its.all(line, most, within)
+      })
     } finally {
       lines.close()
     }
@@ -185,10 +200,10 @@ export class CompanyIndexes {
 
 /** The settings as the search needs them. */
 export function outsideOf(connection: string, settings: CompanyIndexSettings, run: OutsideIndex['run']): OutsideIndex {
-  const { store, index, fields, rights, everybody = null, model } = settings
+  const { store, index, fields, rights, everybody = null, model, ask_as_person: asPerson = false } = settings
   return {
     connection, title: aboutStore(store).title, index: index!, fields: fields!, run,
-    rights: fields!.rights === undefined ? null : { in: rights!, everybody },
+    rights: fields!.rights === undefined ? null : { in: rights!, everybody }, asPerson,
     model: (model ?? null) as JsonObject | null,
     digest: createHash('sha256').update(JSON.stringify(settings)).digest('hex'),
   }
@@ -196,12 +211,12 @@ export function outsideOf(connection: string, settings: CompanyIndexSettings, ru
 
 /** Where an index of our own is made: the store at its address. Another account there finds the same one. */
 function placeFrom(connection: string, settings: CompanyIndexSettings, around: (one: { timeoutMs: number; signal?: AbortSignal; mayWrite?: true }) => Around, lines: CompanyIndexLines, onNoSignIn?: () => Promise<void>): OwnIndexPlace {
-  const { store, url = null, host = null, port = null, database = null } = settings
+  const { store, url = null, project = null, region = null, host = null, port = null, database = null } = settings
   const { title } = aboutStore(store)
   return {
     connection, title, names: ownNamesOf(store)!,
-    whose: `${title} at ${url ?? host}${database === null ? '' : `, database "${database}"`}`,
-    place: createHash('sha256').update(JSON.stringify([store, url, host?.toLowerCase() ?? null, port, database])).digest('hex'),
+    whose: project === null ? `${title} at ${url ?? host}${database === null ? '' : `, database "${database}"`}` : `${title} in the project "${project}", region "${region}"`,
+    place: createHash('sha256').update(JSON.stringify([store, url, host?.toLowerCase() ?? null, port, database, ...(project === null ? [] : [project, region])])).digest('hex'),
     async run(asked, work) {
       try {
         return await lines.with(store, around(asked), (its, line, signal) => {

@@ -22,22 +22,24 @@ It needs the parts `knowledge` and `outside_index` in the area ([new parts](runt
 | `milvus`: [Milvus](https://milvus.io/api-reference/restful/v2.6.x/v2/Vector%20(v2)/Search.md) | Meaning. Words only as "has it or not" | Name and password, key | Yes |
 | `pinecone`: [Pinecone](https://docs.pinecone.io/reference/api/2026-10/data-plane/query) | Meaning, and words in an index with documents | Key | Yes |
 | `mongodb-atlas`: [MongoDB Atlas](https://www.mongodb.com/docs/vector-search/query/aggregation-stages/vector-search-stage/) | Meaning and words, each with a search index | Name and password, managed identity | Yes |
+| `vertex-ai-search`: [Vertex AI Search](https://docs.cloud.google.com/generative-ai-app-builder/docs/introduction), which Google calls Agent Search, too | The whole question, in an order of its own | [Without a key, or the key file of a service account](#sign-in-at-google) | No |
 | `neptune`: Neptune Database, for facts in a graph | Words only, as "has it or not" | Signed requests of AWS | No |
 | `neptune-analytics`: [Neptune Analytics](https://docs.aws.amazon.com/neptune-analytics/latest/userguide/vectors.topK.byEmbedding.html) | Meaning. Words only as "has it or not" | Signed requests of AWS | No |
 
 Where a store only says which parts have a word, the Runtime orders them by the words that stand in them. What an index cannot do, its test says in a sentence, before anybody works with it.
 
-**How far this was tried.** Each store passes the same list of tests against a strict made-up service of ours (`infra/dev/fake-indexes`). PostgreSQL, OpenSearch, Elasticsearch, Qdrant, Weaviate, Milvus, MongoDB Atlas and Pinecone pass it against the program itself, too, in a container on one machine. Azure AI Search and Neptune have no such program: they were tried with a made-up service only, until somebody with an account has done the steps in [#1960](https://github.com/Nexgile-Technologies-Pvt-Ltd/Nexgile_OpenCode/issues/1960).
+**How far this was tried.** Each store passes the same list of tests against a strict made-up service of ours (`infra/dev/fake-indexes`). PostgreSQL, OpenSearch, Elasticsearch, Qdrant, Weaviate, Milvus, MongoDB Atlas and Pinecone pass it against the program itself, too, in a container on one machine. Azure AI Search, Neptune and Vertex AI Search have no such program: they were tried with a made-up service only, until somebody with an account has done the steps in [#1960](https://github.com/Nexgile-Technologies-Pvt-Ltd/Nexgile_OpenCode/issues/1960) and [#2113](https://github.com/Nexgile-Technologies-Pvt-Ltd/Nexgile_OpenCode/issues/2113).
 
 ## Connect one on a page
 
 An administrator of the area does it under **Knowledge bases**, in the tab **Sources** of the base: **Where the index is kept**, then **Connect**. The area needs the part `settings` for that. Without it, the page shows what the settings file says and who can change it.
 
-1. Choose the system. When the base has documents already, the page offers only what the Runtime can write into, because nobody would find these documents in an index of somebody else.
+1. Choose the store on the page **Where the index of a knowledge base lies**. The first ones stand there as cards, and the last card shows the others. When the base has documents already, the page offers only what the Runtime can write into, because nobody would find these documents in an index of somebody else.
 2. Write the address, how the Runtime signs in and the name of the index, and give the secret. The secret goes into the [vault](secrets.md) and is never shown again. With a managed identity or signed requests there is none.
-3. **Test it.** The Runtime reads ten parts and proposes which field is which. The table shows for each of our fields what was found there. Choose another field where it is not right, and test again. For an index that the Runtime will write itself, the test makes a small one there, writes, searches, and deletes it.
-4. Without a field for "Who may see it", tick that everybody may see all of it, and say why.
-5. **Keep it**, with a reason for the record. This is possible only after a test in which a search found something, or that found an empty index, and with the settings as they were tested.
+3. Nobody knows the name of the index? For Vertex AI Search leave it out and press **Look at it**: the page lists what is there, up to 300 of them, and one press chooses one and tests it. Nothing is changed over there.
+4. **Test it.** The Runtime reads ten parts and proposes which field is which. Above the fields the page shows how much is in the index, up to three titles of parts that you may see yourself, whether the store has an order of its own, who holds the rights by person, and what works differently there. The table shows for each of our fields what was found there. Choose another field where it is not right, and test again. For an index that the Runtime will write itself, the test makes a small one there, writes, searches, and deletes it.
+5. Without a field for "Who may see it", tick that everybody may see all of it, and say why.
+6. **Keep it**, with a reason for the record. This is possible only after a test in which a search found something, or that found an empty index, and with the settings as they were tested.
 
 Agents and people search there within five seconds. In the base, **Sources** and **Documents** name the index, and **Test a search** shows what an agent would find for you. The connection itself, with its test and its record of changes, stands under **Connections**, too.
 
@@ -50,9 +52,9 @@ The first index of a base holds at once. Later, a second administrator has to ag
 
 Until then the base is searched where it was before. **Take the index away** needs nobody else, and leads back to the database of the Runtime.
 
-**Try it on your machine.** `bun run agents:dev --features=knowledge,outside_index,settings` also starts a made-up Qdrant, Azure AI Search and OpenSearch with the handbook of a help desk, cut into parts already. http://127.0.0.1:4167/_dev says what to type into the page. Two of the parts are for `finance-lead` and `finance-head` only, so sign in as different people and ask for the bonus of the sales team. With `bun run models:fetch` before it, the search by meaning works there, too.
+**Try it on your machine.** `bun run agents:dev --features=knowledge,outside_index,settings` also starts a made-up Qdrant, Azure AI Search, OpenSearch and Vertex AI Search with the handbook of a help desk, cut into parts already. http://127.0.0.1:4167/_dev says what to type into the page. Two of the parts are for `finance-lead` and `finance-head` only, so sign in as different people and ask for the bonus of the sales team. With `bun run models:fetch` before it, the search by meaning works there, too.
 
-The same is there as routes: `GET` and `PUT …/knowledge-bases/<base>/index`, `…/index/test` and `…/index/take-away` ([runtime-openapi.json](runtime-openapi.json)).
+The same is there as routes: `GET` and `PUT …/knowledge-bases/<base>/index`, `…/index/test`, `…/index/there` (which ones there are) and `…/index/take-away` ([runtime-openapi.json](runtime-openapi.json)).
 
 ## Read an index that is there already
 
@@ -87,6 +89,8 @@ areas:
 | `fields` | Which of its fields is which of ours: `text`, `vector`, `title`, `address` (where a person reads the whole of it), `rights` (who may see it) and `date` (when it was changed last). Only `text` has to be there. What lies in something else is named with points: `metadata.source` |
 | `rights` | What stands in the field of the rights: `groups` of your sign-in service, `emails` of people, or `roles` of the area |
 | `everybody` | The word that stands there when everybody may see a part, if there is one |
+| `project`, `region` | Only at Google, in place of an address: the project, and where its data is. Vertex AI Search is in `global`, `eu` and `us`. Another one is refused before it is asked |
+| `ask_as_person` | Only for Vertex AI Search. See [below](#vertex-ai-search) |
 | `open_to_all` | Only without a field for the rights. See [below](#who-may-see-a-part) |
 | `model` | The model that made the vectors, when it is not the one of the area: `{ connection, model, dimensions }`, as [models.md](models.md) names one |
 | `tls`, `ca`, `at_once`, `per_second` | As for other [connections](http.md): the certificate of a company, and how many questions the store gets at the same time and within a second |
@@ -107,13 +111,53 @@ Every question names the groups, the address or the roles of the person for whom
 
 **An index without a field for the rights** can be connected when an administrator says so, with a reason: `open_to_all: { reason: "Only the public price lists" }`. Then everybody who may search in the base sees everything in the index. The reason stands in the [record of changes](changes.md).
 
+### Vertex AI Search
+
+`index` is the name of a data store, with `collection/` before it when a connector of Google has made a collection for it. All four kinds can be read:
+
+| What is in it | What a part is |
+| --- | --- |
+| Rows of a table | One row, with all its fields |
+| Documents that Google has cut into chunks | One chunk, with its pages |
+| Documents that are not cut | Up to three passages of a document, with their pages. That needs an app with the features of the Enterprise edition, which has only this data store. Without one, a sentence or two |
+| A website | The same as a document that is not cut. For whole passages it also needs "advanced website indexing" |
+
+```yaml
+        settings:
+          base: handbook
+          use: read
+          store: vertex-ai-search
+          project: acme-knowledge
+          region: eu
+          sign_in: machine
+          index: handbook_1719
+          fields: { text: (text), title: (title), address: (address), rights: groups }
+          rights: groups
+```
+
+- What is no field there has a name of ours in brackets: `(text)`, `(title)` and `(address)` of a document, and `(row)` for everything in a row of a table.
+- It takes the whole question and puts what it finds in an order of its own. So the [weight of the words and of the meaning](knowledge-bases.md) that the base sets changes nothing here. For the same reason the page asks for no vector and no model.
+- **Rights by person** are held by a field that is `indexable` and `retrievable` in the schema of the data store, as in every other index. A data store with access control, or of a connector to Google Workspace, is different: it shows each person what they may see at the source. The Runtime then asks in the name of the person, when an administrator ticks **Ask it in the name of each person** (`ask_as_person: true`). That needs a sign-in service whose addresses Google knows. A run that works for nobody finds nothing in it.
+- A condition with the beginning of a word compares 12 letters at most, and one with a time needs a field of the type `datetime`. The Runtime refuses the others with a sentence, and never leaves a condition out.
+- Google finds a document usually within seconds after it was put there, and sometimes only after hours.
+- 300 questions a minute are the limit of Google for one project and region. `per_second` keeps the Runtime below it.
+
+### Sign-in at Google
+
+| `sign_in` | What the Runtime uses |
+| --- | --- |
+| `machine` | No key. On a machine of Google the service account of that machine. Everywhere else the file that `GOOGLE_APPLICATION_CREDENTIALS` of the Runtime names: the configuration of [Workload Identity Federation](https://docs.cloud.google.com/iam/docs/workload-identity-federation), which has no secret in it, or a key file |
+| `key` | The key file of a service account, as the secret. Google itself advises against keys where there is another way |
+
+A configuration of Workload Identity Federation can name a file or an address from which the Runtime gets its proof. One that runs a program is refused.
+
 ### Which model made the vectors
 
 A vector can only be compared with one of the same model. The test takes ten parts, makes the vector of their text with the model of the area, and looks whether each part is found by its own text. When it is not, the index is refused with a sentence that says which model did not fit. Name the right one under `model`, or leave `vector` out: then only words are compared.
 
 ### Look before you connect
 
-The test reads ten parts and shows only the names and the kinds of the fields, never what stands in them: whoever connects an index need not be somebody who may read it. Beside each field it says what is not right:
+The test reads ten parts. It shows the names and the kinds of the fields, and up to three titles of parts that you may see yourself, never a text and never the title of a part that is not for you: whoever connects an index need not be somebody who may read it. Beside each field it says what is not right:
 
 | `problem` | What it means | Can it be used? |
 | --- | --- | --- |
@@ -190,6 +234,7 @@ Give the Runtime an account of its own that can do only this:
 | `milvus` | Describe, load state, query and search on the collection | To make and drop collections, insert and delete |
 | `pinecone` | A key that only reads | A key that writes |
 | `mongodb-atlas` | `read` on the database | `readWrite` on a database of its own, and to make search indexes in it |
+| `vertex-ai-search` | [Discovery Engine Viewer](https://docs.cloud.google.com/generative-ai-app-builder/docs/access-control) in the project | |
 | `neptune`, `neptune-analytics` | `ReadDataViaQuery` | |
 
 With `use: read` the Runtime sends no request that could change something, and refuses to send one, whatever the account may do.
@@ -203,7 +248,7 @@ bun run test:indexes                    # all eight, one after the other
 bun run test:indexes qdrant pgvector    # some of them
 ```
 
-`scripts/test-agent-indexes.ts` says which image each one is. Run it after a change of a connector for a store: the jobs of a pull request try only the made-up services. Azure AI Search and Neptune exist only in the cloud, so for them there is only the made-up service.
+`scripts/test-agent-indexes.ts` says which image each one is. Run it after a change of a connector for a store: the jobs of a pull request try only the made-up services. Azure AI Search, Neptune and Vertex AI Search exist only in the cloud, so for them there is only the made-up service.
 
 A program that runs already is asked without the script. `packages/agent-runtime/src/connectors/company-index/__tests__/programs.integration.ts` names the sign-in that it expects of each:
 

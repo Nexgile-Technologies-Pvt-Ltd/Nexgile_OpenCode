@@ -5,7 +5,7 @@ import type { Json } from '../../contracts/index.ts'
 import { madeUpModels, madeUpVectorModel, type MadeUpVectorsOptions } from '../../testing/index.ts'
 import { madeUpMeaning } from '../../testing/made-up-vectors.ts'
 import { OutsideSearch, type OutsideIndex, type OutsideSearchParts, QuestionVectors, type RightsIn, SecondReader, type SortingModel, tryIndex, type WithoutMeaning } from '../index.ts'
-import { type Can, type Filter, IndexAway, type IndexField, type IndexFields, type IndexHit, type IndexStore } from '../stores/index.ts'
+import { type Can, type Filter, IndexAway, type IndexField, type IndexFields, type IndexHit, type IndexLook, type IndexStore } from '../stores/index.ts'
 
 const SIZE = 384
 export const FIELDS: IndexFields = { text: 'content', title: 'title', address: 'url', rights: 'groups', date: 'changed', vector: 'vector' }
@@ -40,6 +40,10 @@ export interface About {
   gone?: string[]
   isWhole?: boolean
   can?: Partial<Can>
+  /** It takes the whole question, and puts what fits in this order. */
+  order?: string[]
+  /** What the look says beside its fields. */
+  says?: Partial<IndexLook>
   /** The store does not say how near two vectors are in a way that is a cosine. */
   noNumbers?: boolean
   index?: Partial<OutsideIndex>
@@ -53,7 +57,7 @@ export interface About {
 }
 /** An index, and the search that asks it. `asked`: each request that the store got. */
 export function world(about: About = {}) {
-  const asked: Array<{ what: string; filter?: Filter | null; words?: readonly string[]; index?: string }> = []
+  const asked: Array<{ what: string; filter?: Filter | null; words?: readonly string[]; index?: string; question?: string; as?: string }> = []
   const told: { without: Array<[WithoutMeaning, string]>; strange: number[] } = { without: [], strange: [] }
   const models = madeUpModels(about.model === null ? null : madeUpVectorModel(about.model))
   models.sorter = about.sorter ?? null
@@ -74,17 +78,18 @@ export function world(about: About = {}) {
   }
   const store: IndexStore<unknown> = {
     title: 'Made-up Search',
-    can: () => ({ words: 'ranked', meaning: true, write: false, ...state.can }),
+    can: () => ({ ...(state.order ? { words: null, question: true as const } : { words: 'ranked' as const }), meaning: true, write: false, ...state.can }),
     async look(_, index) {
       asked.push({ what: 'look', index })
       await state.before?.('look')
-      return { parts: state.parts.length, fields: fields(), isWhole: state.isWhole ?? true }
+      return { parts: state.parts.length, fields: fields(), isWhole: state.isWhole ?? true, ...state.says }
     },
     some: (_, { fields, also }, most) => come('some', {}, () => state.parts.slice(0, most).map(({ id, values }) => ({ id, likeness: null, values: Object.fromEntries(Object.entries(values).filter(([name]) => [...Object.values(fields), ...also].includes(name))) }))),
     byWords: (_, place, { words, filter, most }) => come('words', { words, filter }, () => {
       const count = ({ values }: { values: Values }): number => new Set(wordsOf(`${valuesOf(values[place.fields.text])?.join(' ')} ${String(values.title)}`).filter((one) => words.includes(one))).size
       return state.parts.filter((one) => fits(filter, one.values) && count(one) > 0).sort((a, b) => count(b) - count(a)).slice(0, most).map(({ id, values }) => ({ id, likeness: null, values }))
     }),
+    byQuestion: (_, __, { question, filter, most }) => come('question', { question, filter }, () => state.order!.flatMap((id) => state.parts.filter((one) => one.id === id && fits(filter, one.values))).slice(0, most).map(({ id, values }) => ({ id, likeness: null, values, place: `Page ${id.length}` }))),
     byMeaning: (_, place, { vector, filter, most }) => come('meaning', { filter }, () =>
       state.parts.filter((one) => fits(filter, one.values)).map(({ id, values }) => ({ id, values, likeness: madeUpMeaning(String(values[place.fields.text]), vector.length).reduce((sum, n, i) => sum + n * vector[i]!, 0) })).sort((a, b) => b.likeness - a.likeness).slice(0, most).map((hit) => ({ ...hit, likeness: state.noNumbers ? null : hit.likeness }))),
     async one(_, __, id) {
@@ -94,7 +99,8 @@ export function world(about: About = {}) {
   }
   const index: OutsideIndex = {
     connection: 'index-help', title: 'Made-up Search', index: 'help', fields: about.fields ?? FIELDS, rights: { in: 'groups', everybody: null }, model: null, digest: 'first',
-    async run({ timeoutMs, signal }, work) {
+    async run({ timeoutMs, signal, as }, work) {
+      if (as !== undefined) asked.push({ what: 'as', as })
       const ends = AbortSignal.any([AbortSignal.timeout(timeoutMs), ...(signal ? [signal] : [])])
       const stopped = new Promise<never>((_, reject) => ends.addEventListener('abort', () => reject(signal?.aborted ? (signal.reason as Error) : new IndexAway('too_slow', 'The index did not answer in time.', true)), { once: true }))
       return Promise.race([work(store, null, ends), stopped])
@@ -115,7 +121,7 @@ export function world(about: About = {}) {
   const search = new OutsideSearch(own)
   const ask = (question: string, more: Partial<Parameters<OutsideSearch['ask']>[1]> = {}) => search.ask(index, { areaId: 'support', question, by: 'both', limit: 5, reader: ['person:ann', 'role:reviewer'], ...more })
   /** Looks at the index as somebody does who connects it. */
-  const tried = (given: { fields?: IndexFields | null; rights?: RightsIn | null } = {}) => {
+  const tried = (given: { fields?: IndexFields | null; rights?: RightsIn | null; reader?: string[] } = {}) => {
     const { fields, ...rest } = index
     return tryIndex({ models, questions: own.questions, readers: own.readers, search }, 'support', rest, { fields, rights: null, ...given }, { withinMs: 2_000 })
   }

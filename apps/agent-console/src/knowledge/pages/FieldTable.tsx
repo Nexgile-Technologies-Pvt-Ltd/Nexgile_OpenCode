@@ -10,7 +10,7 @@ import { Pill } from '../../ui/Pill.tsx'
 import { Cell, Row, RowName, Table } from '../../ui/Table.tsx'
 import { Tick } from '../../ui/Tick.tsx'
 import { useFocusAfterDrawing } from '../../ui/use-focus.ts'
-import { type AboutIndex, type Found, foundText, inOrderOfUse, kindText, LEAST_REASON, OUR_FIELDS, type OurField, RIGHTS, type RightsIn } from '../index-form.ts'
+import { type AboutIndex, fieldText, type Found, foundText, inOrderOfUse, kindText, LEAST_REASON, OUR_FIELDS, type OurField, RIGHTS, type RightsIn } from '../index-form.ts'
 
 type Wrong = ReadonlyMap<string, ReactNode>
 interface FieldTableProps {
@@ -33,7 +33,7 @@ export function FieldTable({ about, fields, found, wrong, choose }: FieldTablePr
   ]
   return (
     <Table label={t('bases.index.fields')} columns={columns}>
-      {OUR_FIELDS.map((ours) => {
+      {OUR_FIELDS.filter((ours) => !(ours === 'rights' && about.asPerson)).map((ours) => {
         const field = about.fields[ours] ?? ''
         const matched = found?.matched.find((one) => one.ours === ours && (one.field ?? '') === field)
         const known = fields.find(({ name }) => name === field)
@@ -78,10 +78,10 @@ function FieldOfIndex({ ours, chosen, fields, error, choose }: { ours: OurField;
           }}
         >
           <option value="">{t('bases.index.noField')}</option>
-          {chosen !== '' && !fields.some(({ name }) => name === chosen) && <option value={chosen}>{visible(chosen)}</option>}
+          {chosen !== '' && !fields.some(({ name }) => name === chosen) && <option value={chosen}>{fieldText(texts, chosen)}</option>}
           {inOrderOfUse(fields, ours).map((one) => (
             <option key={one.name} value={one.name}>
-              {visible(one.name)}
+              {fieldText(texts, one.name)}
             </option>
           ))}
           <option value={TYPED}>{t('bases.index.otherField')}</option>
@@ -143,4 +143,10 @@ export function OpenToAll({ about: { openReason }, isAsked, wrong, set }: { abou
       )}
     </Notice>
   )
+}
+
+/** Some stores know by themselves who may see what, when they are asked in the name of that person. */
+export function AskAsPerson({ about: { asPerson }, title, wrong, set }: { about: AboutIndex; title: string; wrong: Wrong; set(place: string, next: Partial<AboutIndex>): void }) {
+  const { t } = useTexts()
+  return <Tick field="ask_as_person" label={t('bases.index.asPerson')} hint={t('bases.index.asPerson.more', { store: visible(title) })} error={wrong.get('ask_as_person') ?? null} isOn={asPerson} set={(isOn) => set('ask_as_person', { asPerson: isOn })} />
 }

@@ -1,4 +1,4 @@
-/** The page "Connect an index of your company" (KBS-7, #2000): it is tested before it is kept, people and agents search in it from then on, and nothing is lost on the way back. */
+/** The page "Where the index of a knowledge base lies" (KBS-7, #2000): it is tested before it is kept, people and agents search in it from then on, and nothing is lost on the way back. */
 import type { BrowserContext, Page } from '@playwright/test'
 import { expectAccessible } from './support/axe.ts'
 import { type GivenBase, madeBase, rule } from './support/bases.ts'
@@ -63,9 +63,17 @@ test('an index of the company is tested, its fields are matched, and people find
   await expect(main(page).getByText('Database of this Runtime')).toBeVisible()
   await link(page, 'Connect an index of your company').click()
   await expect(main(page)).toContainText('Choose the system in which your company keeps its index.')
-  // all of them, each with the ways to sign in there
-  await expect(main(page).locator('[data-store]')).toHaveCount(11)
-  await main(page).getByRole('navigation', { name: 'Systems' }).getByRole('link', { name: /Qdrant/ }).click()
+  await expect(main(page).getByRole('heading', { level: 1 })).toHaveText('Where the index of a knowledge base lies')
+  // the first ones, and the others behind one card. None is left out
+  const stores = main(page).getByRole('navigation', { name: 'Stores' })
+  await expect(stores).toContainText('PostgreSQL of the Runtime')
+  await expect(main(page).locator('[data-store]')).toHaveCount(6)
+  await expectAccessible(page)
+  await stores.getByRole('button', { name: /^6 more/ }).click()
+  await expect(main(page).locator('[data-store]')).toHaveCount(12)
+  // the keyboard goes on with the first one that has come
+  await expect(main(page).locator('[data-store]').nth(6).getByRole('link')).toBeFocused()
+  await stores.getByRole('link', { name: /Qdrant/ }).click()
   await expect(page).toHaveURL(/index\?store=qdrant$/)
   await typeIndex(page, given)
   await tests(page)
@@ -434,12 +442,13 @@ test('who sees what: only administrators see and change the index, others see wh
   const allOf = async (): Promise<number[]> => [
     (await context.request.get(route)).status(),
     (await context.request.post(`${route}/test`, { headers, data: { settings, secret: { key: given.key }, replaces: null } })).status(),
+    (await context.request.post(`${route}/there`, { headers, data: { settings, secret: { key: given.key }, replaces: null } })).status(),
     (await context.request.put(route, { headers, data: { settings: { ...settings, fields: { text: 'content', rights: 'groups' }, rights: 'groups' }, secret: { key: given.key }, replaces: null, reason: 'I want to' } })).status(),
     (await context.request.post(`${route}/take-away`, { headers, data: { replaces: null, reason: 'I want to', leave: false } })).status(),
   ]
   for (const role of ['auditor', 'operator', 'approver', 'support']) {
     await bench.signInAs(context, `Some ${role}`, { [INDEX_AREA]: [role] }, { groups: ['staff'] })
-    expect([role, ...(await allOf())]).toEqual([role, 403, 403, 403, 403])
+    expect([role, ...(await allOf())]).toEqual([role, 403, 403, 403, 403, 403])
     await page.goto(`${at}/index`)
     await expect(main(page)).toBeVisible()
     await expect(main(page)).not.toContainText(given.url)
@@ -452,7 +461,7 @@ test('who sees what: only administrators see and change the index, others see wh
     await expect(main(page).locator('[data-part]').first()).toContainText('80 euros')
   }
   await bench.signInAs(context, 'Grace Other', { finance: ['administrator'] })
-  expect(await allOf()).toEqual([404, 404, 404, 404])
+  expect(await allOf()).toEqual([404, 404, 404, 404, 404])
 })
 
 test('where only the settings file has connections, the page shows the index of the file and says who changes it', async ({ context, bench }) => {
@@ -544,7 +553,8 @@ test('with the keyboard alone, and what was typed stays while the person looks a
   await type(KEY, given.key)
   await type('Index', given.index)
   // another system, and back: its secret stays too, because nobody has left the page
-  await page.getByRole('navigation', { name: 'Systems' }).getByRole('link', { name: /Weaviate/ }).click()
+  await page.getByRole('navigation', { name: 'Stores' }).getByRole('button', { name: /more/ }).click()
+  await page.getByRole('navigation', { name: 'Stores' }).getByRole('link', { name: /Weaviate/ }).click()
   await expect(fieldOf(page, 'Address')).toHaveValue('')
   await page.goBack()
   await expect(fieldOf(page, 'Address')).toHaveValue(given.url)
@@ -601,11 +611,14 @@ for (const [width, height] of [[1440, 900], [1280, 800], [640, 450], [390, 844],
     const page = await open(bench, context, `knowledge-bases/${base}/index`)
     await expect(main(page)).toContainText('Wählen Sie')
     await fits(page)
-    const stores: string[] = width >= 1024 ? await main(page).locator('[data-store]').evaluateAll((all) => all.map((one) => (one as HTMLElement).dataset.store!)) : await main(page).getByRole('combobox').first().locator('option:not([value=""])').evaluateAll((all) => all.map((one) => (one as HTMLOptionElement).value))
-    expect(stores).toHaveLength(11)
+    const all = main(page).getByRole('button', { name: /weitere/ })
+    if (width >= 768) await all.click()
+    await fits(page)
+    const stores: string[] = width >= 768 ? await main(page).locator('[data-store]').evaluateAll((all) => all.map((one) => (one as HTMLElement).dataset.store!)) : await main(page).getByRole('combobox').first().locator('option:not([value=""])').evaluateAll((all) => all.map((one) => (one as HTMLOptionElement).value))
+    expect(stores).toHaveLength(12)
     for (const store of stores) {
       await page.goto(`${bench.address}/areas/${INDEX_AREA}/knowledge-bases/${base}/index?store=${store}`)
-      await expect(button(page, 'Testen')).toBeVisible()
+      await expect(button(page, 'Testen').or(button(page, 'Ansehen'))).toBeVisible()
       await unfold(page)
       const way = main(page).getByLabel('Wie sie sich anmeldet', { exact: true })
       for (const one of await way.locator('option').evaluateAll((all) => all.map((option) => (option as HTMLOptionElement).value))) {
@@ -629,7 +642,7 @@ for (const [width, height] of [[1440, 900], [1280, 800], [640, 450], [390, 844],
     await expectAccessible(page)
     await fieldOf(page, 'Schlüssel, wird nie wieder gezeigt').fill(given.key)
     await button(page, 'Testen').click()
-    await expect(main(page).getByRole('table')).toContainText('256 Zahlen, passt')
+    await expect(main(page).getByRole('table', { name: 'Welches Feld welches ist' })).toContainText('256 Zahlen, passt')
     await fits(page)
     await expectAccessible(page)
     // every button and every field can be hit with a thumb

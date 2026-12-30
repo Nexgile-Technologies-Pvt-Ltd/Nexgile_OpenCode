@@ -14,6 +14,8 @@ import { handbook, likenessAt, NASTY, type Part, question, vectorAt } from './ha
 export interface OpenedStore {
   settings: Pick<CompanyIndexSettings, 'store' | 'sign_in'> & Partial<CompanyIndexSettings>
   secret: string | null
+  /** Another secret of the same form, which is not right. */
+  wrong?: string
   /** Puts the handbook there as its owner would have done, and says what its index is called. */
   fill(fill: Fill): Promise<{ index: string; fields: IndexFields }>
   /** How many requests have come. Null: the program does not say it. */
@@ -47,6 +49,8 @@ export interface AboutTests {
     /** What the Runtime makes there comes with the first part. */
     make?: true
   }
+  /** It takes only vectors with so many numbers. */
+  most?: number
   /** `size`: how many numbers the vectors have, for a store that wants to know it before. */
   open(size: number): Promise<OpenedStore>
 }
@@ -64,7 +68,7 @@ const failureOf = async (work: Promise<unknown>): Promise<unknown> => {
   throw new Error('It went well, and it had to fail.')
 }
 
-export function everyStore({ store, about = 0.005, what, without = {}, open }: AboutTests): void {
+export function everyStore({ store, about = 0.005, what, without = {}, most: largest = Infinity, open }: AboutTests): void {
   describe(`${store}, ${what}`, () => {
     const parts = handbook(60, SIZE)
     let opened: OpenedStore
@@ -107,7 +111,7 @@ export function everyStore({ store, about = 0.005, what, without = {}, open }: A
       const { look, fields } = place
       expect(look.parts).toBe(parts.length)
       const can = await lines.with(store, around(), (one) => Promise.resolve({ ...one.can(place), own: one.own !== undefined }))
-      expect([can.meaning, can.words !== null, can.write]).toEqual([!without.meaning, !without.words, !without.own])
+      expect([can.meaning, can.words !== null || can.question === true, can.write]).toEqual([!without.meaning, !without.words, !without.own])
       const vector = look.fields.find(({ name }) => name === fields.vector)
       if (without.meaning) expect(vector).toBeUndefined()
       else expect(vector).toMatchObject({ kind: 'vector', size: SIZE })
@@ -256,7 +260,7 @@ export function everyStore({ store, about = 0.005, what, without = {}, open }: A
       expect((gone as StoreProblem).code).toBe('no_index')
       if (opened.secret === null || without.refusal) return
       const right = secret
-      secret = 'surely-wrong'
+      secret = opened.wrong ?? 'surely-wrong'
       const refused = await failureOf(near())
       secret = right
       expect(refused).toBeInstanceOf(IndexAway)
@@ -318,11 +322,18 @@ export function everyStore({ store, about = 0.005, what, without = {}, open }: A
         await Bun.sleep(500)
       }
     }
+    /** The store has a limit, so no index of a company is larger, and one of ours is refused with a sentence. */
+    const tooLarge = async (size: number): Promise<void> => {
+      if (without.own) return
+      const error = await failureOf((await ownOf(lines, size))(({ make }) => make()))
+      expect([size, error instanceof StoreProblem && error.code]).toEqual([size, 'cannot'])
+      expect((error as StoreProblem).message).toContain(String(largest))
+    }
     const isRight = (likeness: number | null, n: number): void => expect(Math.abs(likeness! - likenessAt(n))).toBeLessThan(about)
 
     if (!without.meaning) {
       for (const [size, element] of [[384, 'float32'], [1_536, 'float16'], [3_072, 'float16']] as const) {
-        test(`vectors with ${size.toLocaleString('en')} numbers, ${element === 'float16' ? 'kept in half the room where the store can do that, ' : ''}of the company and of our own`, () => anew(size, async ({ opened: other, lines: own }) => {
+        test(`vectors with ${size.toLocaleString('en')} numbers, ${element === 'float16' ? 'kept in half the room where the store can do that, ' : ''}of the company and of our own`, () => size > largest ? tooLarge(size) : anew(size, async ({ opened: other, lines: own }) => {
           const some = handbook(40, size)
           const filled = await other.fill({ name: `large${size}`, parts: some, size, element })
           const look = await own.with(store, around(), (one, line, signal) => one.look(line, filled.index, signal))

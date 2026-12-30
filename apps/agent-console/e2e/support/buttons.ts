@@ -8,7 +8,7 @@ import { BASE_AREA, type GivenBase, type GivenText, handIn, madeBase, rule } fro
 import type { Bench } from './bench.ts'
 import { DOCUMENT_AREA, documentBase, madeLibrary } from './documents.ts'
 import { FACT_AREA, KINDS, PLANT, PLANT_FACTS } from './facts.ts'
-import { type GivenIndex, INDEX_AREA, testedWell, typeIndex } from './indexes.ts'
+import { type GivenIndex, INDEX_AREA, testedWell, typeIndex, typeProject, type AtGoogle } from './indexes.ts'
 import { settled } from './settled.ts'
 import { madeSite, readSite, SITE_AREA, type SiteOfBase } from './sites.ts'
 import { began, studioOfModels } from './studio-of-models.ts'
@@ -3413,6 +3413,18 @@ export const BUTTONS: Record<string, PressedButton> = {
     async open(bench, context) {
       const { page, id, button } = await ofIndex(bench, context)
       return { page, button: button('Test it'), shows: () => testedWell(page), count: async () => ((await bench.tell('indexes', { base: id })).tests > 0 ? 1 : 0) }
+    },
+  },
+  'which data stores the company has at Google': {
+    route: 'knowledge_bases.list_indexes',
+    hears: /^\d+ are there\.?$/,
+    isToldBySecond: true,
+    async open(bench, context) {
+      const id = await madeBase(bench, { area: INDEX_AREA, title: 'Help desk' })
+      const { page } = await at(bench, context, INDEX_AREA, `knowledge-bases/${id}/index?store=vertex-ai-search`, ['administrator'])
+      await typeProject(page, (await bench.tell('google')) as AtGoogle)
+      await settled(page)
+      return { page, button: () => main(page).getByRole('button', { name: 'Look at it', exact: true }), shows: () => expect(main(page).getByRole('region', { name: /are there$/ })).toBeVisible(), count: async () => ((await bench.tell('indexes', { base: id })).lists > 0 ? 1 : 0) }
     },
   },
   'an index of the company in which a knowledge base is searched': {

@@ -8,18 +8,13 @@ import { useTexts } from '../../state/console.tsx'
 import { Button } from '../../ui/Button.tsx'
 import { visible } from '../../ui/outside.ts'
 import { shownIn } from '../blocks.ts'
+import { placeText } from '../place-text.ts'
 
 /** A part has at most a page of text, so this is a long document already. */
 const FIRST_PARTS = 40
 interface PartOfText {
   place: string
   text: string
-}
-
-/** `Page 4` and `Line 12` are words of the Runtime, and a chapter has its own. */
-export function placeText({ t }: Pick<Texts, 't'>, place: string): string {
-  const [, what, number] = /^(Page|Line) (\d+)$/.exec(place) ?? []
-  return what === undefined ? visible(place) : t(what === 'Page' ? 'bases.place.page' : 'bases.place.line', { number: number! })
 }
 
 /** `part`: the one that somebody has come for, from 1. The page begins there and marks it. */

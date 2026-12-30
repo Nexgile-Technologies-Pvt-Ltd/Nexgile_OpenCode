@@ -1,5 +1,5 @@
 /** The common list of tests against the made-up stores. They run in each pull request; the programs themselves: `programs.integration.ts`. */
-import { startAzure, startLucene, startMilvus, startMongo, startNeptune, startPinecone, startQdrant, startWeaviate } from '../../../../../../infra/dev/fake-indexes/index.ts'
+import { PROJECT, startAzure, startLucene, startMilvus, startMongo, startNeptune, startPinecone, startQdrant, startVertexAiSearch, startWeaviate } from '../../../../../../infra/dev/fake-indexes/index.ts'
 import type { StoreName } from '../index.ts'
 import { type AboutTests, everyStore, type OpenedStore } from './every-store.ts'
 import { mongodb as itsOwnIds, otherWay, WAYS } from './other-ways.ts'
@@ -35,6 +35,13 @@ const ABOUT: Array<Omit<AboutTests, 'what'> & { also?: string }> = [
         settings: { store: 'mongodb-atlas', sign_in: 'password', host: '127.0.0.1', port: fake.port, user: 'reader', database: 'handbooks', tls: 'off' }, secret: 'made-up-word', requests: () => fake.commands.length, close: () => fake.close(),
         fill: (fill) => mongodb(`mongodb://reader:made-up-word@127.0.0.1:${fake.port}/?directConnection=true`, fill),
       }
+    },
+  },
+  {
+    store: 'vertex-ai-search', most: 768, without: { own: true },
+    async open() {
+      const fake = await startVertexAiSearch()
+      return { settings: { store: 'vertex-ai-search', sign_in: 'key', url: fake.url, project: PROJECT, region: 'eu' }, secret: fake.keyFile(), wrong: JSON.stringify({ ...JSON.parse(fake.keyFile()), client_email: 'surely-wrong@example-knowledge.iam.gserviceaccount.com' }), requests: fake.called, close: () => fake.close(), fill: (fill) => OWNERS['vertex-ai-search']!({ url: fake.url, headers: fake.signedIn() }, fill) }
     },
   },
   ...(['neptune', 'neptune-analytics'] as const).map((store): Omit<AboutTests, 'what'> => ({

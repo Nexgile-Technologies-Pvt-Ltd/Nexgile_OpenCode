@@ -63000,7 +63000,8 @@
                               "pinecone",
                               "mongodb-atlas",
                               "neptune",
-                              "neptune-analytics"
+                              "neptune-analytics",
+                              "vertex-ai-search"
                             ]
                           },
                           "title": {
@@ -63019,6 +63020,15 @@
                             "type": "boolean"
                           },
                           "writes": {
+                            "type": "boolean"
+                          },
+                          "lists": {
+                            "type": "boolean"
+                          },
+                          "asPerson": {
+                            "type": "boolean"
+                          },
+                          "byQuestion": {
                             "type": "boolean"
                           },
                           "fields": {
@@ -63302,6 +63312,9 @@
                           "signsAs",
                           "isOnlyMadeUp",
                           "writes",
+                          "lists",
+                          "asPerson",
+                          "byQuestion",
                           "fields",
                           "signIn"
                         ],
@@ -63704,7 +63717,7 @@
     "/api/v1/areas/{area}/knowledge-bases/{base}/index/test": {
       "post": {
         "operationId": "knowledge_bases.test_index",
-        "summary": "Looks at an index of the company with settings and a secret that are not saved yet: how many parts it has, which field is which, whether the model of the area made its vectors, and whether three questions find something. It reads ten parts and shows none of them, and changes nothing there. With `use: write`, it makes a small index of its own, writes three made-up vectors into it, looks for them, and deletes it again. Nothing is kept.",
+        "summary": "Looks at an index of the company with settings and a secret that are not saved yet: how many parts it has, which field is which, whether the model of the area made its vectors, and whether three questions find something. It reads ten parts, names up to three of them by their titles, and changes nothing there. With `use: write`, it makes a small index of its own, writes three made-up vectors into it, looks for them, and deletes it again. Nothing is kept.",
         "description": "Needs the role administrator in the area. Not with an access key. Only where the area has \"outside_index\" under its features; else there is nothing at this address (404).",
         "parameters": [
           {
@@ -63812,6 +63825,71 @@
                                 "number",
                                 "null"
                               ]
+                            },
+                            "documents": {
+                              "type": [
+                                "number",
+                                "null"
+                              ]
+                            },
+                            "of": {
+                              "anyOf": [
+                                {
+                                  "type": "string",
+                                  "enum": [
+                                    "files",
+                                    "website",
+                                    "rows"
+                                  ]
+                                },
+                                {
+                                  "type": "null"
+                                }
+                              ]
+                            },
+                            "isPersonal": {
+                              "type": "boolean"
+                            },
+                            "notes": {
+                              "type": "array",
+                              "items": {
+                                "type": "object",
+                                "properties": {
+                                  "code": {
+                                    "type": "string"
+                                  },
+                                  "text": {
+                                    "type": "string"
+                                  }
+                                },
+                                "required": [
+                                  "code",
+                                  "text"
+                                ],
+                                "additionalProperties": false
+                              }
+                            },
+                            "examples": {
+                              "type": "array",
+                              "items": {
+                                "type": "object",
+                                "properties": {
+                                  "title": {
+                                    "type": "string"
+                                  },
+                                  "place": {
+                                    "type": [
+                                      "string",
+                                      "null"
+                                    ]
+                                  }
+                                },
+                                "required": [
+                                  "title",
+                                  "place"
+                                ],
+                                "additionalProperties": false
+                              }
                             },
                             "fields": {
                               "type": "array",
@@ -64005,11 +64083,15 @@
                                 },
                                 "meaning": {
                                   "type": "boolean"
+                                },
+                                "question": {
+                                  "type": "boolean"
                                 }
                               },
                               "required": [
                                 "words",
-                                "meaning"
+                                "meaning",
+                                "question"
                               ],
                               "additionalProperties": false
                             },
@@ -64109,6 +64191,11 @@
                           },
                           "required": [
                             "parts",
+                            "documents",
+                            "of",
+                            "isPersonal",
+                            "notes",
+                            "examples",
                             "fields",
                             "read",
                             "matched",
@@ -64159,6 +64246,274 @@
                     "message",
                     "found",
                     "wrote"
+                  ],
+                  "additionalProperties": false
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "bad_request",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "not_signed_in",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "forbidden",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "not_found",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "conflict",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "413": {
+            "description": "too_large",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "415": {
+            "description": "wrong_type",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "internal",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "unavailable",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "session": []
+          }
+        ],
+        "x-roles": [
+          "administrator"
+        ],
+        "x-feature": "outside_index"
+      }
+    },
+    "/api/v1/areas/{area}/knowledge-bases/{base}/index/there": {
+      "post": {
+        "operationId": "knowledge_bases.list_indexes",
+        "summary": "Which indexes an account sees in a store of the company, with settings and a secret that are not saved yet, so that a person can choose one in place of writing its name. Only for a store that says it (`lists`). Nothing in them is read, and nothing is kept.",
+        "description": "Needs the role administrator in the area. Not with an access key. Only where the area has \"outside_index\" under its features; else there is nothing at this address (404).",
+        "parameters": [
+          {
+            "name": "area",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "base",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "settings": {
+                    "type": "object",
+                    "propertyNames": {
+                      "type": "string"
+                    },
+                    "additionalProperties": {}
+                  },
+                  "secret": {
+                    "anyOf": [
+                      {
+                        "type": "object",
+                        "propertyNames": {
+                          "type": "string",
+                          "maxLength": 100
+                        },
+                        "additionalProperties": {
+                          "type": "string",
+                          "maxLength": 200000
+                        }
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ]
+                  },
+                  "replaces": {
+                    "anyOf": [
+                      {
+                        "type": "integer",
+                        "minimum": 1,
+                        "maximum": 2147483647
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ]
+                  }
+                },
+                "required": [
+                  "settings",
+                  "secret",
+                  "replaces"
+                ],
+                "additionalProperties": false
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Done",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "ok": {
+                      "type": "boolean"
+                    },
+                    "code": {
+                      "type": [
+                        "string",
+                        "null"
+                      ]
+                    },
+                    "message": {
+                      "type": [
+                        "string",
+                        "null"
+                      ]
+                    },
+                    "there": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "properties": {
+                          "index": {
+                            "type": "string"
+                          },
+                          "title": {
+                            "type": "string"
+                          },
+                          "of": {
+                            "anyOf": [
+                              {
+                                "type": "string",
+                                "enum": [
+                                  "files",
+                                  "website",
+                                  "rows"
+                                ]
+                              },
+                              {
+                                "type": "null"
+                              }
+                            ]
+                          },
+                          "documents": {
+                            "type": [
+                              "number",
+                              "null"
+                            ]
+                          },
+                          "parts": {
+                            "type": [
+                              "number",
+                              "null"
+                            ]
+                          }
+                        },
+                        "required": [
+                          "index",
+                          "title",
+                          "of",
+                          "documents",
+                          "parts"
+                        ],
+                        "additionalProperties": false
+                      }
+                    },
+                    "isWhole": {
+                      "type": "boolean"
+                    }
+                  },
+                  "required": [
+                    "ok",
+                    "code",
+                    "message",
+                    "there",
+                    "isWhole"
                   ],
                   "additionalProperties": false
                 }

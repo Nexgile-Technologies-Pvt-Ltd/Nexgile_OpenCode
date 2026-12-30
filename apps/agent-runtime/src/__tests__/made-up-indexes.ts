@@ -1,5 +1,6 @@
 /** For the browser tests of KBS-7 (#2000): a made-up Qdrant of the company, and in it an index for each test, filled as its owner did it long before the Runtime came. */
-import { startQdrant } from '../../../../infra/dev/fake-indexes/index.ts'
+import { bringCompany } from '../../../../infra/dev/fake-indexes/company-at-google.ts'
+import { PROJECT, startQdrant, startVertexAiSearch } from '../../../../infra/dev/fake-indexes/index.ts'
 
 /** Each test about an index has an area of its own where it needs one. The buttons are pressed in the first. */
 export const INDEX_AREAS = ['herbarium', 'arboretum', 'rosarium', 'fernery']
@@ -34,6 +35,7 @@ export interface GivenIndex {
 
 export class MadeUpIndexes {
   private started: ReturnType<typeof startQdrant> | null = null
+  private atGoogle: ReturnType<typeof startVertexAiSearch> | null = null
   private count = 0
 
   /** `embed`: the model that made the vectors. */
@@ -63,6 +65,23 @@ export class MadeUpIndexes {
     return { index, url: (await this.store()).url, key: KEY_OF_STORE }
   }
 
+  /** What the company has at Google, and what somebody types to connect it (KNW-1). `more`: so many data stores beside the four. */
+  async google({ groups = ['staff'], see = {}, more = 0 }: { groups?: string[]; see?: Record<string, string[]>; more?: number } = {}) {
+    const fake = await (this.atGoogle ??= startVertexAiSearch())
+    const stores = await bringCompany(fake, TEXTS.map(([title, text], n) => ({ title, text, roles: n === 1 ? ['nobody-here', 'legal'] : groups })), { after: `-${++this.count}`, field: 'groups', see })
+    for (let n = 0; n < more; n++) {
+      const id = `store-${this.count}-${String(n + 1).padStart(4, '0')}`
+      await fetch(`${fake.url}/v1/projects/${PROJECT}/locations/us/collections/default_collection/dataStores?dataStoreId=${id}`, { method: 'POST', headers: { ...fake.signedIn(), 'content-type': 'application/json' }, body: JSON.stringify({ displayName: `Department ${n + 1}`, industryVertical: 'GENERIC', solutionTypes: ['SOLUTION_TYPE_SEARCH'] }) })
+    }
+    return { url: fake.url, project: PROJECT, region: 'eu', keyFile: fake.keyFile(), stores }
+  }
+  /** The next requests at Google go wrong, or take so long. Nothing: everything goes well again. */
+  async orderGoogle(fault: Parameters<Awaited<ReturnType<typeof startQdrant>>['order']>[0] | null): Promise<void> {
+    const fake = await this.atGoogle
+    if (fault) fake?.order(fault)
+    else fake?.settle()
+  }
+
   /** The names of all indexes that are there now. */
   async names(): Promise<string[]> {
     return ((await this.send('GET', '')).result.collections as Array<{ name: string }>).map(({ name }) => name)
@@ -80,5 +99,6 @@ export class MadeUpIndexes {
 
   async close(): Promise<void> {
     await (await this.started)?.close()
+    await (await this.atGoogle)?.close()
   }
 }

@@ -13,7 +13,8 @@ import { type HttpLine, IndexAway, StoreProblem, type StoreRequest } from '../..
 import { CallFailure, SIGN_IN_NEEDED } from '../failure.ts'
 import { type HttpConnection, HttpWay } from '../http/way.ts'
 import type { HttpSettings } from '../http/settings.ts'
-import { aboutStore, type CompanyIndexSettings, type StoreName, wayOf } from './settings.ts'
+import { GoogleTokens, isAtGoogle } from './google.ts'
+import { aboutStore, addressOf, type CompanyIndexSettings, homeOf, type StoreName, wayOf } from './settings.ts'
 
 /** What the connection has: its checked settings and its secret. */
 export interface OpenConnection {
@@ -29,6 +30,8 @@ export interface LineParts {
   secrets?: SecretSource
   /** Tests: where a machine in Azure asks for its own identity. */
   machineAddress?: string
+  /** Where a machine at Google, or one of another cloud, says who it is. Without it, the environment of this program. */
+  env?: Readonly<Record<string, string | undefined>>
 }
 
 /** The most that is read of one answer. A hundred parts with 4,000 letters are less than a megabyte. */
@@ -41,18 +44,22 @@ const KEYS: Partial<Record<StoreName, { header: string; before?: string }>> = {
 
 /** They were checked as the settings of an index already, which allows less. */
 const CheckedSettings = z.custom<HttpSettings>(() => true)
-/** The secret as it was stored, for connections that send it with something around it: no message may quote it, whichever way it stands there. */
-const STORED = new WeakMap<object, readonly string[]>()
+/**
+ * What else belongs to a connection. `secrets`: as they were stored, for connections that send them with something around them, or a token in their place: no
+ * message may quote them, whichever way they stand there. `home`: what stands before every path.
+ */
+const KNOWN = new WeakMap<object, { secrets: readonly (string | null)[]; home: string }>()
 
-/** The same connection in the words of every other one over HTTP. */
+/** The same connection in the words of every other one over HTTP. Of a store at Google, the secret is the token by then. */
 export function asHttp({ settings, secret, old = null }: OpenConnection): HttpConnection {
-  const { store, url, sign_in: signIn, user, tls, ca, at_once, per_second } = settings
-  const common = { url: url!, ...(tls !== undefined && { tls }), ...(ca !== undefined && { ca }), ...(at_once !== undefined && { at_once }), ...(per_second !== undefined && { per_second }) }
+  const { store, sign_in: signIn, user, tls, ca, at_once, per_second } = settings
+  const common = { url: addressOf(settings), ...(tls !== undefined && { tls }), ...(ca !== undefined && { ca }), ...(at_once !== undefined && { at_once }), ...(per_second !== undefined && { per_second }) }
   const having = (sign_in: HttpSettings['sign_in'], written: (secret: string) => string = (one) => one): HttpConnection => {
     const connection = { settings: { ...common, sign_in } as JsonObject, secret: secret === null ? null : written(secret), old: old && { ...old, value: written(old.value) } }
-    STORED.set(connection.settings, [secret, old?.value ?? null].filter((one) => one !== null))
+    KNOWN.set(connection.settings, { secrets: [secret, old?.value ?? null], home: homeOf(settings) })
     return connection
   }
+  if (isAtGoogle(settings)) return having('bearer')
   switch (wayOf(signIn)) {
     case 'key': {
       const { header, before = '' } = KEYS[store] ?? {}
@@ -102,6 +109,8 @@ export interface Around {
   mayWrite?: true
   /** For the test of a connection: only this one of two secrets. */
   uses?: 'new' | 'old'
+  /** The address of the person in whose name the store is asked, for one that knows itself who may see what. */
+  as?: string
 }
 
 export const readOnly = (title: string): StoreProblem => new StoreProblem('read_only', `This index of ${title} belongs to the company, and the Runtime only reads it. Nothing was sent.`)
@@ -109,19 +118,35 @@ export const readOnly = (title: string): StoreProblem => new StoreProblem('read_
 export class HttpLines {
   private readonly way: HttpWay<HttpSettings>
   private readonly tokens: MachineTokens
+  private readonly google: GoogleTokens
 
   constructor(private readonly parts: LineParts) {
     this.tokens = new MachineTokens(parts)
+    this.google = new GoogleTokens(parts)
     this.way = new HttpWay<HttpSettings>(CheckedSettings, {
       connectionOf: async (areaId, name) => {
         const open = await parts.connectionOf(areaId, name)
         if (!open) return null
+        if (isAtGoogle(open.settings)) return this.atGoogle(open)
         if (wayOf(open.settings.sign_in) !== 'machine') return asHttp(open)
         return asHttp({ ...open, secret: await this.tokens.of(open.settings) })
       },
       ...(parts.fetch && { fetch: parts.fetch }),
       ...(parts.now && { now: parts.now }),
     })
+  }
+
+  /** Nothing of the key stands in a message, nor of the token that Google gives for it. */
+  private async atGoogle(open: OpenConnection): Promise<HttpConnection> {
+    const connection = asHttp({ settings: open.settings, secret: await this.google.of(open) })
+    KNOWN.set(connection.settings, { secrets: [open.secret, open.old?.value ?? null], home: homeOf(open.settings) })
+    return connection
+  }
+
+  /** What a request brings in place of the sign-in of the connection, when the store is asked in the name of a person. */
+  private async asPerson({ areaId, connection, as }: Around): Promise<string | null> {
+    const open = as === undefined ? null : await this.parts.connectionOf(areaId, connection)
+    return open && this.google.of(open, as!)
   }
 
   /** Every request of `work` on one line. What ends it is an `IndexAway`, or what the store itself says is wrong. */
@@ -132,25 +157,30 @@ export class HttpLines {
       // a token of the machine can be taken back before its end, and another one may be good
       if (!(error instanceof IndexAway) || error.code !== SIGN_IN_NEEDED) throw error
       const open = await this.parts.connectionOf(around.areaId, around.connection)
-      if (!open || wayOf(open.settings.sign_in) !== 'machine' || !this.tokens.refused(open.settings)) throw error
+      const isAnother = open !== null && (isAtGoogle(open.settings) ? this.google.refused(open, around.as ?? null) : wayOf(open.settings.sign_in) === 'machine' && this.tokens.refused(open.settings))
+      if (!isAnother) throw error
       return this.once(around, title, work)
     }
   }
 
-  private async once<T>({ areaId, connection, timeoutMs, signal, mayWrite, uses }: Around, title: string, work: (line: HttpLine, signal: AbortSignal) => Promise<T>): Promise<T> {
+  private async once<T>(around: Around, title: string, work: (line: HttpLine, signal: AbortSignal) => Promise<T>): Promise<T> {
+    const { areaId, connection, timeoutMs, signal, mayWrite, uses } = around
     let result: { value: T } | null = null
     let problem: StoreProblem | null = null
     const outcome = await this.way.run(mayWrite ? 'write' : 'read', { areaId, connection, forPerson: null, timeoutMs, ...(uses && { uses }) }, async (system) => {
-      for (const secret of STORED.get(system.settings) ?? []) system.hide(secret)
+      const { secrets, home } = KNOWN.get(system.settings)!
+      const ofPerson = await this.asPerson(around)
+      for (const secret of [...secrets, ofPerson]) if (secret !== null) system.hide(secret)
       const line: HttpLine = {
         host: new URL(system.settings.url).host,
+        home,
         async ask(request, asked) {
           if (request.writes && !mayWrite) throw readOnly(title)
           const body = request.lines ? `${request.lines.map((one) => JSON.stringify(one)).join('\n')}\n` : request.body === undefined ? undefined : JSON.stringify(request.body)
-          const headers = new Headers({ accept: 'application/json', ...(body !== undefined && { 'content-type': request.lines ? 'application/x-ndjson' : 'application/json' }), ...request.headers })
+          const headers = new Headers({ accept: 'application/json', ...(body !== undefined && { 'content-type': request.lines ? 'application/x-ndjson' : 'application/json' }), ...request.headers, ...(ofPerson !== null && { authorization: `Bearer ${ofPerson}` }) })
           const sent = { method: request.method, url: addressFor(system.settings.url, request), headers, ...(body !== undefined && { body }) } as Parameters<typeof system.ask>[0]
           // everything that is written has an id of its own, so once more is as once
-          return system.ask(sent, async (response) => ({ status: response.status, answer: await jsonOf(response, title) }), { isRead: !request.writes, mayRepeat: true, takesStatus: [...(request.takes ?? []), 404], signal: asked }).then((answer) => {
+          return system.ask(sent, async (response) => ({ status: response.status, answer: await jsonOf(response, title) }), { isRead: !request.writes, mayRepeat: true, takesStatus: [...(request.takes ?? []), 404], signal: asked, withoutSignIn: ofPerson !== null }).then((answer) => {
             if (answer.status === 404 && !request.takes?.includes(404)) throw new StoreProblem('no_index', `${title} does not know what it was asked for: the index is not there, or this account may not see it.`)
             return answer
           })

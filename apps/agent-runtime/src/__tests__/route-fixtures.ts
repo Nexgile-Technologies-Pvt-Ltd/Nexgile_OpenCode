@@ -850,6 +850,8 @@ export const ROUTE_FIXTURES: Record<string, RouteFixture> = {
   'knowledge_bases.index': { who: ['administrator'], keys: false, status: 200, request: async (program) => ({ path: `${(await sameBase(program)).path}/index` }) },
   // nobody answers there: a test says so, and nothing is kept of it
   'knowledge_bases.test_index': { who: ['administrator'], keys: false, status: 200, request: async (program) => ({ path: `${(await emptyBase(program)).path}/index/test`, body: { settings: NOBODYS_INDEX, secret: { key: 'made-up' }, replaces: null } }) },
+  // this store has no list of its indexes, and says so
+  'knowledge_bases.list_indexes': { who: ['administrator'], keys: false, status: 200, request: async (program) => ({ path: `${(await emptyBase(program)).path}/index/there`, body: { settings: NOBODYS_INDEX, secret: { key: 'made-up' }, replaces: null } }) },
   // what holds already is said again: no connection of the made-up base is there
   'knowledge_bases.take_index_away': { who: ['administrator'], keys: false, status: 409, request: async (program) => ({ path: `${(await emptyBase(program)).path}/index/take-away`, body: { replaces: null, reason: 'It is searched here again' } }) },
   'knowledge_bases.save_index': { who: ['administrator'], keys: false, status: 409, request: async (program) => ({ path: `${(await emptyBase(program)).path}/index`, body: { settings: NOBODYS_INDEX, secret: { key: 'made-up' }, replaces: null, reason: 'The help desk works with it' } }) },

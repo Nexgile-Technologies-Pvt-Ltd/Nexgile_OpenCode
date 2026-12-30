@@ -842,11 +842,18 @@ const DEEDS: Record<string, (input: any) => Promise<unknown>> = {
   async index(given: GivenIndex) {
     return indexes.another(given)
   },
-  /** `{ fault }`: the next requests to that store go wrong, until `settle` is said. It answers which indexes are there, and how often the page of the knowledge base `base` has tested one. */
+  /** What the company has in Vertex AI Search, with what somebody types to connect it (KNW-1). `{ fault }`: the next requests there go wrong, until `{ settle: true }`. */
+  async google({ fault, settle = false, ...given }: Parameters<MadeUpIndexes['google']>[0] & { fault?: Parameters<MadeUpIndexes['order']>[0]; settle?: boolean }) {
+    if (!fault && !settle) return indexes.google(given)
+    await indexes.orderGoogle(fault ?? null)
+    return {}
+  },
+  /** `{ fault }`: the next requests to that store go wrong, until `settle` is said. It answers which indexes are there, and how often the page of the knowledge base `base` has tested one, or asked which ones are there. */
   async indexes({ base, fault, settle = false }: { base?: string; fault?: Parameters<MadeUpIndexes['order']>[0]; settle?: boolean }) {
     if (settle) await indexes.settle()
     if (fault) await indexes.order(fault)
-    return { names: await indexes.names(), tests: installation.lines.filter((line) => line.event === 'index_tested' && line.base === base).length }
+    const times = (event: string): number => installation.lines.filter((line) => line.event === event && line.base === base).length
+    return { names: await indexes.names(), tests: times('index_tested'), lists: times('indexes_listed') }
   },
   /** The rows of a question, read over a connection of the area, or what went wrong. */
   async rows({ area, connection, query }) {

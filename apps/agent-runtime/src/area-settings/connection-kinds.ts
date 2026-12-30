@@ -5,6 +5,7 @@
 import { isIP } from 'node:net'
 import { APPS } from '@nexgile/agent-connectors/all'
 import { openApp } from '@nexgile/agent-runtime/connectors/app'
+import { addressOf, type CompanyIndexSettings } from '@nexgile/agent-runtime/connectors/company-index'
 import { signInAddresses } from '@nexgile/agent-runtime/connectors/mcp'
 import { type SearchName, USUAL_PLACE, USUALLY_HIDDEN } from '@nexgile/agent-runtime/connectors/web'
 import type { JsonObject } from '@nexgile/agent-runtime/contracts'
@@ -116,6 +117,8 @@ function agentAllowsMore(from: JsonObject, to: JsonObject): Problem[] {
     ...Object.entries(after.skills).flatMap(([id, way]) => (way === 'reads' && Object.hasOwn(before.skills, id) && before.skills[id] === 'changes' ? [{ path: ['settings', 'skills', id], message: 'would only read, and it counts as a change now' }] : [])),
   ]
 }
+/** Of an index over HTTP. A store at Google is named by its project and its region, and answers at an address of Google. */
+const placeOfIndex = (settings: JsonObject): string => addressOf(settings as unknown as CompanyIndexSettings)
 /** Which parts somebody sees is what the field of the rights says, or that there is none. Another index or another base brings other parts to other people. */
 function indexAllowsMore(from: JsonObject, to: JsonObject): Problem[] {
   const [before, after] = [from, to].map((settings) => ({ ...settings, field: (settings.fields as JsonObject | undefined)?.rights ?? null })) as [IndexRules, IndexRules]
@@ -129,6 +132,7 @@ function indexAllowsMore(from: JsonObject, to: JsonObject): Problem[] {
     ...(!isOpened && isOther('field') ? [{ path: ['settings', 'fields', 'rights'], message: says }] : []),
     ...(!isOpened && isOther('rights') ? [{ path: ['settings', 'rights'], message: says }] : []),
     ...(!isOpened && isOther('everybody') ? [{ path: ['settings', 'everybody'], message: says }] : []),
+    ...(before.ask_as_person !== after.ask_as_person && !isOpened && !isOther('field') ? [{ path: ['settings', 'ask_as_person'], message: says }] : []),
     ...(after.open_to_all !== undefined && !isOpened && before.index !== after.index ? [{ path: ['settings', 'index'], message: 'is another index, and everybody who may search in the knowledge base would see all of it' }] : []),
   ]
 }
@@ -140,6 +144,7 @@ interface IndexRules {
   field: string | null
   rights?: string
   everybody?: string
+  ask_as_person?: true
 }
 
 /** A site more is one that nobody of the area has looked at. The account may read it, and sources could take what is in it. */
@@ -238,16 +243,17 @@ const KINDS = {
   // where the parts of a knowledge base are searched: a service with an address, or a database
   index: {
     switch: 'outside_index',
-    addresses: (settings) => (settings.host === undefined ? http.addresses(settings) : [{
+    addresses: (settings) => (settings.project !== undefined ? [{ path: ['settings', settings.url === undefined ? 'project' : 'url'], address: placeOfIndex(settings) }] : settings.host === undefined ? http.addresses(settings) : [{
       path: ['settings', 'host'], address: hostAddress(String(settings.host), settings), encryptedBy: ['settings', 'tls'],
       // without a port it is the name of a cluster
       ...(settings.store === 'mongodb-atlas' && settings.port === undefined && { servers: `_mongodb._tcp.${settings.host}` }),
     }]),
-    way: ({ store, host, port, database, user, ...settings }) => [
+    way: ({ store, project, region, host, port, database, user, ...settings }) => [
       [['settings', 'store'], store], ...http.way(settings).filter(([path]) => path[1] !== 'client_certificate'),
+      [['settings', 'project'], project ?? null], [['settings', 'region'], region ?? null],
       [['settings', 'host'], host ?? null], [['settings', 'port'], port ?? null], [['settings', 'database'], database ?? null], [['settings', 'user'], user ?? null],
     ],
-    machineAt: ({ sign_in: signIn, url, host }) => (signIn === 'machine' || (typeof signIn === 'object' && signIn !== null && 'machine' in signIn) ? (host === undefined ? new URL(url as string).hostname : String(host)) : null),
+    machineAt: ({ sign_in: signIn, host, ...settings }) => (signIn === 'machine' || (typeof signIn === 'object' && signIn !== null && 'machine' in signIn) ? (host === undefined ? new URL(placeOfIndex(settings)).hostname : String(host)) : null),
     allowsMore: indexAllowsMore,
   },
   mcp: service('mcp'),

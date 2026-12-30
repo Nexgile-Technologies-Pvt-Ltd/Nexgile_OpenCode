@@ -22,6 +22,12 @@ export interface IndexForm {
   isOnlyMadeUp: boolean
   /** The Runtime can make an index of its own there. */
   writes: boolean
+  /** It says which indexes it has, so that a person can choose one. */
+  lists: boolean
+  /** It can be asked in the name of each person, and shows them only what they may see there. */
+  asPerson: boolean
+  /** It takes the whole question, and has an order of its own. */
+  byQuestion: boolean
   /** Where it is. */
   fields: FormField[]
   /** The usual one first. */
@@ -29,31 +35,35 @@ export interface IndexForm {
 }
 
 const WHERE = { http: ['url'], sql: ['host', 'port', 'database'], commands: ['host', 'port', 'database'] } as const
+/** Of a store at Google. Its address is known, and another one is only for a private way there. */
+const AT_GOOGLE = ['project', 'region', 'url']
 /** What somebody sets who knows why, for every store. */
 const MORE = ['tls', 'ca', 'at_once', 'per_second']
 /** Only whoever runs the machine says who it is in the cloud of AWS. */
 const ONLY_IN_FILE = ['access']
-const NOT_WRITTEN: readonly StoreName[] = ['neptune', 'neptune-analytics']
+const NOT_WRITTEN: readonly StoreName[] = ['neptune', 'neptune-analytics', 'vertex-ai-search']
 
 let made: IndexForm[] | null = null
 /** The schema is the same as long as the program runs. */
 export const indexForms = (): IndexForm[] => (made ??= STORE_NAMES.map(formOf))
 
 function formOf(store: StoreName): IndexForm {
-  const { title, over, ways, example, audience, signsAs = null, isOnlyMadeUp = false } = aboutStore(store)
+  const { title, over, ways, example, audience, signsAs = null, isOnlyMadeUp = false, google, lists = false, asPerson = false, byQuestion = false } = aboutStore(store)
   const described = describe(CompanyIndexSchema)
   const all = formFields(described)
   const named = (names: readonly string[]): FormField[] => names.flatMap((name) => all.find((one) => one.name === name) ?? [])
   // a database of a cluster is found without a port, and an index of MongoDB says its database itself
-  const needed = over === 'sql' ? ['host', 'database'] : over === 'commands' ? ['host'] : ['url']
+  const needed = over === 'sql' ? ['host', 'database'] : over === 'commands' ? ['host'] : google ? ['project', 'region'] : ['url']
   const objects = described.properties!.sign_in!.anyOf!.flatMap(({ properties = {} }) => Object.entries(properties))
   const fieldsOf = (way: Way): FormField[] => {
+    // the machine says at Google who it is without a word of the settings
+    if (google) return []
     const own = objects.find(([name]) => name === way)?.[1] as Described | undefined
     return own ? formFields(own, ONLY_IN_FILE).map((field) => (field.name === 'audience' && way === 'machine' && audience === undefined ? { ...field, isRequired: true } : field)) : []
   }
   return {
-    store, title, example, signsAs, isOnlyMadeUp, writes: !NOT_WRITTEN.includes(store),
-    fields: [...named(WHERE[over]).map((field) => ({ ...field, isRequired: needed.includes(field.name) })), ...named(MORE.filter((name) => over === 'http' || name !== 'per_second'))],
+    store, title, example, signsAs, isOnlyMadeUp, writes: !NOT_WRITTEN.includes(store), lists, asPerson, byQuestion,
+    fields: [...named(google ? AT_GOOGLE : WHERE[over]).map((field) => ({ ...field, isRequired: needed.includes(field.name), ...(google && field.name === 'region' && { type: 'choice' as const, choices: [...google.regions] }) })), ...named(MORE.filter((name) => over === 'http' || name !== 'per_second'))],
     signIn: ways.map((way) => ({ way, hasUser: over === 'sql' || way === 'password', fields: fieldsOf(way) })),
   }
 }

@@ -7831,12 +7831,15 @@ export interface ApiRoutes {
       whyNot: "has_documents" | "only_in_file" | null
       documents: number
       stores: Array<{
-        store: "pgvector" | "azure-ai-search" | "opensearch" | "elasticsearch" | "qdrant" | "weaviate" | "milvus" | "pinecone" | "mongodb-atlas" | "neptune" | "neptune-analytics"
+        store: "pgvector" | "azure-ai-search" | "opensearch" | "elasticsearch" | "qdrant" | "weaviate" | "milvus" | "pinecone" | "mongodb-atlas" | "neptune" | "neptune-analytics" | "vertex-ai-search"
         title: string
         example: string
         signsAs: string | null
         isOnlyMadeUp: boolean
         writes: boolean
+        lists: boolean
+        asPerson: boolean
+        byQuestion: boolean
         fields: Array<{
           name: string
           type: "text" | "number" | "choice" | "long_text" | "yes" | "list" | "words" | "group" | "entries"
@@ -7922,7 +7925,7 @@ export interface ApiRoutes {
       secret: "kept" | "missing" | "none"
     }
   }
-  /** Looks at an index of the company with settings and a secret that are not saved yet: how many parts it has, which field is which, whether the model of the area made its vectors, and whether three questions find something. It reads ten parts and shows none of them, and changes nothing there. With `use: write`, it makes a small index of its own, writes three made-up vectors into it, looks for them, and deletes it again. Nothing is kept. */
+  /** Looks at an index of the company with settings and a secret that are not saved yet: how many parts it has, which field is which, whether the model of the area made its vectors, and whether three questions find something. It reads ten parts, names up to three of them by their titles, and changes nothing there. With `use: write`, it makes a small index of its own, writes three made-up vectors into it, looks for them, and deletes it again. Nothing is kept. */
   'knowledge_bases.test_index': {
     params: {
       area: string
@@ -7940,6 +7943,17 @@ export interface ApiRoutes {
       message: string | null
       found: {
         parts: number | null
+        documents: number | null
+        of: "files" | "website" | "rows" | null
+        isPersonal: boolean
+        notes: Array<{
+          code: string
+          text: string
+        }>
+        examples: Array<{
+          title: string
+          place: string | null
+        }>
         fields: Array<{
           name: string
           kind: "text" | "texts" | "number" | "day" | "yes" | "vector" | "other" | "unknown"
@@ -7963,6 +7977,7 @@ export interface ApiRoutes {
         can: {
           words: "ranked" | "found" | null
           meaning: boolean
+          question: boolean
         }
         model: {
           name: string | null
@@ -7982,6 +7997,32 @@ export interface ApiRoutes {
         ms: number
         foundAfterMs: number
       } | null
+    }
+  }
+  /** Which indexes an account sees in a store of the company, with settings and a secret that are not saved yet, so that a person can choose one in place of writing its name. Only for a store that says it (`lists`). Nothing in them is read, and nothing is kept. */
+  'knowledge_bases.list_indexes': {
+    params: {
+      area: string
+      base: string
+    }
+    query: undefined
+    body: {
+      settings: Record<string, unknown>
+      secret: Record<string, string> | null
+      replaces: number | null
+    }
+    answer: {
+      ok: boolean
+      code: string | null
+      message: string | null
+      there: Array<{
+        index: string
+        title: string
+        of: "files" | "website" | "rows" | null
+        documents: number | null
+        parts: number | null
+      }>
+      isWhole: boolean
     }
   }
   /** From now on the knowledge base is searched in the database of the Runtime again, and the connection goes with its secret. An index of the company stays as it is. One that the Runtime has made is deleted in the store first. When the store does not answer, nothing changes, unless `leave` says that the index stays there. */
@@ -20483,6 +20524,7 @@ knowledge_bases.search POST ~/knowledge-bases/{base}/search *
 knowledge_bases.index GET ~/knowledge-bases/{base}/index administrator
 knowledge_bases.save_index PUT ~/knowledge-bases/{base}/index administrator
 knowledge_bases.test_index POST ~/knowledge-bases/{base}/index/test administrator
+knowledge_bases.list_indexes POST ~/knowledge-bases/{base}/index/there administrator
 knowledge_bases.take_index_away POST ~/knowledge-bases/{base}/index/take-away administrator
 knowledge_bases.questions GET ~/knowledge-bases/{base}/questions *
 knowledge_bases.add_question POST ~/knowledge-bases/{base}/questions *

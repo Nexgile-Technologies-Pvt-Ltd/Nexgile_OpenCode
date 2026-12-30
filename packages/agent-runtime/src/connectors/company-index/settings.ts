@@ -19,11 +19,29 @@ interface AboutStore {
   audience?: string
   /** The name of the service with which AWS signs for it, where there is one that nearly everybody has. */
   signsAs?: string
-  /** Its maker offers no program that a test could start, so it was tried with a made-up service that follows the documents. Until somebody has done it with an account (#1960). */
+  /** Its maker offers no program that a test could start, so it was tried with a made-up service that follows the documents. Until somebody has done it with an account (#1960, #2113). */
   isOnlyMadeUp?: true
+  /** A service of Google: it is found by the project and the region, and not by an address. */
+  google?: { regions: readonly string[]; at(region: string): string; /** The page that names them, and when it was read. */ page: string }
+  /** It says which indexes it has, so that nobody has to know the name (`IndexStore.all`). */
+  lists?: true
+  /** It knows by itself who may see what, and can be asked in the name of a person. */
+  asPerson?: true
+  /** It takes the whole question as text, so nobody has to say which model made its vectors (`Can.question`). */
+  byQuestion?: true
 }
 export const WAYS = ['key', 'password', 'certificate', 'machine', 'oauth', 'aws', 'none'] as const
 export type Way = (typeof WAYS)[number]
+
+/**
+ * Where Google offers the two, read on 30 December 2026. Another region is refused before anybody asks: at an address without the service nobody
+ * answers, and that sentence would not say why.
+ */
+const SEARCH_REGIONS = ['global', 'eu', 'us'] as const
+const RAG_REGIONS = [
+  'europe-west3', 'europe-west4', 'europe-central2', 'europe-north1', 'europe-southwest1', 'europe-west1', 'europe-west2', 'europe-west6', 'europe-west8', 'europe-west9',
+  'us-central1', 'us-east1', 'us-east4', 'us-east5', 'us-south1', 'us-west1', 'us-west4', 'asia-east1', 'asia-northeast1', 'asia-northeast3', 'asia-south1', 'asia-southeast1',
+] as const
 
 export const STORES = {
   pgvector: { title: 'PostgreSQL with pgvector', over: 'sql', ways: ['password', 'certificate', 'machine'], example: 'documents-db.example.com', audience: 'https://ossrdbms-aad.database.windows.net' },
@@ -37,6 +55,10 @@ export const STORES = {
   'mongodb-atlas': { title: 'MongoDB Atlas', over: 'commands', ways: ['password', 'machine'], example: 'cluster0.example.com' },
   neptune: { title: 'Neptune Database', over: 'http', ways: ['aws', 'none'], example: 'https://facts.example.com:8182', signsAs: 'neptune-db', isOnlyMadeUp: true },
   'neptune-analytics': { title: 'Neptune Analytics', over: 'http', ways: ['aws'], example: 'https://g-0123456789.eu-central-1.neptune-graph.example.com', signsAs: 'neptune-graph', isOnlyMadeUp: true },
+  'vertex-ai-search': {
+    title: 'Vertex AI Search', over: 'http', ways: ['machine', 'key'], example: 'example-knowledge', isOnlyMadeUp: true, lists: true, asPerson: true, byQuestion: true,
+    google: { regions: SEARCH_REGIONS, at: (region) => `https://${region === 'global' ? '' : `${region}-`}discoveryengine.googleapis.com`, page: 'https://docs.cloud.google.com/generative-ai-app-builder/docs/locations' },
+  },
 } as const satisfies Record<string, AboutStore>
 export type StoreName = keyof typeof STORES
 export const STORE_NAMES = Object.keys(STORES) as [StoreName, ...StoreName[]]
@@ -44,6 +66,8 @@ export const aboutStore = (name: StoreName): AboutStore => STORES[name]
 
 const fieldName = z.string().min(1).max(256).regex(/^[^\p{Cc}]+$/u, 'Write the name of the field as the index has it.')
 const machineName = z.string().min(1).max(255).regex(/^[a-z0-9]([a-z0-9._-]*[a-z0-9])?$/i, 'Write only the name or the address of the machine, without "//" and without a port.')
+
+const project = z.string().regex(/^([a-z][a-z0-9-]{4,28}[a-z0-9]|\d{6,20})$/, 'Write the id of the project, such as "example-knowledge", or its number.')
 
 /** Which field of the index holds what. */
 export const IndexFieldsSchema = z.strictObject({
@@ -80,6 +104,9 @@ const Settings = z.strictObject({
   store: z.enum(STORE_NAMES, { error: `Write one of: ${STORE_NAMES.join(', ')}.` }),
   /** Of a store that speaks HTTP. */
   url: addressSchema('https://search.example.com').refine((value) => !value.includes('?'), 'Leave out "?" and what comes after it.').optional(),
+  /** Of a store at Google, which is found by them. An address in `url` is only for a private way there. */
+  project: project.optional(),
+  region: z.string().min(2).max(40).regex(/^[a-z0-9-]+$/, 'Write the region as Google names it, such as "eu" or "europe-west4".').optional(),
   /** Of a database. */
   host: machineName.optional(),
   port: z.int().min(1).max(65_535).optional(),
@@ -98,11 +125,14 @@ const Settings = z.strictObject({
   open_to_all: z.strictObject({ reason: z.string().trim().min(LEAST_REASON, `Say in at least ${LEAST_REASON} letters why everybody may see all of it.`).max(500) }).optional(),
   /** The model that made the vectors, as the settings of the models name it. Without it, the one of the area. */
   model: z.strictObject({ connection: line, model: line, known_as: line.optional(), dimensions: z.int().min(1).max(20_000).optional() }).optional(),
+  /** The store itself knows who may see what, and is asked in the name of the person: only for one that can do it. */
+  ask_as_person: z.literal(true).optional(),
   at_once: z.int().min(1).max(200).optional(),
   per_second: z.int().min(1).max(1000).optional(),
 })
 
-const OF_READ = ['index', 'fields', 'rights', 'everybody', 'open_to_all', 'model'] as const
+const OF_READ = ['index', 'fields', 'rights', 'everybody', 'open_to_all', 'model', 'ask_as_person'] as const
+const OF_GOOGLE = ['project', 'region'] as const
 const OF_DATABASE = ['host', 'port', 'database'] as const
 
 export const CompanyIndexSchema = Settings.superRefine((settings, ctx) => {
@@ -111,9 +141,15 @@ export const CompanyIndexSchema = Settings.superRefine((settings, ctx) => {
   const about = aboutStore(store)
   const way = wayOf(signIn)
   if (!about.ways.includes(way)) say(['sign_in'], `${about.title} is not signed in to in this way. Write one of: ${about.ways.join(', ')}.`)
+  if (about.google) {
+    const { regions } = about.google
+    if (settings.project === undefined) say(['project'], `Write the project at Google, such as "${about.example}".`)
+    if (settings.region === undefined) say(['region'], `Write the region: one of ${regions.join(', ')}.`)
+    else if (!regions.includes(settings.region)) say(['region'], `Google does not offer ${about.title} in the region "${settings.region}". Write one of: ${regions.join(', ')}.`)
+  } else for (const name of OF_GOOGLE) if (settings[name] !== undefined) say([name], `Only a store at Google has a project and a region. Leave this out.`)
   if (about.over === 'http') {
-    if (url === undefined) say(['url'], `Write the address, such as "${about.example}".`)
-    for (const name of OF_DATABASE) if (settings[name] !== undefined) say([name], `${about.title} is found at its address: "url". Leave this out.`)
+    if (url === undefined && !about.google) say(['url'], `Write the address, such as "${about.example}".`)
+    for (const name of OF_DATABASE) if (settings[name] !== undefined) say([name], `${about.title} is found ${about.google ? 'by its project and its region' : 'at its address: "url"'}. Leave this out.`)
     if ((way === 'password') !== (settings.user !== undefined)) say(['user'], way === 'password' ? 'Write the name of the account whose password is the secret.' : 'Only a sign-in with a password has a name.')
     if (way === 'password' && store !== 'milvus' && settings.user?.includes(':')) say(['user'], 'A name with ":" cannot be sent.')
     for (const [path, address] of [...(url === undefined ? [] : [[['url'], url] as [string[], string]]), ...signInAddresses(signIn)]) {
@@ -126,9 +162,12 @@ export const CompanyIndexSchema = Settings.superRefine((settings, ctx) => {
     if (settings.database === undefined && (store === 'pgvector' || use === 'write')) say(['database'], 'Write the name of the database.')
     if (settings.user === undefined && !(store === 'mongodb-atlas' && way === 'machine')) say(['user'], 'Write the name of the account.')
   }
-  if (way === 'machine' && about.audience === undefined && (typeof signIn === 'string' || !('machine' in signIn) || signIn.machine.audience === undefined)) say(['sign_in'], `Write for whom the token of the machine is: { machine: { audience: … } }, as ${about.title} has it in its own settings.`)
+  if (way === 'machine' && about.google) {
+    if (typeof signIn !== 'string') say(['sign_in'], 'Write only machine: at Google the role of this machine, or the file of its workload identity, says who it is.')
+  } else if (way === 'machine' && about.audience === undefined && (typeof signIn === 'string' || !('machine' in signIn) || signIn.machine.audience === undefined)) say(['sign_in'], `Write for whom the token of the machine is: { machine: { audience: … } }, as ${about.title} has it in its own settings.`)
 
   if (use === 'write') {
+    if (store === 'vertex-ai-search') say(['use'], `The Runtime does not write into ${about.title} yet.`)
     if (store === 'neptune' || store === 'neptune-analytics') say(['use'], `The Runtime does not write into ${about.title}: what is in a graph is more than parts of documents.`)
     for (const name of OF_READ) if (settings[name] !== undefined) say([name], 'Leave this out: the Runtime makes the index, and knows what is in it.')
     return
@@ -137,7 +176,13 @@ export const CompanyIndexSchema = Settings.superRefine((settings, ctx) => {
   if (fields === undefined) return say(['fields'], 'Say which field holds the text: { text: … }.')
   const names = Object.entries(fields).filter(([what]) => what !== 'rights' && what !== 'date')
   for (const [at, [what, name]] of names.entries()) if (what === 'vector' && names.some(([, other], place) => place !== at && other === name)) say(['fields', 'vector'], 'One field cannot hold the vector and something else.')
-  if (fields.rights === undefined) {
+  if (settings.ask_as_person) {
+    if (!about.asPerson) say(['ask_as_person'], `${about.title} is not asked in the name of a person. Say which field holds who may see a part.`)
+    else if (way !== 'key') say(['ask_as_person'], 'Only the key of a service account can be used in the name of a person, when an administrator of the company has allowed it (domain-wide delegation).')
+    for (const [path, isThere] of [[['fields', 'rights'], fields.rights !== undefined], [['rights'], settings.rights !== undefined], [['everybody'], settings.everybody !== undefined], [['open_to_all'], settings.open_to_all !== undefined]] as const) {
+      if (isThere) say([...path], 'The store itself knows who may see what, so leave this out.')
+    }
+  } else if (fields.rights === undefined) {
     if (settings.open_to_all === undefined) say(['fields', 'rights'], 'Say which field holds who may see a part. When the index has none, say why everybody who may search in the knowledge base may see all of it: { open_to_all: { reason: … } }.')
     for (const name of ['rights', 'everybody'] as const) if (settings[name] !== undefined) say([name], 'This says what stands in the field of the rights, and "fields" names none.')
   } else {
@@ -157,4 +202,9 @@ export const connectionOfBase = (base: string): string => {
 }
 
 /** What makes it another index, or signs in to it in another way. */
-export const WAY_OF_INDEX = ['store', 'url', 'host', 'port', 'database', 'user', 'tls', 'ca'] as const
+export const WAY_OF_INDEX = ['store', 'url', 'project', 'region', 'host', 'port', 'database', 'user', 'tls', 'ca'] as const
+
+/** Where a store that speaks HTTP answers. */
+export const addressOf = ({ store, url, region }: Pick<CompanyIndexSettings, 'store' | 'url' | 'region'>): string => url ?? aboutStore(store).google!.at(region!)
+/** What stands before every path there, when the store serves all its customers at one address. */
+export const homeOf = ({ project, region }: Pick<CompanyIndexSettings, 'project' | 'region'>): string => (project === undefined ? '' : `projects/${project}/locations/${region}`)

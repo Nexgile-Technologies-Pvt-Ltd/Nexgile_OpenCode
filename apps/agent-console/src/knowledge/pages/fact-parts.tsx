@@ -6,7 +6,7 @@ import { visible } from '../../ui/outside.ts'
 import { documentPath, factsPath } from '../address.ts'
 import { calledIn, type Fact, type FactsView, type Kinds, linkWords } from '../facts.ts'
 import type { OneBase } from '../words.ts'
-import { placeText } from './DocumentText.tsx'
+import { placeText } from '../place-text.ts'
 
 /** Read again soon while a model reads documents, or while the facts of a new version are compared with its texts. */
 export const useFacts = (area: string, base: string): Shown<FactsView> =>

@@ -36,6 +36,27 @@ export interface IndexField {
   by?: string
 }
 
+/** `files`: documents that were read, with pages. `website`: pages of the web. `rows`: a table, or records with fields. */
+export type IndexOf = 'files' | 'website' | 'rows'
+
+/** An index that is there, before somebody chooses it. */
+export interface IndexThere {
+  /** As the settings write it. */
+  index: string
+  /** What people call it there. */
+  title: string
+  of: IndexOf | null
+  /** Null: the store does not say it, or only when it is asked about this one. */
+  documents: number | null
+  parts: number | null
+}
+
+/** `text`: whole sentences. A page has its own words for the codes that it knows. */
+export interface IndexNote {
+  code: string
+  text: string
+}
+
 export interface IndexLook {
   /** How many parts are in it. Null: the store does not say it. */
   parts: number | null
@@ -44,6 +65,16 @@ export interface IndexLook {
   isWhole: boolean
   /** The field by which the store knows a part, where each index has a name of its own for it. */
   key?: string
+  /** How many documents its parts belong to, when the store says it. */
+  documents?: number | null
+  /** What its parts come from, for whoever looks at it before connecting it. */
+  of?: IndexOf
+  /** Each person finds only what the store itself lets them see, so it has to be asked in their name. */
+  isPersonal?: boolean
+  /** What works otherwise in this index than in our own database, for whoever connects it. */
+  notes?: readonly IndexNote[]
+  /** What the file of the store has to know again when it asks: which kind of index this one is. */
+  about?: Readonly<Record<string, string>>
   /** Without such a field, what else tells its parts from each other: `partitions`, a place in one of several tables; `look`, only what stands in them. */
   knownBy?: 'partitions' | 'look'
 }
@@ -76,6 +107,8 @@ export interface IndexHit {
   likeness: number | null
   /** By the names of the fields, with those that lie in others under their long name. */
   values: Record<string, Json>
+  /** Where in its document it stands, as our own documents say it: `Page 3`. */
+  place?: string
 }
 
 export interface AskedOfStore {
@@ -90,6 +123,8 @@ export interface Can {
   /** `ranked`: the best first. `found`: it only says which parts have one of the words. */
   words: 'ranked' | 'found' | null
   meaning: boolean
+  /** It takes the whole question, and puts what it finds in an order of its own (`byQuestion`). */
+  question?: true
   /** The Runtime can make an index of its own in it. */
   write: boolean
 }
@@ -140,6 +175,10 @@ export interface IndexStore<Line> {
   /** `words`: the telling ones of the question, in small letters, with nothing in them but letters and digits. */
   byWords(line: Line, place: IndexPlace, asked: AskedOfStore & { words: readonly string[] }): Promise<IndexHit[]>
   byMeaning(line: Line, place: IndexPlace, asked: AskedOfStore & { vector: ArrayLike<number> }): Promise<IndexHit[]>
+  /** For a store with an order of its own: by the words and by what they mean, as it does it. */
+  byQuestion?(line: Line, place: IndexPlace, asked: AskedOfStore & { question: string }): Promise<IndexHit[]>
+  /** Those that are there, not more than `most`, for whoever does not know the name. A store without this one is asked about one index only. */
+  all?(line: Line, most: number, signal: AbortSignal): Promise<IndexThere[]>
   /** One part by its id. Null: it is not there any more. */
   one(line: Line, place: IndexPlace, id: string, signal: AbortSignal): Promise<IndexHit | null>
   readonly own?: OwnIndex<Line>
@@ -151,8 +190,10 @@ export interface IndexStore<Line> {
  * - `cannot`: the store cannot do that
  * - `strange`: its answer has not the form that its documents say
  * - `read_only`: somebody wanted to write into an index that is not ours
+ * - `personal`: it shows each person something else, and nobody has said that it is to be asked in their name
+ * - `not_personal`: it is to be asked in the name of a person, and shows the same to everybody
  */
-export type StoreProblemCode = 'no_index' | 'no_field' | 'cannot' | 'strange' | 'read_only'
+export type StoreProblemCode = 'no_index' | 'no_field' | 'cannot' | 'strange' | 'read_only' | 'personal' | 'not_personal'
 /** Its message is a whole sentence for an administrator, and holds nothing of what was searched. */
 export class StoreProblem extends Error {
   override readonly name = 'StoreProblem'
@@ -199,6 +240,8 @@ export interface StoreRequest {
 export interface HttpLine {
   /** Of the store, without a way behind it. */
   readonly host: string
+  /** Where the customer is, when a store serves all of them at one address: `projects/example-knowledge/locations/eu`. Empty: the address is the customer's own. */
+  readonly home: string
   /** The answer as JSON; null for an empty one. Anything but a good status is a failure, unless `takes` names it. */
   ask(request: StoreRequest, signal: AbortSignal): Promise<{ status: number; answer: unknown }>
 }

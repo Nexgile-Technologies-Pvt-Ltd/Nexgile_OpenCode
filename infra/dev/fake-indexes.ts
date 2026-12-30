@@ -1,14 +1,14 @@
 #!/usr/bin/env bun
 /**
- * Made-up stores of vectors with an index that a company has already, for the page "Where the index is kept" of a knowledge base (KBS-7, docs/agents/company-index.md): a Qdrant, an
- * Azure AI Search and an OpenSearch. In each lies the same small handbook of a help desk, cut into parts, with the roles that may see each part.
+ * Made-up stores of vectors with an index that a company has already, for the page "Where the index of a knowledge base lies" (KBS-7, docs/agents/company-index.md): a Qdrant, an
+ * Azure AI Search, an OpenSearch and a Vertex AI Search. In each lies the same small handbook of a help desk, cut into parts, with the roles that may see each part.
  *
  *   bun infra/dev/fake-indexes.ts --port 4167 [--model <folder>] [--keep <file>]
  *
- * The stores are on the three ports behind it. The vectors are made with the model of the search by meaning (`bun run models:fetch`), as the Runtime of agents:dev makes those of a
+ * The stores are on the ports behind it. The vectors are made with the model of the search by meaning (`bun run models:fetch`), as the Runtime of agents:dev makes those of a
  * question. Without the model there are only words. `--keep` is a file for the vectors, so that they are made once.
  *
- * - `GET /_dev`: what to type into the page
+ * - `GET /_dev`: what to type into the page, and `GET /_dev/key-file.json` the made-up key file of a service account
  * - `POST /_dev/faults` `{ store, fault, times }`: so many of the next calls go wrong. `fault` is `too_many`, `unavailable`, `broken`, `token_over`, `lost_answer`, `cut_off` or `no_answer`.
  *   `{ store }`: all goes well again
  *
@@ -17,16 +17,17 @@
 import { existsSync, readFileSync, writeFileSync } from 'node:fs'
 import { processEmbedder } from '../../packages/text-vectors/src/embedder.ts'
 import { EMBEDDING_MODEL } from '../../packages/text-vectors/src/model.ts'
-import { type IndexFake, startAzure, startLucene, startQdrant } from './fake-indexes/index.ts'
+import { bringCompany } from './fake-indexes/company-at-google.ts'
+import { type IndexFake, PROJECT, startAzure, startLucene, startQdrant, startVertexAiSearch, type VertexFake } from './fake-indexes/index.ts'
 import { FAULTS } from './fake-warehouses/core.ts'
 import { refuseOutsideDevelopment } from './guard.ts'
 
 export const HANDBOOK_INDEX = 'help-desk-v3'
 /** Everybody may see a part that has this word in its field `roles`. */
 export const EVERYBODY = 'all-staff'
-export const STORES = { qdrant: 'Qdrant', 'azure-ai-search': 'Azure AI Search', opensearch: 'OpenSearch' } as const
+export const STORES = { qdrant: 'Qdrant', 'azure-ai-search': 'Azure AI Search', opensearch: 'OpenSearch', 'vertex-ai-search': 'Vertex AI Search' } as const
 export type MadeUpStore = keyof typeof STORES
-/** One for each store. Whoever types the key of another one is refused. */
+/** One for each store. Whoever types the key of another one is refused. At Google it is a file, which the store makes itself. */
 export const keyOf = (store: MadeUpStore): string => `made-up-${store}-key`
 
 const all = [EVERYBODY]
@@ -71,7 +72,7 @@ const sending = (url: string, headers: Record<string, string>) => async (method:
   if (!answer.ok) throw new Error(`${method} ${path}: ${await answer.text()}`)
 }
 
-const FILL: Record<MadeUpStore, (send: ReturnType<typeof sending>, vectors: number[][] | null) => Promise<void>> = {
+const FILL: Record<Exclude<MadeUpStore, 'vertex-ai-search'>, (send: ReturnType<typeof sending>, vectors: number[][] | null) => Promise<void>> = {
   async qdrant(send, vectors) {
     const at = `/collections/${HANDBOOK_INDEX}`
     await send('PUT', at, { vectors: { size: vectors?.[0]!.length ?? 4, distance: 'Cosine' } })
@@ -100,41 +101,54 @@ const FILL: Record<MadeUpStore, (send: ReturnType<typeof sending>, vectors: numb
   },
 }
 
+type Started = Pick<IndexFake, 'url' | 'order' | 'settle' | 'close'>
 const loginOf = (store: MadeUpStore): string => `Basic ${Buffer.from(`reader:${keyOf(store)}`).toString('base64')}`
-const START: Record<MadeUpStore, (port: number) => Promise<IndexFake>> = {
+const START: Record<keyof typeof FILL, (port: number) => Promise<Started>> = {
   qdrant: (port) => startQdrant({ port, key: keyOf('qdrant') }),
   'azure-ai-search': (port) => startAzure({ port, key: keyOf('azure-ai-search') }),
   opensearch: (port) => startLucene('opensearch', { port, authorization: loginOf('opensearch') }),
 }
-const HEADERS: Record<MadeUpStore, Record<string, string>> = {
+const HEADERS: Record<keyof typeof FILL, Record<string, string>> = {
   qdrant: { 'api-key': keyOf('qdrant') }, 'azure-ai-search': { 'api-key': keyOf('azure-ai-search') }, opensearch: { authorization: loginOf('opensearch') },
+}
+
+/** Two people of the development sign-in each have documents of their own there. */
+async function atGoogle(port: number): Promise<VertexFake> {
+  const fake = await startVertexAiSearch({ port })
+  await bringCompany(fake, PARTS, { see: { 'admin@acme.test': ['The budget of the next year is 40,000 euros.'], 'editor@acme.test': ['The draft of the new handbook lies in the drawer.'] } })
+  return fake
 }
 
 export interface MadeUpStores {
   origin: string
-  stores: Record<MadeUpStore, IndexFake>
+  stores: Record<MadeUpStore, Started>
   stop(): Promise<void>
 }
 
 /** `port` 0: every part takes a free one. `vectors`: one for each of the parts. Null: there are only words. */
 export async function startFakeIndexes({ port = 0, vectors = null }: { port?: number; vectors?: number[][] | null } = {}): Promise<MadeUpStores> {
   const names = Object.keys(STORES) as MadeUpStore[]
+  let google: VertexFake | undefined
   const started = await Promise.all(names.map(async (store, n) => {
-    const fake = await START[store](port === 0 ? 0 : port + 1 + n)
+    const at = port === 0 ? 0 : port + 1 + n
+    if (store === 'vertex-ai-search') return [store, google = await atGoogle(at)] as const
+    const fake = await START[store](at)
     await FILL[store](sending(fake.url, HEADERS[store]), vectors)
     return [store, fake] as const
   }))
-  const stores = Object.fromEntries(started) as Record<MadeUpStore, IndexFake>
-  const page = () => ({
+  const stores = Object.fromEntries(started) as Record<MadeUpStore, Started>
+  const keyFile = google!.keyFile()
+  const page = (origin: string) => ({
     name: 'fake-indexes', index: HANDBOOK_INDEX, parts: PARTS.length, hasVectors: vectors !== null,
-    stores: names.map((store) => ({ system: STORES[store], address: stores[store].url, ...(store === 'opensearch' ? { signIn: 'A name and a password', user: 'reader', password: keyOf(store) } : { signIn: 'A key', key: keyOf(store) }) })),
+    stores: names.map((store) => ({ system: STORES[store], address: stores[store].url, ...(store === 'vertex-ai-search' ? { project: PROJECT, region: 'eu', signIn: 'A service account with a key', keyFile: `${origin}/_dev/key-file.json`, dataStores: ['handbook', 'help-centre', 'products', 'drives'] } : store === 'opensearch' ? { signIn: 'A name and a password', user: 'reader', password: keyOf(store) } : { signIn: 'A key', key: keyOf(store) }) })),
     fields: { text: 'content', title: 'title', address: 'url', whoMaySeeIt: 'roles', whatStandsThere: 'Roles of the area', everybody: EVERYBODY, lastChange: 'changed_at' },
   })
   const front = Bun.serve({
     port, hostname: '127.0.0.1',
     async fetch(request) {
       const { pathname } = new URL(request.url)
-      if (request.method === 'GET' && (pathname === '/_dev' || pathname === '/')) return Response.json(page())
+      if (request.method === 'GET' && (pathname === '/_dev' || pathname === '/')) return Response.json(page(new URL(request.url).origin))
+      if (request.method === 'GET' && pathname === '/_dev/key-file.json') return new Response(keyFile, { headers: { 'content-type': 'application/json' } })
       if (request.method !== 'POST' || pathname !== '/_dev/faults') return Response.json({ error: 'GET /_dev says what there is' }, { status: 404 })
       const { store, fault, times = 1 } = ((await request.json().catch(() => null)) ?? {}) as { store?: MadeUpStore } & Partial<Parameters<IndexFake['order']>[0]>
       if (store === undefined || !Object.hasOwn(stores, store)) return Response.json({ error: `"store" is one of ${names.join(', ')}` }, { status: 400 })
@@ -151,5 +165,5 @@ if (import.meta.main) {
   refuseOutsideDevelopment('fake-indexes')
   const given = (name: string): string | null => (process.argv.includes(name) ? (process.argv[process.argv.indexOf(name) + 1] ?? null) : null)
   const { origin } = await startFakeIndexes({ port: Number(given('--port') ?? 4167), vectors: await vectorsOf(given('--model'), given('--keep')) })
-  console.log(`[fake-indexes] a made-up Qdrant, Azure AI Search and OpenSearch with the index ${HANDBOOK_INDEX}; what to type into the page: ${origin}/_dev`)
+  console.log(`[fake-indexes] a made-up Qdrant, Azure AI Search, OpenSearch and Vertex AI Search with the index ${HANDBOOK_INDEX}; what to type into the page: ${origin}/_dev`)
 }

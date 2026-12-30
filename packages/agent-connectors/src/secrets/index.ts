@@ -107,7 +107,8 @@ const withCertificate = (isAlone: boolean): SecretPart[] => ofDatabase('certific
 /** Of an index that a company has already: some are services over HTTP, others are databases. */
 function ofIndex({ store, sign_in: signIn }: Readonly<Record<string, unknown>>): SecretPart[] {
   if (typeof signIn === 'object' && signIn !== null) return 'machine' in signIn ? [] : ofWay(signIn)
-  return signIn === 'key' ? [need('key')] : signIn === 'password' ? [need('password')] : signIn === 'certificate' ? withCertificate(store === 'mongodb-atlas') : []
+  // of a store at Google it is the whole file of a service account
+  return signIn === 'key' ? [need('key', store === 'vertex-ai-search')] : signIn === 'password' ? [need('password')] : signIn === 'certificate' ? withCertificate(store === 'mongodb-atlas') : []
 }
 
 /** What says which document system it is, and who reads there. Which of its sites may be read leads nowhere else: more of them is another matter (`allowsMore` of the Runtime). */
