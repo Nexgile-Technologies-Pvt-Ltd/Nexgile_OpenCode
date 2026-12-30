@@ -78,6 +78,27 @@ describe('rooms and time', () => {
     }
   }, 60_000)
 
+  test('a program that needs longer to start than a test may be late starts once, and not again for ever', async () => {
+    const at = '2026-01-15T12:00:00.000Z'
+    const now = Date.now
+    let starts = 0
+    // a start of 40 seconds, as with a database far away: the clock of the program goes on while it begins
+    const slow = world.bench({
+      around: (client) => {
+        if (++starts > 3) throw new Error('It starts again and again.')
+        const before = Date.now
+        Date.now = () => before() + 40_000
+        return client
+      },
+    })
+    try {
+      expect(saysOf(await run(slow, withTests({ ...small, id: 'one', at }, { ...small, id: 'two', at })))).toEqual(['one', 'two'].map((id) => [id, 'passed', null, []]))
+      expect(starts).toBe(1)
+    } finally {
+      Date.now = now
+    }
+  }, 60_000)
+
   test('a check of the company is asked with a signature of today, whatever day the test has', async () => {
     const theirs = await companyServer(() => ({ decision: 'go_on' }))
     world.installation.env.CHECK_SECRET = COMPANY_SECRET

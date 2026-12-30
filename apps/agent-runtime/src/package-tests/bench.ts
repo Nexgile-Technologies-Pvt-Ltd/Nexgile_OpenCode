@@ -52,7 +52,7 @@ export interface ProgramBenchOptions extends Pick<ProgramOptions, 'log' | 'env' 
 const ROOMS = 100
 /** A made-up system gets links to files as the real one does, whatever the area allows. */
 const LINK_MINUTES = 10
-/** A test that says what time it is begins at most so much later. */
+/** A test that says what time it is begins at most so much later, and later by what the start of the program took. */
 const LATE_MS = 30_000
 /** One that says nothing begins now, or later by what the others let pass: after an approval that took hours, the program does not start anew. */
 const LATE_TODAY_MS = 86_400_000
@@ -77,6 +77,8 @@ interface Running {
   judgeArea: string
   /** The areas that no test has had. */
   free: string[]
+  /** How long its start took. Without it, no program would ever be there in time where a start takes longer than a test may be late, such as with a database far away. */
+  startMs: number
   /** The people that the program knows, or is told about right now: rooms that need the same ones wait for one another. */
   people: Map<string, Promise<void>>
 }
@@ -428,7 +430,7 @@ export class ProgramBench implements Bench {
     for (;;) {
       const wanted = at ?? new Date()
       const now = this.running?.time.clock.now().getTime() ?? 0
-      const isLate = now > wanted.getTime() + (at ? LATE_MS : LATE_TODAY_MS)
+      const isLate = now > wanted.getTime() + (at ? LATE_MS + (this.running?.startMs ?? 0) : LATE_TODAY_MS)
       const isEarly = now < wanted.getTime()
       if (this.running && this.running.free.length > 0 && !isLate && !isEarly) break
       // nobody's time is set while they are at work
@@ -461,6 +463,7 @@ export class ProgramBench implements Bench {
     const areas = Array.from({ length: rooms + 1 }, () => `${this.prefix}${++this.areas}`)
     const [judgeArea, ...free] = areas as [string, ...string[]]
     const clock = new TestClock(at ?? undefined)
+    const began = clock.now().getTime()
     await assertDatabaseForTests(settings)
     // a test can talk with an agent and begin with a file, and says what stands in a knowledge base and in the tables, whatever the area itself has. A script fails by itself where there is no box
     const features = [...new Set([...area.features, 'chat' as const, 'files' as const, 'knowledge' as const, 'knowledge_facts' as const, 'sealed_box' as const, 'web' as const, 'flows' as const, 'questions' as const])]
@@ -477,7 +480,7 @@ export class ProgramBench implements Bench {
     }
     const program = await startProgram(own, { ...options, pictureModels: new MadeUpPictures(), computers: this.pages.computers, connectionsIn: 'database', clock, insteadOf: (id, name, connector) => this.shelves.get(id)?.get(name)?.around?.(connector) ?? connector, aroundCalls: this.aroundCalls, addressNow: () => `${this.running!.program.url}${settings.address.path}`, aroundFunctions: this.aroundFunctions, aroundRuns: this.aroundRuns, aroundModels: this.aroundModels, workerTimes: TIMES_IN_TESTS, followTimes: TASKS_IN_TESTS, documentsFetch: this.documents.fetch, web: this.pages.web, inTest: (area, installed) => this.started.get(area)?.(installed) ?? installed, parts: partsOf })
     const { store, record, engine, content, log, outside } = program.runtime
-    this.running = { program, judgeArea, free, people: new Map(), inbox: new InboxClockwork({ store, record, engine, content, clock, log, outside: outside.parts }, { mail: null }), time: new SharedTime(clock, () => (engine.clockWasSet(), workers?.timeWentOn())) }
+    this.running = { program, judgeArea, free, startMs: clock.now().getTime() - began, people: new Map(), inbox: new InboxClockwork({ store, record, engine, content, clock, log, outside: outside.parts }, { mail: null }), time: new SharedTime(clock, () => (engine.clockWasSet(), workers?.timeWentOn())) }
   }
 
   /** Around each call of the program: what a write changes belongs to its attempt. */
