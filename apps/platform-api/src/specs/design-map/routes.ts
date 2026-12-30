@@ -128,7 +128,9 @@ export function designMapHandlers(deps: AppDeps): Handlers<typeof SPECS_DESIGN_M
       async handle(ctx, { params }) {
         traceProject(ctx, params.projectId)
         const env = { ...coverageEnv(deps), suggestions: suggestionsEnv(deps), specs: specsContext(deps, ctx), check: specsCheckOf(deps) }
-        return updateFromCode(env, { ...actorOf(ctx), userId: actorOf(ctx).userId!, ...FROM_CODE }, params, optionsOf(params.orgId))
+        const userId = actorOf(ctx).userId!
+        const deep = deps.flags.isEnabled('specs.full_depth', { orgId: params.orgId, userId }) ? { readable: (await scopeOf({ ...params, userId }))?.readable ?? null } : null
+        return updateFromCode(env, { ...actorOf(ctx), userId, ...FROM_CODE }, params, { ...optionsOf(params.orgId), deep })
       },
     },
 

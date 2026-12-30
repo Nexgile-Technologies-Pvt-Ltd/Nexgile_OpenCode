@@ -882,6 +882,19 @@ customer before the steps for RPO-9 in [#1104](https://github.com/Nexgile-Techno
 - **Command and back on**: `kill specs.word_changes`, then `set specs.word_changes --enabled true`. What was made goes on when somebody presses the
   button again. Guide: [../specs/terms.md](../specs/terms.md#change-a-word-everywhere).
 
+### specs.full_depth
+
+Not a kill switch: the rollout of the plan "Specs in full depth" (#2219), off by default. While it is on for an organisation:
+
+- **Update from the code** on the map of a project's system gives parts the names that people use, says what goes over an arrow, joins parts of
+  several repositories, and says which repositories the person may not open and which build files do not read
+  ([../specs/design-documents.md](../specs/design-documents.md#in-full-depth)).
+
+- **For one organisation**: `set specs.full_depth --enabled true --allow-org <slug>`. It is off as well where `cloud.ai` is.
+- **When to take it away**: what it adds is wrong, or costs more than it should: `--remove-allow-org <slug>`, or `kill specs.full_depth` for all.
+- **What people see**: pages, runs and the agent work as before the plan. **Keeps working**: what was written with it stays readable.
+- **Back on**: `set specs.full_depth --enabled true --allow-org <slug>`.
+
 ### specs.gitlab_code
 
 - **When**: reading the files of GitLab repositories (RPO-2.1) goes wrong: link checks give wrong statuses for them, their

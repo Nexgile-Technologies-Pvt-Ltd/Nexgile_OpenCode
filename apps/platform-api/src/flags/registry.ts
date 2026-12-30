@@ -2710,6 +2710,18 @@ export const FLAGS = [
     enforcedIn: 'the route gates above, specs/word-changes/service.ts (what the answers let a person do), specs/word-changes/work.ts (each job), specs/word-changes/kind.ts (the agent job and its answer) and specs/word-changes/put.ts (the writing)',
   },
   {
+    key: 'specs.full_depth',
+    description:
+      'Specs in full depth (#2219): stories and numbered criteria on feature pages, the list of cases, one run over the whole product from one approval, sources and flags at each sentence. Off: pages, runs and the agent work as before; what was written with it stays readable.',
+    owner: OWNER,
+    killSwitch: false,
+    defaultOn: false,
+    needsAi: true,
+    created: '2026-12-30',
+    expires: '2027-06-25',
+    enforcedIn: 'specs/design-map/routes.ts ("Update from the code": the names, the words of the arrows, and arrows between repositories)',
+  },
+  {
     key: 'specs.submodules',
     description:
       'Submodules and large files in Git LFS (RPO-11): while off, a checkout gets no submodule (the ones that are there stay as they are), the status, the code coverage and the agent name none, a code link into a submodule is not checked, and the agent has no tool that fetches a large file; the pointer files of Git LFS are still counted as large files, not read. Runners read the switch with their heartbeat.',

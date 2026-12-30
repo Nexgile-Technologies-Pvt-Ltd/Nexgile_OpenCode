@@ -22,7 +22,8 @@
  * - **`place`** is where the box stands, the same for the same boxes and arrows: of a piece, inside its part.
  * - `from-code` reads the connected repositories (start files, services of compose files and manifests, what a package
  *   depends on) and suggests each part and arrow that the map does not have, one suggestion for each part, in the overview
- *   or in the part's own document. Nothing is on the map before somebody accepts it.
+ *   or in the part's own document. Nothing is on the map before somebody accepts it. With `specs.full_depth` (DGN-1) parts have the names that
+ *   people use, arrows say what goes over them, and `broken` and `hidden` say why something may be missing.
  * - `changes` (MAP-2) writes one thing that a person says on the map into the document it belongs to: another name or line, a new
  *   part or piece, a new arrow. Of whoever may edit the document it is an edit, of others, and in an approved document, a
  *   suggestion (`result`).
@@ -89,6 +90,8 @@ export const DESIGN_MAP_LIMITS = {
   /** What "Update from the code" suggests in one request; `more` says that there is more. */
   proposed: 40,
   fromCodePerMinute: 6,
+  /** Build and start files that an answer names since they do not read. */
+  broken: 20,
 } as const
 
 const BoxId = z.string().min(1).max(DESIGN_MAP_LIMITS.levelChars)
@@ -285,6 +288,10 @@ export const DesignMapFromCode = z.strictObject({
   /** The connected repositories that were read, and those that could not be. */
   read: Count,
   notRead: LinksElsewhere.shape.notRead,
+  /** With `specs.full_depth`: build and start files that do not read as what they are, so that what they start is not found. */
+  broken: z.array(z.strictObject({ repository: z.string().max(512), path: z.string().max(1024) })).max(DESIGN_MAP_LIMITS.broken).optional(),
+  /** With `specs.full_depth`: how many connected repositories the person may not open: what they start is not found, and none is named. */
+  hidden: Count.optional(),
   more: z.boolean(),
 })
 export type DesignMapFromCode = z.infer<typeof DesignMapFromCode>

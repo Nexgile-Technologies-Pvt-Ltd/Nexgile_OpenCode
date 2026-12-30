@@ -13,8 +13,11 @@
  * - **A repository that cannot be read** is named in the answer, and the others are still read. A fork of another one of the
  *   project's is left out (RPO-15), as in the coverage.
  *
- * The suggestions are the `agent` source's, made for the person who pressed, though no model is asked. The parts of a commit are
- * kept in the instance's memory, so that a second press asks the hosts for their newest commit only.
+ * - **With `specs.full_depth`** (DGN-1) a part has the name that people use, with the one of its files as the block's own name, an arrow says what goes
+ *   over it, and an arrow may lead into another repository. A repository that the person may not open is not read, and the answer says how many
+ *   there are. A long run draws the same map by itself (recovery/draw-map.ts).
+ *
+ * The suggestions are the `agent` source's, made for the person who pressed, though no model is asked. What reads the hosts is in read-parts.ts.
  * Logs: `specs.design_map.from_code` with counts, `specs.design_map.repository_failed`; never a path or a name.
  */
 import type { OrgTx } from '@nexgile/db'
@@ -23,20 +26,19 @@ import { addToComponentSource, componentNameOf, componentSource, type ComponentU
 import type { SpecLanguage } from '@nexgile/spec-model/ears-languages'
 import { nextFreeSpecName } from '@nexgile/spec-model/spec-names'
 import { ApiError } from '../../../http/errors.ts'
-import { atMost } from '../../at-most.ts'
 import { SpecsForbidden, SpecsNotFound, type SpecsCheck } from '../../authz.ts'
 import type { ProjectRepository } from '../../design-docs/code-rules.ts'
-import { coverageErrorOf, hostIn, projectRepositories, TREES_AT_ONCE, unreadable, type CoverageEnv } from '../../design-docs/coverage.ts'
-import { defaultBranchTree } from '../../design-docs/link-check.ts'
+import { hostIn, projectRepositories, type CoverageEnv } from '../../design-docs/coverage.ts'
 import { createProjectDoc } from '../../project-docs.ts'
-import { readFilesOnce, textOfSource } from '../../repo-sync/files-once.ts'
 import type { SpecsContext } from '../../store.ts'
 import { createBlockSuggestion, type BlockSuggestionPlace, type SuggestionActor, type SuggestionsEnv } from '../../suggestions.ts'
 import { projectWritingStandard } from '../../templates.ts'
 import { blocksCalled, DEPENDS_ON, endOf, fenced, SECTIONS, SERVICES } from '../block-place.ts'
 import { buildMap, nameKey, type MapBox, type MapDocument, type SystemMap } from '../build.ts'
 import { readMap, type MapOptions } from '../read.ts'
-import { FILE_BYTES, filesToRead, joined, partsOfRepository, type FoundPart } from './find.ts'
+import type { FoundPart } from './find.ts'
+import { technicalNameOf } from './names.ts'
+import { readParts } from './read-parts.ts'
 
 /** Who the suggestions are from. */
 export const FROM_CODE = { source: 'agent', sourceRef: 'design-map:code' } as const
@@ -89,6 +91,8 @@ export function boxesOfParts(parts: readonly FoundPart[], map: SystemMap): Map<s
   const byName = new Map<string, MapBox>()
   for (const b of map.boxes) for (const n of namesOf(b)) if (!byName.has(nameKey(n))) byName.set(nameKey(n), b)
   for (const p of parts) take(p, byName.get(p.key))
+  // one that got its place on the map under the name of its files
+  for (const p of parts) take(p, byName.get(nameKey(technicalNameOf(p) ?? p.key)))
 
   pair((p, b) => b.code.some((at) => p.code.some((c) => c.path !== '' && placeKey(c) === placeKey(at))))
   // a service's document links files: the part whose folder is the closest around all of them
@@ -113,8 +117,11 @@ export interface Proposal {
   /** What it is for, in the words of the code; null where the map says something of it, or its document has the word. */
   line: string | null
   code: Array<{ repository: string; path: string }>
-  uses: Array<{ key: string; name: string }>
+  uses: Array<{ key: string; name: string; word: string | null }>
 }
+
+/** The name of the block of a part that the map does not have. */
+const blockNameOf = (p: FoundPart): string | null => componentNameOf(technicalNameOf(p) ?? p.name)
 
 /** What each part has that the map does not say, in the order of the parts; `known`: how many have nothing new. */
 export function proposalsOf(parts: readonly FoundPart[], map: SystemMap): { proposals: Proposal[]; known: number } {
@@ -130,9 +137,10 @@ export function proposalsOf(parts: readonly FoundPart[], map: SystemMap): { prop
     const uses = part.uses.flatMap((key) => {
       const to = boxes.get(key)
       if (box !== null && to !== undefined && (topOf(box) === topOf(to) || joinedNow.has(`${topOf(box).id}\n${topOf(to).id}`))) return []
-      const name = to ? (to.component ?? to.name) : byKey.get(key)?.name
-      if (name === undefined) return []
-      return [{ key, name: to ? name : (componentNameOf(name) ?? name) }]
+      const word = part.words?.find((w) => w.key === key)?.word ?? null
+      if (to) return [{ key, name: to.component ?? to.name, word }]
+      const other = byKey.get(key)
+      return other ? [{ key, name: blockNameOf(other) ?? other.name, word }] : []
     })
     if (box === null || !box.isWritten) {
       proposals.push({ part, box, kind: part.kind, line: box?.line ?? part.line, code: part.code, uses })
@@ -150,15 +158,17 @@ export function proposalsOf(parts: readonly FoundPart[], map: SystemMap): { prop
 
 // ── what a proposal writes ─────────────────────────────────────────────────
 
-const usesOf = (p: Proposal): ComponentUse[] => p.uses.map((u) => ({ on: u.name }))
-/** The folders as the document's text names them: with the repository where it is not the document's own. */
-const codeOf = (p: Proposal, repository: string | null): string[] => p.code.map((c) => (c.repository.toLowerCase() === repository?.toLowerCase() ? c.path || '.' : `${c.repository}//${c.path}`))
+const usesOf = (p: Proposal): ComponentUse[] => p.uses.map((u) => ({ on: u.name, word: u.word }))
+/** A place as the document's text names it: with the repository where it is not the document's own. */
+export const placeText = (c: { repository: string; path: string; line?: number | null }, repository: string | null): string =>
+  `${c.repository.toLowerCase() === repository?.toLowerCase() ? c.path || '.' : `${c.repository}//${c.path}`}${c.line ? `:${c.line}` : ''}`
+const codeOf = (p: Proposal, repository: string | null): string[] => p.code.map((c) => placeText(c, repository))
 
 /** Where the suggestion of a proposal goes, and what it writes. `document`: the overview, or the part's own. */
 export function placeOfProposal(p: Proposal, document: Pick<MapDocument, 'repository' | 'title'> & { isOwn: boolean }): BlockSuggestionPlace {
   const { part, box } = p
   const title = box?.name ?? part.name
-  const name = box?.component ?? componentNameOf(title)
+  const name = box ? (box.component ?? componentNameOf(title)) : blockNameOf(part)
   const code = codeOf(p, document.repository)
   return (doc) => {
     if (name === null) return null
@@ -179,6 +189,7 @@ export function placeOfProposal(p: Proposal, document: Pick<MapDocument, 'reposi
         responsibility: document.isOwn ? null : p.line,
         code,
         dependsOn: usesOf(p),
+        concludedFrom: (part.concludedFrom ?? []).map((c) => placeText(c, document.repository)),
       }),
     )
     return { from: at, to: at, markdown }
@@ -187,36 +198,13 @@ export function placeOfProposal(p: Proposal, document: Pick<MapDocument, 'reposi
 
 // ── the request ─────────────────────────────────────────────────────────────
 
-/** The parts of a commit of a repository, the newest last. */
-const kept = new Map<string, FoundPart[]>()
-const KEPT = 100
-
-async function partsAt(env: FromCodeEnv, orgId: string, repo: ProjectRepository): Promise<FoundPart[]> {
-  const ref = { orgId, repositoryId: repo.id, owner: repo.owner, name: repo.name }
-  const host = env.host(orgId, repo)
-  // somebody pressed "Update from the code", often right after a push: never the commit of half a minute ago
-  const tree = await defaultBranchTree(env, host, ref, repo)
-  const key = `${repo.id} ${repo.fullName} ${tree.commitSha}`
-  const known = kept.get(key)
-  if (known) {
-    kept.delete(key)
-    kept.set(key, known)
-    return known
-  }
-  const paths = new Set<string>()
-  for (const [path, file] of tree.files) if (file.type === 'blob' && !file.link) paths.add(path)
-  const { files } = await readFilesOnce({ host, ref, tree, paths: filesToRead(paths), maxBytes: FILE_BYTES, kept: async () => new Map<string, string>(), read: async (_, bytes) => textOfSource(bytes), keep: async () => {} })
-  const parts = partsOfRepository(repo.fullName, { paths, texts: new Map(files.map((f) => [f.path, f.value])) })
-  kept.set(key, parts)
-  for (const old of kept.keys()) {
-    if (kept.size <= KEPT) break
-    kept.delete(old)
-  }
-  return parts
-}
-
 /** What became of the suggestions of earlier requests, by the key of their part. */
-async function answersOf(tx: OrgTx, projectId: string): Promise<{ waiting: Set<string>; rejected: Map<string, string> }> {
+export interface EarlierAnswers {
+  waiting: ReadonlySet<string>
+  /** The texts that were rejected. */
+  rejected: ReadonlyMap<string, string>
+}
+export async function answersOf(tx: OrgTx, projectId: string): Promise<EarlierAnswers> {
   const rows = await tx.named('specs.design_map.earlier')<{ note: string; status: 'pending' | 'rejected'; text: string }>`
     select g.note, g.status, g.after_text as text from spec_suggestions g join spec_documents d on d.org_id = g.org_id and d.id = g.document_id
     where g.org_id = ${tx.orgId} and g.project_id = ${projectId} and g.source_key = ${SOURCE_KEY} and g.status in ('pending', 'rejected') and g.note is not null and d.deleted_at is null
@@ -236,7 +224,8 @@ async function answersOf(tx: OrgTx, projectId: string): Promise<{ waiting: Set<s
 function withoutRejected(p: Proposal, text: string): Proposal | null {
   if (p.box === null || !p.box.isWritten) return null
   const has = (word: string) => text.includes(word)
-  const left = { ...p, kind: p.kind !== null && has(p.kind) ? null : p.kind, line: p.line !== null && has(p.line) ? null : p.line, code: p.code.filter((c) => !has(c.path)), uses: p.uses.filter((u) => !has(u.name)) }
+  const all = nameKey(text)
+  const left = { ...p, kind: p.kind !== null && has(p.kind) ? null : p.kind, line: p.line !== null && has(p.line) ? null : p.line, code: p.code.filter((c) => !has(c.path)), uses: p.uses.filter((u) => !has(u.name) && !all.includes(nameKey(u.name))) }
   return left.kind === null && left.line === null && left.code.length === 0 && left.uses.length === 0 ? null : left
 }
 
@@ -244,6 +233,24 @@ const noteOf = (p: Proposal): string => {
   const files = p.part.seenIn.map((f) => f.slice(f.indexOf('//') + 2))
   const more = files.length > NOTE_FILES ? ` and ${files.length - NOTE_FILES} more` : ''
   return `${NOTE}${p.box?.name ?? p.part.name}. Seen in ${files.slice(0, NOTE_FILES).join(', ')}${more}`.slice(0, SUGGESTION_LIMITS.noteChars)
+}
+
+/** What is to be suggested, without what waits for an answer or was rejected before: also under the name that its files have. */
+export function openOf(proposals: readonly Proposal[], earlier: EarlierAnswers): { open: Proposal[]; waiting: number; rejected: number } {
+  const out: { open: Proposal[]; waiting: number; rejected: number } = { open: [], waiting: 0, rejected: 0 }
+  for (const p of proposals) {
+    const technical = technicalNameOf(p.part)
+    const keys = [...new Set([p.box?.name ?? p.part.name, ...(technical === null ? [] : [technical])].map(nameKey))]
+    if (keys.some((key) => earlier.waiting.has(key))) {
+      out.waiting++
+      continue
+    }
+    const texts = keys.flatMap((key) => earlier.rejected.get(key) ?? [])
+    const left = texts.length === 0 ? p : withoutRejected(p, texts.join('\n'))
+    if (left) out.open.push(left)
+    else out.rejected++
+  }
+  return out
 }
 
 const TITLES: Record<SpecLanguage, string> = { en: 'System overview', de: 'Systemüberblick', fr: "Vue d'ensemble du système" }
@@ -279,11 +286,14 @@ export async function requireOverview(env: Pick<FromCodeEnv, 'check' | 'specs'>,
 
 export const documentJson = (d: Pick<MapDocument, 'id' | 'name' | 'title' | 'scope' | 'spec'>): DesignMapDocument => ({ id: d.id, title: d.title, scope: d.scope, name: d.name, spec: d.spec })
 
-/** Suggests what the code of the project's repositories shows and the map does not have (see the file comment). */
-export async function updateFromCode(env: FromCodeEnv, actor: SuggestionActor & { userId: string }, input: { orgId: string; projectId: string }, options: MapOptions): Promise<DesignMapFromCode> {
-  const { orgId, projectId } = input
-  const { userId } = actor
-  const { repositories, map, earlier } = await env.db.withOrg(
+export interface MapNow {
+  /** Without the forks of others. */
+  repositories: ProjectRepository[]
+  map: SystemMap
+  earlier: EarlierAnswers
+}
+export const readNow = (env: Pick<FromCodeEnv, 'db'>, { orgId, projectId }: { orgId: string; projectId: string }, userId: string, options: MapOptions): Promise<MapNow> =>
+  env.db.withOrg(
     orgId,
     async (tx) => {
       const connected = await projectRepositories(tx, projectId)
@@ -291,46 +301,42 @@ export async function updateFromCode(env: FromCodeEnv, actor: SuggestionActor & 
     },
     { userId, name: 'specs.design_map.from_code' },
   )
-  const out: DesignMapFromCode = { document: null, isDocumentNew: false, suggested: [], known: 0, waiting: 0, rejected: 0, read: 0, notRead: [], more: false }
-  const slot = atMost(TREES_AT_ONCE)
-  const read = await Promise.all(
-    repositories.map((repo) => slot(async (): Promise<FoundPart[]> => {
-      const why = unreadable(env, orgId, repo)
-      if (why) {
-        out.notRead.push({ fullName: repo.fullName, ...hostIn(repo), error: why })
-        return []
-      }
-      try {
-        const parts = await partsAt(env, orgId, repo)
-        out.read++
-        return parts
-      } catch (err) {
-        const f = coverageErrorOf(err, env.now())
-        env.logger.warn('A repository could not be read for the map of the system', { event: 'specs.design_map.repository_failed', repository_id: repo.id, error: f.error, github_status: f.githubStatus })
-        out.notRead.push({ fullName: repo.fullName, ...hostIn(repo), error: f.error })
-        return []
-      }
-    })),
-  )
-  out.notRead.sort((a, b) => (a.fullName < b.fullName ? -1 : 1))
 
-  const { proposals, known } = proposalsOf(joined(read.flat()), map)
-  out.known = known
-  const open: Proposal[] = []
-  for (const p of proposals) {
-    const key = nameKey(p.box?.name ?? p.part.name)
-    const text = earlier.rejected.get(key)
-    if (earlier.waiting.has(key)) out.waiting++
-    else {
-      const left = text === undefined ? p : withoutRejected(p, text)
-      if (left) open.push(left)
-      else out.rejected++
-    }
+/** `deep`: with `specs.full_depth`; `readable`: the repositories (ids in small letters) that the person may open, null where nobody asks. */
+export interface FromCodeOptions extends MapOptions {
+  deep: { readable: ReadonlySet<string> | null } | null
+}
+
+/** Suggests what the code of the project's repositories shows and the map does not have (see the file comment). */
+export async function updateFromCode(env: FromCodeEnv, actor: SuggestionActor & { userId: string }, input: { orgId: string; projectId: string }, { deep, ...options }: FromCodeOptions): Promise<DesignMapFromCode> {
+  const now = await readNow(env, input, actor.userId, options)
+  const mayOpen = now.repositories.filter((r) => !deep?.readable || deep.readable.has(r.gitRepositoryId.toLowerCase()))
+  const { parts, read, notRead, broken } = await readParts(env, input.orgId, mayOpen, { deep: deep !== null })
+  const { proposals, known } = proposalsOf(parts, now.map)
+  const { open, waiting, rejected } = openOf(proposals, now.earlier)
+  const out: DesignMapFromCode = {
+    ...(await suggestParts(env, actor, input, { open, map: now.map, repository: mayOpen[0]?.fullName ?? null, most: DESIGN_MAP_LIMITS.proposed })),
+    known,
+    rejected,
+    read,
+    notRead: notRead.map(({ repository, error }) => ({ fullName: repository.fullName, ...hostIn(repository), error })),
+    ...(deep ? { broken: broken.slice(0, DESIGN_MAP_LIMITS.broken), hidden: now.repositories.length - mayOpen.length } : {}),
   }
-  const overview = overviewOf(map)
-  if (overview) out.document = documentJson(overview)
-  if (open.length === 0) return logged(env, input, out)
+  out.waiting += waiting
+  env.logger.info('The parts of a system were looked up in its code', { event: 'specs.design_map.from_code', org_id: input.orgId, project_id: input.projectId, read: out.read, not_read: out.notRead.length, suggestions: out.suggested.length, known: out.known, waiting: out.waiting, rejected: out.rejected })
+  return out
+}
 
+/** Writes a suggestion for each of these, at most `most`. `repository`: where the paths of an overview that is made now are. `waiting`: what somebody else suggested meanwhile. */
+export async function suggestParts(
+  env: FromCodeEnv,
+  actor: SuggestionActor & { userId: string },
+  { orgId, projectId }: { orgId: string; projectId: string },
+  { open, map, repository, most }: { open: readonly Proposal[]; map: SystemMap; repository: string | null; most: number },
+): Promise<Pick<DesignMapFromCode, 'document' | 'isDocumentNew' | 'suggested' | 'waiting' | 'more'>> {
+  const { userId } = actor
+  const overview = overviewOf(map)
+  const out: Awaited<ReturnType<typeof suggestParts>> = { document: overview && documentJson(overview), isDocumentNew: false, suggested: [], waiting: 0, more: false }
   let to = overview && { id: overview.id, title: overview.title, repository: overview.repository }
   const mayChange = new Map<string, boolean>()
   const allowed = async (documentId: string): Promise<boolean> => {
@@ -355,7 +361,7 @@ export async function updateFromCode(env: FromCodeEnv, actor: SuggestionActor & 
   }
 
   for (const p of open) {
-    if (out.suggested.length === DESIGN_MAP_LIMITS.proposed) {
+    if (out.suggested.length === most) {
       out.more = true
       break
     }
@@ -366,7 +372,7 @@ export async function updateFromCode(env: FromCodeEnv, actor: SuggestionActor & 
       const made = await env.db.withOrg(orgId, (tx) => requireOverview(env, tx, actor, projectId), { userId, name: 'specs.design_map.overview' })
       out.document = { id: made.id, title: made.title, scope: 'overview', name: made.name, spec: null }
       out.isDocumentNew = made.isNew
-      to = { id: made.id, title: made.title, repository: repositories[0]?.fullName ?? null }
+      to = { id: made.id, title: made.title, repository }
     }
     const document = own ?? to!
     if (!(await allowed(document.id))) continue
@@ -386,7 +392,7 @@ export async function updateFromCode(env: FromCodeEnv, actor: SuggestionActor & 
     }
     out.suggested.push(suggestedJson(p, made.row.id, document.id))
   }
-  return logged(env, input, out)
+  return out
 }
 
 function suggestedJson(p: Proposal, suggestionId: string, documentId: string): DesignMapSuggested {
@@ -397,12 +403,7 @@ function suggestedJson(p: Proposal, suggestionId: string, documentId: string): D
     kind: p.kind ?? p.box?.kind ?? p.part.kind,
     line: p.box?.line ?? p.part.line,
     isNew: p.box === null || !p.box.isWritten,
-    arrows: p.uses.slice(0, 100).map((u) => ({ to: u.name.slice(0, 200), word: null })),
+    arrows: p.uses.slice(0, 100).map((u) => ({ to: u.name.slice(0, 200), word: u.word })),
     seenIn: p.part.seenIn.slice(0, DESIGN_MAP_LIMITS.code),
   }
-}
-
-function logged(env: FromCodeEnv, { orgId, projectId }: { orgId: string; projectId: string }, out: DesignMapFromCode): DesignMapFromCode {
-  env.logger.info('The parts of a system were looked up in its code', { event: 'specs.design_map.from_code', org_id: orgId, project_id: projectId, read: out.read, not_read: out.notRead.length, suggestions: out.suggested.length, known: out.known, waiting: out.waiting, rejected: out.rejected })
-  return out
 }

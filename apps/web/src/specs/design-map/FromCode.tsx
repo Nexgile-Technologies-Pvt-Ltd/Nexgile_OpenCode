@@ -57,7 +57,8 @@ interface ReadingLine {
 }
 /** What an answer says: a sentence for each thing it found. */
 export function readingLines(answer: DesignMapFromCode): ReadingLine[] {
-  const hasRepository = answer.read + answer.notRead.length > 0
+  const { broken = [], hidden = 0 } = answer
+  const hasRepository = answer.read + answer.notRead.length + hidden > 0
   if (!hasRepository) return [{ key: 'specs.designMap.fromCode.noRepository' }]
   // what waits or was rejected was found too, and the lines below say so
   const isAll = answer.waiting + answer.rejected === 0
@@ -67,6 +68,8 @@ export function readingLines(answer: DesignMapFromCode): ReadingLine[] {
     answer.waiting > 0 && { key: 'specs.designMap.fromCode.waiting', values: { count: answer.waiting } },
     answer.rejected > 0 && { key: 'specs.designMap.fromCode.rejected', values: { count: answer.rejected } },
     answer.notRead.length > 0 && { key: 'specs.designMap.fromCode.notRead', values: { names: formatList(answer.notRead.map((r) => r.fullName)) } },
+    hidden > 0 && { key: 'specs.designMap.fromCode.hidden', values: { count: hidden } },
+    broken.length > 0 && { key: 'specs.designMap.fromCode.broken', values: { count: broken.length, names: formatList(broken.map((b) => b.path)) } },
     answer.more && { key: 'specs.designMap.fromCode.more' },
   ]
   return lines.filter((line) => line !== false)
@@ -120,7 +123,7 @@ export function CodeReadingCard({ reading, at, system, mayConnect }: { reading: 
         {answer && readingLines(answer).map((line) => <p key={line.key} data-map-code-line={line.key.split('.').at(-1)}>{t(line.key, line.values)}</p>)}
         {answer && answer.waiting > 0 && waits.length === 0 && system && system.waiting.length > 0 && <WaitingLinks waiting={system.waiting} at={at} />}
         {waits.length > 0 && <ul>{waits.map((w) => <li key={w.id}><ShellLink href={w.href} data-map-code-document={w.id}>{t('specs.designMap.fromCode.read', { title: w.title, count: w.count })}</ShellLink></li>)}</ul>}
-        {answer && answer.read + answer.notRead.length === 0 && mayConnect && <p><ShellLink href={projectSettingsPath(at.orgSlug, at.projectKey, 'repositories')} data-map-connect="">{t('specs.designMap.fromCode.connect')}</ShellLink></p>}
+        {answer && answer.read + answer.notRead.length + (answer.hidden ?? 0) === 0 && mayConnect && <p><ShellLink href={projectSettingsPath(at.orgSlug, at.projectKey, 'repositories')} data-map-connect="">{t('specs.designMap.fromCode.connect')}</ShellLink></p>}
       </div>
       <button type="button" aria-label={t('specs.frame.closeMessage')} title={t('specs.frame.closeMessage')} onClick={close} data-map-said-close=""><X aria-hidden="true" /></button>
     </div>

@@ -20,6 +20,8 @@ export interface NewComponent {
   responsibility?: string | null;
   code?: readonly string[];
   dependsOn?: readonly ComponentUse[];
+  /** The places it was concluded from (DGN-1). */
+  concludedFrom?: readonly string[];
 }
 
 const WRITE = { lineWidth: 0, flowCollectionPadding: false } as const;
@@ -49,6 +51,7 @@ export function componentSource(c: NewComponent): string {
   if (c.responsibility) value.responsibility = c.responsibility;
   if (c.code && c.code.length > 0) value.code = c.code.length === 1 ? c.code[0] : [...c.code];
   if (c.dependsOn && c.dependsOn.length > 0) value.depends_on = c.dependsOn.map(useItem);
+  if (c.concludedFrom && c.concludedFrom.length > 0) value.concluded_from = c.concludedFrom.length === 1 ? c.concludedFrom[0] : [...c.concludedFrom];
   return new Document(value).toString(WRITE).trimEnd();
 }
 
@@ -133,4 +136,14 @@ export function changeComponentSource(source: string, to: { title?: string; resp
   if (!changed) return null;
   const out = doc.toString(WRITE).trimEnd();
   return parseDesignBlock('component', out).ok ? out : null;
+}
+
+/** A block's YAML once somebody confirmed that there is such a part (DGN-1): without the places it was concluded from. Null when it is no conclusion, or does not read. */
+export function confirmComponentSource(source: string): string | null {
+  const read = parseDesignBlock('component', source);
+  if (!read.ok || read.block.kind !== 'component' || read.block.concludedFrom === undefined) return null;
+  const doc = parseDocument(source, { version: '1.2', schema: 'core' });
+  if (!isMap(doc.contents)) return null;
+  doc.delete('concluded_from');
+  return doc.toString(WRITE).trimEnd();
 }
