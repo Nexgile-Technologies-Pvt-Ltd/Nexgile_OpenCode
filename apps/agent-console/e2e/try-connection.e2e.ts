@@ -9,7 +9,7 @@ const main = (page: Page) => page.getByRole('main')
 const form = (page: Page) => main(page).getByRole('region', { name: /^Try it: / })
 const back = (page: Page) => main(page).getByRole('region', { name: 'What came back' })
 /** The tries, the newest first. */
-const tries = (page: Page): Locator => back(page).locator('tbody')
+const tries = (page: Page): Locator => back(page).locator('tbody[data-try-of]')
 const german = (page: Page) => page.getByRole('combobox', { name: 'Language' }).selectOption('Deutsch')
 
 /** `person`: another one for each test, so that nobody has an account from the test before. */

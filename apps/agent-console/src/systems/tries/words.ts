@@ -58,7 +58,17 @@ export function headOf(schema: DataSchema, output: unknown, input: Told[]): Told
   if (Array.isArray(output)) return { count: output.length }
   const written = new Set(input.map(({ value }) => value))
   const first = leavesOf(schema, output, '').find(({ value }) => !written.has(value))
-  return first ? { name: first.name, value: first.value } : null
+  if (!first) return null
+  // the first value of one entry says little about a list of them
+  const [name, isEntry] = [first.place.split('/')[1]!, /^\/[^/]+\/\d+\//.test(first.place)]
+  return isEntry ? { count: ((output as Record<string, unknown[]>)[name] ?? []).length } : { name: first.name, value: first.value }
+}
+
+/** What the action that takes a try back needs, as the Runtime fills it: the values of the same name, first from the answer. Null: one is missing. */
+export function inputOfUndo(schema: ObjectData, input: Readonly<Record<string, unknown>>, output: unknown): Record<string, unknown> | null {
+  const known = { ...input, ...(typeof output === 'object' && !Array.isArray(output) ? output : null) }
+  const found = Object.fromEntries(Object.entries(known).filter(([name, value]) => Object.hasOwn(schema.properties, name) && value !== null && value !== undefined))
+  return (schema.required ?? []).every((name) => Object.hasOwn(found, name)) ? found : null
 }
 
 /** Everything that somebody has written in the form. */

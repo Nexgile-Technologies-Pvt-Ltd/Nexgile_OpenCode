@@ -5,7 +5,7 @@
 import { asksFirstOf } from '@nexgile/agent-connectors/calls'
 import type { ActionDescription, AppDescription } from '@nexgile/agent-connectors/schema'
 import type { ShownExample, ShownExamples } from '@nexgile/agent-connectors/late'
-import { type FormEvent, type RefObject, useId, useMemo, useRef, useState } from 'react'
+import { type FormEvent, type RefObject, useEffect, useId, useMemo, useRef, useState } from 'react'
 import { namesOfRequests } from '../../api/names-of-requests.ts'
 import { ApiError } from '../../api/client.ts'
 import type { TextKey } from '../../i18n/index.ts'
@@ -21,9 +21,10 @@ import { Notice } from '../../ui/Notice.tsx'
 import { visible } from '../../ui/outside.ts'
 import { Pill } from '../../ui/Pill.tsx'
 import { useFocusAfterDrawing } from '../../ui/use-focus.ts'
+import { systemPath } from '../address.ts'
 import { Own } from '../pages/AccountState.tsx'
 import type { Connected } from '../state.ts'
-import { type Tried, WhatCameBack } from './WhatCameBack.tsx'
+import { type Tried, type Undo, WhatCameBack } from './WhatCameBack.tsx'
 import { besideOf, numberOf, withFiles } from './words.ts'
 
 export interface TryItProps {
@@ -42,17 +43,41 @@ export interface TryItProps {
 export function TryIt({ area, app, connection, action, examples, heading, refresh, timeZone }: TryItProps) {
   // what came back stays while somebody looks at another action
   const [all, setAll] = useState<readonly Tried[]>([])
+  /** The form of an action that takes a try back begins with what that try gave. */
+  const [given, setGiven] = useState<{ action: string; input: Record<string, unknown>; nth: number } | null>(null)
+  const focusOn = useFocusAfterDrawing()
+  const mine = action !== null && given?.action === action.id ? given : null
+  // whoever comes back to this action later finds its example again, and not the values of an old try
+  const arrived = useRef(0)
+  useEffect(() => {
+    if (mine) arrived.current = mine.nth
+    else if (given && arrived.current === given.nth) setGiven(null)
+  }, [mine, given])
+  const example = action === null ? undefined : mine ? { input: mine.input } : examples?.actions[action.id]
   return (
     <>
       {action && (
         <Form
-          key={`${connection.name}/${action.id}`} area={area.id} app={app} connection={connection} {...action} example={examples?.actions[action.id]} heading={heading} refresh={refresh} timeZone={timeZone}
+          key={`${connection.name}/${action.id}/${mine?.nth ?? 0}`} area={area.id} app={app} connection={connection} {...action} example={example} heading={heading} refresh={refresh} timeZone={timeZone}
           onTried={(one) => setAll((before) => [{ ...one, before: before.find((other) => other.action === one.action)?.input ?? null }, ...before])}
         />
       )}
-      {(action !== null || all.length > 0) && <WhatCameBack area={area} app={app} all={all} timeZone={timeZone} />}
+      {(action !== null || all.length > 0) && (
+        <WhatCameBack
+          area={area} app={app} all={all} timeZone={timeZone}
+          takeBack={(id, input) => ({
+            to: systemPath(area.id, app.id, { connection: connection.name, action: id }),
+            onClick: () => { setGiven({ action: id, input, nth: (given?.nth ?? 0) + 1 }); focusOn(() => heading.current) },
+          })}
+        />
+      )}
     </>
   )
+}
+
+const undoOf = ({ actions }: AppDescription, { undo }: ActionDescription): Undo | null => {
+  const one = typeof undo === 'string' && Object.hasOwn(actions, undo) ? actions[undo]! : null
+  return one && { action: undo!, title: one.title, schema: one.input }
 }
 
 const REFUSED: Readonly<Record<string, TextKey>> = {
@@ -65,7 +90,7 @@ const REFUSED: Readonly<Record<string, TextKey>> = {
 /** The first wrong field, or the first one in a list or a group that is wrong as a whole. */
 const WRONG = '[aria-invalid="true"]:is(input, select, textarea), [aria-invalid="true"] :is(input, select, textarea, button)'
 
-type FormProps = Omit<TryItProps, 'area' | 'action' | 'examples'> & NonNullable<TryItProps['action']> & { area: string; example: ShownExample | undefined; onTried(one: Omit<Tried, 'before'>): void }
+type FormProps = Omit<TryItProps, 'area' | 'action' | 'examples'> & NonNullable<TryItProps['action']> & { area: string; example: { input: Readonly<Record<string, unknown>> } | undefined; onTried(one: Omit<Tried, 'before'>): void }
 
 function Form({ area, app, connection: { name: connection, ready }, id, one, example, heading, refresh, timeZone, onTried }: FormProps) {
   const texts = useTexts()
@@ -121,7 +146,7 @@ function Form({ area, app, connection: { name: connection, ready }, id, one, exa
       ({ id: number }) => {
         setRound(round + 1)
         voice.say(t('connections.try.began', { action: one.title[language] }))
-        onTried({ id: number, action: id, title: one.title, schema, output: one.output, connection, input: written, asksFirst: asksFirstOf(one, written) })
+        onTried({ id: number, action: id, title: one.title, schema, output: one.output, connection, input: written, asksFirst: asksFirstOf(one, written), undo: undoOf(app, one) })
       },
     )
   }

@@ -21,7 +21,9 @@ import { visible } from '../../ui/outside.ts'
 import { Pill, type PillTone } from '../../ui/Pill.tsx'
 import { sizeOf } from '../../ui/size.ts'
 import { useHeard } from '../../ui/Voice.tsx'
-import { allOf, headOf, pauseOf, type Told, valuesOf } from './words.ts'
+import { RecordTable } from './RecordTable.tsx'
+import { tablesIn } from './records.ts'
+import { allOf, headOf, inputOfUndo, pauseOf, type Told, valuesOf } from './words.ts'
 
 /** One try, as the page remembers it. */
 export interface Tried {
@@ -36,7 +38,16 @@ export interface Tried {
   before: Record<string, unknown> | null
   /** Why the system wants a person to say yes first. */
   asksFirst: AsksFirst[]
+  /** The action that takes this one back. */
+  undo: Undo | null
 }
+export interface Undo {
+  action: string
+  title: { en: string; de: string }
+  schema: ObjectData
+}
+/** Opens the action that takes a try back, with what it needs. */
+export type TakeBack = (action: string, input: Record<string, unknown>) => { to: string; onClick(): void }
 type Look = Answer<'connections.tries.look'>
 type Shown = NonNullable<Look['output']>
 
@@ -45,9 +56,10 @@ export interface WhatCameBackProps {
   app: { name: string }
   all: readonly Tried[]
   timeZone: string | undefined
+  takeBack: TakeBack
 }
 
-export function WhatCameBack({ area, app, all, timeZone }: WhatCameBackProps) {
+export function WhatCameBack({ area, app, all, timeZone, takeBack }: WhatCameBackProps) {
   const { t } = useTexts()
   const id = useId()
   return (
@@ -69,7 +81,7 @@ export function WhatCameBack({ area, app, all, timeZone }: WhatCameBackProps) {
             </tr>
           </thead>
           {all.map((one, index) => (
-            <Row key={one.id} area={area} app={app} one={one} isNewest={index === 0} timeZone={timeZone} />
+            <Row key={one.id} area={area} app={app} one={one} isNewest={index === 0} timeZone={timeZone} takeBack={takeBack} />
           ))}
         </table>
       )}
@@ -87,7 +99,7 @@ const STATES: Record<Look['state'], { tone: PillTone; words: TextKey }> = {
 
 const told = ({ name, value }: Told): string => `${visible(name)}: ${visible(value)}`
 
-function Row({ area, app, one, isNewest, timeZone }: Omit<WhatCameBackProps, 'all'> & { one: Tried; isNewest: boolean }) {
+function Row({ area, app, one, isNewest, timeZone, takeBack }: Omit<WhatCameBackProps, 'all'> & { one: Tried; isNewest: boolean }) {
   const { t, language } = useTexts()
   const { data: look, at, error, refresh } = useAnswer('connections.tries.look', { params: { area: area.id, connection: one.connection, try: one.id } }, { every: (last) => pauseOf(last, Date.now()) })
   const [isOpen, setOpen] = useState<boolean | null>(null)
@@ -102,6 +114,7 @@ function Row({ area, app, one, isNewest, timeZone }: Omit<WhatCameBackProps, 'al
   const value = look?.output && 'value' in look.output ? look.output.value : null
   const head = look?.state === 'done' && value !== null ? headOf(one.output, value, allOf(one.schema, one.input)) : null
   const state = STATES[look?.state ?? 'works']
+  const back = look?.state === 'done' && one.undo && value !== null ? inputOfUndo(one.undo.schema, one.input, value) : null
   const isAsked = look?.state === 'waits' && look.asks === null
   const result = head === null ? t(isAsked ? 'connections.try.state.held' : state.words) : 'count' in head ? t('connections.try.entries', { count: head.count }) : told(head)
   const title = one.title[language]
@@ -151,6 +164,14 @@ function Row({ area, app, one, isNewest, timeZone }: Omit<WhatCameBackProps, 'al
               )}
             </div>
             {hasMore && isShown && <Outside system={app.name} schema={one.output} shown={look.output!} times={times} />}
+            {back && (
+              <p className="break-words">
+                {t('connections.try.undo')}{' '}
+                <Link {...takeBack(one.undo!.action, back)} className="underline underline-offset-2">
+                  {one.undo!.title[language]}
+                </Link>
+              </p>
+            )}
           </div>
         </td>
       </tr>
@@ -161,6 +182,7 @@ function Row({ area, app, one, isNewest, timeZone }: Omit<WhatCameBackProps, 'al
 /** What came from outside, or what goes there: a long one is only its beginning. */
 function Outside({ system, schema, shown, times }: { system: string; schema: DataSchema; shown: Shown; times: Times }) {
   const { t, language } = useTexts()
+  const { tables, rest } = 'cut' in shown ? { tables: [], rest: null } : tablesIn(schema, inOrder(schema, shown.value as Json))
   return (
     <OutsideBox source={t('connections.try.from', { system })}>
       {'cut' in shown ? (
@@ -171,7 +193,12 @@ function Outside({ system, schema, shown, times }: { system: string; schema: Dat
           <p className="mt-2 text-secondary">{t('connections.try.cut', { size: sizeOf(language, shown.bytes) })}</p>
         </>
       ) : (
-        <Values value={inOrder(schema, shown.value as Json)} fields={fieldsOf(schema)} times={times} />
+        <div className="space-y-3">
+          {(rest !== null || tables.length === 0) && <Values value={rest} fields={fieldsOf(schema)} times={times} />}
+          {tables.map((records, index) => (
+            <RecordTable key={index} records={records} times={times} />
+          ))}
+        </div>
       )}
     </OutsideBox>
   )
