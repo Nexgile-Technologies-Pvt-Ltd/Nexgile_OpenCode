@@ -18,7 +18,8 @@ import { roleName, type Question } from '../words.ts'
 import { AnswerForm } from './AnswerForm.tsx'
 import { Answered, Connect } from './Answered.tsx'
 import { AskedText } from './AskedText.tsx'
-import { AskedOutside } from './AskedOutside.tsx'
+import { ASKED_OUTSIDE } from '../asked-outside.ts'
+import type { AskedOutsideProps } from './AskedOutside.tsx'
 import type { HereOnComputerProps } from './HereOnComputer.tsx'
 import { CaseLine, TrueValues, Until, Ways, type InboxPlace } from './parts.tsx'
 
@@ -64,7 +65,7 @@ export function QuestionPage({ place, id }: { place: InboxPlace; id: string }) {
           {view.state === 'answered' && view.values === 'shown' && <Answered view={view} fields={words!.fields} times={times} />}
           {view.state === 'open' && view.you.why !== null && view.you.why !== 'closed' && <Notice>{t(`inbox.problem.${view.you.why}`)}</Notice>}
           {view.you.asStandIn && view.you.may && view.role && <p className="text-label break-words">{t('inbox.decide.standIn', { role: roleName(texts, view.role) })}</p>}
-          <AskedOutside area={place.area.id} outside={view.outside} times={times} refresh={known.refresh} at={known.at} />
+          {view.outside.length > 0 && <OpenPage<AskedOutsideProps> page={ASKED_OUTSIDE} area={place.area.id} outside={view.outside} times={times} refresh={known.refresh} at={known.at} />}
           <AnswerForm place={place} view={view} title={words!.title} fields={words!.fields} isShown={view.sentences ? isAskedOfSentences : undefined} at={known.at} refresh={known.refresh} />
           <p className="text-label text-secondary">{t('runs.head.zone', { zone: times.timeZone })}</p>
           <Ways place={place} id={id} />

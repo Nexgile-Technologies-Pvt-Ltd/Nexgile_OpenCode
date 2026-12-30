@@ -1,6 +1,6 @@
 /** One area of a running program for one test: it starts what the test names, says when nothing is at work, and reads what happened. */
 import type { ActionResult, Json, JsonObject, RunEvent } from '@nexgile/agent-runtime/contracts'
-import { answerIn, type AskedForm, type Evidence, evidenceOf, filesOpened, type GivenFiles, type Look, type OpenAsk, type OpenWait, type OtherAnswers, type RecordedSystems, type Room, type RunFacts, type SaidInTalk, type SeenRun, type SentInTalk, shownIn, type TestSystem } from '@nexgile/agent-runtime/evals'
+import { answerIn, type AskedForm, type Evidence, evidenceOf, eventsOf, filesOpened, type GivenFiles, lineOfStep, type Look, numberOfMessage, type OpenAsk, type OpenWait, type OtherAnswers, type RecordedSystems, type Room, type RunFacts, type SaidInTalk, type SeenRun, seenTalk, type SentInTalk, shownIn, type TestSystem } from '@nexgile/agent-runtime/evals'
 import { type KeptAnswer, type MessageView, TalkTexts } from '@nexgile/agent-runtime/conversations'
 import { readCaseKey } from '@nexgile/agent-runtime/record'
 import { sum } from '@nexgile/agent-runtime/models'
@@ -10,7 +10,7 @@ import { type InboxClockwork, personIn, StoredCaseFiles } from '@nexgile/agent-r
 import { type AskedKept, type KeptAtTheEnd, keptAtTheEnd } from '@nexgile/agent-runtime/kept-values'
 import { eventSignal, lookAtEvent } from '@nexgile/agent-runtime/interpreter'
 import { innerRunId } from '@nexgile/agent-runtime/runs'
-import { type ApprovalRow, type AreaTx, countLevels, type EventWaitRow, FINAL_RUN_STATES, getApproval, getPersonInArea, getQuestion, getRun, getTurnOfRun, giveFilesToRun, type Kept, listAskedRuns, listAttempts, listEventWaitsOf, listLiveApprovals, listOpenCalls, listOpenQuestions, listOpenTalks, listOutside, listRuns, listSteps, NO_WORKER, nextOfInbox, type QuestionRow, type RunSummary } from '@nexgile/agent-runtime/store'
+import { type ApprovalRow, type AreaTx, countLevels, doWaitForBases, type EventWaitRow, FINAL_RUN_STATES, getApproval, getPersonInArea, getQuestion, getRun, getTurnOfRun, giveFilesToRun, type Kept, listAskedRuns, listAttempts, listEventWaitsOf, listLiveApprovals, listOpenCalls, listOpenQuestions, listOpenTalks, listOutside, listRuns, listSteps, NO_WORKER, nextOfInbox, type QuestionRow, type RunSummary } from '@nexgile/agent-runtime/store'
 import { CHAT_STEP, chatAgentOf } from '@nexgile/agent-spec/chats'
 import { withoutSigns } from '@nexgile/agent-runtime/agent-step'
 import { type AgentPackage, agentOfStep, CASE_OF_TEST, mediaTypeOf, type ObjectData, readPart, type TestFile, TestFileSchema, walkSteps, withFilesAs } from '@nexgile/agent-spec/schema'
@@ -158,7 +158,7 @@ export class ProgramRoom implements Room {
   }
 
   /** What a person wrote and an agent answered in this run. Null: it is none of a conversation. */
-  private async saidInRun(runId: string): Promise<{ message: string; answer: KeptAnswer | null } | null> {
+  private async saidInRun(runId: string): Promise<{ turn: number; message: string; answer: KeptAnswer | null } | null> {
     const { runtime: { store, settings }, areaId } = this.parts
     const found = await store.inArea(areaId, async (tx) => {
       const turn = await getTurnOfRun(tx, runId)
@@ -166,16 +166,16 @@ export class ProgramRoom implements Room {
     }, 'tests.said')
     if (!found) return null
     const texts = new TalkTexts(store.objects)
-    const { turn: { said, answered }, caseKey } = found
-    return { message: (await texts.openSaid({ areaId, runId }, caseKey, said))?.text ?? '', answer: answered && (await texts.openAnswer({ areaId, runId }, caseKey, answered)) }
+    const { turn: { number, said, answered }, caseKey } = found
+    return { turn: number, message: (await texts.openSaid({ areaId, runId }, caseKey, said))?.text ?? '', answer: answered && (await texts.openAnswer({ areaId, runId }, caseKey, answered)) }
   }
 
   async look(runId: string): Promise<Look> {
     const { runtime: { store, engine, tasks }, areaId, time: { clock }, workers } = this.parts
-    const { runs, inbox, calls, talks } = await store.inArea(areaId, async (tx) => {
+    const { runs, inbox, calls, talks, isRead } = await store.inArea(areaId, async (tx) => {
       const runs = await openRunsOf(tx)
       const talks = await Promise.all(runs.map(({ id }) => listOpenTalks(tx, id)))
-      return { runs, inbox: await nextOfInbox(tx), calls: workers ? await listOpenCalls(tx) : [], talks: talks.flat() }
+      return { runs, inbox: await nextOfInbox(tx), calls: workers ? await listOpenCalls(tx) : [], talks: talks.flat(), isRead: await doWaitForBases(tx, runs.map(({ id }) => id)) }
     }, 'tests.look')
     // a run ends after the actions that it asked for, or after their time is over
     if (!runs.some(({ id }) => id === runId)) return { kind: 'over' }
@@ -183,6 +183,8 @@ export class ProgramRoom implements Room {
       await workers!.assertGoOn(calls)
       return BUSY
     }
+    // a knowledge base reads the documents of a step now
+    if (isRead) return BUSY
     const waits: Date[] = []
     const seen = async (): Promise<string | null> => {
       const states: string[] = []
@@ -443,8 +445,7 @@ export class ProgramRoom implements Room {
     const load = async (kept: Kept | undefined): Promise<Json> => (kept === undefined ? null : await store.load(areaId, kept))
     const runs: Array<SeenRun & { caseId: string }> = []
     for (const { id, caseId, workflow, steps } of rows) {
-      const events: RunEvent[] = []
-      for await (const { event } of record.each({ areaId, runId: id })) if (event.type !== 'newer') events.push(event)
+      const { events, lines } = await eventsOf(record.each({ areaId, runId: id }))
       // a step that a person let go again has a row for each attempt, and the last one counts
       const last = new Map(steps.map((step) => [step.key, step]))
       const agents = new Map<string, string>()
@@ -452,7 +453,7 @@ export class ProgramRoom implements Room {
       // what an agent of a conversation gets and gives stands with the conversation, and its step says neither
       const said = chatAgentOf(workflow) === null ? null : await this.saidInRun(id)
       runs.push({
-        caseId,
+        id, caseId, lines, ...(said && { message: numberOfMessage(said.turn) }),
         steps: await Promise.all([...last.values()].map(async ({ key, step, kind, state, input, output }) => {
           const loaded = await load(output)
           const answer = answerIn(kind, loaded)
@@ -464,9 +465,10 @@ export class ProgramRoom implements Room {
         events,
       })
     }
-    const seen = evidenceOf(runs)
+    const seen = evidenceOf(runs, pkg)
+    const talk = this.conversation === null ? null : seenTalk(await this.said({ signs: true }), (run) => lineOfStep(runs.find(({ id }) => id === run), CHAT_STEP))
     const files = new StoredCaseFiles({ store, keys: settings.encryptionKeys, pictures })
-    return { ...seen, files: await filesOpened(seen, runs, areaId, files, AbortSignal.timeout(MOST_READING_MS)) }
+    return { ...seen, ...(talk && { talk }), files: await filesOpened(seen, runs, areaId, files, AbortSignal.timeout(MOST_READING_MS)) }
   }
 
   async readsOf(runId: string): Promise<Array<{ read: string; output: Json }>> {
@@ -508,7 +510,10 @@ const ENDED: ReadonlySet<string> = new Set(['ended', 'too_many_messages'])
 
 function saidIn(message: MessageView): SaidInTalk {
   const said: SaidInTalk = { by: message.role, text: message.parts.flatMap((part) => (part.kind === 'text' ? [part.text] : [])).join(''), tools: [], sources: [], problem: null }
+  const files = message.parts.flatMap((part) => (part.kind === 'file' ? [part.name] : []))
+  if (files.length > 0) said.files = files
   if (message.role === 'person') return said
+  said.runId = message.runId
   for (const part of message.parts) {
     if (part.kind === 'tool') said.tools.push({ title: part.title, kind: part.tool.kind === 'read' || part.tool.kind === 'action' ? part.tool.kind : 'other', state: part.state })
     if (part.kind === 'source') said.sources.push({ title: part.title, place: part.document?.places?.at(-1) ?? null, tool: part.tool })

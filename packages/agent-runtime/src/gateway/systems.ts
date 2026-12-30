@@ -4,7 +4,7 @@
  */
 import { evaluate, evaluateCondition, evaluateValue, type ExprValues, type RunPerson } from '@nexgile/agent-spec/expr'
 import { type DataSchema, fitData, sentData } from '@nexgile/agent-spec/schema'
-import { type AnsweredBack, type ApprovedVersion, type AskedBack, type AskedDatabase, type ContentAbout, type ContentAnswer, type Exchange, type FoundDocument, type FoundWrite, isBusy, type Json, type JsonObject, NotNow, type PersonalFields, type PlacedFile, placeOfFile, type ReadUse, type RunEvent, type RunScope, type SentFile, type ToolCall, type TakeFile, type ToolConnector, type ToolOutcome, WAKE_WITHIN_MS } from '../contracts/index.ts'
+import { type AnsweredBack, type ApprovedVersion, type AskReason, type AskedBack, type AskedDatabase, type ContentAbout, type ContentAnswer, type Exchange, type FoundDocument, type FoundWrite, isBusy, type Json, type JsonObject, NotNow, type PersonalFields, type PlacedFile, placeOfFile, type ReadUse, type RunEvent, type RunScope, type SentFile, type ShownBefore, type ToolCall, type TakeFile, type ToolConnector, type ToolOutcome, WAKE_WITHIN_MS } from '../contracts/index.ts'
 import { LABELS, signsIn } from '../content-checks/signs.ts'
 import { asWritten, eachText } from '../content-checks/stands-in.ts'
 import { NoRoom } from '../engine/large.ts'
@@ -51,6 +51,8 @@ export interface Asking {
   accounts: Accounts
   /** For the try of a draft: a connection that is not for tests is not called. */
   onlyForTests: boolean
+  /** A person tries this action by itself and looks at what comes back: what its system says is enough (`tries/draft.ts`). */
+  isAlone?: boolean
   /** `RunFacts.passOn` */
   passOn?: ToolCall['passOn'] | null
   /** For the checks of what the system gives back. */
@@ -90,7 +92,13 @@ export interface Back {
 }
 
 /** What the call of an action needs beside what the package says. */
-type WriteCall = Pick<ToolCall, 'input' | 'forPerson' | 'attemptId' | 'key' | 'expectVersion' | 'memory'>
+type WriteCall = Pick<ToolCall, 'input' | 'forPerson' | 'attemptId' | 'key' | 'expectVersion' | 'memory' | 'agreed'>
+/** `ToolConnector.shows` */
+interface ShownNow {
+  kind: 'done'
+  output: ShownBefore
+  shown: ShownBefore | null
+}
 type NotSent = Extract<ToolOutcome, { kind: 'not_sent' }>
 type Refusal = Extract<ToolOutcome, { kind: 'refused' }>
 /** What the read of a check can show. */
@@ -248,7 +256,8 @@ export class Systems {
   }
 
   /** `ToolConnector.leavesNoTrace` */
-  private async leavesNoTrace({ scope: { areaId }, accounts }: Asking, { connection, operation }: PreparedAction): Promise<boolean> {
+  private async leavesNoTrace({ scope: { areaId }, accounts, isAlone }: Asking, { connection, operation }: PreparedAction): Promise<boolean> {
+    if (isAlone) return true
     const account = accounts.get(connection.name)
     return account !== undefined && (await this.parts.connectors.of(areaId, account))?.leavesNoTrace?.(operation) === true
   }
@@ -459,6 +468,38 @@ export class Systems {
     if (filePlaces(tool.input, input).length === 0) return { opened: [], named: [] }
     const found = await this.connectorFor(asking, tool)
     return 'code' in found ? { opened: [], named: [] } : filesOf(found.connector, tool, asking.scope.areaId, input, await whoIn(asking, tool))
+  }
+
+  /** Why the system wants a person to say yes before this, whatever the package says. What cannot be called is told by the call. */
+  async asksFirst(asking: Asking, tool: PreparedAction, input: JsonObject): Promise<AskReason[]> {
+    // only the catalogue of ready connections has such reasons, and every other change is spared one more look at the settings
+    if (tool.connection.kind !== 'app') return []
+    const found = await this.connectorFor(asking, tool)
+    if ('code' in found || !found.connector.asksFirst) return []
+    const sent = sentData(tool.input, input)
+    const person = await whoIn(asking, tool)
+    return sent.ok ? found.connector.asksFirst({ operation: tool.operation, input: sent.value as JsonObject, ...(person && { person }) }) : []
+  }
+
+  /**
+   * What would come of an action, for the person who says yes to it. `output`: with the true values, for the call that does exactly this. `shown`: with signs in
+   * place of what the area hides; null when a check refuses to show it. Null: its system has nothing to show beside the input.
+   */
+  async shows(asking: Asking, tool: PreparedAction, input: JsonObject, forPerson: string | null): Promise<ShownNow | NotSent | Refusal | Extract<ToolOutcome, { kind: 'not_known' }> | null> {
+    // as in `asksFirst`
+    if (tool.connection.kind !== 'app') return null
+    const to = await this.wayTo(asking, tool, { input, forPerson, attemptId: null, key: null, expectVersion: null, timeoutMs: READ_WITHIN_MS })
+    if ('code' in to) return to
+    const told = await this.told(asking, to.connector, to.call)
+    if ('code' in told) return told
+    const asked = to.connector.shows?.(told, asking.signal) ?? null
+    if (asked === null) return null
+    const { aroundCalls } = this.parts
+    const outcome = asNotSent(await this.inTime(asking, tool, to.call, () => (aroundCalls ? aroundCalls('read', to.call, () => asked) : asked)))
+    this.noteUse(asking, to.call, outcome)
+    await this.tellIfRefused(asking, to.call, outcome)
+    if (outcome.kind !== 'done') return { ...outcome, message: await this.wordsOf(asking, outcome) }
+    return { kind: 'done', output: outcome.output as unknown as ShownBefore, shown: ((await this.shown(asking, outcome.output))?.value as unknown as ShownBefore | undefined) ?? null }
   }
 
   /** The connector as it is now. Whatever was said or changed before does not count. */

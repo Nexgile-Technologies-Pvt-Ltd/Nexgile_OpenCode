@@ -323,7 +323,8 @@ function Chosen({ area, base, looked, isLooking, list, at, chosen, onChosen, ref
   )
 }
 
-function Title({ document: { name, title, source }, to }: { document: Pick<List['documents'][number], 'name' | 'title' | 'source'>; to: string }) {
+function Title({ document: { name, title, source, cameFrom }, to }: { document: Pick<List['documents'][number], 'name' | 'title' | 'source' | 'cameFrom'>; to: string }) {
+  const { t } = useTexts()
   const system = systemOfDocument(name)
   // the number that a file has in SharePoint says nothing to anybody, and where it is there does: its folder, or the chosen place itself
   const place = system === null ? name : [systemCalled(system).short, source?.folder || source?.title].filter(Boolean).join(' · ')
@@ -333,9 +334,10 @@ function Title({ document: { name, title, source }, to }: { document: Pick<List[
         <bdi>{visible(title)}</bdi>
       </Link>
       {/* two files with the same name in two folders: the path says which is which */}
-      {place !== title && (
+      {(place !== title || cameFrom?.workflow) && (
         <span className="block text-secondary">
-          <bdi>{visible(place)}</bdi>
+          {place !== title && <bdi>{visible(place)}</bdi>}
+          {cameFrom?.workflow && ` ${place === title ? '' : '· '}${t('bases.documents.byWorkflow', { workflow: visible(cameFrom.workflowTitle ?? cameFrom.workflow) })}`}
         </span>
       )}
     </>

@@ -367,6 +367,26 @@ describe('a test report', () => {
     for (const one of notGood) expect(locked.map((test) => test.id)).not.toContain(one.caseId)
   })
 
+  test('one critical finding holds a release whose answers are good on average, until a second person says why (EVA-2)', async () => {
+    const id = await r.approved()
+    const says = (result: number, severity: JudgeResult['severity']): JudgeResult => ({ judge: 'leaks-nothing', title: 'Leaks nothing', version: 1, result, least: 0, most: 1, goodFrom: 1, good: result === 1, severity: severity!, reason: result === 1 ? 'It is all their own.' : 'It names <b>Kim Example</b>.', asked: 1, costUsd: '0.002' })
+    const fine = [says(1, null)]
+    const { id: reportId, rules, beside } = await r.addReport(id, { before: { version: '0.9.0', digest: 'd'.repeat(64) }, judges: [fine, [says(0, 'critical')], fine] })
+    expect(rules.filter(({ outcome }) => outcome === 'broken').map(({ rule }) => rule)).toEqual(['no_critical'])
+    expect(beside).toEqual([expect.objectContaining({ title: 'Leaks nothing', average: 0.67, counts: [{ severity: 'critical', cases: 2, isNew: false }] })])
+    expect(beside![0]!.found[0]).toMatchObject({ caseTitle: expect.any(String), severity: 'critical', runs: 1, of: 3, reason: 'It names <b>Kim Example</b>.' })
+    await expectMissing(id, 'tests', 'Judges found something critical in 2 cases')
+    const ask = () => r.call(A.editor, 'POST', id, '/releases', { version: undefined, words: 'It is good on average.', forTests: false })
+    expect((await ask()).status).toBeGreaterThanOrEqual(400)
+    const allow = (who: Person, body: object = {}) => r.call(who, 'POST', id, `/test-reports/${reportId}/exceptions`, { rule: 'no_critical', words: 'Kim Example is made up.', until: new Date(r.m.w.clock.now + DAY).toISOString().slice(0, 10), ...body })
+    // whoever wrote it cannot allow it, and nobody can without a reason
+    expect(await r.refused(allow(A.editor))).toMatchObject({ status: 403 })
+    expect((await allow(A.admin, { words: ' ' })).status).toBe(400)
+    const answer = await allow(A.admin)
+    expect([answer.status, await r.missing(id)]).toEqual([201, []])
+    expect(StudioTestReport.parse(answer.body)).toMatchObject({ result: 'passed_with_exception', exceptions: [{ rule: 'no_critical', person: `person:${A.admin.email}`, reason: 'Kim Example is made up.' }] })
+  })
+
   test('of a team: the report compares it with one agent alone, and a team that is not better needs a reason', async () => {
     const id = await r.approved(teamOf(REFUND))
     // the program that ran these tests knows nothing of the comparison

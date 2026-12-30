@@ -308,3 +308,30 @@ describe('boxes with a browser', () => {
     expect(textOf(await keeper.run(callOf('x')))).toBe('null')
   })
 })
+
+describe('boxes of workbenches', () => {
+  const call = (more: Partial<BoxCall> = {}) => callOf('{}', { language: 'workbench', writtenBy: 'agent', ...more })
+  const over = { output: () => {}, ended: () => {} }
+
+  test('they need the kernel of gVisor, and run no single program', async () => {
+    const weak = await keeperOf(new MadeUpMaker(prints, 'container'), { runs: 'workbench' })
+    expect(await weak.hold(call(), over)).toEqual({ kind: 'refused', code: 'too_weak', message: 'The walls of the boxes on this server are not strong enough for the commands of an agent. That needs gVisor.' })
+    const strong = await keeperOf(new MadeUpMaker(), { runs: 'workbench' })
+    expect(await strong.hold(callOf('print(1)'), over)).toEqual({ kind: 'refused', code: 'bad_call', message: 'This box is a workbench, and runs no single program.' })
+    expect(await strong.hold(call({ limits: { ...LIMITS, memory: LIMITS.memory + 1 } }), over)).toMatchObject({ kind: 'refused' })
+    expect(await (await keeperOf(new MadeUpMaker())).run(call())).toMatchObject({ kind: 'refused', code: 'bad_call' })
+  })
+
+  test('each is made for its call: the image, the limits and the part of a processor go to the maker', async () => {
+    const maker = new MadeUpMaker()
+    const seen: unknown[] = []
+    const make = maker.make.bind(maker)
+    maker.make = (...given: unknown[]) => (seen.push(given[1]), make())
+    const keeper = await keeperOf(maker, { runs: 'workbench' })
+    seen.length = 0
+    const limits = { ...LIMITS, memory: LIMITS.memory / 2 }
+    const held = await keeper.hold(call({ limits, made: { image: 'registry.acme.test/node:1', processors: 0.5 } }), over)
+    expect('kind' in held).toBe(false)
+    expect(seen).toEqual([{ image: 'registry.acme.test/node:1', processors: 0.5, limits }])
+  })
+})

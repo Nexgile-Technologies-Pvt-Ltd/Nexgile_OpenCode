@@ -8,7 +8,7 @@ import { BASE_AREA, type GivenBase, type GivenText, handIn, madeBase, rule } fro
 import type { Bench } from './bench.ts'
 import { DOCUMENT_AREA, documentBase, madeLibrary } from './documents.ts'
 import { FACT_AREA, KINDS, PLANT, PLANT_FACTS } from './facts.ts'
-import { type GivenIndex, INDEX_AREA, testedWell, typeIndex } from './indexes.ts'
+import { type GivenIndex, INDEX_AREA, testedWell, typeIndex, typeProject, type AtGoogle } from './indexes.ts'
 import { settled } from './settled.ts'
 import { madeSite, readSite, SITE_AREA, type SiteOfBase } from './sites.ts'
 import { began, studioOfModels } from './studio-of-models.ts'
@@ -118,6 +118,18 @@ async function at(bench: Bench, context: BrowserContext, area: string, path: str
   const page = await context.newPage()
   await page.goto(`${bench.address}/areas/${area}/${path}`)
   return { page, id, name, get }
+}
+
+/** The form in which a person tries one action of the made-up GitHub, with its own words in this field. `tries`: those of this person. */
+async function toTry(bench: Bench, context: BrowserContext, action: string, field?: RegExp) {
+  const { page, id, get } = await at(bench, context, 'toolroom', `connections/ready/github?connection=code&action=${action}`, ['operator'])
+  const form = main(page).getByRole('region', { name: /^Try it: / })
+  const words = unique('Tried')
+  const written = (): Locator => form.getByLabel(field!)
+  if (field) await written().fill(words)
+  await settled(page)
+  const tries = async (): Promise<Array<{ state: string }>> => (await get('runs?limit=100')).runs.filter((run: any) => run.startedBy.id === id && run.workflow === `action:${action}`)
+  return { page, form, words, tries, ...(field && { written }) }
 }
 
 /** The panel "Ask about runs", for somebody with a conversation of their own. `isAsked`: with one question. */
@@ -423,7 +435,7 @@ async function inDialog(page: Page, button: Locator | null, label: string, confi
  * The page of an area whose memory is in the database alone, or with `isThere` at the made-up memory service of another company. `isChanged`: somebody has
  * taken an entry away there. `isLeft`: the service does not answer while it is to delete everything.
  */
-async function memoryPlace(bench: Bench, context: BrowserContext, { path = 'memory', isThere = true, isChanged = false, isLeft = false } = {}) {
+async function memoryPlace(bench: Bench, context: BrowserContext, { path = 'memory/where?service=mem0', isThere = true, isChanged = false, isLeft = false } = {}) {
   const [area, text] = ['icehouse', `Wants mail, ${unique('mark')}.`]
   const { address } = await bench.tell('memoryService', { fault: 'none' })
   const opened = await at(bench, context, area, path, ['administrator', 'operator'], {
@@ -447,7 +459,7 @@ async function memoryPlace(bench: Bench, context: BrowserContext, { path = 'memo
       }
     },
   })
-  return { ...opened, address, card: main(opened.page).getByRole('region', { name: 'Where memory is kept' }), now: () => opened.get('memory-service'), changed: async (): Promise<number> => (await opened.get('memory-service-differences')).entries.length }
+  return { ...opened, address, card: main(opened.page).getByRole('region', { name: 'How it is now' }), now: () => opened.get('memory-service'), changed: async (): Promise<number> => (await opened.get('memory-service-differences')).entries.length }
 }
 
 /** What a workflow keeps for one customer, or the list of what it has seen, open on the page. */
@@ -780,11 +792,11 @@ async function provider(bench: Bench, context: BrowserContext, { isThere = true,
 
 /** The budgets of `echo`. `made`: a new one for an agent, which is so large that no other test comes to its end, and its row is open. */
 async function budgetsOf(bench: Bench, context: BrowserContext, made?: 'made') {
-  const opened = await at(bench, context, 'echo', 'cost', ['administrator'])
+  const opened = await at(bench, context, 'echo', 'limits', ['administrator'])
   const id = made && unique('b').toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/-$/, '')
   if (id) await bench.tell('settings', { area: 'echo', by: opened.id, changes: [{ name: `budgets.${id}`, value: { for: 'agent', package: 'bookings', agent: id, per: 'month', money: '1000', atEnd: 'warn' }, reason: 'For the handbook' }] })
   await opened.page.reload()
-  const budgets = main(opened.page).getByRole('region', { name: 'Budgets', exact: true })
+  const budgets = main(opened.page).getByRole('region', { name: 'Limits', exact: true })
   if (id) await budgets.getByRole('button', { name: id }).click()
   await settled(opened.page)
   const rows = async (): Promise<any[]> => (await opened.get('budgets')).budgets
@@ -930,7 +942,74 @@ async function caseTest(bench: Bench, context: BrowserContext, is: 'draft' | 'mi
   return { ...opened, area, run, id, revision, now, view: (): Promise<any> => opened.get(`case-tests/${id}`), button: (name: string) => () => main(opened.page).getByRole('button', { name, exact: true }) }
 }
 
+/** The page "New parts" of an area, with the chat on or off. `asked`: whether somebody waits for a second administrator to turn it on: this person, or another one. */
+async function partToTurn(bench: Bench, context: BrowserContext, { isOn = false, asked }: { isOn?: boolean; asked?: 'me' | 'another' } = {}) {
+  const area = asked ? 'interlock' : 'marshalling'
+  const { id: other } = await bench.signInAs(await context.browser()!.newContext(), unique('Max'), { [area]: ['administrator'] })
+  const { page, get } = await at(bench, context, area, 'new-parts', ['administrator'], {
+    first: async (send, look) => {
+      const { parts, waiting } = await look('new-parts')
+      const { state, change } = parts.find(({ name }: { name: string }) => name === 'chat')
+      for (const one of waiting) await send('POST', `new-parts/waiting/${one.id}/refuse`, { reason: 'For a test.' })
+      if ((state === 'on') !== isOn) await bench.tell('settings', { area, by: other, agreedBy: 'person-2', changes: [{ name: 'parts.chat', value: isOn, replaces: change?.number ?? null, reason: 'For a test.' }] })
+      if (asked === 'another') await bench.tell('settings', { area, by: other, changes: [{ name: 'parts.chat', value: true, reason: unique('Because') }] })
+      if (asked === 'me') await send('POST', 'new-parts', { parts: [{ part: 'chat', on: true, replaces: (await look('new-parts')).parts.find(({ name }: { name: string }) => name === 'chat').change?.number ?? null }], reason: 'For a test.' })
+    },
+  })
+  const row = main(page).getByRole('row').filter({ has: page.getByRole('link', { name: 'Chat', exact: true }) })
+  const waits = main(page).getByRole('region', { name: 'Waits for a second administrator' })
+  await expect(row).toBeVisible()
+  await settled(page)
+  return { page, row, waits, state: async (): Promise<string> => (await get('new-parts')).parts.find(({ name }: { name: string }) => name === 'chat').state, turns: async (): Promise<number> => (await get('new-parts/changes?part=chat&limit=200')).changes.length, waiting: async (): Promise<number> => (await get('new-parts')).waiting.length }
+}
+
 export const BUTTONS: Record<string, PressedButton> = {
+  'a part of the area that goes on': {
+    route: 'new_parts.turn',
+    hears: /^“Chat” is on\./,
+    async open(bench, context) {
+      const { page, row, turns } = await partToTurn(bench, context)
+      const form = await inDialog(page, row.getByRole('button', { name: 'Turn on … Chat' }), 'Why? It goes into the record.', 'Turn it on')
+      return { page, ...form, shows: () => expect(row.getByRole('switch')).toBeChecked(), count: turns }
+    },
+  },
+  'a part of the area that goes off': {
+    route: 'new_parts.turn',
+    hears: /^“Chat” is off\./,
+    async open(bench, context) {
+      const { page, row, turns } = await partToTurn(bench, context, { isOn: true })
+      const form = await inDialog(page, row.getByRole('switch'), 'Why? It goes into the record.', 'Turn it off')
+      await expect(dialog(page)).toContainText('Nothing works with it at the moment.')
+      return { page, ...form, shows: () => expect(row.getByRole('button', { name: 'Turn on … Chat' })).toBeVisible(), count: turns }
+    },
+  },
+  'yes to a part that another administrator wants': {
+    route: 'new_parts.approve',
+    hears: /^You agreed\. It holds within five seconds\./,
+    async open(bench, context) {
+      const { page, row, waits, turns } = await partToTurn(bench, context, { asked: 'another' })
+      await waits.getByRole('button', { name: /^Agree/ }).click()
+      return { page, button: () => dialog(page).getByRole('button', { name: 'Agree now' }), shows: () => expect(row.getByRole('switch')).toBeChecked(), count: turns }
+    },
+  },
+  'no to a part that another administrator wants': {
+    route: 'new_parts.refuse',
+    hears: /^It is refused\. Everything stays as it is\./,
+    async open(bench, context) {
+      const { page, waits, waiting } = await partToTurn(bench, context, { asked: 'another' })
+      const form = await inDialog(page, waits.getByRole('button', { name: /^Refuse/ }), 'Why? It goes into the record.', 'Refuse now')
+      return { page, ...form, shows: () => expect(waits).toHaveCount(0), count: async () => 1 - (await waiting()) }
+    },
+  },
+  'a part that somebody wants no longer': {
+    route: 'new_parts.refuse',
+    hears: /^You took it back\. Everything stays as it is\./,
+    async open(bench, context) {
+      const { page, waits, waiting } = await partToTurn(bench, context, { asked: 'me' })
+      const form = await inDialog(page, waits.getByRole('button', { name: /^Take it back/ }), 'Why? It goes into the record.', 'Take it back now')
+      return { page, ...form, shows: () => expect(waits).toHaveCount(0), count: async () => 1 - (await waiting()) }
+    },
+  },
   'a test out of a real case': {
     route: 'case_tests.make',
     // the page of the test comes
@@ -1495,6 +1574,31 @@ export const BUTTONS: Record<string, PressedButton> = {
       return { page, ...form, shows: () => expect(page.getByRole('heading', { name: connection, exact: true })).toBeVisible(), count: async () => ((await isThere()) ? 1 : 0) }
     },
   },
+  'a try of an action of a ready connection': {
+    route: 'connections.tries.start',
+    hears: /^Write a comment: the try has begun\./,
+    // the same values are the same try
+    isToldBySecond: true,
+    async open(bench, context) {
+      const { page, form, written, words, tries } = await toTry(bench, context, 'write-comment', /^Text/)
+      const back = main(page).getByRole('region', { name: 'What came back' })
+      return { page, written, words, button: () => form.getByRole('button', { name: 'Try it', exact: true }), shows: () => expect(back.getByRole('button', { name: 'Show the answer' })).toBeVisible(), count: async () => (await tries()).length }
+    },
+  },
+  'the yes to what a try asks': {
+    route: 'connections.tries.answer',
+    // the first thing that GitHub says of it
+    hears: /^Start a workflow: Number of the run: /,
+    async open(bench, context) {
+      const { page, form, tries } = await toTry(bench, context, 'start-workflow')
+      await form.getByRole('button', { name: 'Try it', exact: true }).click()
+      const back = main(page).getByRole('region', { name: 'What came back' })
+      const button = (): Locator => back.getByRole('button', { name: 'Yes, do it' })
+      await expect(button()).toBeEnabled()
+      await settled(page)
+      return { page, button, shows: () => expect(back.locator('[data-state="done"]')).toHaveCount(1), count: async () => (await tries()).filter(({ state }) => state === 'done').length }
+    },
+  },
   'the test of a model': {
     route: 'models.test',
     hears: /^The test is over: 1 of 1 is good\./,
@@ -1915,32 +2019,35 @@ export const BUTTONS: Record<string, PressedButton> = {
       return { page, ...form, shows: () => expect(channelRow(page)).toHaveCount(0), count: async () => ((await one()).from === null ? 1 : 0) }
     },
   },
-  'a new budget': {
+  'a new limit': {
     route: 'settings.set',
-    hears: /^The budget is made, and holds within five seconds\./,
+    hears: /^The limit is kept, and holds within five seconds\./,
     async open(bench, context) {
       const { page, budgets, rows, before } = await budgetsOf(bench, context)
-      const form = await inDialog(page, budgets.getByRole('button', { name: 'New budget' }), 'Reason, for the record', 'Make the budget')
-      await dialog(page).getByLabel('At most').fill('1000')
+      await main(page).getByRole('link', { name: 'New limit' }).click()
+      const box = main(page).getByRole('region', { name: 'New limit', exact: true })
+      await box.getByLabel('At most').fill('1000')
+      await settled(page)
+      const form = await inDialog(page, box.getByRole('button', { name: 'Keep', exact: true }), 'Reason, for the record', 'Keep it')
       return { page, ...form, shows: () => expect(budgets.getByRole('rowheader')).toHaveCount(before + 1), count: async () => (await rows()).length }
     },
   },
-  'a budget that gets another limit': {
+  'a limit that gets another amount': {
     route: 'settings.set',
     hears: /^It is changed, and holds within five seconds\./,
     async open(bench, context) {
       const { page, budgets, id, row, changes } = await budgetsOf(bench, context, 'made')
       const form = await inDialog(page, budgets.getByRole('button', { name: 'Change', exact: true }), 'Reason, for the record', 'Save')
       await dialog(page).getByLabel('At most').fill('2000')
-      return { page, ...form, shows: () => expect(row).toContainText('2,000.00 a month'), count: () => changes(id!) }
+      return { page, ...form, shows: () => expect(row).toContainText(/2,000\.00.*each month/), count: () => changes(id!) }
     },
   },
-  'a budget that is taken away': {
+  'a limit that is taken away': {
     route: 'settings.back',
-    hears: /^The budget is gone\./,
+    hears: /^The limit is gone\./,
     async open(bench, context) {
       const { page, budgets, id, row, changes } = await budgetsOf(bench, context, 'made')
-      const form = await inDialog(page, budgets.getByRole('button', { name: 'Take it away' }), 'Reason, for the record', 'Take the budget away')
+      const form = await inDialog(page, budgets.getByRole('button', { name: 'Take it away' }), 'Reason, for the record', 'Take the limit away')
       return { page, ...form, shows: () => expect(row).toHaveCount(0), count: () => changes(id!) }
     },
   },
@@ -2165,7 +2272,7 @@ export const BUTTONS: Record<string, PressedButton> = {
       return { page, button, shows: () => expect(main(page).getByRole('button', { name: 'I take it' })).toBeVisible(), count: async () => ((await get(`told-alerts/${id}`)).taken === null ? 1 : 0) }
     },
   },
-  'more of a budget, for today': {
+  'more of a limit, for this month': {
     route: 'budgets.give',
     hears: /^USD\s50\.00 more is there, only for this month\./,
     async open(bench, context) {
@@ -2593,11 +2700,31 @@ export const BUTTONS: Record<string, PressedButton> = {
     hears: /^The service is connected\. The entries are on their way\.$/,
     async open(bench, context) {
       const { page, address, card, now } = await memoryPlace(bench, context, { isThere: false })
-      const form = await inDialog(page, card.getByRole('button', { name: 'Connect' }), 'Reason, for the record', 'Try it and connect')
+      const form = await inDialog(page, main(page).getByRole('button', { name: 'Connect: Mem0' }), 'Reason, for the record', 'Try it and connect')
       await dialog(page).getByLabel('Address').fill(address)
       await dialog(page).getByLabel('Key', { exact: true }).fill('m0-first')
       await dialog(page).getByRole('checkbox', { name: /^I agree/ }).check()
       return { page, ...form, shows: () => expect(card).toContainText('leaves your network and goes to Mem0.'), count: async () => Number((await now()).service !== null) }
+    },
+  },
+  'conversations that are kept at a memory service too': {
+    route: 'memory.service_talks',
+    hears: /^The conversations are on their way there\.$/,
+    async open(bench, context) {
+      const { key: _key, texts: _texts, ...where } = await bench.tell('memoryCloud', { kind: 'vertex', fault: 'none' })
+      const opened = await at(bench, context, 'sessions-pressed', 'memory/where?service=vertex', ['administrator', 'operator'], {
+        first: async (send, get) => {
+          const reason = 'For a test.'
+          const vertex = async () => (await get('memory-service')).offers.find(({ id }: { id: string }) => id === 'vertex')
+          if ((await get('memory-service')).service === null) await send('PUT', 'memory-service/vertex', { ...where, textsLeaveTheNetwork: true, replaces: null, reason })
+          else await send('PUT', 'memory-service/vertex/talks', { isOn: false, replaces: (await vertex()).change, reason })
+          await expect.poll(async () => { const { service } = await get('memory-service'); return [service.state, service.talks] }, { timeout: 60_000 }).toEqual(['used', null])
+        },
+      })
+      const card = main(opened.page).getByRole('region', { name: 'How it is now' })
+      const form = await inDialog(opened.page, card.getByRole('button', { name: 'Keep conversations there too' }), 'Reason, for the record', 'Try it and switch it on')
+      await dialog(opened.page).getByRole('checkbox', { name: /^I agree/ }).check()
+      return { page: opened.page, ...form, shows: () => expect(card).toContainText('0 conversations stand at Vertex AI Sessions too.'), count: async () => Number((await opened.get('memory-service')).service.talks !== null) }
     },
   },
   'the key of a memory service': {
@@ -2861,6 +2988,21 @@ export const BUTTONS: Record<string, PressedButton> = {
       const entry = main(page).getByRole('listitem').filter({ hasText: message })
       const button = (): Locator => entry.getByRole('button', { name: 'I have seen it' })
       return { page, button, shows: isGone(button), count: async () => (JSON.stringify(await get('troubles')).includes(message) ? 0 : 1) }
+    },
+  },
+  'a choice of the numbers above the runs': {
+    route: 'run_look.choose',
+    hears: /^Your choice is kept\./,
+    async open(bench, context) {
+      const { releaseId } = await bench.tell('bookings', { area: 'odometer', looks: true, pays: true })
+      await bench.tell('runsWithNumbers', { area: 'odometer', release: releaseId, groups: [{ name: 'few', count: 3, from: 3, to: 0.1 }] })
+      const { page, get } = await at(bench, context, 'odometer', 'runs', ['operator'])
+      const cards = main(page).locator('[data-card]')
+      await expect(cards).toHaveCount(6)
+      await settled(page)
+      await main(page).getByRole('button', { name: 'Choose six of twelve' }).click()
+      await dialog(page).getByRole('checkbox', { name: /^Tokens/ }).uncheck()
+      return { page, button: () => dialog(page).getByRole('button', { name: 'Show these' }), shows: () => expect(cards).toHaveCount(5), count: async () => ((await get('run-look')).cards.length === 5 ? 1 : 0) }
     },
   },
   'a view of the runs that is saved': {
@@ -3428,6 +3570,18 @@ export const BUTTONS: Record<string, PressedButton> = {
     async open(bench, context) {
       const { page, id, button } = await ofIndex(bench, context)
       return { page, button: button('Test it'), shows: () => testedWell(page), count: async () => ((await bench.tell('indexes', { base: id })).tests > 0 ? 1 : 0) }
+    },
+  },
+  'which data stores the company has at Google': {
+    route: 'knowledge_bases.list_indexes',
+    hears: /^\d+ are there\.?$/,
+    isToldBySecond: true,
+    async open(bench, context) {
+      const id = await madeBase(bench, { area: INDEX_AREA, title: 'Help desk' })
+      const { page } = await at(bench, context, INDEX_AREA, `knowledge-bases/${id}/index?store=vertex-ai-search`, ['administrator'])
+      await typeProject(page, (await bench.tell('google')) as AtGoogle)
+      await settled(page)
+      return { page, button: () => main(page).getByRole('button', { name: 'Look at it', exact: true }), shows: () => expect(main(page).getByRole('region', { name: /are there$/ })).toBeVisible(), count: async () => ((await bench.tell('indexes', { base: id })).lists > 0 ? 1 : 0) }
     },
   },
   'an index of the company in which a knowledge base is searched': {

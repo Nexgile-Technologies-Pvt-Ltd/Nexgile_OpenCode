@@ -293,6 +293,75 @@ describe('without the words', () => {
   })
 })
 
+describe('a store with an order of its own', () => {
+  const order = ['holiday', 'invoice', 'refund', 'outage']
+  const WITHOUT_VECTORS = { text: 'content', title: 'title', address: 'url' }
+  test('gets the whole question once, and its order stays, whatever the words say', async () => {
+    const { ask, asked, told } = world({ ...OPEN, order, fields: WITHOUT_VECTORS })
+    const got = await ask('How long does a refund take?')
+    expect(names(got)).toEqual(order)
+    expect(asked.map(({ what }) => what)).toEqual(['look', 'question'])
+    expect(asked[1]!.question).toBe('How long does a refund take?')
+    expect(got).toMatchObject({ without: null, model: null })
+    expect([got.said, told.without]).toEqual([undefined, []])
+    expect(got.parts.map(({ place, likeness }) => [place, likeness])[0]).toEqual(['Page 7', null])
+  })
+  test('for words alone and for the meaning alone it is the same question, and a code does not change the order', async () => {
+    for (const by of ['words', 'meaning', 'both'] as const) {
+      const { ask, asked } = world({ ...OPEN, order, fields: WITHOUT_VECTORS })
+      expect(names(await ask('Was INV-2041 paid?', { by }))).toEqual(order)
+      expect(asked.map(({ what }) => what)).toEqual(['look', 'question'])
+    }
+  })
+  test('the weights of a base change nothing, its lowest score and its number of parts do', async () => {
+    const { ask } = world({ ...OPEN, order, fields: WITHOUT_VECTORS })
+    const how = { meaning: 0.2, least: 0, once: false, sort: false } as HowToOrder
+    expect(names(await ask('refund', { how, limit: 3 }))).toEqual(order.slice(0, 3))
+    expect(names(await ask('refund', { how: { ...how, meaning: 1 } }))).toEqual(order)
+  })
+  test('with vectors of the company beside it, both lists count', async () => {
+    const { ask, asked } = world({ ...OPEN, order })
+    const got = await ask('How do I get my money back?')
+    expect(asked.map(({ what }) => what).sort()).toEqual(['look', 'meaning', 'question'])
+    expect(names(got)[0]).toBe('refund')
+    expect(got.parts[0]).toMatchObject({ by: 'both', inWords: 3 })
+  })
+  test('only the hidden text of a question goes there, and nobody gets what is for somebody else', async () => {
+    const { ask, asked } = world({ order: ['refund-staff', 'refund'], fields: { ...WITHOUT_VECTORS, rights: 'groups' }, parts_: { mayLeave: (_, value) => Promise.resolve({ ...(value as object), question: 'refund for [hidden]' } as Json), readers: { groups: () => Promise.resolve(['staff']), email: () => Promise.resolve(null), known: () => Promise.resolve(0) } } })
+    expect(names(await ask('refund for Ann Example'))).toEqual(['refund'])
+    expect(asked[1]).toMatchObject({ question: 'refund for [hidden]', filter: { in: ['staff'] } })
+  })
+})
+
+describe('a store that is asked in the name of a person', () => {
+  const readers = (email: string | null): Partial<OutsideSearchParts> => ({ readers: { groups: () => Promise.resolve([]), email: (_, person) => Promise.resolve(person === 'ann' ? email : null), known: () => Promise.resolve(0) } })
+  const personal: About = { index: { rights: null, asPerson: true }, order: ['refund'], fields: { text: 'content' }, says: { isPersonal: true } }
+  test('hears their address with every question, and with one part', async () => {
+    const { ask, asked, search, index } = world({ ...personal, parts_: readers('ann@acme.test') })
+    expect(names(await ask('refund'))).toEqual(['refund'])
+    expect(await search.one(index, { areaId: 'support', id: 'refund', reader: ['person:ann'] })).not.toBeNull()
+    expect(asked.map(({ what, as }) => as ?? what)).toEqual(['look', 'ann@acme.test', 'question', 'ann@acme.test', 'one'])
+  })
+  test('is not asked for nobody, or for somebody who has left', async () => {
+    const { ask, asked, search, index } = world({ ...personal, parts_: readers(null) })
+    for (const reader of [['person:ann'], ['person:gone', 'role:reviewer'], ['role:reviewer'], undefined]) {
+      const got = await ask('refund', { reader } as never)
+      expect(got.parts).toEqual([])
+      expect(got.said).toEqual([expect.stringContaining('shows each person only what they may see there')])
+      expect(await search.one(index, { areaId: 'support', id: 'refund', ...(reader && { reader }) })).toBeNull()
+    }
+    expect(asked).toEqual([])
+  })
+  test('settings that do not say so find nothing in it, and settings that say it find nothing in an index that is open to all', async () => {
+    const opened = world({ ...personal, index: { rights: null }, parts_: readers('ann@acme.test') })
+    const error = (await failure(opened.ask('refund'))) as StoreProblem
+    expect([error.code, error.message.includes('ask_as_person')]).toEqual(['personal', true])
+    const { ask, asked } = world({ ...personal, says: {}, parts_: readers('ann@acme.test') })
+    expect(((await failure(ask('refund'))) as StoreProblem).message).toContain('shows the same to everybody')
+    expect(asked.map(({ what }) => what)).toEqual(['look'])
+  })
+})
+
 describe('the settings of a base', () => {
   const HOW: HowToOrder = { meaning: 0.5, least: 0, once: false, sort: false }
   test('a lowest score leaves the others under it', async () => {

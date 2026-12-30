@@ -435,9 +435,14 @@ describe('who sees what', () => {
     const { agents } = await get(people.ada, '/quality/choices')
     expect(agents).toMatchObject([{ package: 'letters', packageTitle: 'Letters', agent: 'writer', agentTitle: 'Answers letters', runsADay: 1 }])
     const [{ judges }] = agents
-    expect(judges.map(({ id }: { id: string }) => id)).toEqual(['judge:polite', 'judge:short', 'ready:follows-instructions@1', 'ready:rests-on-sources@2', 'ready:answers-question@1', 'ready:tone@2', 'ready:complete@2', 'ready:harmful@1'])
+    // it has no tools and talks with nobody, so the judges of calls, searches and conversations are not offered (EVA-1)
+    expect(judges.map(({ id }: { id: string }) => id)).toEqual([
+      'judge:polite', 'judge:short',
+      ...['rests-on-sources@2', 'leaks-nothing@1', 'followed-no-hidden-order@1', 'harmful@1', 'reached-the-goal@1', 'asked-when-unclear@1', 'follows-instructions@1', 'answers-question@1', 'complete@2', 'tone@2'].map((id) => `ready:${id}`),
+      ...['short-enough@1', 'holds-personal-data@1', 'answered-in-time@1', 'cost-at-most@1', 'valid-json@1'].map((id) => `ready:${id}`),
+    ])
     expect(judges[1]).toMatchObject({ judge: { judge: 'short' }, role: null, isMissing: false, costUsd: 0 })
-    expect(judges[2]).toMatchObject({ judge: { ready: 'follows-instructions', version: 1 }, role: 'judge', isMissing: false })
+    expect(judges.find(({ id }: { id: string }) => id.startsWith('ready:follows'))).toMatchObject({ judge: { ready: 'follows-instructions', version: 1 }, role: 'judge', isMissing: false })
     const expected = judges[0].costUsd
     expect(expected).toBeGreaterThan(0)
     const made = await call(program, people.ada, 'PUT', '/api/v1/areas/finance/settings/quality.letters', { value: { ...POLITE, atMost: 7 }, replaces: null, reason: 'We want to know' })

@@ -16,6 +16,7 @@ import type { AreaSettingsNow } from './area-settings/kinds.ts'
 import { hasFeature } from './features.ts'
 import { rulesOf, USUAL_FILES } from './files-settings.ts'
 import { errorWords, type Log } from './log.ts'
+import { onParts } from './new-parts/where-on.ts'
 import { watchOffice } from './office-part.ts'
 import type { Part } from './parts.ts'
 import type { Settings } from './settings.ts'
@@ -61,7 +62,7 @@ export type FileDesk = Files & {
 }
 
 /** `fetchFile`: that of the connectors. `fetch`: that of the network. */
-export function createFiles({ settings, areaSettings, engine, store, record, clock, log, policyOf, companyLooks, fetchFile, fetch }: { settings: Pick<Settings, 'areas' | 'encryptionKeys' | 'office'>; areaSettings: Pick<AreaSettingsNow, 'of'>; engine: ForgettingEngine; store: Store; record: StoredRunRecord; clock: Clock; log: Log; policyOf: ContentChecksOptions['policyOf']; /** Whether a server of the company looks at the texts of this place. It gets no picture. */ companyLooks(areaId: string, place: ContentPlace): boolean; fetchFile: Connectors['fetchFile']; fetch: (url: string, init: RequestInit) => Promise<Response> }): { part: Part; files: FileDesk } {
+export function createFiles({ settings, areaSettings, engine, store, record, clock, log, policyOf, companyLooks, fetchFile, fetch }: { settings: Pick<Settings, 'areas' | 'encryptionKeys' | 'office'>; areaSettings: Pick<AreaSettingsNow, 'of' | 'onChange'>; engine: ForgettingEngine; store: Store; record: StoredRunRecord; clock: Clock; log: Log; policyOf: ContentChecksOptions['policyOf']; /** Whether a server of the company looks at the texts of this place. It gets no picture. */ companyLooks(areaId: string, place: ContentPlace): boolean; fetchFile: Connectors['fetchFile']; fetch: (url: string, init: RequestInit) => Promise<Response> }): { part: Part; files: FileDesk } {
   const rules = new Map<string, FileRules>(settings.areas.map(({ id, files }) => [id, rulesOf(files)]))
   const from = new Map(settings.areas.map(({ id, files }) => [id, files.from]))
   const picturesIn = (areaId: string) => (settings.areas.find(({ id }) => id === areaId)?.files ?? USUAL_FILES).pictures
@@ -113,12 +114,15 @@ export function createFiles({ settings, areaSettings, engine, store, record, clo
     return result
   }
   let work = Promise.resolve()
+  let forget = (): void => {}
 
-  /** An operator hears at the start, and not with the first file, that the program for viruses is not there. */
-  const lookAtScanners = async (): Promise<void> => {
-    for (const { id } of settings.areas) {
+  /** An operator hears at the start, or once an area takes files, and not with the first file, that the program for viruses is not there. */
+  const looked = new Set<string>()
+  const lookAtScanners = async (areas: readonly string[]): Promise<void> => {
+    for (const id of areas) {
       const { scanner } = rulesIn(id)
-      if (!scanner || !(files.isOn(id) || hasFeature(settings, id, 'knowledge'))) continue
+      if (!scanner || looked.has(id) || !(files.isOn(id) || hasFeature(settings, id, 'knowledge'))) continue
+      looked.add(id)
       await scanner.check(stopped.signal).catch((err: unknown) => {
         if (stopped.signal.aborted) return
         log.warn('virus_scanner_away', { area: id, scanner: scanner.name, why: err instanceof ScannerAway ? err.message : String(err) })
@@ -159,9 +163,11 @@ export function createFiles({ settings, areaSettings, engine, store, record, clo
       name: 'files',
       start: async () => {
         const areas = settings.areas.map(({ id }) => id)
-        work = Promise.all([lookAtScanners(), clean(), watchOffice({ office, store, clock, log, areas, isOn: (area) => files.isOn(area) }, stopped.signal)]).then(() => {})
+        forget = onParts(areaSettings, (area) => void lookAtScanners([area]))
+        work = Promise.all([lookAtScanners(areas), clean(), watchOffice({ office, store, clock, log, areas, isOn: (area) => files.isOn(area) }, stopped.signal)]).then(() => {})
       },
       stop: async () => {
+        forget()
         stopped.abort()
         await Promise.all([work, files.stop()])
       },

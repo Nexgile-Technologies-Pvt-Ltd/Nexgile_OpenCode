@@ -17,6 +17,7 @@ const RULES = {
   },
   checks: { 'export-control': { places: ['to_system'], away: 'stop' }, 'azure-content-safety': { places: ['input'] }, 'model-armor': { places: ['input'] } },
   models: { names: ['made-up*'], labels: ['eu'] },
+  memory: { services: ['agentcore', 'vertex'] },
 }
 const picture = async (page: Page, name: string, of: Page | Locator = page): Promise<void> => {
   if (process.env.PICTURES) await of.screenshot({ path: `${process.env.PICTURES}/rules-${name}.png`, ...(of === page && { fullPage: true }) })
@@ -44,14 +45,14 @@ test.afterEach(({ bench }) => bench.tell('endRules'))
 const WORDS = {
   'en-GB': {
     holds: 'Version 8 of Acme holds in every area of this Runtime', approved: 'Written by adam@acme.test. Approved by olivia@acme.test on', reason: 'Reason: “Dates of birth stay out”', through: 'Otto did it at the server.',
-    models: 'Models that may be asked: made-up*. Only connections to models with the label eu.', who: 'Only a person who administers every area of this Runtime can change something here.',
+    models: 'Models that may be asked: made-up*. Only connections to models with the label eu.', memory: 'What agents remember may leave this network only to Bedrock AgentCore and Vertex AI Memory Bank.', who: 'Only a person who administers every area of this Runtime can change something here.',
     notHeld: ['checks.model-armor: the settings file names no server for this check.', 'content.topics: this area has no model that looks for topics.'], mark: 'Organization',
     above: 'Rules of Acme, version 8, hold here too', harm: 'Threats: ', birth: 'Hidden also from the people who decide, because the organization says so: dates of birth',
     sources: /^Sources of answers Organization$/, asks: 'At least 90% of the sentences of each answer need a source. With fewer, the agent answers once more, and then a person decides.',
   },
   'de-DE': {
     holds: 'Version 8 von Acme gilt in jedem Bereich dieser Runtime', approved: 'Geschrieben von adam@acme.test. Freigegeben von olivia@acme.test am', reason: 'Grund: „Dates of birth stay out“', through: 'Otto hat es am Server getan.',
-    models: 'Modelle, die gefragt werden dürfen: made-up*. Nur Verbindungen zu Modellen mit dem Merkmal eu.', who: 'Hier kann nur jemand etwas ändern, der jeden Bereich dieser Runtime verwaltet.',
+    models: 'Modelle, die gefragt werden dürfen: made-up*. Nur Verbindungen zu Modellen mit dem Merkmal eu.', memory: 'Was Agenten sich merken, darf dieses Netz nur zu Bedrock AgentCore und Vertex AI Memory Bank verlassen.', who: 'Hier kann nur jemand etwas ändern, der jeden Bereich dieser Runtime verwaltet.',
     notHeld: ['checks.model-armor: die Einstellungsdatei nennt keinen Server für diese Prüfung.', 'content.topics: dieser Bereich hat kein Modell, das nach Themen sucht.'], mark: 'Organisation',
     above: 'Auch die Regeln von Acme, Version 8, gelten hier', harm: 'Drohungen: ', birth: 'Auch für die Personen verborgen, die entscheiden, weil die Organisation es so will: Geburtsdaten',
     sources: /^Quellen der Antworten Organisation$/, asks: 'Mindestens 90\u00a0% der Sätze jeder Antwort brauchen eine Quelle. Sind es weniger, antwortet der Agent noch einmal, und dann entscheidet eine Person.',
@@ -65,7 +66,7 @@ for (const [locale, words] of Object.entries(WORDS)) {
       await bench.signInAs(context, 'Ada', { [AREA]: [role] })
       const page = await context.newPage()
       const rules = await open(page, bench)
-      for (const said of [words.holds, words.approved, words.reason, words.through, words.models, words.who]) await expect(rules).toContainText(said)
+      for (const said of [words.holds, words.approved, words.reason, words.through, words.models, words.memory, words.who]) await expect(rules).toContainText(said)
       await expect(rules.getByRole('listitem')).toHaveText([...words.notHeld])
       await expect(rules.locator('button, input')).toHaveCount(0)
       const main = page.getByRole('main')
@@ -199,4 +200,46 @@ test('a version that waits, one that was refused, and a settings file that decid
   await expect(rules.getByRole('button', { name: 'the rules from Studio' })).toHaveCount(0)
   await expect(rules.getByRole('button', { name: 'Take this version' })).toBeVisible()
   await context.close()
+})
+
+test('where agents may remember: the page says beside each service that the organisation forbids it, and what is connected stops', async ({ browser, bench, context }) => {
+  const area = 'lychgate'
+  const at = `${bench.address}/api/v1/areas/${area}/memory-service`
+  const connect = async () => {
+    const { key: _key, texts: _texts, ...setting } = await bench.tell('memoryCloud', { kind: 'vertex', fault: 'none' })
+    const { offers } = (await (await context.request.get(at)).json()) as { offers: Array<{ id: string; change: number | null }> }
+    return context.request.put(`${at}/vertex`, { headers: { origin: new URL(bench.address).origin }, data: { ...setting, replaces: offers.find(({ id }) => id === 'vertex')!.change, reason: 'We keep the memory of all agents there.' } })
+  }
+  await bench.signInAs(context, 'Adam', { [area]: ['administrator', 'operator'] })
+  expect((await connect()).status()).toBe(200)
+  await bench.tell('rules', { number: 8, rules: { memory: { services: [] } }, reason: 'It stays with us', isTaken: true })
+  for (const [locale, colorScheme, width, stopped, forbidden] of [
+    ['en-GB', 'light', 1280, 'The rules of the organization do not allow Vertex AI Memory Bank any more. No more texts go there, and no agent reads there.', 'The rules of the organization do not allow this service. Nobody can connect it here.'],
+    ['de-DE', 'dark', 390, 'Die Regeln der Organisation erlauben Vertex AI Memory Bank nicht mehr. Es gehen keine Texte mehr dorthin, und kein Agent liest dort.', 'Die Regeln der Organisation erlauben diesen Dienst nicht. Niemand kann ihn hier verbinden.'],
+  ] as const) {
+    const other = await browser.newContext({ locale, colorScheme, viewport: { width, height: 900 }, reducedMotion: 'reduce' })
+    await bench.signInAs(other, 'Adam', { [area]: ['administrator', 'operator'] })
+    const page = await other.newPage()
+    await page.goto(`${bench.address}/areas/${area}/memory/where?service=agentcore`)
+    const main = page.getByRole('main')
+    await expect(main).toContainText(stopped)
+    await expect(main).toContainText(forbidden)
+    await expect(main.getByRole('button', { name: /AgentCore/ })).toHaveCount(0)
+    // no key would help, and the page does not ask for one
+    await expect(main.getByRole('button', { name: /key|Schlüssel/ })).toHaveCount(0)
+    await expect(main).not.toContainText(/key is missing|Schlüssel fehlt/)
+    await fits(page)
+    await expectAccessible(page)
+    await picture(page, `memory-${locale}`)
+    await other.close()
+  }
+  expect((await connect()).status()).not.toBe(200)
+  // what stands there can still be brought back
+  const page = await context.newPage()
+  await page.goto(`${bench.address}/areas/${area}/memory/where`)
+  await page.waitForTimeout(750)
+  await page.getByRole('button', { name: 'Bring it back', exact: true }).click()
+  await page.getByRole('dialog').getByLabel('Reason, for the record').fill('The organization wants it so.')
+  await page.getByRole('dialog').getByRole('button', { name: 'Bring it back', exact: true }).click()
+  await expect(page.getByRole('main')).not.toContainText('No more texts go there', { timeout: 15_000 })
 })

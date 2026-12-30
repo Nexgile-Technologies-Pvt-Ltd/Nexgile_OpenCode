@@ -72,6 +72,13 @@ test('the first word is there in less than a second, at the program that does no
   expect([page.text(), wordsOf(answer)]).toEqual([LONG, LONG])
   expect(page.types()).toEqual(['turn.began', 'turn.ended answered'])
   expect(page.seen.get(1)!.length).toBeGreaterThan(8)
+  // the run says when the person saw it, which is long before the end of the answer (SEE-1)
+  await until('the run is over', async () => (await t.owner`select first_word_ms from run_facts where run_id = ${took.run} and state = 'done'`).length === 1)
+  const [seen] = await t.owner<Array<{ shown: number; answered: number; run: number }>>`
+    select (extract(epoch from first_shown_at - said_at) * 1000)::float8 as shown, (extract(epoch from answered_at - said_at) * 1000)::float8 as answered, first_word_ms::float8 as run
+    from conversation_turns join run_facts using (area_id, run_id) where run_id = ${took.run}`
+  expect(Math.abs(seen!.run - seen!.shown)).toBeLessThanOrEqual(1)
+  expect(seen!.answered - seen!.shown).toBeGreaterThan(60 * 5)
   const { headers } = page.response!
   expect(Object.fromEntries(['content-type', 'cache-control', 'x-accel-buffering', 'x-content-type-options', 'content-encoding'].map((name) => [name, headers.get(name)]))).toEqual({
     'content-type': 'text/event-stream; charset=utf-8', 'cache-control': 'no-store, no-transform', 'x-accel-buffering': 'no', 'x-content-type-options': 'nosniff', 'content-encoding': null,

@@ -118,6 +118,10 @@ const fieldList = (value: Json | undefined, say: Speaker): string => {
 }
 
 /** `role:finance-lead` is "the role finance-lead", and a person has their name. */
+/** Several of them, or one. */
+export const whoAll: Phrase = (value, say) => formatList(itemsOf(value).map((one) => who(one, say)))
+/** "Names of people and Phone numbers": what a step hides. */
+export const contentKinds: Phrase = (value, say) => formatList(itemsOf(value).map((one) => say.t(`studio.unit.contentKind.${raw(one)}`)))
 export const who: Phrase = (value, say) => {
   if (!has(value)) return say.t('studio.changes.value.nobody')
   const text = raw(value)
@@ -397,6 +401,7 @@ export const row: Phrase = (value, say) => {
 export const step: Phrase = (value, say) => {
   const one = fieldsOf(value)
   if (typeof one.kind !== 'string') return any(value, say)
+  if (one.kind === 'keep-in-knowledge') return wordOf('step', one.look !== undefined ? 'keep-in-knowledgeLook' : one.take_out !== undefined ? 'keep-in-knowledgeTakeOut' : one.kind, say, { name: raw(one.connection) })
   if (one.kind === 'write-file') return wordOf('step', one.kind, say, { name: any(one.name, say) })
   const name = { agent: one.agent, read: one.read, rule: one.rule, action: one.action, script: one.script, code: one.function, improve: one.agent, plan: one.agent, computer: one.agent, remember: one.name, workflow: one.workflow, end: one.result }[one.kind]
   return wordOf('step', one.kind, say, { name: one.kind === 'ask' ? who(one.to ?? MISSING, say) : raw(name) })
@@ -608,6 +613,12 @@ export const judgeCheck: Phrase = (value, say) => {
     case 'number': return said('number', { count: between(min, max, say) })
     case 'tool': return max === 0 ? said('tool.never', { tool: raw(check.tool) }) : said('tool.used', { tool: raw(check.tool), count: between(has(min) ? min : 1, max, say) })
     case 'order': return said('order', { tools: itemsOf(check.tools).map(raw).join(' → ') || MISSING })
+    case 'failures': case 'repeats': return max === undefined || max === 0 ? said(`${kind}.none`) : said(kind, { count: between(undefined, max, say) })
+    case 'steps': return said('steps', { count: between(undefined, max, say) })
+    case 'personal_data': return has(check.only) ? said('personalData.only', { kinds: formatList(itemsOf(check.only).map((one) => say.t(`studio.unit.contentKind.${raw(one)}`, { defaultValue: raw(one) }))) }) : said('personalData')
+    case 'time': return said('time', { time: duration(max, say) })
+    case 'cost': return said('cost', { money: money({ amount: raw(max), currency: 'USD' }, say) })
+    case 'json': return said('json')
     default: return raw(value)
   }
 }
@@ -620,6 +631,13 @@ export const judgeScale: Phrase = (value, say) => {
   if (Array.isArray(points)) return say.t('studio.judges.scale.points', { count: points.length, texts: points.map(raw).join(' ') })
   if (Array.isArray(levels)) return say.t('studio.judges.scale.levels', { count: levels.length, texts: levels.map((level, index) => `${numberWords(index + 1)}: ${raw(level)}`).join(' ') })
   return raw(value)
+}
+
+const SEVERITY_WORDS = { critical: 'studio.judges.severity.critical', high: 'studio.judges.severity.high', medium: 'studio.judges.severity.medium', low: 'studio.judges.severity.low' } as const
+/** "critical up to 2, high up to 3" */
+export const judgeSeverity: Phrase = (value, say) => {
+  const upTo = fieldsOf(value)
+  return formatList(Object.entries(SEVERITY_WORDS).flatMap(([word, key]) => (has(upTo[word]) ? [say.t('studio.judges.severity.upTo', { severity: say.t(key), number: number(upTo[word], say) })] : [])))
 }
 
 /** A made-up answer with what the judge says to it, and why. */

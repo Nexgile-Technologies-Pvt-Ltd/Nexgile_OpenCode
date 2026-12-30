@@ -160,6 +160,9 @@ public final class Api {
         settings.changes GET /api/v1/areas/{area}/settings/changes
         settings.get_change GET /api/v1/areas/{area}/settings/changes/{number}
         settings.proposals GET /api/v1/areas/{area}/settings/proposals
+        new_parts.list GET /api/v1/areas/{area}/new-parts
+        new_parts.changes GET /api/v1/areas/{area}/new-parts/changes
+        new_parts.stops GET /api/v1/areas/{area}/new-parts/{part}/stops
         models.list GET /api/v1/areas/{area}/models
         models.places_to_try GET /api/v1/areas/{area}/models/try
         models.catalogue GET /api/v1/areas/{area}/models/catalogue
@@ -220,11 +223,14 @@ public final class Api {
         runs.choices GET /api/v1/areas/{area}/runs/choices
         runs.picture GET /api/v1/areas/{area}/runs/{run}/picture
         runs.step_input GET /api/v1/areas/{area}/runs/{run}/step-input
+        runs.times GET /api/v1/areas/{area}/runs/{run}/times
+        models.times GET /api/v1/areas/{area}/models/times
         runs.decision GET /api/v1/areas/{area}/runs/{run}/decision
         runs.decision_page GET /api/v1/areas/{area}/runs/{run}/decision/page
         outside_rules.get GET /api/v1/areas/{area}/outside
         webhooks.list GET /api/v1/areas/{area}/webhooks
         webhook_calls.list GET /api/v1/areas/{area}/webhook-calls
+        libraries.get GET /api/v1/areas/{area}/libraries
         telemetry.content GET /api/v1/areas/{area}/telemetry/content
         worker.next POST /api/v1/worker/next
         worker.alive POST /api/v1/worker/calls/{ticket}/alive
@@ -527,16 +533,34 @@ public final class Api {
 
     /**
      * Of {@code runs.start}.
+     * @param what tokens, runs
+     */
+    public record StartedWaitsForOwn(String what, Long limit, Long left) {
+        static StartedWaitsForOwn of(Object json) {
+            Map<String, Object> it = Json.object(json);
+            return new StartedWaitsForOwn(As.read(it, "what", As::text), As.read(it, "limit", As::whole), As.read(it, "left", As::whole));
+        }
+    }
+
+    /**
+     * Of {@code runs.start}.
      * @param for_ unit, area, package, other_packages, agent, person, access_key
      * @param package_ can be null
      * @param agent can be null
      * @param unit can be null
-     * @param per day, week, month
+     * @param per hour, day, week, month, any_60_minutes, any_24_hours, any_7_days
+     * @param isClosed can be null
+     * @param isCall can be null
+     * @param isSlow can be null
+     * @param share full, grows; can be null
+     * @param says can be null
+     * @param own can be null
+     * @param seconds can be null
      */
-    public record StartedWaitsFor(String for_, String package_, String agent, String unit, String per, OffsetDateTime until, Boolean isHeld, String message) {
+    public record StartedWaitsFor(String for_, String package_, String agent, String unit, String per, OffsetDateTime until, Boolean isHeld, Object isClosed, Object isCall, Object isSlow, String share, String says, StartedWaitsForOwn own, Long seconds, String message) {
         static StartedWaitsFor of(Object json) {
             Map<String, Object> it = Json.object(json);
-            return new StartedWaitsFor(As.read(it, "for", As::text), As.read(it, "package", As::text), As.read(it, "agent", As::text), As.read(it, "unit", As::text), As.read(it, "per", As::text), As.read(it, "until", As::time), As.read(it, "isHeld", As::flag), As.read(it, "message", As::text));
+            return new StartedWaitsFor(As.read(it, "for", As::text), As.read(it, "package", As::text), As.read(it, "agent", As::text), As.read(it, "unit", As::text), As.read(it, "per", As::text), As.read(it, "until", As::time), As.read(it, "isHeld", As::flag), As.read(it, "isClosed", As::any), As.read(it, "isCall", As::any), As.read(it, "isSlow", As::any), As.read(it, "share", As::text), As.read(it, "says", As::text), As.read(it, "own", StartedWaitsForOwn::of), As.read(it, "seconds", As::whole), As.read(it, "message", As::text));
         }
     }
 
@@ -1132,6 +1156,32 @@ public final class Api {
     /**
      * Of {@code runs.get}.
      * @param title can be null
+     * @param what put, remove
+     * @param why can be null
+     */
+    public record RunInfoKnowledgeDocuments(String name, String title, String what, Boolean wasThere, String why) {
+        static RunInfoKnowledgeDocuments of(Object json) {
+            Map<String, Object> it = Json.object(json);
+            return new RunInfoKnowledgeDocuments(As.read(it, "name", As::text), As.read(it, "title", As::text), As.read(it, "what", As::text), As.read(it, "wasThere", As::flag), As.read(it, "why", As::text));
+        }
+    }
+
+    /**
+     * Of {@code runs.get}.
+     * @param baseTitle can be null
+     * @param state reads, waits, answers, refused, unreadable, replaced, gone
+     * @param version can be null
+     */
+    public record RunInfoKnowledge(String step, OffsetDateTime at, String base, String baseTitle, String state, Long version, Long count, List<RunInfoKnowledgeDocuments> documents, Boolean mayOpen) {
+        static RunInfoKnowledge of(Object json) {
+            Map<String, Object> it = Json.object(json);
+            return new RunInfoKnowledge(As.read(it, "step", As::text), As.read(it, "at", As::time), As.read(it, "base", As::text), As.read(it, "baseTitle", As::text), As.read(it, "state", As::text), As.read(it, "version", As::whole), As.read(it, "count", As::whole), As.read(it, "documents", As.list(RunInfoKnowledgeDocuments::of)), As.read(it, "mayOpen", As::flag));
+        }
+    }
+
+    /**
+     * Of {@code runs.get}.
+     * @param title can be null
      */
     public record RunInfoFactsTools(String id, String title, Long times, Long errors, Long tookMs) {
         static RunInfoFactsTools of(Object json) {
@@ -1153,16 +1203,34 @@ public final class Api {
 
     /**
      * Of {@code runs.get}.
+     * @param what tokens, runs
+     */
+    public record RunInfoBudgetOwn(String what, Long limit, Long left) {
+        static RunInfoBudgetOwn of(Object json) {
+            Map<String, Object> it = Json.object(json);
+            return new RunInfoBudgetOwn(As.read(it, "what", As::text), As.read(it, "limit", As::whole), As.read(it, "left", As::whole));
+        }
+    }
+
+    /**
+     * Of {@code runs.get}.
      * @param for_ unit, area, package, other_packages, agent, person, access_key
      * @param package_ can be null
      * @param agent can be null
      * @param unit can be null
-     * @param per day, week, month
+     * @param per hour, day, week, month, any_60_minutes, any_24_hours, any_7_days
+     * @param isClosed can be null
+     * @param isCall can be null
+     * @param isSlow can be null
+     * @param share full, grows; can be null
+     * @param says can be null
+     * @param own can be null
+     * @param seconds can be null
      */
-    public record RunInfoBudget(String for_, String package_, String agent, String unit, String per, OffsetDateTime until, Boolean isHeld, String message) {
+    public record RunInfoBudget(String for_, String package_, String agent, String unit, String per, OffsetDateTime until, Boolean isHeld, Object isClosed, Object isCall, Object isSlow, String share, String says, RunInfoBudgetOwn own, Long seconds, String message) {
         static RunInfoBudget of(Object json) {
             Map<String, Object> it = Json.object(json);
-            return new RunInfoBudget(As.read(it, "for", As::text), As.read(it, "package", As::text), As.read(it, "agent", As::text), As.read(it, "unit", As::text), As.read(it, "per", As::text), As.read(it, "until", As::time), As.read(it, "isHeld", As::flag), As.read(it, "message", As::text));
+            return new RunInfoBudget(As.read(it, "for", As::text), As.read(it, "package", As::text), As.read(it, "agent", As::text), As.read(it, "unit", As::text), As.read(it, "per", As::text), As.read(it, "until", As::time), As.read(it, "isHeld", As::flag), As.read(it, "isClosed", As::any), As.read(it, "isCall", As::any), As.read(it, "isSlow", As::any), As.read(it, "share", As::text), As.read(it, "says", As::text), As.read(it, "own", RunInfoBudgetOwn::of), As.read(it, "seconds", As::whole), As.read(it, "message", As::text));
         }
     }
 
@@ -1182,13 +1250,14 @@ public final class Api {
      * @param values shown, own, own_conversation, hidden, conversation, deleted
      * @param conversation can be null
      * @param searches can be null
+     * @param knowledge can be null
      * @param facts can be null
      * @param budget can be null
      */
-    public record RunInfo(String id, String caseKey, String subject, String package_, String workflow, String state, RunInfoStartedBy startedBy, Boolean isTest, OffsetDateTime createdAt, OffsetDateTime endedAt, OffsetDateTime deadlineAt, String costUsd, List<RunInfoWaitsFor> waitsFor, RunInfoDoor door, RunInfoRelease release, String parentRunId, List<RunInfoChildren> children, RunInfoOthers others, RunInfoError error, RunInfoGoesOnFrom goesOnFrom, RunInfoRepeats repeats, List<RunInfoRepeatedBy> repeatedBy, Boolean isSettled, Long events, OffsetDateTime lastEventAt, String values, String conversation, Boolean recordDeleted, Boolean hasDecisionRecord, RunInfoNames names, Map<String, String> searches, RunInfoFacts facts, RunInfoBudget budget) {
+    public record RunInfo(String id, String caseKey, String subject, String package_, String workflow, String state, RunInfoStartedBy startedBy, Boolean isTest, OffsetDateTime createdAt, OffsetDateTime endedAt, OffsetDateTime deadlineAt, String costUsd, List<RunInfoWaitsFor> waitsFor, RunInfoDoor door, RunInfoRelease release, String parentRunId, List<RunInfoChildren> children, RunInfoOthers others, RunInfoError error, RunInfoGoesOnFrom goesOnFrom, RunInfoRepeats repeats, List<RunInfoRepeatedBy> repeatedBy, Boolean isSettled, Long events, OffsetDateTime lastEventAt, String values, String conversation, Boolean recordDeleted, Boolean hasDecisionRecord, RunInfoNames names, Map<String, String> searches, List<RunInfoKnowledge> knowledge, RunInfoFacts facts, RunInfoBudget budget) {
         static RunInfo of(Object json) {
             Map<String, Object> it = Json.object(json);
-            return new RunInfo(As.read(it, "id", As::text), As.read(it, "caseKey", As::text), As.read(it, "subject", As::text), As.read(it, "package", As::text), As.read(it, "workflow", As::text), As.read(it, "state", As::text), As.read(it, "startedBy", RunInfoStartedBy::of), As.read(it, "isTest", As::flag), As.read(it, "createdAt", As::time), As.read(it, "endedAt", As::time), As.read(it, "deadlineAt", As::time), As.read(it, "costUsd", As::text), As.read(it, "waitsFor", As.list(RunInfoWaitsFor::of)), As.read(it, "door", RunInfoDoor::of), As.read(it, "release", RunInfoRelease::of), As.read(it, "parentRunId", As::text), As.read(it, "children", As.list(RunInfoChildren::of)), As.read(it, "others", RunInfoOthers::of), As.read(it, "error", RunInfoError::of), As.read(it, "goesOnFrom", RunInfoGoesOnFrom::of), As.read(it, "repeats", RunInfoRepeats::of), As.read(it, "repeatedBy", As.list(RunInfoRepeatedBy::of)), As.read(it, "isSettled", As::flag), As.read(it, "events", As::whole), As.read(it, "lastEventAt", As::time), As.read(it, "values", As::text), As.read(it, "conversation", As::text), As.read(it, "recordDeleted", As::flag), As.read(it, "hasDecisionRecord", As::flag), As.read(it, "names", RunInfoNames::of), As.read(it, "searches", As.map(As::text)), As.read(it, "facts", RunInfoFacts::of), As.read(it, "budget", RunInfoBudget::of));
+            return new RunInfo(As.read(it, "id", As::text), As.read(it, "caseKey", As::text), As.read(it, "subject", As::text), As.read(it, "package", As::text), As.read(it, "workflow", As::text), As.read(it, "state", As::text), As.read(it, "startedBy", RunInfoStartedBy::of), As.read(it, "isTest", As::flag), As.read(it, "createdAt", As::time), As.read(it, "endedAt", As::time), As.read(it, "deadlineAt", As::time), As.read(it, "costUsd", As::text), As.read(it, "waitsFor", As.list(RunInfoWaitsFor::of)), As.read(it, "door", RunInfoDoor::of), As.read(it, "release", RunInfoRelease::of), As.read(it, "parentRunId", As::text), As.read(it, "children", As.list(RunInfoChildren::of)), As.read(it, "others", RunInfoOthers::of), As.read(it, "error", RunInfoError::of), As.read(it, "goesOnFrom", RunInfoGoesOnFrom::of), As.read(it, "repeats", RunInfoRepeats::of), As.read(it, "repeatedBy", As.list(RunInfoRepeatedBy::of)), As.read(it, "isSettled", As::flag), As.read(it, "events", As::whole), As.read(it, "lastEventAt", As::time), As.read(it, "values", As::text), As.read(it, "conversation", As::text), As.read(it, "recordDeleted", As::flag), As.read(it, "hasDecisionRecord", As::flag), As.read(it, "names", RunInfoNames::of), As.read(it, "searches", As.map(As::text)), As.read(it, "knowledge", As.list(RunInfoKnowledge::of)), As.read(it, "facts", RunInfoFacts::of), As.read(it, "budget", RunInfoBudget::of));
         }
     }
 

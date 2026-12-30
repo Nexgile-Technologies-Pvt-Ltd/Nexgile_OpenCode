@@ -113,6 +113,7 @@ export function mostOfRun(pkg: Parts, workflow: string, limits: LimitsOfPackages
       case 'write-file':
       case 'code':
       case 'remember':
+      case 'keep-in-knowledge':
       case 'end':
         return NOTHING
     }

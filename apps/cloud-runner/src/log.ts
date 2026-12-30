@@ -63,6 +63,8 @@ export type RunnerLogEvent =
   | 'egress.decision'
   | 'egress.closed'
   | 'egress.relay'
+  | 'egress.list'
+  | 'egress.list_away'
   | 'egress.stopping'
   | 'github.token_refresh'
   | 'github.token_refused'

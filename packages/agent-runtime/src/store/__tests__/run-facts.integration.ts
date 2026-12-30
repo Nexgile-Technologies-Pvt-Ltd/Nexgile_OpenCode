@@ -226,6 +226,15 @@ interface Known {
   centre: string | null
   /** What stands in its record beside its calls. */
   noted: string[]
+  /** Several answers of one conversation have the same. */
+  caseId: string
+  firstWordMs: number | null
+  tokens: { input: number; output: number } | null
+  personMs: number | null
+  toolCalls: number | null
+  savedUsd: number | null
+  /** What the judges of a sample gave its agents. */
+  scores: number[]
 }
 const FINAL: readonly RunState[] = store.FINAL_RUN_STATES
 
@@ -248,11 +257,20 @@ describe('the numbers above a list', () => {
         id, at, parent: parent?.id ?? null, forPerson, startedBy, workflow: pick(['refund', 'reminder', 'refund', 'reminder', 'chat:clerk']), releaseId: pick([releases.one, releases.two]), key: `${pick(['INV', 'inv', 'LET'])}-${i}`,
         state: pick(['queued', 'running', 'waiting', 'done', 'done', 'done', 'failed', 'canceled', 'overdue'] as const), error: null, cost: Math.floor(random() * 300) / 100, workedMs: random() < 0.05 ? null : Math.floor(random() * 30_000),
         tools: ['list-invoices', 'pay', 'write'].filter(() => random() < 0.4), model: pick(['large', 'small']), tag: random() < 0.2 ? 'look again' : null, centre: pick([null, '4711', '4712']),
-        noted: ['content.checked', 'rule.decided'].filter(() => random() < 0.3),
+        noted: ['content.checked', 'rule.decided'].filter(() => random() < 0.3), caseId: `case-${id}`,
+        firstWordMs: random() < 0.4 ? null : Math.floor(random() * 9_000), tokens: random() < 0.15 ? null : { input: Math.floor(random() * 4) * 1_500, output: Math.floor(random() * 4) * 111 },
+        personMs: random() < 0.1 ? null : random() < 0.6 ? 0 : Math.floor(random() * 90_000_000), toolCalls: 0, savedUsd: random() < 0.3 ? null : Math.floor(random() * 9 - 2) / 1000,
+        scores: random() < 0.3 ? Array.from({ length: 1 + below(2) }, () => 1 + below(5)) : [],
+      }
+      one.toolCalls = random() < 0.1 ? null : one.tools.length
+      const talk = one.workflow === 'chat:clerk' ? known.filter(({ workflow }) => workflow === one.workflow) : []
+      if (talk.length > 0 && random() < 0.6) {
+        const { caseId, key } = pick(talk)
+        Object.assign(one, { caseId, key })
       }
       if (one.state === 'failed' || one.state === 'overdue') one.error = one.state === 'overdue' ? 'overdue' : pick(['timeout', 'limit'])
       known.push(one)
-      await addRun({ id, at: at.toISOString(), key: one.key, workflow: one.workflow, releaseId: one.releaseId, startedBy, ...(parent && { parentRunId: parent.id }) })
+      await addRun({ id, at: at.toISOString(), ...(one.caseId === `case-${id}` && { key: one.key }), workflow: one.workflow, releaseId: one.releaseId, startedBy, ...(parent && { parentRunId: parent.id }) })
       if (forPerson) {
         await owner.begin(async (sql) => {
           await sql`set local session_replication_role = replica`
@@ -269,7 +287,17 @@ describe('the numbers above a list', () => {
     }
     await owner.begin(async (sql) => {
       await sql`set local session_replication_role = replica`
-      for (const { id, workedMs, centre } of known) await sql`update run_facts set worked_ms = ${workedMs}, working_since = null, cost_centre = ${centre} where run_id = ${id}`
+      // what the runs have counted by themselves is there already
+      expect((await sql`select run_id as id, tool_calls::int as calls from run_facts where run_id ^@ 'r-' order by 1`).map(({ id, calls }: { id: string; calls: number }) => [id, calls])).toEqual(known.map(({ id, tools }) => [id, tools.length]))
+      for (const { id, workedMs, centre, caseId, firstWordMs, tokens, personMs, toolCalls, savedUsd, scores } of known) {
+        await sql`update run_facts set worked_ms = ${workedMs}, working_since = null, cost_centre = ${centre}, case_id = ${caseId}, first_word_ms = ${firstWordMs}, tokens_in = ${tokens?.input ?? null}, tokens_out = ${tokens?.output ?? null},
+          person_ms = ${personMs}, tool_calls = ${toolCalls}, saved_usd = ${savedUsd === null ? null : String(savedUsd)}::text::numeric where run_id = ${id}`
+        // of a run that a person marked, and of one that nobody could judge, nothing counts
+        for (const [index, [score, why]] of [...scores.map((score) => [score, 'sample'] as const), ...(random() < 0.2 ? [[1, 'mark'] as const, [null, 'sample'] as const] : [])].entries()) {
+          await sql`insert into quality_runs (area_id, run_id, agent, package, day, version, why, place, state, score, chosen_at, ended_at)
+            values ('finance', ${id}, ${`agent-${index}`}, 'refunds', '2026-10-25', '1.0.0', ${why}, 'x', ${score === null ? 'none' : 'judged'}, ${score}, now(), now())`
+        }
+      }
     })
   }, 60_000)
 
@@ -282,6 +310,11 @@ describe('the numbers above a list', () => {
     }
     return found
   }
+  const personOf = ({ startedBy, forPerson }: Known): string | null => (startedBy.kind === 'person' ? startedBy.id : forPerson)
+  const HAS: Record<store.RunHas, (run: Known) => boolean> = {
+    time: ({ state, workedMs }) => FINAL.includes(state) && workedMs !== null, first_word: ({ firstWordMs }) => firstWordMs !== null, tokens: ({ tokens }) => tokens !== null && tokens.input + tokens.output > 0, cost: ({ cost }) => cost > 0,
+    talk: ({ workflow }) => workflow === 'chat:clerk', person: (run) => personOf(run) !== null, score: ({ scores }) => scores.length > 0, wait: ({ personMs }) => (personMs ?? 0) > 0, tool: ({ toolCalls }) => (toolCalls ?? 0) > 0, cache: ({ savedUsd }) => savedUsd !== null && savedUsd !== 0,
+  }
   function expected(finder: RunFinder): Known[] {
     const own = finder.forPerson === undefined ? null : withInner(({ forPerson }) => forPerson === finder.forPerson)
     const { who } = finder
@@ -293,7 +326,7 @@ describe('the numbers above a list', () => {
         (finder.startedBy === undefined || run.startedBy.kind === finder.startedBy) && (finder.model === undefined || finder.model === store.ANY_MODEL || `house/${run.model}` === finder.model) && (finder.costCentre === undefined || run.centre === finder.costCentre) && (finder.tool === undefined || run.tools.includes(finder.tool)) &&
         (finder.longerThanMs === undefined || (run.workedMs !== null && run.workedMs > finder.longerThanMs)) && (finder.dearerThanUsd === undefined || run.cost > Number(finder.dearerThanUsd)) &&
         (finder.error === undefined || run.error === finder.error) && (finder.tag === undefined || run.tag === finder.tag) && (finder.text === undefined || run.key.toLowerCase().startsWith(finder.text.toLowerCase()) || run.id === finder.text) &&
-        (!finder.events || finder.events.some((type) => run.noted.includes(type))) && (finder.agent === undefined || finder.agent === 'clerk') && (!finder.onlyCases || (run.parent === null && run.workflow !== 'chat:clerk')))
+        (!finder.events || finder.events.some((type) => run.noted.includes(type))) && (finder.agent === undefined || finder.agent === 'clerk') && (finder.has === undefined || HAS[finder.has](run)) && (!finder.onlyCases || (run.parent === null && run.workflow !== 'chat:clerk')))
       .sort((a, b) => b.at.getTime() - a.at.getTime() || (a.id < b.id ? 1 : -1))
   }
   const rough = (ms: number | null): number | null => (ms === null ? null : store.roughMs(ms))
@@ -302,7 +335,21 @@ describe('the numbers above a list', () => {
   const numbers = (runs: Known[]): RunNumbers => {
     const times = runs.flatMap(({ state, workedMs }) => (FINAL.includes(state) && workedMs !== null ? [workedMs] : []))
     const cost = runs.reduce((sum, run) => sum + Math.round(run.cost * 100), 0) / 100
-    return { runs: runs.length, errors: runs.filter(({ state }) => state === 'failed' || state === 'overdue').length, costUsd: String(cost), timed: times.length, half: rough(percent(times, 0.5)), p95: rough(percent(times, 0.95)), p99: rough(percent(times, 0.99)) }
+    return { runs: runs.length, errors: runs.filter(({ state }) => state === 'failed' || state === 'overdue').length, costUsd: String(cost), priced: runs.filter((run) => run.cost > 0).length, timed: times.length, half: rough(percent(times, 0.5)), p95: rough(percent(times, 0.95)), p99: rough(percent(times, 0.99)) }
+  }
+  /** Every other number, added up by hand from the runs that have something to say to it. */
+  const moreNumbers = (runs: Known[]): store.MoreNumbers & Partial<store.RunSums> => {
+    const that = (has: store.RunHas): Known[] => runs.filter(HAS[has])
+    const times = (all: Known[], ms: (run: Known) => number) => ({ runs: all.length, half: rough(percent(all.map(ms), 0.5)), p95: rough(percent(all.map(ms), 0.95)) })
+    const sum = (all: number[]): number => all.reduce((one, other) => one + other, 0)
+    const scores = that('score').flatMap((run) => run.scores)
+    return {
+      firstWord: times(that('first_word'), ({ firstWordMs }) => firstWordMs!), waited: times(that('wait'), ({ personMs }) => personMs!),
+      tokens: { runs: that('tokens').length, input: sum(that('tokens').map(({ tokens }) => tokens!.input)), output: sum(that('tokens').map(({ tokens }) => tokens!.output)) },
+      talks: { runs: that('talk').length, talks: new Set(that('talk').map(({ caseId }) => caseId)).size }, people: { runs: that('person').length, people: new Set(that('person').map(personOf)).size },
+      scores: { runs: that('score').length, judged: scores.length, mean: scores.length === 0 ? null : sum(scores) / scores.length },
+      toolCalls: { runs: that('tool').length, calls: sum(that('tool').map(({ toolCalls }) => toolCalls!)) }, saved: { runs: that('cache').length, usd: String(sum(that('cache').map(({ savedUsd }) => Math.round(savedUsd! * 1000))) / 1000) },
+    }
   }
   const everyRun = async (finder: RunFinder, limit: number): Promise<string[]> => {
     const ids: string[] = []
@@ -332,12 +379,12 @@ describe('the numbers above a list', () => {
       forPerson: maybe(() => pick(['ada', 'ben', 'nobody'])), workflow: maybe(() => pick(['refund', 'reminder'])), releaseId: maybe(() => pick([releases.one, releases.two])),
       states: maybe(() => pick<RunState[]>([['done'], ['failed', 'overdue'], ['queued', 'running', 'waiting', 'paused'], ['canceled']])), who: maybe(() => pick([{ kind: 'person' as const, id: 'ada' }, { kind: 'person' as const, id: 'ben' }, { kind: 'api' as const, id: 'key-1' }])),
       startedBy: maybe(() => pick(['person', 'api', 'schedule', 'event', 'workflow'] as const), 0.15), model: maybe(() => pick(['house/large', 'house/small', store.ANY_MODEL])), costCentre: maybe(() => pick([null, '4711', '4712', 'x']), 0.15), tool: maybe(() => pick(['list-invoices', 'pay', 'write'])), agent: maybe(() => pick(['clerk', 'clerk', 'other']), 0.1),
-      longerThanMs: maybe(() => Math.floor(random() * 20_000)), dearerThanUsd: maybe(() => String(Math.floor(random() * 200) / 100)), error: maybe(() => pick(['timeout', 'limit', 'overdue']), 0.1), tag: maybe(() => 'look again', 0.1), text: maybe(() => pick(['inv-', 'INV-1', 'let', 'r-007']), 0.15), onlyCases: maybe(() => true),
+      longerThanMs: maybe(() => Math.floor(random() * 20_000)), dearerThanUsd: maybe(() => String(Math.floor(random() * 200) / 100)), error: maybe(() => pick(['timeout', 'limit', 'overdue']), 0.1), tag: maybe(() => 'look again', 0.1), text: maybe(() => pick(['inv-', 'INV-1', 'let', 'r-007']), 0.15), onlyCases: maybe(() => true), has: maybe(() => pick(store.RUN_HAS), 0.3),
     }
     return Object.fromEntries(Object.entries(all).filter(([, value]) => value !== undefined)) as RunFinder
   }
 
-  for (const [name, finder] of [['nothing asked', () => ({ from: new Date(NIGHTS[0]! - 86_400_000), to: new Date(NIGHTS[1]! + 5 * 86_400_000) })], ...Array.from({ length: 60 }, (_, i) => [`made up ${i + 1}`, made] as const)] as const) {
+  for (const [name, finder] of [['nothing asked', () => ({ from: new Date(NIGHTS[0]! - 86_400_000), to: new Date(NIGHTS[1]! + 5 * 86_400_000) })], ...Array.from({ length: 100 }, (_, i) => [`made up ${i + 1}`, made] as const)] as const) {
     test(`are those of the runs in the list, over the nights in which the clocks change: ${name}`, async () => {
       const asks = finder() as RunFinder & { from: Date; to: Date }
       const runs = expected(asks)
@@ -350,6 +397,15 @@ describe('the numbers above a list', () => {
         const edges = edgesOf(from, to, timeZone, per)
         const answer = await inFinance((tx) => store.numbersOfRuns(tx, rest, edges))
         expect({ say, ...answer }).toEqual({ say, all: expected({ from, to, ...(rest.forPerson !== undefined && { forPerson: rest.forPerson }) }).length, total: numbers(runs), parts: edges.slice(1).map((end, i) => numbers(runs.filter(({ at }) => at >= edges[i]! && at < end))) })
+        // what else can stand above the list is counted from the same runs, all of them at once and each alone
+        const summed = await inFinance((tx) => store.numbersOfRuns(tx, rest, edges, store.RUN_SUMS))
+        const more = await inFinance((tx) => store.moreNumbersOfRuns(tx, rest, edges, store.MORE_NUMBERS))
+        const both = (of: Known[]) => ({ ...numbers(of), ...moreNumbers(of) })
+        expect({ say, total: { ...summed.total, ...more.total }, parts: summed.parts.map((part, i) => ({ ...part, ...more.parts[i] })) }).toEqual({ say, total: both(runs), parts: edges.slice(1).map((end, i) => both(runs.filter(({ at }) => at >= edges[i]! && at < end))) })
+        const one = pick(store.RUN_SUMS)
+        expect((await inFinance((tx) => store.numbersOfRuns(tx, rest, edges, [one]))).total).toEqual({ ...answer.total, [one]: summed.total[one] })
+        const alone = pick(store.MORE_NUMBERS)
+        expect(await inFinance((tx) => store.moreNumbersOfRuns(tx, rest, edges, [alone]))).toEqual({ total: { [alone]: more.total[alone] }, parts: more.parts.map((part) => ({ [alone]: part[alone] })) })
         // and the list of one bar has as many runs as the bar says
         const bar = answer.parts.findIndex((part) => part.runs > 0)
         if (bar >= 0) expect((await everyRun({ ...rest, from: edges[bar]!, to: edges[bar + 1]! }, 50)).length).toBe(answer.parts[bar]!.runs)
@@ -371,7 +427,7 @@ describe('the numbers above a list', () => {
 
   test('nothing is there for an area without runs, and nobody sees those of another area', async () => {
     const edges = [new Date('2026-01-01T00:00:00Z'), new Date('2027-01-01T00:00:00Z')]
-    const none = { runs: 0, errors: 0, costUsd: '0', timed: 0, half: null, p95: null, p99: null }
+    const none = { runs: 0, errors: 0, costUsd: '0', priced: 0, timed: 0, half: null, p95: null, p99: null }
     await t.store.inArea('sales', async (tx) => {
       expect(await store.numbersOfRuns(tx, {}, edges)).toEqual({ all: 0, total: none, parts: [none] })
       expect(await store.findRuns(tx, {})).toEqual([])
@@ -405,6 +461,7 @@ describe('the numbers above a list', () => {
     expect(before.facts.length).toBeGreaterThan(160)
     // as the migration finds an installation that has worked before
     await owner`delete from run_uses`
+    await owner`delete from model_calls`
     await owner`delete from run_facts`
     await owner`insert into run_facts_left (area_id, before_at, before_id) select distinct area_id, 'infinity'::timestamptz, '' from runs`
     expect(await inFinance((tx) => store.countedSince(tx))).toEqual({ at: null })

@@ -3,6 +3,7 @@ import type { AnswerProblem } from './types.ts'
 
 const SAYS: Record<AnswerProblem['code'], string> = {
   costs_too_much: 'This answer would cost more than the agent may spend. Ask for less at a time, or begin a new conversation.',
+  limit_reached: 'A limit of this area is reached, so there is no answer at the moment. Your message is kept. Try again later, or ask an administrator.',
   model_away: 'The model did not answer. Your message is kept. Try again.',
   model_not_ready: 'This agent cannot answer at the moment, because its model is not ready. Tell the people who look after it.',
   too_much: 'That was too much for one answer. Ask for less at a time.',
@@ -17,6 +18,7 @@ const SAYS: Record<AnswerProblem['code'], string> = {
 const CODES: Record<string, AnswerProblem['code']> = {
   budget_reached: 'costs_too_much',
   too_many_tokens: 'costs_too_much',
+  budget_over: 'limit_reached',
   model_unavailable: 'model_away',
   no_connection: 'model_away',
   rate_limited: 'model_away',

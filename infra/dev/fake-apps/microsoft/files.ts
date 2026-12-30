@@ -20,6 +20,7 @@ import type { Subscriptions } from './subscriptions.ts'
 
 type By = { person: Person | null }
 interface Permission { id: string; roles: ('read' | 'write' | 'owner')[]; person: Person | null; address: string | null; link: { type: string; scope: string; url: string } | null }
+interface Version { id: string; at: string; by: By; size: number }
 export interface Item {
   id: string
   drive: Drive
@@ -38,6 +39,8 @@ export interface Item {
   /** Somebody has it open and nobody else can write. */
   locked: boolean
   virus: boolean
+  /** What its content was after each change, the newest last. */
+  versions: Version[]
   /** The number of the change that made it as it is. */
   change: number
   gone: boolean
@@ -101,7 +104,7 @@ export function createFiles(base: GraphBase, mail: MailArea, subscriptions: Subs
   function driveOf(id: string, name: string, owner: Owner | null, site: Site | null): Drive {
     const drive = { id, name, owner, site, items: [], full: false } as unknown as Drive
     const by = { person: owner?.person ?? null }
-    drive.root = { id: `01${letters(createHash('sha256').update(id).digest())}`, drive, name: 'root', parent: null, bytes: null, type: '', description: null, version: 1, created: '2026-01-01T00:00:00Z', createdBy: by, modified: '2026-01-01T00:00:00Z', modifiedBy: by, permissions: [], locked: false, virus: false, change: 0, gone: false }
+    drive.root = { id: `01${letters(createHash('sha256').update(id).digest())}`, drive, name: 'root', parent: null, bytes: null, type: '', description: null, version: 1, created: '2026-01-01T00:00:00Z', createdBy: by, modified: '2026-01-01T00:00:00Z', modifiedBy: by, permissions: [], locked: false, virus: false, versions: [], change: 0, gone: false }
     drive.items.push(drive.root)
     drives.push(drive)
     return drive
@@ -251,6 +254,9 @@ export function createFiles(base: GraphBase, mail: MailArea, subscriptions: Subs
     if (drive.owner) subscriptions.changed({ what: 'drive', owner: drive.owner, before: { part: drive.id, item: {} }, after: { part: drive.id, item: {} }, id: drive.root.id, resource: `users/${drive.owner.id}/drive/root` })
     else subscriptions.changed({ what: 'library', owner: ownerOf('olivia')!, before: { part: drive.id, item: {} }, after: { part: drive.id, item: {} }, id: drive.root.id, resource: `drives/${drive.id}/root` })
   }
+  function kept(i: Item): void {
+    if (i.bytes) i.versions.push({ id: `${i.versions.length + 1}.0`, at: i.modified, by: i.modifiedBy, size: i.bytes.byteLength })
+  }
   function room(drive: Drive): void {
     if (drive.full) throw files(507, 'quotaLimitReached', 'The user has reached their quota limit.')
   }
@@ -258,9 +264,10 @@ export function createFiles(base: GraphBase, mail: MailArea, subscriptions: Subs
     room(folder.drive)
     if (wrongName(name)) throw files(400, 'invalidRequest', 'The provided name cannot contain leading, or trailing, spaces or characters such as " * : < > ? / \\ |.')
     const at = nowText()
-    const made: Item = { id: newId(), drive: folder.drive, name, parent: folder, bytes, type: bytes ? type : '', description: null, version: 0, created: at, createdBy: by, modified: at, modifiedBy: by, permissions: [], locked: false, virus: false, change: 0, gone: false }
+    const made: Item = { id: newId(), drive: folder.drive, name, parent: folder, bytes, type: bytes ? type : '', description: null, version: 0, created: at, createdBy: by, modified: at, modifiedBy: by, permissions: [], locked: false, virus: false, versions: [], change: 0, gone: false }
     folder.drive.items.push(made)
     touched(made, by)
+    kept(made)
     return made
   }
   function write(i: Item, bytes: Uint8Array, by: By): void {
@@ -268,6 +275,7 @@ export function createFiles(base: GraphBase, mail: MailArea, subscriptions: Subs
     if (bytes.byteLength > (i.bytes?.byteLength ?? 0)) room(i.drive)
     i.bytes = bytes
     touched(i, by)
+    kept(i)
   }
   function matches(c: GraphCall, i: Item | null): void {
     const [match, none] = [c.call.headers['if-match'], c.call.headers['if-none-match']]
@@ -486,6 +494,12 @@ export function createFiles(base: GraphBase, mail: MailArea, subscriptions: Subs
         const more = page.length < items.length
         return { status: 200, body: { '@odata.context': `${GRAPH}/v1.0/$metadata#Collection(driveItem)`, value: page.map(i => shown(i)), [more ? '@odata.nextLink' : '@odata.deltaLink']: link({ token: String(more ? page.at(-1)!.change : counter) }) } }
       } }),
+      // the newest first, with the one of now: https://learn.microsoft.com/en-us/graph/api/driveitem-list-versions
+      ...itemRoutes({ on: 'GET /versions', ...READ, run(c) {
+        const i = item(c, 'read')
+        if (!i.bytes) throw files(400, 'invalidRequest', 'The request is malformed or incorrect.')
+        return base.list(c, i.versions.toReversed().map(one => ({ id: one.id, lastModifiedBy: who(one.by), lastModifiedDateTime: one.at, size: one.size })), { usual: 200, context: 'Collection(driveItemVersion)' })
+      } }),
       ...itemRoutes({ on: 'GET /permissions', ...READ, run: c => base.list(c, item(c, 'read').permissions.map(permissionShown), { context: 'permissions' }) }),
       ...itemRoutes({ on: 'DELETE /permissions/{permission}', ...WRITE, run(c) {
         const i = item(c, 'write')
@@ -626,7 +640,7 @@ export function createFiles(base: GraphBase, mail: MailArea, subscriptions: Subs
   }
 }
 
-export const FILES_FOLLOWS = [`${DOCS}/api/resources/driveitem`, `${DOCS}/api/driveitem-put-content`, `${DOCS}/api/driveitem-createuploadsession`, `${DOCS}/api/driveitem-invite`, `${DOCS}/api/driveitem-createlink`, `${DOCS}/api/driveitem-delta`, `${DOCS}/permissions-selected-overview`, 'https://learn.microsoft.com/en-us/sharepoint/dev/general-development/how-to-avoid-getting-throttled-or-blocked-in-sharepoint-online']
+export const FILES_FOLLOWS = [`${DOCS}/api/resources/driveitem`, `${DOCS}/api/driveitem-put-content`, `${DOCS}/api/driveitem-createuploadsession`, `${DOCS}/api/driveitem-invite`, `${DOCS}/api/driveitem-createlink`, `${DOCS}/api/driveitem-delta`, `${DOCS}/api/driveitem-list-versions`, `${DOCS}/permissions-selected-overview`, 'https://learn.microsoft.com/en-us/sharepoint/dev/general-development/how-to-avoid-getting-throttled-or-blocked-in-sharepoint-online']
 export const FILES_REFUSALS: readonly Refusal[] = [
   { what: 'A file of more than 250 MB in one call', answer: '413', document: 'https://learn.microsoft.com/en-us/graph/api/driveitem-put-content' },
   { what: 'A site that did not say yes to an app with `Sites.Selected`, in its own name or for a person who is in the site; a search with that right', answer: '403 accessDenied', document: `${DOCS}/permissions-selected-overview` },

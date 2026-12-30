@@ -4,7 +4,7 @@ Every run begins with nothing but its input. With `kept` a workflow hands someth
 
 It is for facts that the workflow itself needs in order to go on. What an agent knows about a customer is [its memory](memory.md), and what the business works with, such as an order or a balance, belongs into the system where people look for it.
 
-The feature is behind the [switch](new-parts.md) `memory`: a release whose workflows keep something can be used only where [the area](runtime.md) has `features: [memory]`. A [test](tests.md) and a [try](try-a-draft.md) work without it.
+The feature is behind the [switch](new-parts.md) `memory`: a release whose workflows keep something can be used only where the area has it: from the page [**New parts**](new-parts.md#turn-a-part-on-and-off), or with `features: [memory]` in [its settings](runtime.md). A [test](tests.md) and a [try](try-a-draft.md) work without it.
 
 ## Keep a value
 

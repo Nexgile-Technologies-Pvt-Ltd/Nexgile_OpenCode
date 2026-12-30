@@ -213,7 +213,8 @@ test.describe('the acceptance screen', () => {
       await page.getByRole('button', { name: en('web.legal.accept.signOut') }).click()
       await expect(page).toHaveURL(url => url.pathname === '/sign-in', { timeout: 15_000 })
       expect((await page.request.get(`${stack.web}/api/v1/me`, { failOnStatusCode: false })).status()).toBe(401)
-      await page.unrouteAll({ behavior: 'ignoreErrors' })
+      // what is still held ends with the page; Firefox may have ended it just now, and then says so
+      await page.unrouteAll({ behavior: 'ignoreErrors' }).catch(() => {})
     })
   }
 

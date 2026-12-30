@@ -2,7 +2,7 @@
 import type { TFunction } from 'i18next'
 import type { Json } from '@nexgile/agent-spec/expr'
 import { lookAt, type PackageFiles, type PackageModel } from '@nexgile/agent-spec/files'
-import { ApprovalSchema, COMPUTER_SIGN_INS, filePath, isScriptLanguage, LimitSchema, needsApproval, nameOfHelper, OutsideSchema, QuestionMailSchema, kindToWrite, REMEMBER_WAYS, USUAL_PLANS, wayOfWriting, WRITING_WAYS, WRITTEN_KINDS, type Action, type PartName, type StepKind } from '@nexgile/agent-spec/schema'
+import { ApprovalSchema, COMPUTER_SIGN_INS, filePath, isScriptLanguage, LimitSchema, needsApproval, KEEPING_WAYS, nameOfHelper, OutsideSchema, QuestionMailSchema, kindToWrite, REMEMBER_WAYS, USUAL_PLANS, wayOfWriting, WRITING_WAYS, WRITTEN_KINDS, type Action, type PartName, type StepKind } from '@nexgile/agent-spec/schema'
 import { factsOf, isError, isFields, textOf, type FactName, type Fields, type Picture, type PictureLane, type PictureStep } from '@nexgile/agent-picture'
 import { formatLanguageName, formatList } from '../../format'
 import { approvalWords, conditionWords, durationWords, expressionWords, fixedCondition, limitWords, mailWords, numberWords, outsideFiles, outsideWords, roleWords, scheduleWords, templateWords } from '../words'
@@ -40,14 +40,14 @@ export const KIND_WORDS: Readonly<Record<StepKind, string>> = {
   agent: 'studio.canvas.kind.agent', read: 'studio.canvas.kind.read', rule: 'studio.canvas.kind.rule', action: 'studio.canvas.kind.action', ask: 'studio.canvas.kind.ask',
   choose: 'studio.canvas.kind.choose', parallel: 'studio.canvas.kind.parallel', each: 'studio.canvas.kind.each', repeat: 'studio.canvas.kind.repeat',
   classify: 'studio.canvas.kind.classify', rank: 'studio.canvas.kind.rank', improve: 'studio.canvas.kind.improve', plan: 'studio.canvas.kind.plan', computer: 'studio.canvas.kind.computer', wait: 'studio.canvas.kind.wait',
-  data: 'studio.canvas.kind.data', script: 'studio.canvas.kind.script', code: 'studio.canvas.kind.code', remember: 'studio.canvas.kind.remember', 'write-file': 'studio.canvas.kind.write-file', workflow: 'studio.canvas.kind.workflow', end: 'studio.canvas.kind.end',
+  data: 'studio.canvas.kind.data', script: 'studio.canvas.kind.script', code: 'studio.canvas.kind.code', remember: 'studio.canvas.kind.remember', 'keep-in-knowledge': 'studio.canvas.kind.keep-in-knowledge', 'write-file': 'studio.canvas.kind.write-file', workflow: 'studio.canvas.kind.workflow', end: 'studio.canvas.kind.end',
 }
 /** What a kind of step does, in a sentence for somebody who sees it for the first time. */
 export const KIND_ABOUT: Readonly<Record<StepKind, string>> = {
   agent: 'studio.canvas.about.agent', read: 'studio.canvas.about.read', rule: 'studio.canvas.about.rule', action: 'studio.canvas.about.action', ask: 'studio.canvas.about.ask',
   choose: 'studio.canvas.about.choose', parallel: 'studio.canvas.about.parallel', each: 'studio.canvas.about.each', repeat: 'studio.canvas.about.repeat',
   classify: 'studio.canvas.about.classify', rank: 'studio.canvas.about.rank', improve: 'studio.canvas.about.improve', plan: 'studio.canvas.about.plan', computer: 'studio.canvas.about.computer', wait: 'studio.canvas.about.wait',
-  data: 'studio.canvas.about.data', script: 'studio.canvas.about.script', code: 'studio.canvas.about.code', remember: 'studio.canvas.about.remember', 'write-file': 'studio.canvas.about.write-file', workflow: 'studio.canvas.about.workflow', end: 'studio.canvas.about.end',
+  data: 'studio.canvas.about.data', script: 'studio.canvas.about.script', code: 'studio.canvas.about.code', remember: 'studio.canvas.about.remember', 'keep-in-knowledge': 'studio.canvas.about.keep-in-knowledge', 'write-file': 'studio.canvas.about.write-file', workflow: 'studio.canvas.about.workflow', end: 'studio.canvas.about.end',
 }
 /** Whether a step starts a flow of another project (FLW-5). */
 export const isOfOther = ({ known, value }: Pick<PictureStep, 'known' | 'value'>): boolean => known === 'workflow' && textOf(value.package) !== ''
@@ -111,6 +111,7 @@ export function whatWords(context: Context, step: PictureStep): string {
     case 'write-file': return fileWords(context, value)
     case 'code': return t('studio.canvas.what.code', { name: given('function'), system: given('connection') })
     case 'remember': return keepWords(context, value)
+    case 'keep-in-knowledge': return knowledgeWords(context, value)
     case 'workflow': {
       if (!isOfOther(step)) return usedTitle(context, 'workflows', given('workflow'))
       const other = context.others?.(field('package'), field('release'))
@@ -157,6 +158,17 @@ function keepWords(context: Context, value: Fields): string {
     case 'look': return value.look === true ? t('studio.canvas.what.keep.look', said) : t('studio.canvas.what.keep.lookFor', said)
     case 'forget': return value.forget === true ? t('studio.canvas.what.keep.forget', said) : t('studio.canvas.what.keep.takeOut', said)
   }
+}
+
+/** What a step does with a knowledge base, and with which document. */
+function knowledgeWords({ t, model, titles }: Context, value: Fields): string {
+  const connection = textOf(value.connection)
+  const known = model.connections?.connections ?? {}
+  const base = (Object.hasOwn(known, connection) && textOf(known[connection]!.base)) || connection || '…'
+  const said = { base, key: templateWords(t, textOf(value.key), titles) || '…' }
+  if (value.look !== undefined) return t('studio.canvas.what.knowledge.look', said)
+  if (value.take_out !== undefined) return t('studio.canvas.what.knowledge.takeOut', said)
+  return textOf(value.items) ? t('studio.canvas.what.knowledge.each', { ...said, items: expressionWords(t, textOf(value.items), titles) }) : t('studio.canvas.what.knowledge.one', said)
 }
 
 /** When a step is not skipped. */
@@ -309,6 +321,21 @@ export function rowsOf(context: Context, step: PictureStep): Row[] {
     if (Array.isArray(value.columns)) say('columns', t('studio.canvas.row.columns'), columnsOf(value.columns as Json))
     if (textOf(value.language)) say('language', t('studio.canvas.row.fileLanguage'), formatLanguageName(textOf(value.language)))
   }
+  if (step.known === 'keep-in-knowledge') {
+    const words = (list: unknown): string[] | null => (Array.isArray(list) ? list.map(textOf) : null)
+    const isBrought = value.look === undefined && value.take_out === undefined
+    say('name', t('studio.canvas.row.documentTitle'), templateWords(t, textOf(value.name), titles))
+    say('file', t('studio.canvas.row.documentFile'), textOf(value.file) && expressionWords(t, textOf(value.file), titles))
+    say('text', t('studio.canvas.row.content'), templateWords(t, textOf(value.text), titles))
+    if (isFields(value.fields)) say('fields', t('studio.canvas.row.documentFields'), Object.entries(value.fields).map(([name, given]) => `${name}: ${plain(context, given)}`))
+    if (isBrought) say('readers', t('studio.canvas.row.documentReaders'), words(value.readers)?.map(roleWords) ?? t('studio.canvas.knowledge.everybody'))
+    say('hide', t('studio.canvas.row.documentHide'), words(value.hide)?.map((one) => t(`studio.unit.contentKind.${one}`)))
+    if (value.look === undefined) {
+      const time = textOf(value.deadline)
+      say('then', t('studio.canvas.row.documentThen'), value.then === 'go_on' ? t('studio.canvas.knowledge.goOn') : time ? t('studio.canvas.knowledge.waitFor', { time: durationWords(t, time) }) : t('studio.canvas.knowledge.wait'))
+      say('allowed', t('studio.canvas.row.documentAllowed'), t('studio.canvas.knowledge.allowed'))
+    }
+  }
   if (isFields(value.with)) say('with', t('studio.canvas.row.with'), Object.entries(value.with).map(([name, given]) => `${name}: ${plain(context, given)}`))
   if (isOfOther(step)) otherRows(context, step, say, saying)
   if (isFields(value.retry)) {
@@ -325,7 +352,7 @@ export function rowsOf(context: Context, step: PictureStep): Row[] {
   }
   if (isFields(value.results)) say('results', t('studio.canvas.row.results'), Object.entries(value.results).map(([name, result]) => `${name}: ${resultWords(result as Json, saying)}`))
   if (step.known === 'parallel') say('at_once', t('studio.canvas.row.atOnce'), textOf(value.at_once))
-  say('key', t('studio.canvas.row.key'), value.key === undefined ? null : plain(context, value.key))
+  say('key', t('studio.canvas.row.key'), value.key === undefined || step.known === 'keep-in-knowledge' ? null : plain(context, value.key))
   say('version', t('studio.canvas.row.version'), textOf(value.version))
   if (isFields(value.output)) say('output', t('studio.canvas.row.output'), outputWords(context, step.known === 'each' || step.known === 'repeat', value.output, saying))
   if (value.message) say('message', t('studio.canvas.row.message'), templateWords(t, textOf(value.message), titles))
@@ -430,7 +457,7 @@ const TIME_ROWS: Readonly<Record<string, string>> = { plan: 'studio.canvas.row.p
 
 /** The fields that stand in the first sentence about a step already. */
 const FACT_FIELDS: Readonly<Record<string, readonly string[]>> = {
-  each: ['items', 'at_once', 'max'], repeat: ['until', 'max'], wait: ['for', 'until', 'event'], code: ['function', 'connection'], remember: ['name', 'only_if', ...REMEMBER_WAYS], end: ['result', 'state'],
+  each: ['items', 'at_once', 'max'], repeat: ['until', 'max'], wait: ['for', 'until', 'event'], code: ['function', 'connection'], remember: ['name', 'only_if', ...REMEMBER_WAYS], 'keep-in-knowledge': ['connection', 'items', 'key', 'look', 'take_out'], end: ['result', 'state'],
   'write-file': ['template', 'rows', 'as'], improve: ['agent', 'good_from', 'at_once', 'max'], plan: ['agent', 'at_once', 'max'], computer: ['browser'],
 }
 

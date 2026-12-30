@@ -69,7 +69,8 @@ Each limit is checked before a call, with the most that this call can cost. A ca
 | `max_model_calls` | Always there | `too_many_calls`, as the next one |
 | `max_tool_calls` | 50 | `too_many_calls`. An agent that only reads has [one more answer](#tools) before |
 | `max_answer_tokens` | 4096 | `answer_cut`, after two tries to write a shorter answer |
-| `timeout` | 10 minutes | `too_slow`. Waiting for a person, or for a [model that is away](#a-model-that-is-away), does not count |
+| `timeout` | 10 minutes | `too_slow`. Waiting for a person, for a [model that is away](#a-model-that-is-away), or for a budget of the area, does not count |
+| A [budget of the area](budgets.md#before-each-call-of-a-model) that is asked before each call | None | It waits, or `budget_over` when the budget refuses, or somebody looks at the page |
 
 **The budget has to hold for one whole answer.** The highest cost of a call counts every byte of the messages as one token, and `max_answer_tokens` as written. An agent with a small budget, an expensive model and long answers ends with `budget_reached` before its first call. The message has both numbers.
 

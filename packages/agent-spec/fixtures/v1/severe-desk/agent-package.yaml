@@ -1,0 +1,6 @@
+format: nexgile.agents/v1
+name: severe-desk
+version: "1.0.0"
+title: Answers about returns, and how bad a mistake is
+description: One agent answers customers about returns. Each judge says which of its results are critical, and which are a small thing.
+owner: role:service-lead

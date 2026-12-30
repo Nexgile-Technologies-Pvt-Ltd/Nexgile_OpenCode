@@ -220,6 +220,6 @@ describe('what does not go', () => {
 
   test('without the part "files" the release is not active', async () => {
     const why = await other({ features: ['a2a'] }, () => activated(program, t))
-    expect(why).toBe('This release uses the part "files" of the Runtime, and it is switched off in this area. Whoever runs the Runtime writes "features: [files]" to the area in its settings.')
+    expect(why).toBe('This release uses the part "files" of the Runtime, and it is switched off in this area. An administrator of the area opens the page "New parts" in the Console and presses "Turn on" beside "Files". Whoever runs the Runtime can do the same with "features: [files]" in its settings file.')
   })
 })

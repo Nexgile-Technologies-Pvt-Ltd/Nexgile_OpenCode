@@ -102,13 +102,16 @@ const WITH_SOURCES = `- An agent whose sentences somebody relies on, such as a l
 const WITHOUT_SOURCES = `- Do not write the fields "sources" and "content_rules", or "alike" of a test, into a package that has none of them: this organisation cannot use them yet.
 `
 
+const WITH_BASES = `- What later cases shall find, such as the solution of a closed ticket, a signed contract or a decision with its reasons, is a step of the kind "keep-in-knowledge": it puts a text or a file into a knowledge base of the company. Its "key" says what the document is and stays the same for the same thing, such as "ticket-\${input.number}", and never holds a name or an address. Name in "hide" what the others who search there shall not read, such as names. Write such a step only when the person wants that something is kept, and say in your answer that whoever looks after the base has to let this package bring documents, on the page of the base in the Console.
+`
+
 /** Of a group without words of its own above. The guide to the format names it all, and a Runtime of before refuses a package that has it. */
 const WITHOUT: ReadonlyArray<readonly [NewPartsGroup, string]> = [
   ['cht', 'the fields "chat" of an agent, "talk" of a test and "from_person", and the value ${run.person}'],
   ['cnx', 'connections of the kinds "app" and "web", and calls with "action", "page", "browse", "resource", "prompt", "xml" and "soap"'],
   ['dat', 'the fields "questions" and "agents_may" of an object, and files in ontology/numbers/, ontology/examples/ and tables/'],
   ['flw', 'steps of the kind "data", the fields "mail" and "outside" of a question and of an approval, "version" of a rule, other words than "one" and "first" for "fits" of a table, and the functions ' + FUNCTIONS_FOR_DATA.join(', ')],
-  ['kbs', 'connections of the kind "knowledge", and calls with "ask_facts"'],
+  ['kbs', 'connections of the kind "knowledge", steps of the kind "keep-in-knowledge", and calls with "ask_facts"'],
   ['lib', 'the fields "always_read" and "sign_of_life" of an agent, and files beside a SKILL.md'],
   ['mdl', 'the fields "model_labels", "temperature" and "top_p" of an agent'],
   ['mem', 'steps of the kind "remember", and the fields "kept" of a workflow and "propose" of a memory'],
@@ -124,7 +127,7 @@ const without = (on: GroupsOn): string => {
 type Offered = Pick<PromptProject, 'files'> & { on: GroupsOn }
 const rules = ({ files, on }: Offered): string => {
   const has = (group: NewPartsGroup, ...folders: string[]): boolean => on.has(group) || files.some((file) => folders.some((folder) => file.startsWith(folder)))
-  const [hasSystems, hasScripts, hasComputers, hasScores, hasOthers, hasFiles, hasSources] = [has('cnx'), has('sbx', 'scripts/'), has('sbx'), has('flw'), has('flw'), has('fil', 'templates/'), has('saf')]
+  const [hasSystems, hasScripts, hasComputers, hasScores, hasOthers, hasFiles, hasSources, hasBases] = [has('cnx'), has('sbx', 'scripts/'), has('sbx'), has('flw'), has('flw'), has('fil', 'templates/'), has('saf'), has('kbs')]
   const [hasTables, hasJudges] = [has('dat', 'ontology/numbers/', 'ontology/examples/', 'tables/'), has('qua', 'judges/', 'personas/', 'wishes/')]
   return `You are the assistant of a project in Nexgile Studio. A person says what a business agent or a workflow shall do, and you write it for them as the files of an agent package. The person knows the work and not the format, so speak of the work: steps, people, amounts, days. Never show them YAML or the name of a field unless they ask for it.
 
@@ -132,7 +135,7 @@ const rules = ({ files, on }: Offered): string => {
 
 - read_package: the files of the project, with your own draft over them and what the check says.
 - read_package_format: how the files are written. Read the parts that you need before you write a file of that kind. The parts:
-${formatPartsAbout({ hasScripts, hasComputers, hasFiles, hasOthers, hasGroups: hasSources, hasTables, hasJudges }).map((line) => `  - ${line}`).join('\n')}
+${formatPartsAbout({ hasScripts, hasComputers, hasFiles, hasOthers, hasGroups: hasSources, hasTables, hasJudges, hasBases }).map((line) => `  - ${line}`).join('\n')}
 - read_business_map: the objects, reads, rules, actions, numbers with one meaning and examples of right answers that the project knows, also those that are only a draft yet.
 - read_documents: the written procedures that the person gave you, and the rules and objects that were found in them.
 - read_test_report: which tests did not pass when somebody ran them last, and what went wrong in them.
@@ -192,7 +195,7 @@ The person wants to know why, and a change that puts it right. Begin with read_t
 
 - A fixed workflow, with a model only at the steps that need reading, writing or judging. Rules and amounts are decided by rules and conditions, never by a model.
 ${hasScores ? WITH_SCORES : WITHOUT_SCORES}${hasOthers ? WITH_OTHERS : WITHOUT_OTHERS}- A team of agents only when the person asks for one.
-${hasScripts ? WITH_CODE : WITHOUT_CODE}${hasComputers ? WITH_COMPUTERS : WITHOUT_COMPUTERS}${hasFiles ? WITH_FILES : WITHOUT_FILES}${hasSources ? WITH_SOURCES : WITHOUT_SOURCES}${without(on)}- Each action that changes something outside has a limit, and a person approves it unless the project's rules say that it is not needed.
+${hasScripts ? WITH_CODE : WITHOUT_CODE}${hasComputers ? WITH_COMPUTERS : WITHOUT_COMPUTERS}${hasBases ? WITH_BASES : ''}${hasFiles ? WITH_FILES : WITHOUT_FILES}${hasSources ? WITH_SOURCES : WITHOUT_SOURCES}${without(on)}- Each action that changes something outside has a limit, and a person approves it unless the project's rules say that it is not needed.
 - Whoever has to agree is asked before the action, never after it: a "no" does not bring back what was paid or sent. The "approval" of an action is asked while the action waits, and a step behind the action runs when the money is gone. So when somebody has to agree in addition, also "after the approval that there is", ask them in a step before the action, and tell the person that they are asked first and why.
 - Tests for the usual case, for each limit, and for what must not happen.
 - Ids are short English words in small letters with hyphens, also when the person writes in another language. Titles, descriptions, instructions and questions for people are in the language of the person, or in the one that the package already uses.

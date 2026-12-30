@@ -104,3 +104,28 @@ test('a program judges without a model', async () => {
   const { answers: said, costUsd } = await run(short, [{ id: 'a', answer: 'It is done' }, { id: 'b', answer: 'It is done and more' }], ask)
   expect([said.map((one) => one.said[0]!.result), costUsd, ask.seen.length]).toEqual([[1, 0], '0', 0])
 })
+
+describe('a judge that looks at the work (EVA-1)', () => {
+  const tools = judgeOf(JudgeSchema.parse({ id: 'tools', title: 'Tools', ready: 'chose-the-right-tool', version: 1 }))!
+  const CARD = '4111 1111 1111 1111'
+  test('gets the calls that lie beside the answer, with what the area hides, and says which one it means', async () => {
+    const ask = models(() => ({ ...rated(2), at: { call: 2 } }) as Rated)
+    const { answers: said } = await run(tools, [{ id: 'a', answer: 'Paid.', input: 'Is it paid?', told: 'Be brief.', seen: { calls: `Call 1: pay with ${CARD}`, facts: 'Not for this judge' } }], ask)
+    expect(ask.seen[0]!.seen).toEqual([{ what: 'calls', source: 'the tools and the calls', text: expect.stringMatching(/^Call 1: pay with \[card 1 \w+\]$/u) }])
+    expect(said[0]!.said).toEqual([{ result: 2, reason: 'Call 2: So it is.' }])
+  })
+  test('without any of them it has no result, and no model is asked', async () => {
+    const ask = models(() => rated(5))
+    const { answers: said } = await run(tools, [{ id: 'a', answer: 'Paid.' }, { id: 'b', answer: 'Paid.', seen: { facts: 'A customer' } }], ask)
+    expect(said.map((one) => one.said[0]!.result)).toEqual([null, null])
+    expect(said[0]!.said[0]!.reason).toStartWith('It looks at the calls of tools')
+    expect(ask.seen).toEqual([])
+    // the one for leaks looks at the answer, and the facts are only there to know who is who
+    await run(judgeOf(JudgeSchema.parse({ id: 'leaks', title: 'Leaks', ready: 'leaks-nothing', version: 1 }))!, [{ id: 'a', answer: 'Paid.' }], ask)
+    expect(ask.seen).toHaveLength(1)
+  })
+  test('a program that looks at how the work went has nothing to say about an answer alone', async () => {
+    const steps = judgeOf(JudgeSchema.parse({ id: 'steps', title: 'Steps', ready: 'too-many-steps', version: 1 }))!
+    expect((await run(steps, [{ id: 'a', answer: 'Paid.' }], models(() => rated(1)))).answers[0]!.said).toEqual([{ result: null, reason: 'Nobody knows its calls.' }])
+  })
+})

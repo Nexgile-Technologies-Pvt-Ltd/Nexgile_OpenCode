@@ -9,7 +9,8 @@
  */
 import type { Node as ProseMirrorNode } from '@tiptap/pm/model'
 import type { Transaction } from '@tiptap/pm/state'
-import { Mapping, StepMap } from '@tiptap/pm/transform'
+import { Mapping, StepMap, type Mappable } from '@tiptap/pm/transform'
+import { Decoration, type DecorationSet } from '@tiptap/pm/view'
 import { ySyncPluginKey } from '@tiptap/y-tiptap'
 
 /** The transaction's mapping, or, for one of the collaboration binding, that of what differs; an empty one when nothing does. */
@@ -19,6 +20,29 @@ export function editMapping(tr: Transaction): Mapping {
   const ranges: number[] = []
   differences(tr.before, tr.doc, 0, ranges)
   return new Mapping(ranges.length > 0 ? [new StepMap(ranges)] : [])
+}
+
+/** Where the end of some words is after an edit, with what was written there; null when the words went. What went after them, as a new line that was only suggested, takes nothing of theirs with it. */
+export function endAfter(mapping: Mappable, pos: number): number | null {
+  const withNext = mapping.mapResult(pos, 1)
+  if (!withNext.deleted) return withNext.pos
+  const withWords = mapping.mapResult(pos, -1)
+  return withWords.deleted ? null : withWords.pos
+}
+
+/** A mark behind words: an element with a `side` above 0 that `followWords` keeps at them. */
+export const markBehind = (pos: number, draw: () => HTMLElement, spec: { side: number; key: string; [name: string]: unknown }): Decoration => Decoration.widget(pos, draw, { ...spec, draw })
+
+/** Marks of `markBehind` after an edit. Mapped by ProseMirror alone, one would go with the text behind it, and come back only when the text is read again. */
+export function followWords(marks: DecorationSet, mapping: Mapping, doc: ProseMirrorNode): DecorationSet {
+  const lost = new Set<unknown>()
+  const mapped = marks.map(mapping, doc, { onRemove: (spec) => lost.add(spec) })
+  if (lost.size === 0) return mapped
+  const kept = marks.find(undefined, undefined, (spec) => lost.has(spec)).flatMap(({ from, spec }) => {
+    const pos = endAfter(mapping, from)
+    return pos === null ? [] : [Decoration.widget(pos, spec.draw, spec)]
+  })
+  return mapped.add(doc, kept)
 }
 
 /**
@@ -64,6 +88,10 @@ function differences(before: ProseMirrorNode, after: ProseMirrorNode, start: num
 /** The nodes `were` at `pos` that `are` now: as many of the same kinds are the same ones with other content, else all of them are others. */
 function between(were: readonly ProseMirrorNode[], are: readonly ProseMirrorNode[], pos: number, ranges: number[]): void {
   if (were.length === 0 && are.length === 0) return
+  if (were.length !== are.length && isBeginning(were[0], are[0])) {
+    differences(were[0]!, are[0]!, pos + 1, ranges)
+    return between(were.slice(1), are.slice(1), pos + were[0]!.nodeSize, ranges)
+  }
   if (were.length !== are.length || were.some((node, i) => node.type !== are[i]!.type || node.isLeaf)) {
     ranges.push(pos, sizeOf(were), sizeOf(are))
     return
@@ -72,6 +100,13 @@ function between(were: readonly ProseMirrorNode[], are: readonly ProseMirrorNode
     differences(node, are[i]!, pos + 1, ranges)
     pos += node.nodeSize
   }
+}
+
+/** One that was split in two, as a suggested criterion is when it is accepted, or two that became one: the first one begins with the same words. */
+function isBeginning(was: ProseMirrorNode | undefined, is: ProseMirrorNode | undefined): boolean {
+  if (!was || !is || was.type !== is.type || was.isLeaf) return false
+  const [short, long] = [was.textContent, is.textContent].sort((a, b) => a.length - b.length) as [string, string]
+  return short !== '' && long.startsWith(short)
 }
 
 function wordsBetween(before: ProseMirrorNode, after: ProseMirrorNode, start: number, ranges: number[]): void {

@@ -5,6 +5,7 @@
 import { isIP } from 'node:net'
 import { APPS } from '@nexgile/agent-connectors/all'
 import { openApp } from '@nexgile/agent-runtime/connectors/app'
+import { addressOf, type CompanyIndexSettings } from '@nexgile/agent-runtime/connectors/company-index'
 import { signInAddresses } from '@nexgile/agent-runtime/connectors/mcp'
 import { type SearchName, USUAL_PLACE, USUALLY_HIDDEN } from '@nexgile/agent-runtime/connectors/web'
 import type { JsonObject } from '@nexgile/agent-runtime/contracts'
@@ -56,8 +57,16 @@ const wayIn = ({ sign_in: signIn }: JsonObject): [way: string, given: JsonObject
 const peopleOf = (settings: JsonObject): string[] => (wayIn(settings)?.[1]?.acts_for as string[] | undefined) ?? []
 /** The ways whose secret can reach everybody over there, whoever stands on the list. An account of a person or of the area reaches only what somebody has opened to it. */
 const REACHES_ALL: readonly string[] = ['service_account', 'program', 'certificate']
-/** Its key reaches everybody over there, so one administrator alone names nobody else. */
-function appAllowsMore(from: JsonObject, to: JsonObject): Problem[] {
+/** One administrator alone neither names more people behind a key that reaches all of them, nor takes a person out of what waits for a yes. */
+const appAllowsMore = (from: JsonObject, to: JsonObject): Problem[] => [...worksForMore(from, to), ...asksFewer(from, to)]
+function asksFewer(from: JsonObject, to: JsonObject): Problem[] {
+  const before = new Set((from.asks_nobody as string[] | undefined) ?? [])
+  const added = ((to.asks_nobody as string[] | undefined) ?? []).filter((one) => !before.has(one))
+  if (added.length === 0) return []
+  return [{ path: ['settings', 'asks_nobody'], message: `has more in it: nobody would be asked before ${added.slice(0, 3).map((one) => `"${one}"`).join(', ')}${added.length > 3 ? ` and ${added.length - 3} more` : ''} any longer` }]
+}
+/** Its key reaches everybody over there. */
+function worksForMore(from: JsonObject, to: JsonObject): Problem[] {
   const [way] = wayIn(to) ?? []
   // another way leads elsewhere, and that is said already
   if (way === undefined || !REACHES_ALL.includes(way) || wayIn(from)?.[0] !== way) return []
@@ -116,6 +125,8 @@ function agentAllowsMore(from: JsonObject, to: JsonObject): Problem[] {
     ...Object.entries(after.skills).flatMap(([id, way]) => (way === 'reads' && Object.hasOwn(before.skills, id) && before.skills[id] === 'changes' ? [{ path: ['settings', 'skills', id], message: 'would only read, and it counts as a change now' }] : [])),
   ]
 }
+/** Of an index over HTTP. A store at Google is named by its project and its region, and answers at an address of Google. */
+const placeOfIndex = (settings: JsonObject): string => addressOf(settings as unknown as CompanyIndexSettings)
 /** Which parts somebody sees is what the field of the rights says, or that there is none. Another index or another base brings other parts to other people. */
 function indexAllowsMore(from: JsonObject, to: JsonObject): Problem[] {
   const [before, after] = [from, to].map((settings) => ({ ...settings, field: (settings.fields as JsonObject | undefined)?.rights ?? null })) as [IndexRules, IndexRules]
@@ -125,10 +136,12 @@ function indexAllowsMore(from: JsonObject, to: JsonObject): Problem[] {
   return [
     ...(before.base !== after.base ? [{ path: ['settings', 'base'], message: 'is another knowledge base: whoever searches there would see what stands in this index' }] : []),
     ...(before.use !== after.use ? [{ path: ['settings', 'use'], message: after.use === 'write' ? 'is "write": the Runtime would make an index there, and send the vectors of the documents to it' : 'is "read": agents would search in what the company has there, and not in the documents of the knowledge base' }] : []),
+    ...(after.texts !== undefined && before.texts === undefined && before.use === after.use ? [{ path: ['settings', 'texts'], message: 'lets the texts of the documents lie in the store, too. Only vectors are there now' }] : []),
     ...(isOpened ? [{ path: ['settings', 'open_to_all'], message: 'opens the index: everybody who may search in the knowledge base would see all of it' }] : []),
     ...(!isOpened && isOther('field') ? [{ path: ['settings', 'fields', 'rights'], message: says }] : []),
     ...(!isOpened && isOther('rights') ? [{ path: ['settings', 'rights'], message: says }] : []),
     ...(!isOpened && isOther('everybody') ? [{ path: ['settings', 'everybody'], message: says }] : []),
+    ...(before.ask_as_person !== after.ask_as_person && !isOpened && !isOther('field') ? [{ path: ['settings', 'ask_as_person'], message: says }] : []),
     ...(after.open_to_all !== undefined && !isOpened && before.index !== after.index ? [{ path: ['settings', 'index'], message: 'is another index, and everybody who may search in the knowledge base would see all of it' }] : []),
   ]
 }
@@ -137,9 +150,11 @@ interface IndexRules {
   use: string
   index?: string
   open_to_all?: unknown
+  texts?: unknown
   field: string | null
   rights?: string
   everybody?: string
+  ask_as_person?: true
 }
 
 /** A site more is one that nobody of the area has looked at. The account may read it, and sources could take what is in it. */
@@ -238,16 +253,17 @@ const KINDS = {
   // where the parts of a knowledge base are searched: a service with an address, or a database
   index: {
     switch: 'outside_index',
-    addresses: (settings) => (settings.host === undefined ? http.addresses(settings) : [{
+    addresses: (settings) => (settings.project !== undefined ? [{ path: ['settings', settings.url === undefined ? 'project' : 'url'], address: placeOfIndex(settings) }] : settings.host === undefined ? http.addresses(settings) : [{
       path: ['settings', 'host'], address: hostAddress(String(settings.host), settings), encryptedBy: ['settings', 'tls'],
       // without a port it is the name of a cluster
       ...(settings.store === 'mongodb-atlas' && settings.port === undefined && { servers: `_mongodb._tcp.${settings.host}` }),
     }]),
-    way: ({ store, host, port, database, user, ...settings }) => [
+    way: ({ store, project, region, host, port, database, user, ...settings }) => [
       [['settings', 'store'], store], ...http.way(settings).filter(([path]) => path[1] !== 'client_certificate'),
+      [['settings', 'project'], project ?? null], [['settings', 'region'], region ?? null],
       [['settings', 'host'], host ?? null], [['settings', 'port'], port ?? null], [['settings', 'database'], database ?? null], [['settings', 'user'], user ?? null],
     ],
-    machineAt: ({ sign_in: signIn, url, host }) => (signIn === 'machine' || (typeof signIn === 'object' && signIn !== null && 'machine' in signIn) ? (host === undefined ? new URL(url as string).hostname : String(host)) : null),
+    machineAt: ({ sign_in: signIn, host, ...settings }) => (signIn === 'machine' || (typeof signIn === 'object' && signIn !== null && 'machine' in signIn) ? (host === undefined ? new URL(placeOfIndex(settings)).hostname : String(host)) : null),
     allowsMore: indexAllowsMore,
   },
   mcp: service('mcp'),

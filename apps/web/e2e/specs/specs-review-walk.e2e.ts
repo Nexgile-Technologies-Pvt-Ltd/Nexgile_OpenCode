@@ -92,6 +92,16 @@ const outside = (page: Page) =>
     }),
   )
 
+/** The same, once no notice about another test of the same person lies over the card: such a notice names its organisation, and goes by itself. */
+async function outsideItself(page: Page): Promise<string[]> {
+  const notices = page.locator('[data-sonner-toast]').filter({ hasText: /E2E \d+ [0-9a-f]{8}/ })
+  for (;;) {
+    const parts = await outside(page)
+    if (parts.length === 0 || (await notices.count()) === 0) return parts
+    await expect(notices).toHaveCount(0, { timeout: 15_000 })
+  }
+}
+
 /** The buttons of the walk that are too small, cut off, or outside of the window. */
 const cut = (page: Page) =>
   page.locator('[data-walk] button, [data-walk-choice], [data-walk-start] button').evaluateAll((buttons) =>
@@ -147,7 +157,7 @@ test('seven questions, seven presses, no typing and no scrolling: the order, the
       // the answer is shown in the text, which is at its passage, and nothing is written
       await expect.poll(() => drawn(page), soon()).toContain(inText(answer.text).trim())
       await expect(editorContent(page).locator('.spec-answer-new').first()).toBeInViewport()
-      expect(await outside(page), `card ${i + 1}, without scrolling`).toEqual([])
+      expect(await outsideItself(page), `card ${i + 1}, without scrolling`).toEqual([])
       expect((await suggestions(team, made.documentId)).length, 'only what was pressed').toBe(i)
       await expect(takeButton(page)).toHaveText(`Take ${recommended} and go on`)
 

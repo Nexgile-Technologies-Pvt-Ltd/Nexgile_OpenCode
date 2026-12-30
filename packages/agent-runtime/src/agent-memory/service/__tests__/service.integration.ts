@@ -639,17 +639,17 @@ describe('the way back', () => {
     await one.leave()
     await rounds(12, MINUTE)
     expect([(await one.state()).row, await troubles()]).toEqual([expect.objectContaining({ state: 'leaving', awayWhy: 'It does not take the key (401).' }) as never, ['memory.service_away']])
-    expect(await one.serviceDesk.giveUp('finance', 'The contract has ended.', OLGA)).toEqual({ left: 2 })
+    expect(await one.serviceDesk.giveUp('finance', 'mem0', 'The contract has ended.', OLGA)).toEqual({ left: 2, conversations: 0 })
     expect([(await one.state()).row, await troubles(), (await recall()).all]).toEqual([expect.objectContaining({ state: 'over', givenUp: 2 }) as never, [], 2])
     expect(await events('memory.service_given_up')).toEqual({ service: 'mem0', left: 2, reason: 'The contract has ended.' })
-    expect(await one.serviceDesk.giveUp('finance', 'Once more.', OLGA)).toBeNull()
+    expect(await one.serviceDesk.giveUp('finance', 'mem0', 'Once more.', OLGA)).toBeNull()
   })
 })
 
 describe('the trial, before anybody connects a service', () => {
   const trial = (key = 'm0-first') => tryService(mem0({ address: one.made.service.url, key: async () => key, fetch }), one.clock, new AbortController().signal)
   test('one that does what it should passes, and nothing of the trial stays', async () => {
-    expect(await trial()).toEqual({ ok: true })
+    expect(await trial()).toEqual({ ok: true, foundAfterMs: expect.any(Number) })
     expect(one.made.memories.size).toBe(0)
   })
   test.each([

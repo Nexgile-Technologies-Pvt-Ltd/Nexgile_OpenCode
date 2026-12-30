@@ -180,6 +180,18 @@ test.describe('everything connected', () => {
       expect(await storedMarkdown(team, s.requirements)).not.toContain('spec-connected-place')
       // the map went on to the requirement that is written in
       await expect(box(page, `criterion:${s.requirements}/1.3`)).toHaveAttribute('aria-current', 'true')
+      await settled(page)
+      // and left the keyboard in the text, also for who thinks for a moment and writes on
+      await holds(() => editorContent(page).evaluate((text) => text === document.activeElement), true, 1_000, 'the keyboard in the text')
+      await page.keyboard.type(' or less')
+      await untilStored(team, s.requirements, (text) => text.includes('ask the carrier. within 2 days or less'), 'the words written after a pause')
+      // who goes there by the number of a requirement is in the sheet as before
+      await number(page, '1.2').click()
+      await expect(box(page, `criterion:${s.requirements}/1.2`)).toHaveAttribute('aria-current', 'true')
+      await expect(page.locator('[data-sheet-title]')).toBeFocused()
+      await number(page, '1.3').click()
+      await expect(box(page, `criterion:${s.requirements}/1.3`)).toHaveAttribute('aria-current', 'true')
+      await expect(page.locator('[data-sheet-title]')).toBeFocused()
       expect(await editorContent(page).evaluate((element) => element.getBoundingClientRect().right)).toBeLessThanOrEqual(await sheet(page).evaluate((element) => element.getBoundingClientRect().left))
     })
 

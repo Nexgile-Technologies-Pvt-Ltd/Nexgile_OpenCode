@@ -135,28 +135,58 @@
   }
 }
 
-/* Share spare desktop height between the fields while keeping long forms in normal flow. */
-@container auth (width > 58rem) and (height > 42rem) {
-  .auth-page:has(form[data-first-run='personal'], form[data-first-run='create']) {
-    .auth-card { flex-grow: 1; }
-    .auth-panel { grid-template-rows: auto 1fr auto; }
-    [data-first-run] { justify-content: space-between; }
-    [data-first-run='personal'] .work-area { padding-block: clamp(.5rem, 4cqh - 1.25rem, 1.125rem); }
+/* Center the personal form as a group and keep its section spacing bounded. */
+@container auth (width > 58rem) and (height > 31rem) {
+  .auth-page:has(form[data-first-run='personal']) {
+    .auth-card { gap: clamp(.5rem, 6cqh - 1.75rem, 1.25rem); }
+    [data-first-run] { row-gap: clamp(.75rem, 6cqh - 1.5rem, 1.5rem); }
+    .work-area { padding-block: clamp(.375rem, 8cqh - 2.625rem, 1.125rem); }
     :is(#first-run-name, .first-run-press) { min-height: clamp(2.5rem, 6cqh, 3.25rem); }
+  }
+}
+
+@container auth (width > 58rem) {
+  [data-shell-frame]:has(form:is([data-first-run='create'], [data-first-run='personal'])) > :is(.shell-header, #main) {
+    --auth-width: clamp(26rem, 34cqw, 31rem);
+  }
+  .auth-page:has(form[data-first-run='create']) {
+    .auth-heading { gap: .375rem; }
+    .work-area {
+      align-items: center;
+      gap: .625rem;
+      border-color: var(--border);
+      border-radius: .75rem;
+      background: var(--surface-raised);
+      padding-inline: .75rem;
+    }
+    .work-area:is(:hover, :has(:checked)) { border-color: var(--accent-solid); }
+    .work-area:has(:checked) { background: var(--accent-tint); }
+    .work-area-icon { display: block; color: var(--accent-text); }
+    .work-area-radio { order: 1; margin: 0; margin-inline-start: auto; }
+    .work-area-copy { overflow-wrap: anywhere; }
+    .work-area-legend { font-size: .875rem; font-weight: 600; }
+    [data-first-run-other] { font-size: .875rem; }
   }
 }
 
 @container auth (width > 58rem) and (height <= 52rem) {
   .auth-page:has(form[data-first-run='create']) {
     .auth-side { padding-block: .5rem; }
-    .auth-card, [data-first-run] { gap: .5rem; }
+    .auth-card { gap: clamp(.5rem, 7cqh - 2.25rem, 1.125rem); }
+    [data-first-run] { row-gap: clamp(.5rem, 10cqh - 3.5rem, 1.25rem); }
     .work-area { padding-block: .375rem; }
     .auth-description { font-size: .875rem; }
   }
 }
 
 @container auth (width > 58rem) and (height <= 46rem) {
-  .auth-page [data-first-run='create'] {
+  .auth-page:has(form[data-first-run='create']) {
+    /* Put spare height into the choices and heading, keeping the form rows content-sized. */
+    .auth-card { gap: clamp(.5rem, 10cqh - 3.25rem, 1.25rem); }
+    .auth-heading { margin-block-end: clamp(0rem, 8cqh - 3rem, .625rem); }
+    .work-area { padding-block: clamp(.375rem, 8cqh - 2.625rem, 1rem); }
+  }
+  .auth-page form[data-first-run='create'] {
     display: grid;
     grid-template-columns: repeat(2, minmax(0, 1fr));
     > * { grid-column: 1 / -1; }
@@ -164,14 +194,18 @@
   }
 }
 
-@container auth (width > 58rem) and (height <= 44rem) {
+@container auth (width > 58rem) and (height <= 45rem) {
   .auth-page:has(form[data-first-run='create']) {
-    .auth-aside { padding: 1rem; }
+    .auth-aside { padding-block: 1rem; }
     .first-run-card, .first-run-notes { margin-top: .75rem; }
     .first-run-head, .first-run-row, .first-run-after { padding-block: .5rem; }
-    .auth-side { padding: .5rem 1rem; }
-    .auth-card, [data-first-run] { gap: .375rem; }
-    .work-area { padding-block: .25rem; }
     .work-areas { gap: .375rem; }
+  }
+}
+
+@container auth (width > 58rem) and (height <= 44rem) {
+  .auth-page:has(form[data-first-run='create']) {
+    .auth-aside, .auth-side { padding-inline: 1rem; }
+    [data-first-run] { column-gap: .5rem; }
   }
 }

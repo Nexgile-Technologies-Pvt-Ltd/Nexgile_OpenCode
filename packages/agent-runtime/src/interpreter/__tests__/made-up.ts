@@ -29,6 +29,17 @@ const MORE: Record<string, string> = {
   small:
     description: Decides and ranks.
 `,
+  'connections.yaml': `connections:
+  ledgerly:
+    kind: http
+    title: Ledgerly, the finance system
+    access: itself
+  solved:
+    kind: knowledge
+    title: What has helped before
+    access: itself
+    base: solutions
+`,
   'ontology/reads/find-invoices.yaml': `id: find-invoices
 title: Find invoices
 connection: ledgerly

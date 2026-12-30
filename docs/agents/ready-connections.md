@@ -9,7 +9,7 @@ It works in an area that has the [switch](new-parts.md) `connections`. In Studio
 ## The systems
 
 <!-- systems: written by `bun run catalogue` in packages/agent-connectors -->
-31 systems with 602 actions, of which 280 only read and 322 change something, and 84 starts.
+31 systems with 757 actions, of which 333 only read and 424 change something, and 91 starts.
 
 | System | Actions that only read | Actions that change something | Starts | Tried with |
 | --- | --- | --- | --- | --- |
@@ -24,16 +24,16 @@ It works in an area that has the [switch](new-parts.md) `connections`. In Studio
 | [Dropbox](file-systems.md) | 3 | 8 | 0 | A made-up service |
 | [Dynamics 365](customer-systems.md#dynamics-365) | 17 | 22 | 8 | A made-up service |
 | [Freshdesk](customer-systems.md#freshdesk) | 14 | 13 | 2 | A made-up service |
-| [GitHub](work-systems.md#github) | 13 | 9 | 5 | A made-up service |
+| [GitHub](work-systems.md#github) | 34 | 48 | 9 | A made-up service |
 | [Google Workspace](google-workspace.md) | 15 | 20 | 1 | A made-up service |
 | [HubSpot](customer-systems.md#hubspot) | 16 | 18 | 5 | A made-up service |
 | [Intercom](customer-systems.md#intercom) | 16 | 21 | 4 | A made-up service |
 | [Jira](work-systems.md#jira) | 8 | 9 | 4 | A made-up service |
 | [Jira Data Center](work-systems.md#jira) | 8 | 9 | 4 | A made-up service |
 | [Linear](work-systems.md#linear) | 8 | 11 | 4 | A made-up service |
-| [Microsoft 365](microsoft-365.md) | 24 | 30 | 1 | A made-up service |
+| [Microsoft 365](microsoft-365.md) | 32 | 63 | 3 | A made-up service |
 | [Notion](work-systems.md#notion) | 8 | 12 | 3 | A made-up service |
-| [Salesforce](customer-systems.md#salesforce) | 19 | 24 | 9 | A made-up service |
+| [Salesforce](customer-systems.md#salesforce) | 43 | 54 | 10 | A made-up service |
 | [SAP S/4HANA](finance-systems.md#sap-s4hana) | 13 | 11 | 2 | A made-up service |
 | [SAP SuccessFactors](people-systems.md#sap-successfactors) | 9 | 2 | 2 | A made-up service |
 | [Shopify](finance-systems.md#shopify) | 8 | 4 | 3 | A made-up service |
@@ -86,7 +86,8 @@ areas:
 | `sign_in` | `key`: with a key or a token, which is the `secret`. `channel`: [as the bot with which people of the area talk](message-systems.md#one-bot-for-the-channel-and-the-connection), without a secret of its own. `{ program: { client_id } }`: the area signs in as a program, and the `secret` is the one of the program. `{ certificate: { client_id } }`: [the same with a certificate](#a-certificate-in-place-of-a-secret), and the `secret` is its private key. `{ area: { client_id } }`: [an administrator agrees once for the area](#one-account-for-the-area) on a page of the system. `{ person: { client_id } }`: [each person uses their own account](person-access.md) and agrees once. For these two the `secret` is again the one of the program. `{ service_account: { acts_for: [...] } }`: [a service account that works for the people on a list](#a-service-account-for-the-people-on-a-list), and the `secret` is the file with its key |
 | `actions` | The only actions that this area allows, whatever a package wants. Persons are asked for the rights of these actions and no others. Without it, all are allowed |
 | `starts` | The only starts that this area allows. When `actions` is there and `starts` is not, none is allowed |
-| `only` | Which values a field may have, for the fields of an action that the description names under `bounds`, and for those of a start that it names under `only` |
+| `only` | Which values a field may have, for the fields of an action that the description names under `bounds`, and for those of a start that it names under `only`. The description says how a list is meant: these values, addresses of these domains, or files in these folders (`of: values`, `mail_domains` or `paths`) |
+| `asks_nobody` | The actions that go out without the yes of a person, although the catalogue [asks for one first](#a-person-says-yes-first). A package can still ask |
 | `fields` | What the system needs to know beside that, such as the name of the site |
 | `at_once`, `per_second` | How many calls it gets at the same time, and in a second. The description has a number that suits the system |
 | `made_up` | Only for tests: the address of a [made-up copy](made-up-apps.md). It needs `test` beside `settings` |
@@ -224,7 +225,7 @@ The forms and [the editor](code-editor.md) know what the systems of the project 
 
 | Part | What it shows |
 | --- | --- |
-| **Actions** | Each action: whether the area allows it, whether it changes something and can be undone, whether a person is asked before it, and which right it needs over there. The chosen one in full: its fields, its limits, what happens after a lost answer, an example with made-up data, and the page of the vendor. Below stand the [starts](#a-start). A right that is missing stands beside, with the link for whoever gives it |
+| **Actions** | Each action: whether the area allows it, whether it changes something and can be undone, whether a person is asked before it, and which right it needs over there. The chosen one in full: its fields, its limits, what happens after a lost answer, an example with made-up data, and the page of the vendor. Below stand the [starts](#a-start). A right that is missing stands beside, with the link for whoever gives it. With a connection for tests, the chosen action can be [tried here](#try-an-action-on-its-page) |
 | **Accounts** | Each connection: how it stands, whose account it is, who agreed and when. An administrator connects an account, connects it again and takes it back. Where each person has an account of their own, everybody does this for themselves. Of a service account, it lists the addresses for which it works. **Set up a connection** has the lines for the settings file to copy |
 | **Test** | What the last test found: whether the sign-in works, whose account it is, and whether it may do everything that the area allows. Administrators and operators test one or all |
 | **Used by** | The agents and workflows of every package in use, what they do there, which action only takes another one back, and what begins when something happens there |
@@ -235,6 +236,32 @@ Which actions a connection allows stands in the settings file, so the page shows
 "Tried with a made-up service" means that nobody has reported yet that the system works with a real account. The description says so in `tried_with`.
 
 ## Try it
+
+### Try an action on its page
+
+A builder, an operator or an administrator of the area can try each action before a package has it. The page of the system has the form **Try it** beside the list of its actions, with values from the documents of the system. **What came back** has a line for each try as long as the page is open: which values were different, and the first thing that the system gave, such as the number of a commit, or why it was refused.
+
+It needs two lines in the settings: the area is there for tests, and so is the connection. Where one of them is missing, the page says which.
+
+```yaml
+areas:
+  try-out:
+    forTests: true
+    connections:
+      code: { kind: app, settings: { app: github, sign_in: key }, secret: { env: GITHUB_TEST_KEY }, test: true }
+```
+
+- **An action is really done**, in the system behind this connection: once for each press, also when the answer gets lost and somebody presses again. Take an account for tests over there, or a [made-up copy](made-up-apps.md).
+- **All limits hold:** the actions and values that the settings allow, the branches of [GitHub](work-systems.md#where-agents-may-write), the pace, the [content checks](content-checks.md). An action that the settings do not allow can be tried too: it shows the words of the refusal that an agent would get.
+- **What [asks a person first](#a-person-says-yes-first) asks here too.** Whoever tries it sees what would come of a yes, and answers. In real work, a person whom the package names is asked.
+- **Where each person has an account of their own,** it is done with that of whoever tries it.
+- **A field for a file** takes a name, such as `plan.txt`. A small made-up file with this name is sent. The area needs the switch `files` for it.
+- Of a list, the first 20 entries are asked for.
+- It is a run like every [try of a draft](try-a-draft.md): it has a record, says who pressed, and is deleted after 30 days. When nobody looks at the page any more, one that still waits is ended after five minutes, and nothing more is sent.
+
+For a program: `connections.tries.start`, `connections.tries.look` and `connections.tries.answer` in the [routes of the Runtime](runtime-openapi.json). Only a signed-in person may call them, and no access key.
+
+### Try it without a Runtime
 
 [`try-read`](runtime.md) needs a file with the same words, no running Runtime, and changes nothing:
 
@@ -312,6 +339,21 @@ addresses: { api: "https://api.todoist.com/api/v1" }
 
 An address can hold a field that an administrator fills in: `https://${settings.site}.example.com`. `settings` then says what `site` is. By itself such a field takes only letters, digits and hyphens, so nobody can lead the calls to another host. An address that `stores` names is a place that keeps files for the system, `stores: [files]`: only the link that the system has given is called there, with `GET`, or with `PUT` or `POST` and `bytes` to put a file or a part of a large one there, and it never gets the sign-in. When such files lie at many hosts below one name, the address of the store begins with `*.`: `https://*.files.example.com`. No other address can do that. For a system on the servers of the company the field is the whole host: when every address begins with `https://${settings.host}` and a `/` or nothing follows, a `pattern` can allow a port and a path too, `tools.acme.test:8443/jira`.
 
+**The same system on a server of the company.** Some systems can be bought to run yourself, with the same actions. Then one description serves both, and `own_server` says what is different there:
+
+```yaml
+settings:
+  host: { title: { en: Your own server, de: Ihr eigener Server }, example: tools.example.com, pattern: "^([a-z0-9-]+\\.)+[a-z0-9-]+$", optional: true }
+own_server:
+  setting: host                                      # without an entry there, the system of the vendor is meant
+  docs: https://developer.example.com/own-server
+  addresses: { api: "https://${settings.host}/api" } # every address of the vendor, in its place, and more when the server needs them
+  key: { from: "https://${settings.host}/keys" }     # each way to sign in that `sign_in` has: `key`, `consent`, `certificate`
+  rights_page: "https://${settings.host}/apps"
+```
+
+`stores`, `headers` and `account` can stand there too. In every address a setting has to stand, so that no call of such a connection goes to the vendor by mistake, and an address whose setting is empty is not called at all. What one server has and another one not, a function finds out by asking (`src/run/github/server.ts` does), and refuses with the words of the server. A system whose own servers have other actions or another way to sign in has a description of its own for them, as Jira and Confluence do.
+
 ### Sign-in and rights
 
 `sign_in` has one or more of six ways:
@@ -357,6 +399,18 @@ finish-task:
 
 **Each field has a `title`**, because people choose the fields by it, in Studio and in the Console.
 
+**A system with many actions puts them under headings.** `parts` of the system names them in their order, and `part` of each action names one of them:
+
+```yaml
+parts:
+  files: { en: Files, de: Dateien }
+  tables: { en: "Excel: sheets and tables", de: "Excel: Blätter und Tabellen" }
+actions:
+  make-folder: { part: files, added: 2027-01-15, ... }
+```
+
+`added` is the day on which an action came into the catalogue. The pages mark it as new for 90 days.
+
 **Null empties a field.** An optional field that a package does not give, or gives as `null`, counts as not there, and the change leaves it alone. When a package can empty it, the field says `nullable: true`, and the action has a function that takes `null` for "empty this".
 
 **What a request can name.** `${input.x}` is a field of the input, `${settings.x}` one of the settings, and `{x}` in a path a field of the input, written so that it cannot climb out of its part. `${run.key}` is our key against repeats, `${run.uuid}` the same as a UUID, `${run.uuid4}` as a UUID of the kind that is drawn by chance, for a system that takes no other, `${run.attempt}` the number of the attempt, and `${run.version}` the version that the record must still have. `${made.x}` is a value that [a function has made](#when-http-cannot-say-it) from the input. A field whose value is only a reference to something missing is left out. Nothing that comes from an input or a model can stand in a header. `headers_else` says what a header says when there is no value for it: `{ If-Match: "*" }` for a system that would otherwise make a new record with a change.
@@ -371,7 +425,58 @@ finish-task:
 
 `unseen: true` stands beside `never` or `key` when no read of this system shows afterwards what was done, as for a message of a Telegram bot. Then the yes of the system is the whole proof. The `check` of a package is not asked, because whatever it reads proves nothing. When every answer is lost, a person says in the inbox what is there.
 
+#### A person says yes first
+
+What everybody can see, what goes to many people and what is gone for good waits for a person, also when a package asks nobody. The description says so, and why:
+
+```yaml
+asks_first: [{ because: public }]                                            # every time
+asks_first: [{ because: many, when: { field: to, more_than: 1 } }]           # only for more than one receiver
+asks_first: [{ because: public, when: { field: shown_to, is: [everybody] } }]
+```
+
+`because` is `public`, `many`, `deletes`, `rights` (it changes who may do what), `costs` or `starts` (it starts something over there that does more than the action itself, such as a workflow). `when` looks at one field of the input: `more_than` counts the entries of a list or takes a number, `is` names values, `given: true` means that the field says anything, and `given: false` that it says nothing, for a system that then takes a value of its own. With several entries, each one that holds is a reason. The check of the description refuses a condition that no input can meet.
+
+The [gateway](gateway.md#approvals) asks then, and the person reads the reason. Those decide whom the approval of the package names. Where it names nobody, those who answer for the action (`owner`) are asked, and the operators when no answer comes. Nobody is asked a second time when the package asks already. Only an administrator of the area lets such an action go out without a yes: with `asks_nobody` in the settings of the connection, action by action, or on the page of the connection under "Without asking a person first". A connection that is there already gets one more only when a second administrator agrees.
+
+An action that was there without `asks_first` gets it only with a [new version](#change-an-action-or-a-start), so that a release behaves as it was tested.
+
+#### What the person sees before the yes
+
+A template with its values, twenty receivers of whom two want no mail, a lead for which a customer is there already: the input of such an action does not say what comes of it. `shows` names a [function](#a-function-in-code) that does:
+
+```yaml
+send-email-from-template:
+  changes: true
+  shows: what-the-email-says      # reads only
+  code: send-the-email            # gets what it gave, as `agreed`
+```
+
+The function stands in `SHOW` of the system's file in `src/run`, gets the same as the one in `prepare`, and gives a `ShownBefore`:
+
+| Field | Says |
+| --- | --- |
+| `as` | In whose name everybody sees it: `{ name, handle }` |
+| `parts` | What goes out, one by one: `to`, `title`, the finished `text`, `files` of the case. `raw` is for the sender alone, such as the number of the receiver or the text with its layout |
+| `people`, `records` | To how many people it goes, how many records it changes |
+| `leftOut` | Who or what gets nothing of it, each with a reason: `wants_none`, `no_address`, `bounced` (mail to them comes back), `not_there`, `twice`, `not_allowed`, `closed`, `is_so_already` |
+| `facts` | What stands beside it: `belongs_to`, `written_down_at`, `from_template`, `with_files` (files that lie in the system), `takes` (what is there already), `makes`, `goes_to`, `stands_in`, `seen_by`, `at`, `costs`, `left` |
+
+- **It is asked when a person is**, before they are. A `BadInput` of it refuses the action, and nobody is asked about something that cannot be done. When the system does not answer, the action waits for it.
+- **The yes is for exactly this.** After the yes, the gateway asks the function again. When something is different, a person is asked again, and the page says what changed. So the same question gives the same answer: no time of now, and no number that is new each time. When it is the same, the function in `code` gets it as `agreed` and sends `agreed.parts` as they are. A repeated call after a lost answer gets what the yes was given for.
+- **Without a person** the function in `code` gets it all the same, made in that moment. So there is one place that says who is left out. When such an action is tried again after a lost answer, the function in `shows` gets what the action has written down as `known`: what it would show may be gone already.
+- It is a read: it counts against the limits of the system, and what it gives goes through the check of the content.
+
+The page of the approval, the card in a conversation, the cards in Teams and Slack and a try in Studio show it before the input, and the decision keeps it with a sum of all of it. An action that was there without `shows` can get it at any time, because it does the same with the same input.
+
 **The body** goes as JSON. `as: form` writes a form with `name[inner]=…`, `as: form_with_json` a form with JSON in its fields, `as: text` a text.
+
+`as: soap` writes the call of a SOAP 1.1 message, for the few things that a system has only there. The body names the one call, and a list in it is the same element several times. `soap` of the system says how its messages look: the namespace of the calls, and the header with the field in it that take the token of the sign-in in place of the header `Authorization`. The answer comes as an object, as every other one. A fault with 500 is a refusal when `refusals` knows its code. Any other one leaves open whether the change was made.
+
+```yaml
+soap: { docs: "https://…", space: "urn:partner.soap.sforce.com", session: [SessionHeader, sessionId] }
+request: { method: POST, path: /services/Soap/u/69.0, as: soap, body: { convertLead: { leadConverts: { leadId: "${input.lead}" } } } }
+```
 
 **A file** is a field with `format: file`. The system knows nothing of our numbers of files, so its bytes take its place:
 
@@ -428,7 +533,7 @@ async 'send-mail'({ input, ask, known, writeDown }) {
 | `ask(request, values, how)` | One request, written as in a description. `${input.x}` is a field of `values`, or of the input when there are none |
 | `file(id)` | A file that the input names: its name, type, size, checksum and bytes. `wholeOf` gives them at once, `inParts` in parts of one size |
 | `keep({ name, type, bytes })` | Keeps a file that has come. What it gives stands in the answer, in a field with `format: file` |
-| `writeDown(value)`, `known` | What the next try needs to do the work once, see below. The function that looks has it too: where a system keeps no mark of ours, write down what is the newest there before the change, and only something newer can be ours |
+| `writeDown(value, holds)`, `known` | What the next try needs to do the work once, see below. The function that looks has it too: where a system keeps no mark of ours, write down what is the newest there before the change, and only something newer can be ours |
 | `note(text)` | Something that the reader has to know about the answer |
 | `wait(ms)` | For a system that takes an order and does it later: some moments until the function asks how far it is, and never more than a few seconds in all. When it is still not done, throw `NotYet`: nobody knows then, and the next try goes on |
 | `me()` | The number of the account of the connection, as `account` reads it. The Runtime asks once in an hour, so a function that wants to leave out what the account did itself does not ask each time |
@@ -444,9 +549,9 @@ async 'send-mail'({ input, ask, known, writeDown }) {
 | `mayRepeat: true`: a second time leaves nothing more behind | It goes again by itself. After that, nobody knows. With `prepares: true` beside it, nothing has happened |
 | Any other one | A clear no is a no, when nothing was changed before it. Everything else is not known |
 
-An action with `repeat: key` is called again with the same key when nobody knows. A system that takes our key needs no more. For any other one, the function writes down the number of what it has made, before the request that nobody may do twice, and finds it in `known` the next time. It lies beside the attempt until the case is forgotten, and holds up to 4,000 characters: numbers, and nothing of the content. When it cannot be written, nothing more is sent.
+An action with `repeat: key` is called again with the same key when nobody knows. A system that takes our key needs no more. For any other one, the function writes down the number of what it has made, before the request that nobody may do twice, and finds it in `known` the next time. It lies beside the attempt until the case is forgotten, and holds up to 4,000 characters: numbers, and nothing of the content. Where nobody could say afterwards what stood there before the change, `writeDown(value, 'before')` keeps that too, up to 2,000,000 characters, and it is deleted with the values of the run. When it cannot be written, nothing more is sent.
 
-**Its examples** have one entry in `then` for each request after the first. Beside a request stand `prepares`, `repeats` and `takes` when the function says them, `made` in the example of a start when a place of its answer takes something from its function, and `headers` of the answer. `files` has the files that the input names and `kept` those that came, by their names. `written` is what it writes down, and then another example with `known` shows the second try. `version` is what the step has read, for an action that compares it itself. A list needs an example with nothing in it. When each entry costs a request, the function can give fewer than were asked for, with `more: true` beside them. The common list breaks the line at every request, so it finds a function that says "nothing happened" too early.
+**Its examples** have one entry in `then` for each request after the first. Beside a request stand `prepares`, `repeats` and `takes` when the function says them, `tidies: true` when it only ends something after the work, such as a session, so that the action is done whatever comes of it, `made` in the example of a start when a place of its answer takes something from its function, and `headers` of the answer. A body or an answer that is no text, such as a workbook, is written as `base64:UEsDB…`. `files` has the files that the input names and `kept` those that came, by their names. `written` is what it writes down, and then another example with `known` shows the second try. `agreed` is what a person has said yes to, for an action with `shows`: what that function asks comes before the example, and has tests of its own. `version` is what the step has read, for an action that compares it itself. A list needs an example with nothing in it. When each entry costs a request, the function can give fewer than were asked for, with `more: true` beside them. The common list breaks the line at every request, so it finds a function that says "nothing happened" too early.
 
 **A search that is behind.** A function in `look` that finds nothing says with an empty list "it was not done", and the step may be done once more. Some systems need minutes until their search knows a new record. Then the function compares `now()` with the time of the attempt (`isTooEarly` in `run/common.ts`), and says with `BadInput` that nobody can know yet. The Runtime asks again later, and nothing is done twice. The `check` of the package can show in the meantime that it has happened. That it shows nothing proves nothing then, because the read behind it may use the same search.
 
@@ -562,6 +667,8 @@ task-finished:
 
 **`${run.since}` and `${run.until}`** are the time that we ask for, to the second. When the system cannot take an end, leave `until` out: the Runtime then reads up to 10,000 entries at once in place of 1,000. When a function makes the question, `open_end: true` says that it names no end. `whole_minutes: true` stands where the system cuts its times to the minute, as Notion does: what happens in the minute in which a workflow is switched on is then told too, also when it was some seconds before. `behind: 1m` stands where the answers of the system may leave out for so long what its event has already told, as the search of Jira does: after an event, the Runtime asks again 4 and 16 seconds later, and once more when that time is over.
 
+**`remembers: true`** is for a system that does not say when something came, such as Excel with the rows of a table. The function then compares what is there with what it has seen the last time. It gives the entries, and in `remember` what the next look has to know, and finds that in `parts.remembered`. That is null in the first look, which tells nothing and only sees what is there. The Runtime keeps `remember` when every entry beside it has its run, and else the next look gets the old one: so the names of the entries have to be the same then. Keep marks and no contents, and at most 1 MB. When there are more entries than `limit`, give the first ones with `more: true` and leave the others out of `remember`: the Runtime asks again at once. The function decides which time an entry has, and it lies never before `${run.since}`.
+
 **`account`** says whose an event is. One program at the system often has one address for the events of everybody who agreed to it. So the Runtime looks which of its connections has this account. Leave it out only when the system has an address for each account.
 
 **`tells_only: true`**: the event says only that something is new. The Runtime then asks at once. **`secret: own`**: the system has a secret that is only for its events. **`time`** names the header with the time that is signed too, in seconds or thousandths since 1970 or written out, and an event that is older than five minutes is refused. When the time stands in the body that is signed, `time: { at: webhookTimestamp }` names its place there. **`part`** is for a header that holds more than the signature, as `t=1806402000,v1=5257a8…` of Stripe: `{ header: Stripe-Signature, part: v1, form: hex, of: "{part:t}.{body}", time: { part: t }, secret: own }`. When the header has several signatures under this name, because the secret is just being changed, one right one is enough. **`{address}`** in what is signed is the address that the event was sent to. **`list: true`**: the system sends several events at once, and each one counts by itself. `list: value` says that the list stands at this place of the body.
@@ -615,7 +722,7 @@ starts:
 
 **`about`** says what somebody has to know before they choose the start, in English and German, such as that only the account of an administrator gets the list (Zendesk). It stands in the Console and in Studio, and in the message when the system says no.
 
-**Its tests** are the common ones, from the example in `examples.yaml`: the list has an entry, an event brings the same one with the same name, and a wrong signature or token, an old time, another account and something else start nothing. For a function, `ask.before` has the requests that come first, `ask.then` its further ones, and `ask.nothing` the first answer while nothing is new. `renew` has the request for the events, or those of the function, where `${run.address}` and `${run.secret}` stand for what it was given. Where the event brings the secret, the tests try it without one, with another one, and with one good event beside a bad one.
+**Its tests** are the common ones, from the example in `examples.yaml`: the list has an entry, an event brings the same one with the same name, and a wrong signature or token, an old time, another account and something else start nothing. For a function, `ask.before` has the requests that come first, `ask.then` its further ones, and `ask.nothing` the first answer while nothing is new. With `remembers`, `remembered` and `remember` say what was kept before it and after it, and `ask.nothing` has to leave that as it is. `renew` has the request for the events, or those of the function, where `${run.address}` and `${run.secret}` stand for what it was given. Where the event brings the secret, the tests try it without one, with another one, and with one good event beside a bad one.
 
 ## Change an action or a start
 

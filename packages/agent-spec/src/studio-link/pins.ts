@@ -6,7 +6,7 @@
  * A step is named as a try names it (`TryStep.key`), without how often it was done again: `pay>check/2` is the second round of the step `check` in
  * the workflow that the step `pay` starts. Of a system, a read of the package is pinned, whatever is asked with it and whoever asks.
  *
- * What changes something has no pin: an action, and what a workflow remembers for its next run. In a try too, they go their whole way, with their
+ * What changes something has no pin: an action, what a workflow remembers for its next run, and what it brings into a knowledge base. In a try too, they go their whole way, with their
  * approvals and their limits.
  */
 import { z } from 'zod'
@@ -19,7 +19,7 @@ import { ID_PATTERN } from '../schema/text.ts'
 import type { Json } from '../schema/values.ts'
 import { ownWorkflowOf, type Step, walkSteps, type Workflow } from '../schema/workflows.ts'
 import { outputOfStep } from '../step-shapes/index.ts'
-import { takeFilesOut } from './files.ts'
+import { takeFilesOut } from '../file-places/index.ts'
 
 export const PIN_LIMITS = {
   /** Of one try. */
@@ -39,7 +39,7 @@ export type TryPins = z.infer<typeof TryPins>
 /** The steps that give something and change nothing. A new kind says here which it is. */
 const GIVES: Readonly<Record<StepKind, boolean>> = {
   agent: true, read: true, rule: true, ask: true, each: true, repeat: true, wait: true, data: true, script: true, code: true, classify: true, rank: true, improve: true, plan: true, computer: true, workflow: true,
-  action: false, remember: false, 'write-file': false, choose: false, parallel: false, end: false,
+  action: false, remember: false, 'keep-in-knowledge': false, 'write-file': false, choose: false, parallel: false, end: false,
 }
 export const mayBePinned = (step: Pick<Step, 'kind'> & { event?: string }): boolean => GIVES[step.kind] === true && (step.kind !== 'wait' || step.event !== undefined)
 

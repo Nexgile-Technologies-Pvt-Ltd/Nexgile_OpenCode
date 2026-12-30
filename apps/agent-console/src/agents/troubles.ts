@@ -116,7 +116,7 @@ export function pageOf({ code, about }: Pick<Trouble, 'code' | 'about'>): Repair
   const [group] = code.split('.')
   if ((code === 'record.wrong' || code === 'content.harm') && about.run) return { parts: ['runs', about.run], text: 'problems.to.run' }
   if (group === 'release') return about.release ? { parts: ['releases', about.release], text: 'problems.to.release' } : { parts: ['releases'], text: 'problems.to.releases' }
-  if (group === 'budget') return { parts: ['cost', 'budgets'], text: 'problems.to.cost' }
+  if (group === 'budget') return { parts: ['limits'], text: 'problems.to.cost', feature: 'budgets' }
   if (group === 'alert') return { parts: ['alerts'], text: 'problems.to.alerts', feature: 'alerts' }
   if (group === 'channel') return { parts: ['channels'], text: 'problems.to.channels' }
   // a new secret is one that somebody gave on a page, and there it has the name of its connection

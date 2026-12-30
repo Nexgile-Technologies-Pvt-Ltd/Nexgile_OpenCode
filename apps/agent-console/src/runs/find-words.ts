@@ -6,17 +6,10 @@ import { visible } from '../ui/outside.ts'
 import { dayIn } from '../ui/time.ts'
 import { ANY_MODEL, type Field, FIELDS, type Filter, isSame, NO_CENTRE } from './filter.ts'
 import { amountIn, lengthIn, tagOf } from './lengths.ts'
+import { isDay, spanIn } from './times.ts'
 import { problemKey } from './words.ts'
 
 export type Choices = Answer<'runs.choices'>
-
-const isDay = (text: string): boolean => text.length === 10
-
-/** `25–31 Dec 2026`, or `24 Dec 2026, 09:00 – 10:00` for a part of a day, in the time zone of the area. */
-export function spanIn(language: Texts['language'], timeZone: string, from: string, to: string): string {
-  if (isDay(from) && isDay(to)) return new Intl.DateTimeFormat(tagOf(language), { dateStyle: 'medium', timeZone: 'UTC' }).formatRange(Date.parse(from), Date.parse(to))
-  return new Intl.DateTimeFormat(tagOf(language), { day: 'numeric', month: 'short', year: 'numeric', hour: '2-digit', minute: '2-digit', timeZone }).formatRange(Date.parse(from), Date.parse(to))
-}
 
 /** What stands under one end of a chart: `25 Dec 2026`, or `24 Dec, 09:00`. */
 export const edgeIn = (language: Texts['language'], timeZone: string, at: string): string =>
@@ -64,6 +57,7 @@ export function fieldWords(texts: Texts, field: Exclude<Field, 'last' | 'from' |
     case 'dearerThanUsd': return t('runs.find.dearer', { amount: amountIn(language, value) })
     case 'error': return errorWords(texts, value)
     case 'proof': return t(`runs.find.proof.${value}` as TextKey)
+    case 'has': return t(`runs.find.has.${value}` as TextKey)
     case 'costCentre': return centreWords(texts, choices?.costCentres?.find(({ id }) => id === value) ?? { id: value, title: null })
     case 'endedWithinHours': return t(value === '24' ? 'runs.list.ended.day' : 'runs.list.ended.week')
     case 'search': case 'tag': return visible(value)

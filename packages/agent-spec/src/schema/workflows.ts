@@ -13,6 +13,8 @@
  *   nobody gave). Without it, the run stops as failed. PKG-4 asks for it at every action.
  */
 import { z } from 'zod'
+import { CONTENT_SHAPES, type ContentShape } from '../content-rules/words.ts'
+import { FIELD_LIMITS } from '../documents/fields.ts'
 import { LANGUAGE_NAMES } from '../expr/languages.ts'
 import { type AskMail, mailForOutside, type Outside, OutsideSchema, QuestionMailSchema } from './asks.ts'
 import { checkData } from './data-check.ts'
@@ -23,7 +25,7 @@ import { FormSchema, type FormField } from './forms.ts'
 import { PACKAGE_LIMITS } from './limits.ts'
 import { CallersSchema, type OfOther, type OfOwn, otherFields, otherProblem } from './others.ts'
 import { STEP_KINDS, type StepKind } from './step-kinds.ts'
-import { DescriptionSchema, FieldNameSchema, IdSchema, noneTwice, OpenToSchema, RoleSchema, TitleSchema, text } from './text.ts'
+import { DescriptionSchema, DocumentFieldNameSchema, FieldNameSchema, IdSchema, noneTwice, OpenToSchema, RoleSchema, TitleSchema, text } from './text.ts'
 import { type AnswerSources, AnswerSourcesSchema } from './answer-sources.ts'
 import { AnswerTimeSchema, DecimalSchema, DurationSchema, ExpressionSchema, JsonSchema, MoneySchema, Sha256Schema, TemplateSchema, TimeZoneSchema, durationMs, type Json, type Money } from './values.ts'
 import { SiteSchema } from './web.ts'
@@ -309,6 +311,40 @@ export interface RememberStep extends Failing {
   /** `true`: deletes the value. Of a list: takes this out. */
   forget?: Json
 }
+/** The ways in which a step `keep-in-knowledge` works with a knowledge base. */
+export const KEEPING_WAYS = ['file', 'text', 'look', 'take_out'] as const
+export type KeepingWay = (typeof KEEPING_WAYS)[number]
+/** Puts a document into a knowledge base, takes one out, or looks whether it is there (docs/agents/knowledge-bases.md). It has exactly one of the ways. */
+export interface KeepStep extends Failing {
+  kind: 'keep-in-knowledge'
+  /** A connection of the kind `knowledge`, which names the base. */
+  connection: string
+  /** Once for each entry of a list, in one change of the base. The other fields then know `${item}` and `${index}`. */
+  items?: string
+  /** What the document is, under a name that stays: the next one with the same key replaces it. */
+  key: string
+  /** What people call it. The name of the file or the key when nothing is written. */
+  name?: string
+  /** A file of the case. */
+  file?: string
+  /** Markdown. */
+  text?: string
+  look?: true
+  take_out?: true
+  /** What is known about it beside its text, for a search that takes only some documents. */
+  fields?: Record<string, Json>
+  /** Who may find it. Whoever may search in the base when nothing is written. */
+  readers?: string[]
+  /** What is hidden before it is kept, such as the names of people. */
+  hide?: ContentShape[]
+  /** `wait`: until the document can be found, with the time in which the owner of the base looks at it. This holds when nothing is written. */
+  then?: 'wait' | 'go_on'
+  /** The longest time that it waits. */
+  deadline?: string
+}
+/** Whether the step changes the base, or only looks. */
+export const changesBase = (step: Pick<KeepStep, 'look'>): boolean => step.look === undefined
+export const waitsForBase = (step: Pick<KeepStep, 'look' | 'then'>): boolean => changesBase(step) && step.then !== 'go_on'
 interface WorkflowStepBase extends Failing { kind: 'workflow'; workflow: string; with?: StepInput }
 /** A workflow of this package. */
 export interface OwnWorkflowStep extends WorkflowStepBase, OfOwn {}
@@ -319,7 +355,7 @@ export interface EndStep extends StepBase { kind: 'end'; result: string; state?:
 
 export type Step =
   | AgentStep | ReadStep | RuleStep | ActionStep | AskStep | ChooseStep | ParallelStep | EachStep | RepeatStep | WaitStep | DataStep | ScriptStep | WriteFileStep | CodeStep
-  | ClassifyStep | RankStep | ImproveStep | PlanStep | ComputerStep | RememberStep | WorkflowStep | EndStep
+  | ClassifyStep | RankStep | ImproveStep | PlanStep | ComputerStep | RememberStep | KeepStep | WorkflowStep | EndStep
 
 const withSchema = z.record(FieldNameSchema, JsonSchema).describe('The input: for each field a fixed value or a reference, { invoiceId: "${input.invoiceId}" }.').optional()
 const outputMap = z.record(FieldNameSchema, JsonSchema)
@@ -788,6 +824,33 @@ const STEP_SCHEMAS = [
       const given = REMEMBER_WAYS.filter((way) => value[way] !== undefined)
       if (given.length !== 1) ctx.addIssue({ code: 'custom', message: `A "remember" has exactly one of ${REMEMBER_WAYS.slice(0, -1).map((way) => `"${way}"`).join(', ')} and "forget". ${given.length === 0 ? 'None is there.' : `Here are ${given.map((way) => `"${way}"`).join(' and ')}.`}` })
       if (value.only_if !== undefined && value.set === undefined) ctx.addIssue({ code: 'custom', message: '"only_if" belongs to "set".', path: ['only_if'] })
+    }),
+  z
+    .strictObject({
+      ...head('keep-in-knowledge'),
+      connection: IdSchema.describe('The knowledge base: a connection of the kind "knowledge" in connections.yaml.'),
+      items: ExpressionSchema.describe(`A list, when there is more than one document: "\${steps.minutes.output.topics}". The other fields then use "\${item}" and "\${index}". At most ${PACKAGE_LIMITS.keptDocuments} entries.`).optional(),
+      key: TemplateSchema.describe('What the document is, under a name that stays: "ticket-${input.number}". The next one with the same key replaces it.'),
+      name: TemplateSchema.describe('What people call the document: "Solution of ticket ${input.number}". Without it, the name of the file or the key.').optional(),
+      file: ExpressionSchema.describe('A file of the case: "${steps.contract.output.file}".').optional(),
+      text: TemplateSchema.describe('What stands in the document, in Markdown: "${steps.solution.output.text}".').optional(),
+      look: z.literal(true, { error: 'Write "look: true", or leave it out.' }).describe('true: only looks whether the document is there.').optional(),
+      take_out: z.literal(true, { error: 'Write "take_out: true", or leave it out.' }).describe('true: takes the document out of the base.').optional(),
+      fields: atMost(z.record(DocumentFieldNameSchema, JsonSchema.refine((value) => !Array.isArray(value) || value.length <= FIELD_LIMITS.values, `A field of a document has at most ${FIELD_LIMITS.values} values.`)), 1, FIELD_LIMITS.fields, 'fields').describe('What is known about the document beside its text, for a search that takes only some documents: { country: "${input.country}" }.').optional(),
+      readers: z.array(RoleSchema).min(1).max(PACKAGE_LIMITS.openTo).superRefine(noneTwice).describe('Who may find it: ["role:legal"]. Without it, everybody who may search in the base.').optional(),
+      hide: z.array(z.enum(CONTENT_SHAPES)).min(1).superRefine(noneTwice).describe('What is hidden before the document is kept: [name, email]. Of a file, its text is then kept, and not the file.').optional(),
+      then: z.enum(['wait', 'go_on']).describe('"wait": the run waits until the document can be found, also when the owner of the base has to say yes first. "go_on": it goes on at once. "wait" when nothing is written.').optional(),
+      deadline: DurationSchema.describe('How long it waits at most. After it the step fails, and the document still comes into the base. Without it, the time of the run counts.').optional(),
+      on_failure,
+    })
+    .superRefine((value, ctx) => {
+      const given = KEEPING_WAYS.filter((way) => value[way] !== undefined)
+      if (given.length !== 1) ctx.addIssue({ code: 'custom', message: `A "keep-in-knowledge" has exactly one of "file", "text", "look" and "take_out". ${given.length === 0 ? 'None is there.' : `Here are ${given.map((way) => `"${way}"`).join(' and ')}.`}` })
+      if (given.length === 1 && value.file === undefined && value.text === undefined) {
+        for (const field of ['name', 'fields', 'readers', 'hide'] as const) if (value[field] !== undefined) ctx.addIssue({ code: 'custom', message: `"${field}" belongs to a document that comes into the base: to "file" or "text".`, path: [field] })
+      }
+      for (const field of ['then', 'deadline'] as const) if (value.look !== undefined && value[field] !== undefined) ctx.addIssue({ code: 'custom', message: `Who only looks has the answer at once. Take "${field}" out.`, path: [field] })
+      if (value.then === 'go_on' && value.deadline !== undefined) ctx.addIssue({ code: 'custom', message: 'A step that goes on at once waits for nothing. Take "deadline" out, or write "then: wait".', path: ['deadline'] })
     }),
   z
     .strictObject({

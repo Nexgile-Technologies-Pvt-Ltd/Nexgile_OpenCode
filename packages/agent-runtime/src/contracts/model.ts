@@ -131,6 +131,36 @@ export interface ModelTry {
   failure: ModelFailure | null
 }
 
+/**
+ * How a call went, as this program has measured it and as the vendor has counted it (SEE-1). What nobody has said is null, which is not 0. There is no
+ * word of the call in it.
+ */
+export interface ModelMeasured {
+  /** When it began, by the clock of the machine. How long everything took is measured with another clock, which nobody can set. */
+  beganAt: Time
+  /** All of it, with the tries that failed and the pauses between them. */
+  ms: number
+  /** From the beginning until the last request was sent. Null: nothing was. The next ones count from there. */
+  sentMs: number | null
+  firstPieceMs: number | null
+  /** Null: it wrote no word, such as when it only calls a tool. */
+  firstWordMs: number | null
+  /** From the first word to the last one. Null as well when all of them came at once. */
+  writingMs: number | null
+  words: number
+  /** Tokens for thinking, which are a part of the output, and what they cost. */
+  thinking: number | null
+  thinkingUsd: Decimal | null
+  /** Tokens that came from the cache of the vendor. */
+  cached: number | null
+  /** What that cache has saved, in US dollars (SEE-3). Below 0: the call wrote into it, which costs more, and read less from it. Null: the vendor tells nothing of a cache, or nobody set a price. */
+  savedUsd: Decimal | null
+  /** Why the model stopped, in the word that its vendor has for it. */
+  stopped: string | null
+  /** Every request that was sent, in their order. The last one belongs to the times above. */
+  tries: ModelTry[]
+}
+
 /** Why a model of the list did not answer (MDL-2). The last ones: nobody asked it, because it may not or cannot step in. */
 export type PassedOverReason = 'away' | 'slow' | 'limit' | 'stopped' | 'not_allowed' | 'not_set_up' | 'model_gone' | 'bad_request' | 'too_long' | 'not_tested' | 'not_for_agent' | 'price_unknown'
 
@@ -150,6 +180,8 @@ export interface LeftCall {
   costUsd: Decimal | null
   /** What the rest of the call cost, without this. */
   restUsd: Decimal | null
+  /** Of its own request alone. */
+  measured?: ModelMeasured
 }
 
 /** What a model does not take, and so did not get. */
@@ -175,7 +207,14 @@ interface WithPictures {
   hadPictures?: true
 }
 
-export type ModelAnswer = OfList & OfLevel & WithPictures & AnswerOfOne
+interface Measured {
+  /** Missing: the area has the part `models` off, or the answer comes from a recording. */
+  measured?: ModelMeasured
+  /** The area says that what this model thinks is kept with the run. */
+  keepsThinking?: true
+}
+
+export type ModelAnswer = OfList & OfLevel & WithPictures & Measured & AnswerOfOne
 type AnswerOfOne =
   | {
       kind: 'answer'

@@ -6,7 +6,7 @@
  * - A part was changed, and then it went wrong: nobody knows. With `repeat: key` the ledger lets the same function run again, and it goes on from
  *   what it has written down.
  */
-import { type AppFile, type AppFunction, type AskedAnswer, type AskHow, BadInput, ChangedThere, type FunctionParts, NotAllowed, NotDone, NotYet, type PrepareParts } from '@nexgile/agent-connectors/run'
+import { type AppFile, type AppFunction, type AskedAnswer, type AskHow, BadInput, ChangedThere, type FunctionParts, KeptClosed, NotAllowed, NotDone, NotYet, type PrepareParts } from '@nexgile/agent-connectors/run'
 import type { ActionDescription, AppRequest } from '@nexgile/agent-connectors/schema'
 import { mediaTypeOf } from '@nexgile/agent-spec/schema'
 import { type CameAlong, type Json, type JsonObject, placeOfFile, type ToolCall } from '../../contracts/index.ts'
@@ -33,6 +33,8 @@ export interface FunctionCall extends Omit<PrepareParts, 'ask'> {
   kind: 'read' | 'write'
   /** Where the system has to send its events, for the function that tells it. */
   told?: FunctionParts['told']
+  /** What a person has said yes to before. */
+  agreed?: FunctionParts['agreed']
   /** `make-file of Todoist` */
   what: string
   named: AppFunction
@@ -43,8 +45,17 @@ export interface FunctionCall extends Omit<PrepareParts, 'ask'> {
   signal: AbortSignal
 }
 
+/** The file of the case behind a number in the input. */
+export function appFileOf(files: ToolCall['files'], id: Json | undefined, signal: AbortSignal, bad: (message: string) => CallFailure): AppFile {
+  const file = fileOf(files, String(id), bad)
+  const { name, mediaType: type, size, digest } = file
+  return { name, type, size, digest, read: () => readFile(file, signal) }
+}
+
 /** What it writes down are numbers of what it has made, and no more. */
 const MOST_WRITTEN = 4_000
+/** Or what stood there before the change, which nobody could say afterwards. */
+const MOST_BEFORE = 2_000_000
 
 /** A mistake in a function of the catalogue. */
 export class WrongFunction extends Error {}
@@ -73,18 +84,16 @@ export async function byFunction({ kind, what, named, action, limit, call: { fil
           if (changes && !(error instanceof CallFailure && (error.kind === 'refused' || error.kind === 'not_sent'))) isChanged = true
           throw error
         }
-        isChanged ||= changes && last.status < 400
+        isChanged ||= changes && (how.hasDone?.(last.value) ?? last.status < 400)
         return answerFor(last)
       },
-      file: (id): AppFile => {
-        const file = fileOf(files, String(id), notSent('bad_input'))
-        const { name, mediaType: type, size, digest } = file
-        return { name, type, size, digest, read: () => readFile(file, signal) }
-      },
+      file: (id) => appFileOf(files, id, signal, notSent('bad_input')),
       // "Invoice 11/2026" is a name over there and no way into a folder, and nothing of it may be lost
       keep: ({ name, type, bytes }) => placeOfFile(came.push({ name: name?.replaceAll(/[/\\]/g, '-') ?? null, mediaType: type ?? (name === null ? null : mediaTypeOf(name)), bytes }) - 1),
-      async writeDown(noted) {
-        if (kind === 'read' || JSON.stringify(noted).length > MOST_WRITTEN) throw new WrongFunction(`The function "${action.code}" for ${what} writes down what nobody can keep.`)
+      async writeDown(noted, holds) {
+        const size = JSON.stringify(noted).length
+        if (kind !== 'read' && holds === 'before' && size > MOST_BEFORE) throw notSent('bad_input')('What stands there now is too long to be kept, and nobody could put it back. Change less of it at once.')
+        if (kind === 'read' || (holds === undefined && size > MOST_WRITTEN)) throw new WrongFunction(`The function "${action.code}" for ${what} writes down what nobody can keep.`)
         await memory?.write(noted).catch(() => {
           throw notSent('not_written')('What the next try needs could not be written down, so nothing more was asked of the system.')
         })
@@ -111,8 +120,11 @@ export async function byFunction({ kind, what, named, action, limit, call: { fil
   }
 }
 
+/** Nobody has to be told which right is missing (`KeptClosed`). */
+export class NoRightHelps extends CallFailure {}
 /** The function has read before the change that it cannot be: the record is not the one that the decision rests on, or the account may not. */
-export const refusedBefore = (error: ChangedThere | NotAllowed): CallFailure => new CallFailure('refused', error instanceof ChangedThere ? VERSION_CHANGED : 'not_allowed', error.message)
+export const refusedBefore = (error: ChangedThere | NotAllowed): CallFailure =>
+  new (error instanceof KeptClosed ? NoRightHelps : CallFailure)('refused', error instanceof ChangedThere ? VERSION_CHANGED : 'not_allowed', error.message)
 
 /** A question before a change that went wrong: whatever came of it, nothing was changed. */
 export function beforeChange(failure: unknown): unknown {

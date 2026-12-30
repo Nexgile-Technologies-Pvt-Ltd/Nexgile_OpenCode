@@ -2,6 +2,7 @@
  * Scores for real work (QUA-2, #2042): which runs of an agent are judged, what came of it, the numbers of the days, and what people think of a
  * run. What a judge or a person wrote is encrypted with the key of the case before it comes here.
  */
+import type { JudgedPlace } from '@nexgile/agent-spec/judges'
 import type { Decimal } from '../contracts/json.ts'
 import { all, one, pageSize, partOf, sqlOf, type AreaTx } from './internal.ts'
 import type { WrongAnswer } from './not-right.ts'
@@ -189,6 +190,8 @@ export interface NewScore {
   model: string | null
   reason: Uint8Array | null
   costUsd: Decimal
+  /** The call, the message or the sentence that decided it. */
+  pointsAt?: JudgedPlace | null
 }
 
 /** Writes down a judgement as soon as it is there, so that nobody asks for it twice, and keeps the run for this program until `until`. False: another program has it. */
@@ -197,10 +200,10 @@ export async function putScore(tx: AreaTx, run: Pick<RunToJudgeRow, 'package' | 
   const isMine = await sql`update quality_runs set taken_until = ${until} where area_id = ${tx.area} and run_id = ${run.runId} and agent = ${run.agent} and taken_by = ${program} and state = 'waits' returning 1`
   if (isMine.length === 0) return false
   await sql`
-    insert into quality_scores (area_id, run_id, agent, judge, title, result, least, most, good_from, problem, model, reason, cost_usd, at)
-    values (${tx.area}, ${run.runId}, ${run.agent}, ${score.judge}, ${score.title}, ${score.result}, ${score.least}, ${score.most}, ${score.goodFrom}, ${score.problem}, ${score.model}, ${score.reason}, ${score.costUsd}::numeric, ${at})
+    insert into quality_scores (area_id, run_id, agent, judge, title, result, least, most, good_from, problem, model, reason, cost_usd, points_at, at)
+    values (${tx.area}, ${run.runId}, ${run.agent}, ${score.judge}, ${score.title}, ${score.result}, ${score.least}, ${score.most}, ${score.goodFrom}, ${score.problem}, ${score.model}, ${score.reason}, ${score.costUsd}::numeric, ${score.pointsAt ? JSON.stringify(score.pointsAt) : null}::text::jsonb, ${at})
     on conflict (area_id, run_id, agent, judge) do update set title = excluded.title, result = excluded.result, least = excluded.least, most = excluded.most, good_from = excluded.good_from,
-      problem = excluded.problem, model = excluded.model, reason = excluded.reason, cost_usd = quality_scores.cost_usd + excluded.cost_usd, at = excluded.at`
+      problem = excluded.problem, model = excluded.model, reason = excluded.reason, cost_usd = quality_scores.cost_usd + excluded.cost_usd, points_at = excluded.points_at, at = excluded.at`
   return true
 }
 
@@ -355,6 +358,7 @@ export interface ScoreRow {
   most: number
   goodFrom: number
   problem: string | null
+  pointsAt: JudgedPlace | null
   model: string | null
   reason: Uint8Array | null
   at: Date
@@ -378,7 +382,7 @@ export async function listJudgedRuns(tx: AreaTx, { of, runId, low, before, limit
   const rows = all(
     await sql<Omit<JudgedRunRow, 'scores'> & { scores: string }>`
       select q.run_id as "runId", r.case_id as "caseId", q.agent, q.package, q.day::text as day, q.version, q.why, q.state, q.problem, q.score::float8 as score, q.is_low as "isLow",
-        (select coalesce(jsonb_agg(jsonb_build_object('judge', s.judge, 'title', s.title, 'result', s.result, 'least', s.least, 'most', s.most, 'goodFrom', s.good_from, 'problem', s.problem, 'model', s.model, 'reason', encode(s.reason, 'base64'), 'at', s.at) order by s.judge), '[]')::text from quality_scores s where s.area_id = q.area_id and s.run_id = q.run_id and s.agent = q.agent) as scores
+        (select coalesce(jsonb_agg(jsonb_build_object('judge', s.judge, 'title', s.title, 'result', s.result, 'least', s.least, 'most', s.most, 'goodFrom', s.good_from, 'problem', s.problem, 'model', s.model, 'reason', encode(s.reason, 'base64'), 'pointsAt', s.points_at, 'at', s.at) order by s.judge), '[]')::text from quality_scores s where s.area_id = q.area_id and s.run_id = q.run_id and s.agent = q.agent) as scores
       from quality_runs q join runs r on r.area_id = q.area_id and r.id = q.run_id
       where q.area_id = ${tx.area} and (${runId ?? null}::text is null or q.run_id = ${runId ?? null}) and (not ${low ?? false}::boolean or q.is_low)
         and (${of?.package ?? null}::text is null or (q.package = ${of?.package ?? null} and q.agent = ${of?.agent ?? null}))

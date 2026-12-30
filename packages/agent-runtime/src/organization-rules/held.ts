@@ -1,6 +1,6 @@
 /** What the rules of the organisation mean in this Runtime: with the servers that its settings name, and beside the rules of its areas. */
 import type { OrganizationRules, ReadRules } from '@nexgile/agent-spec/content-rules'
-import { allowsModel } from '@nexgile/agent-spec/content-rules'
+import { allowsMemoryService, allowsModel } from '@nexgile/agent-spec/content-rules'
 import { type AreaCheck, type AreaChecks, isCloudKind, joinChecks, USUAL_PLACES } from '../company-checks/index.ts'
 import { type ContentPolicy, joinEqual, NOTHING_ASKED, parseContentPolicy } from '../content-checks/index.ts'
 import { CONTENT_PLACES } from '../contracts/index.ts'
@@ -25,6 +25,8 @@ export interface HeldRules {
   content: ContentPolicy | null
   checks: AreaChecks
   models: OrganizationRules['models'] | null
+  /** Where what agents remember may be kept outside. Null: nothing is said, and each area decides. */
+  memory: OrganizationRules['memory'] | null
   notHeld: NotHeld[]
 }
 
@@ -49,14 +51,20 @@ export function checksOfRules({ checks = {} }: OrganizationRules, servers: reado
 }
 
 export function holdRules(version: ReadRules, servers: readonly ServerHere[]): HeldRules {
-  const { content, models } = version.rules
+  const { content, models, memory } = version.rules
   const { checks, notHeld } = checksOfRules(version.rules, servers)
-  return { version, content: content ? parseContentPolicy(content, NOTHING_ASKED) : null, checks, models: models ?? null, notHeld: [...version.notKnown.map((what): NotHeld => ({ what, why: 'not_known' })), ...notHeld] }
+  return { version, content: content ? parseContentPolicy(content, NOTHING_ASKED) : null, checks, models: models ?? null, memory: memory ?? null, notHeld: [...version.notKnown.map((what): NotHeld => ({ what, why: 'not_known' })), ...notHeld] }
 }
 
 /** What holds in an area for its texts: the stricter of the two for each kind and place. */
 export const withRules = (held: HeldRules | null, area: ContentPolicy): ContentPolicy => (held?.content ? joinEqual(held.content, area) : area)
 export const withChecks = (held: HeldRules | null, area: AreaChecks): AreaChecks => (held && Object.keys(held.checks).length > 0 ? joinChecks(held.checks, area) : area)
+
+/** Why no area may keep what agents remember in this memory service, for the person who chose it. Null: the organisation allows it, or says nothing. */
+export function whyNotThisMemory(memory: HeldRules['memory'], service: string): string | null {
+  if (allowsMemoryService(memory, service)) return null
+  return memory?.services.length === 0 ? 'The rules of the organization say that what agents remember stays in this network.' : 'The rules of the organization name the memory services that may be used, and this one is not among them.'
+}
 
 /** What the settings call a model, and the model that it is: a deployment has the name that somebody gave it. An allowed name proves nothing alone, so both have to be allowed. */
 export interface ModelNames {

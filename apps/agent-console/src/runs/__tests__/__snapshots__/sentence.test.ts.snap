@@ -245,6 +245,81 @@ exports[`every event has a sentence in every language en 1`] = `
     File: Letter to Ada Example.txt"
 ,
   
+"knowledge.kept: “Read the letter” gave a document to the knowledge base “solutions”.
+    (good)
+    Documents: Letter 0 of Ada Example (the next version)"
+,
+  
+"knowledge.kept: “Read the letter” gave 2 documents to the knowledge base “solutions”.
+    (good)
+    Documents: Letter 0 of Ada Example (the next version) · ticket-1"
+,
+  
+"knowledge.kept: “Read the letter” gave 12 documents to the knowledge base “solutions”.
+    (good)
+    Documents: Letter 0 of Ada Example (the next version) · ticket-1 · Letter 2 of Ada Example · Letter 3 of Ada Example · Letter 4 of Ada Example · Letter 5 of Ada Example · Letter 6 of Ada Example · Letter 7 of Ada Example"
+,
+  
+"knowledge.kept: “Read the letter” found the same document in the knowledge base “solutions” already, so nothing changed there.
+    (plain)
+    Documents: Letter 0 of Ada Example"
+,
+  
+"knowledge.kept: “Read the letter” found the same 2 documents in the knowledge base “solutions” already, so nothing changed there.
+    (plain)
+    Documents: Letter 0 of Ada Example · ticket-1"
+,
+  
+"knowledge.kept: “Read the letter” found the same 12 documents in the knowledge base “solutions” already, so nothing changed there.
+    (plain)
+    Documents: Letter 0 of Ada Example · ticket-1 · Letter 2 of Ada Example · Letter 3 of Ada Example · Letter 4 of Ada Example · Letter 5 of Ada Example · Letter 6 of Ada Example · Letter 7 of Ada Example"
+,
+  
+"knowledge.kept: “Read the letter” took a document out of the knowledge base “solutions”.
+    (good)
+    Documents: Letter 0 of Ada Example"
+,
+  
+"knowledge.kept: “Read the letter” took 2 documents out of the knowledge base “solutions”.
+    (good)
+    Documents: Letter 0 of Ada Example · ticket-1"
+,
+  
+"knowledge.kept: “Read the letter” took 12 documents out of the knowledge base “solutions”.
+    (good)
+    Documents: Letter 0 of Ada Example · ticket-1 · Letter 2 of Ada Example · Letter 3 of Ada Example · Letter 4 of Ada Example · Letter 5 of Ada Example · Letter 6 of Ada Example · Letter 7 of Ada Example"
+,
+  
+"knowledge.kept: “Read the letter” wanted to take a document out of the knowledge base “solutions”, and it was not there.
+    (plain)
+    Documents: Letter 0 of Ada Example"
+,
+  
+"knowledge.kept: “Read the letter” wanted to take 2 documents out of the knowledge base “solutions”, and none of them was there.
+    (plain)
+    Documents: Letter 0 of Ada Example · ticket-1"
+,
+  
+"knowledge.kept: “Read the letter” wanted to take 12 documents out of the knowledge base “solutions”, and none of them was there.
+    (plain)
+    Documents: Letter 0 of Ada Example · ticket-1 · Letter 2 of Ada Example · Letter 3 of Ada Example · Letter 4 of Ada Example · Letter 5 of Ada Example · Letter 6 of Ada Example · Letter 7 of Ada Example"
+,
+  
+"knowledge.kept: This is a try, so “Read the letter” changed nothing in the knowledge base “solutions”.
+    (plain)
+    Documents: Letter 0 of Ada Example"
+,
+  
+"knowledge.kept: This is a try, so “Read the letter” changed nothing in the knowledge base “solutions”.
+    (plain)
+    Documents: Letter 0 of Ada Example · ticket-1"
+,
+  
+"knowledge.kept: This is a try, so “Read the letter” changed nothing in the knowledge base “solutions”.
+    (plain)
+    Documents: Letter 0 of Ada Example · ticket-1 · Letter 2 of Ada Example · Letter 3 of Ada Example · Letter 4 of Ada Example · Letter 5 of Ada Example · Letter 6 of Ada Example · Letter 7 of Ada Example"
+,
+  
 "answer.scored: Answer 1 of the step “Read the letter” has a score of 3.85 of 5.
     (plain)
     Answer: letter Dear Ada Example
@@ -1879,6 +1954,42 @@ exports[`every event has a sentence in every language en 1`] = `
     (plain)"
 ,
   
+"model.called: The model model-a answered.
+    (plain)"
+,
+  
+"model.called: The model model-a gave no answer (rate_limited).
+    (bad)"
+,
+  
+"model.called: The model model-a, which is there for hard requests, answered.
+    (plain)"
+,
+  
+"model.called: The model model-a answered.
+    (plain)"
+,
+  
+"model.called: The model model-a (models) answered, because the limit of model-a (house) was used up.
+    (plain)"
+,
+  
+"model.thought: The model thought before it answered.
+    (plain)
+    What it thought: Ada Example asks for her money."
+,
+  
+"model.thought: The model thought before it answered.
+    (plain)
+    What it thought: Ada Example asks for her money.
+    Not all of it: It was longer. Only its beginning is kept."
+,
+  
+"model.thought: The model thought before it answered.
+    (plain)
+    What it thought: The rules of the area do not let it be shown."
+,
+  
 "model.called: The model model-a answered, because model-b has not answered since 4 Dec 2026, 09:12.
     (plain)"
 ,
@@ -2828,6 +2939,81 @@ exports[`every event has a sentence in every language de 1`] = `
 "file.written: „Read the letter“ hat eine Datei geschrieben: Textdatei, 900 B, Version 1. Niemand hat darin nach Viren gesucht.
     (good)
     Datei: Letter to Ada Example.txt"
+,
+  
+"knowledge.kept: „Read the letter“ hat der Wissensbasis „solutions“ ein Dokument gegeben.
+    (good)
+    Dokumente: Letter 0 of Ada Example (die nächste Version)"
+,
+  
+"knowledge.kept: „Read the letter“ hat der Wissensbasis „solutions“ 2 Dokumente gegeben.
+    (good)
+    Dokumente: Letter 0 of Ada Example (die nächste Version) · ticket-1"
+,
+  
+"knowledge.kept: „Read the letter“ hat der Wissensbasis „solutions“ 12 Dokumente gegeben.
+    (good)
+    Dokumente: Letter 0 of Ada Example (die nächste Version) · ticket-1 · Letter 2 of Ada Example · Letter 3 of Ada Example · Letter 4 of Ada Example · Letter 5 of Ada Example · Letter 6 of Ada Example · Letter 7 of Ada Example"
+,
+  
+"knowledge.kept: „Read the letter“ hat dasselbe Dokument schon in der Wissensbasis „solutions“ gefunden. Dort hat sich also nichts geändert.
+    (plain)
+    Dokumente: Letter 0 of Ada Example"
+,
+  
+"knowledge.kept: „Read the letter“ hat dieselben 2 Dokumente schon in der Wissensbasis „solutions“ gefunden. Dort hat sich also nichts geändert.
+    (plain)
+    Dokumente: Letter 0 of Ada Example · ticket-1"
+,
+  
+"knowledge.kept: „Read the letter“ hat dieselben 12 Dokumente schon in der Wissensbasis „solutions“ gefunden. Dort hat sich also nichts geändert.
+    (plain)
+    Dokumente: Letter 0 of Ada Example · ticket-1 · Letter 2 of Ada Example · Letter 3 of Ada Example · Letter 4 of Ada Example · Letter 5 of Ada Example · Letter 6 of Ada Example · Letter 7 of Ada Example"
+,
+  
+"knowledge.kept: „Read the letter“ hat ein Dokument aus der Wissensbasis „solutions“ genommen.
+    (good)
+    Dokumente: Letter 0 of Ada Example"
+,
+  
+"knowledge.kept: „Read the letter“ hat 2 Dokumente aus der Wissensbasis „solutions“ genommen.
+    (good)
+    Dokumente: Letter 0 of Ada Example · ticket-1"
+,
+  
+"knowledge.kept: „Read the letter“ hat 12 Dokumente aus der Wissensbasis „solutions“ genommen.
+    (good)
+    Dokumente: Letter 0 of Ada Example · ticket-1 · Letter 2 of Ada Example · Letter 3 of Ada Example · Letter 4 of Ada Example · Letter 5 of Ada Example · Letter 6 of Ada Example · Letter 7 of Ada Example"
+,
+  
+"knowledge.kept: „Read the letter“ wollte ein Dokument aus der Wissensbasis „solutions“ nehmen, und es war nicht dort.
+    (plain)
+    Dokumente: Letter 0 of Ada Example"
+,
+  
+"knowledge.kept: „Read the letter“ wollte 2 Dokumente aus der Wissensbasis „solutions“ nehmen, und keines davon war dort.
+    (plain)
+    Dokumente: Letter 0 of Ada Example · ticket-1"
+,
+  
+"knowledge.kept: „Read the letter“ wollte 12 Dokumente aus der Wissensbasis „solutions“ nehmen, und keines davon war dort.
+    (plain)
+    Dokumente: Letter 0 of Ada Example · ticket-1 · Letter 2 of Ada Example · Letter 3 of Ada Example · Letter 4 of Ada Example · Letter 5 of Ada Example · Letter 6 of Ada Example · Letter 7 of Ada Example"
+,
+  
+"knowledge.kept: Dies ist ein Versuch. „Read the letter“ hat in der Wissensbasis „solutions“ nichts geändert.
+    (plain)
+    Dokumente: Letter 0 of Ada Example"
+,
+  
+"knowledge.kept: Dies ist ein Versuch. „Read the letter“ hat in der Wissensbasis „solutions“ nichts geändert.
+    (plain)
+    Dokumente: Letter 0 of Ada Example · ticket-1"
+,
+  
+"knowledge.kept: Dies ist ein Versuch. „Read the letter“ hat in der Wissensbasis „solutions“ nichts geändert.
+    (plain)
+    Dokumente: Letter 0 of Ada Example · ticket-1 · Letter 2 of Ada Example · Letter 3 of Ada Example · Letter 4 of Ada Example · Letter 5 of Ada Example · Letter 6 of Ada Example · Letter 7 of Ada Example"
 ,
   
 "answer.scored: Antwort 1 des Schritts „Read the letter“ hat die Punktzahl 3,85 von 5.
@@ -4462,6 +4648,42 @@ exports[`every event has a sentence in every language de 1`] = `
   
 "model.level: „refund“ arbeitet mit dem Modell seiner Rolle, weil a-newer-reason.
     (plain)"
+,
+  
+"model.called: Das Modell model-a hat geantwortet.
+    (plain)"
+,
+  
+"model.called: Das Modell model-a hat nicht geantwortet (rate_limited).
+    (bad)"
+,
+  
+"model.called: Das Modell model-a für schwere Anfragen hat geantwortet.
+    (plain)"
+,
+  
+"model.called: Das Modell model-a hat geantwortet.
+    (plain)"
+,
+  
+"model.called: Das Modell model-a (models) hat geantwortet, weil das Limit von model-a (house) aufgebraucht war.
+    (plain)"
+,
+  
+"model.thought: Das Modell hat nachgedacht, bevor es geantwortet hat.
+    (plain)
+    Was es gedacht hat: Ada Example asks for her money."
+,
+  
+"model.thought: Das Modell hat nachgedacht, bevor es geantwortet hat.
+    (plain)
+    Was es gedacht hat: Ada Example asks for her money.
+    Nicht alles: Es war länger. Nur der Anfang ist aufbewahrt."
+,
+  
+"model.thought: Das Modell hat nachgedacht, bevor es geantwortet hat.
+    (plain)
+    Was es gedacht hat: Die Regeln des Bereichs lassen nicht zu, dass es gezeigt wird."
 ,
   
 "model.called: Das Modell model-a hat geantwortet, weil model-b seit 4. Dez. 2026, 09:12 nicht mehr antwortet.

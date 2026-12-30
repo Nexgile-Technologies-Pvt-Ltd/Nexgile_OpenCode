@@ -5,14 +5,15 @@
 import { useId, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { written } from '@nexgile/agent-spec/signs'
-import type { StudioUnitRuleField, StudioUnitRules } from '@nexgile/platform-client'
+import type { StudioUnitRules } from '@nexgile/platform-client'
 import { formatDate, formatNumber } from '../../format'
 import { SecondaryButton } from '../../pages/page-parts'
 import type { StudioClient } from '../home-store'
 import { CARD, SECTION_TITLE } from '../layout'
 import { SaidHere } from '../changes/parts'
-import { placeName, RuleDialog } from './RuleDialogs'
-import { FIELDS, rowOf, type Said } from './rules-words'
+import { placeName } from './Frame'
+import { RuleDialog } from './RuleDialogs'
+import { FIELDS, rowOf, type RuleRow, type Said } from './rules-words'
 
 const HEAD = 'px-3 py-2 text-start text-label-sm font-medium text-secondary'
 const CELL = 'min-w-0 py-2.5 align-top wrap-anywhere max-md:py-0 md:px-3'
@@ -41,13 +42,13 @@ export interface RulesCardProps {
 export function RulesCard({ client, orgId, orgName, rules, isAtTop, onChanged, onRefused }: RulesCardProps) {
   const { t } = useTranslation()
   const id = useId()
-  const [open, setOpen] = useState<StudioUnitRuleField | null>(null)
-  const [said, setSaid] = useState<StudioUnitRuleField | null>(null)
+  const [open, setOpen] = useState<RuleRow | null>(null)
+  const [said, setSaid] = useState<RuleRow | null>(null)
   const { unit, writes, sets, runtimes } = rules
   const name = placeName(rules, orgName)
   // what the content checks do in the whole organisation is not written here
   const fields = unit ? FIELDS : FIELDS.filter((field) => field !== 'content' && field !== 'approverOfUnit')
-  const mayWrite = (field: StudioUnitRuleField): boolean => writes !== null && (!writes.budgetOnly || field === 'monthUsd')
+  const mayWrite = (field: RuleRow): boolean => writes !== null && (!writes.budgetOnly || field === 'monthUsd')
   const isWriting = fields.some(mayWrite)
   return (
     <section aria-labelledby={`${id}-title`} className={CARD} data-unit-rules={unit?.id ?? 'company'} data-writes={writes?.layer}>

@@ -104,7 +104,7 @@ const fill = (bench: Bench, area: string): Promise<void> => {
 const TOURS: Record<TourName, { path(area: string): string; roles: string[]; steps: string[] }> = {
   chat: { path: (area) => `work/${area}/chat`, roles: ['employee'], steps: ['agents', 'ask', 'answer', 'talks', 'forms', 'cases', 'about_me'] },
   knowledge: { path: () => 'knowledge-bases', roles: ['administrator'], steps: ['list', 'documents', 'how', 'test', 'who', 'versions'] },
-  budgets: { path: () => 'cost', roles: ['administrator', 'operator'], steps: ['spent', 'list', 'new', 'stop'] },
+  budgets: { path: () => 'limits', roles: ['administrator', 'operator'], steps: ['list', 'new', 'at_end', 'spent', 'stop'] },
   quality: { path: () => 'quality', roles: ['administrator', 'operator'], steps: ['scores', 'days', 'low_runs', 'judged', 'tests'] },
 }
 const NAMES = Object.keys(TOURS) as TourName[]
@@ -281,16 +281,19 @@ test('an area where nothing is there yet: each tour says what comes first', asyn
   await looksRight(page)
   await press(page, 'done')
 
-  await page.goto(`${bench.address}/areas/gnomon/cost`)
+  await page.goto(`${bench.address}/areas/gnomon/limits`)
   await press(page, 'start')
-  await at(page, 'spent', 1, 4)
-  await press(page, 'next')
-  await at(page, 'list', 2, 4)
+  await at(page, 'list', 1, 5)
   await expect(card(page)).toContainText(en['tour.budgets.none']!)
   await press(page, 'next')
-  await at(page, 'new', 3, 4)
+  await at(page, 'new', 2, 5)
   await press(page, 'next')
-  await at(page, 'stop', 4, 4)
+  await at(page, 'at_end', 3, 5)
+  await expect(card(page)).toContainText(en['tour.budgets.more']!)
+  await press(page, 'next')
+  await at(page, 'spent', 4, 5)
+  await press(page, 'next')
+  await at(page, 'stop', 5, 5)
   await press(page, 'done')
 
   await page.goto(`${bench.address}/areas/gnomon/quality`)
@@ -334,35 +337,36 @@ test('who may what: each role is offered what it sees, and no step is there for 
     await at(page, step, i + 1, 4)
     await press(page, i === 3 ? 'done' : 'next')
   }
-  await page.goto(`${bench.address}/areas/compass/cost`)
+  await page.goto(`${bench.address}/areas/compass/limits`)
   await press(page, 'start')
-  // they cannot make a budget and stop nothing
-  await at(page, 'spent', 1, 2)
+  // they cannot make a limit and stop nothing
+  await at(page, 'list', 1, 3)
   await press(page, 'next')
-  await at(page, 'list', 2, 2)
+  await at(page, 'at_end', 2, 3)
+  await press(page, 'next')
+  await at(page, 'spent', 3, 3)
   await context.close()
 })
 
 test('two windows: offered in both, answered in one, and gone in the other', async ({ context, bench }) => {
   await fill(bench, 'compass')
-  const { page: one } = await open(bench, context, 'compass', { path: 'cost' })
+  const { page: one } = await open(bench, context, 'compass', { path: 'limits' })
   await expect(card(one, 'offer')).toBeVisible()
   // what is offered in one window is not offered in the next one, but can be taken there from Help
   const two = await context.newPage()
-  await two.goto(`${bench.address}/areas/compass/cost`)
+  await two.goto(`${bench.address}/areas/compass/limits`)
   await expect(help(two)).toBeVisible()
   await two.waitForLoadState('networkidle')
   await expect(card(two)).toHaveCount(0)
   await take(two, 'budgets')
-  await at(two, 'spent', 1, 4)
+  await at(two, 'list', 1, 5)
   await expect(card(one)).toHaveCount(0)
   await take(one, 'budgets')
-  await at(one, 'spent', 1, 4)
+  await at(one, 'list', 1, 5)
   await press(one, 'next')
-  await press(one, 'next')
-  await at(one, 'new', 3, 4)
+  await at(one, 'new', 2, 5)
   // each window has its own way
-  await at(two, 'spent', 1, 4)
+  await at(two, 'list', 1, 5)
   await press(two, 'close')
   await openHelp(two)
   await expect(help(two).getByRole('button', { name: /^Go on.*cost/i })).toBeVisible()
@@ -370,7 +374,7 @@ test('two windows: offered in both, answered in one, and gone in the other', asy
 
 test('"Not now" and "Do not show this again" hold in every browser, and both leave the tour under Help', async ({ context, bench, browser }) => {
   await fill(bench, 'compass')
-  const { page, elsewhere } = await open(bench, context, 'compass', { path: 'cost' })
+  const { page, elsewhere } = await open(bench, context, 'compass', { path: 'limits' })
   await press(page, 'later')
   await expect(card(page)).toHaveCount(0)
   await page.reload()
@@ -394,19 +398,22 @@ test('"Not now" and "Do not show this again" hold in every browser, and both lea
 
 test('never over a dialog or over what somebody writes, and it is there again afterwards', async ({ context, bench }) => {
   await fill(bench, 'compass')
-  const { page } = await open(bench, context, 'compass', { path: 'cost', roles: ['administrator'] })
+  const { page } = await open(bench, context, 'compass', { path: 'limits', roles: ['administrator'] })
   await press(page, 'start')
   await press(page, 'next')
-  await press(page, 'next')
-  await at(page, 'new', 3, 3)
-  await place(page).getByRole('button', { name: 'New budget' }).click()
+  await at(page, 'new', 2, 4)
+  await place(page).getByRole('link', { name: 'New limit' }).click()
+  await page.getByLabel('At most').fill('5')
+  await page.getByRole('button', { name: 'Keep', exact: true }).click()
   await expect(page.getByRole('dialog')).toBeVisible()
   await expect(card(page)).toHaveCount(0)
   await page.keyboard.press('F8')
   await expect(page.getByRole('dialog').locator(':focus')).toHaveCount(1)
   await page.keyboard.press('Escape')
   await expect(page.getByRole('dialog')).toHaveCount(0)
-  await at(page, 'new', 3, 3)
+  // the box is long, and the button that the tour speaks of stands above it
+  await page.evaluate(() => window.scrollTo(0, 0))
+  await at(page, 'new', 2, 4)
   await press(page, 'close')
 
   // a tour that is new to them does not come while they write
@@ -524,7 +531,7 @@ test('pressed twice, and a window that changes its size and is zoomed in the mid
 test('with the keyboard alone: F8 leads to the card and back to the page, the focus is never lost, and Escape closes the card', async ({ context, bench }) => {
   await fill(bench, 'compass')
   await listen(context)
-  const { page } = await open(bench, context, 'compass', { path: 'cost' })
+  const { page } = await open(bench, context, 'compass', { path: 'limits' })
   await expect(card(page, 'offer')).toBeVisible()
   const heading = page.getByRole('heading', { level: 1 })
   // it takes no focus by itself, and is read out once
@@ -535,12 +542,12 @@ test('with the keyboard alone: F8 leads to the card and back to the page, the fo
   await page.keyboard.press('F8')
   await expect(button(page, 'start')).toBeFocused()
   await page.keyboard.press('Enter')
-  await at(page, 'spent', 1, 4)
-  for (const [i, step] of (['list', 'new', 'stop'] as const).entries()) {
+  await at(page, 'list', 1, 5)
+  for (const [i, step] of (['new', 'at_end', 'spent', 'stop'] as const).entries()) {
     await expect(button(page, 'next')).toBeFocused()
     await page.keyboard.press('Enter')
-    await at(page, step, i + 2, 4)
-    await expect.poll(() => said(`${i + 2} of 4`)).toBe(1)
+    await at(page, step, i + 2, 5)
+    await expect.poll(() => said(`${i + 2} of 5`)).toBe(1)
   }
   await expect(button(page, 'done')).toBeFocused()
   await page.keyboard.press('F8')
@@ -558,7 +565,7 @@ test('with the keyboard alone: F8 leads to the card and back to the page, the fo
   await expect(goOn).toHaveCount(1)
   for (let i = 0; i < 4 && !(await goOn.evaluate((one) => one === document.activeElement)); i += 1) await page.keyboard.press('Tab')
   await page.keyboard.press('Enter')
-  await at(page, 'stop', 4, 4)
+  await at(page, 'stop', 5, 5)
   await expect(button(page, 'done')).toBeFocused()
   await page.keyboard.press('Enter')
   await expect(card(page)).toHaveCount(0)

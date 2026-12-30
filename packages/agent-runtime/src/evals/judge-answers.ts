@@ -2,10 +2,11 @@
  * One judge and many answers that are there already (QUA-1): for "Does it judge as people do?" in Studio and on the command line. No workflow
  * runs, and whoever orders it keeps the marks of people to themselves. What the area hides, refuses or stops holds here as in a run.
  */
-import { type AnyJudge, runCheck } from '@nexgile/agent-spec/judges'
+import { type AnyJudge, OF_WORK_SEEN, runCheck, sayPlace, type SeenOfWork, seenText } from '@nexgile/agent-spec/judges'
 import type { ContentChecks, Decimal, JsonObject } from '../contracts/index.ts'
 import { sum } from '../models/decimal.ts'
 import { whyNotToModel } from './not-to-model.ts'
+import { personalIn } from './personal.ts'
 import type { Judge } from './types.ts'
 
 export interface AnswerToJudge {
@@ -17,7 +18,10 @@ export interface AnswerToJudge {
   read?: string | undefined
   /** The answer that is known to be right. */
   known?: string | undefined
+  /** What a judge sees of the work beside the answer, as text: the calls of tools, what the searches found, the conversation, what is known of the case. */
+  seen?: SeenTexts | undefined
 }
+export type SeenTexts = Partial<Record<SeenOfWork, string>>
 
 /** What a judge said to one answer at one time. `result` null: there is none, and the reason says why. */
 export interface Said {
@@ -63,22 +67,29 @@ export async function judgeAnswers(judge: AnyJudge, answers: readonly AnswerToJu
 
   const once = async (answer: AnswerToJudge): Promise<Said> => {
     if (judge.kind === 'program') {
-      const { good, reason } = runCheck(judge.check, answer.answer, [], answer.answer)
-      return { result: good ? 1 : 0, reason }
+      const { good, reason } = runCheck(judge.check, answer.answer, [], answer.answer, { personalIn })
+      return { result: good === null ? null : good ? 1 : 0, reason }
     }
     if (judge.needsKnown && answer.known === undefined) return { result: null, reason: 'It compares with the answer that is known to be right, and there is none.' }
     const given = await allowed(answer)
     if (typeof given === 'string') return { result: null, reason: given }
+    const seen = OF_WORK_SEEN.flatMap((what) => {
+      const text = judge.sees.includes(what) ? given.seen?.[what] : undefined
+      return text === undefined ? [] : [seenText(what, text)]
+    })
+    // without them it would judge something that it does not see
+    if (seen.length === 0 && judge.sees.length > 0 && judge.names && OF_WORK_SEEN.some((what) => what !== 'facts' && judge.sees.includes(what))) return { result: null, reason: 'It looks at the calls of tools, at what a search found or at the whole conversation, and none of it is there.' }
     const rated = await models.rate(
       {
         judge, answer: given.answer, input: given.input ?? null, known: given.known ?? null, writers: new Set(),
         told: judge.sees.includes('instructions') ? (given.told ?? null) : null,
         read: judge.sees.includes('sources') && given.read !== undefined ? [{ source: 'what the program has read', text: given.read }] : null,
+        ...(seen.length > 0 && { seen }),
       },
       signal,
     )
     costs.push(rated.costUsd)
-    return rated.kind === 'rated' ? { result: rated.result, reason: rated.reason } : { result: null, reason: rated.message }
+    return rated.kind === 'rated' ? { result: rated.result, reason: `${sayPlace(rated.at ?? null)}${rated.reason}` } : { result: null, reason: rated.message }
   }
 
   const worker = async (): Promise<void> => {

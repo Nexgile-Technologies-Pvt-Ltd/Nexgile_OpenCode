@@ -756,8 +756,11 @@ export const EMAIL_TEMPLATES: { [T in NotificationType]: EmailTemplate<T> } = {
   'studio.rules.waits': (data, ctx) => studioRulesEmail('waits', data, ctx),
   'studio.rules.decided': (data, ctx) => studioRulesEmail(data.what, data, ctx),
   'studio.agents.nobody': agentsOfNobodyEmail,
+  'studio.part.opened': partOpenedEmail,
   'studio.unit.no_administrator': unitOfNobodyEmail,
   'studio.trial.ends': trialEndsEmail,
+  'studio.hosted.needs_you': hostedNeedsYouEmail,
+  'studio.hosted.export_ready': hostedExportEmail,
   'studio.given.decided': givenDecidedEmail,
   'studio.given.ended': givenEndedEmail,
   'studio.given.answered': givenAnsweredEmail,
@@ -1684,6 +1687,18 @@ function unitOfNobodyEmail(data: NotificationPayload<'studio.unit.no_administrat
   }
 }
 
+/** RDY-1: a new part of Studio that they asked for can be turned on now. */
+function partOpenedEmail({ name }: NotificationPayload<'studio.part.opened'>, ctx: RenderContext): EmailBody {
+  const subject: Msg = { key: `${P}.studio.part.opened.subject`, params: { name } }
+  return {
+    subject,
+    heading: subject,
+    paragraphs: [{ key: `${P}.studio.part.opened.body`, params: { name } }],
+    action: { label: { key: `${P}.studio.part.opened.action` }, href: `${orgPath(ctx)}/settings/new-parts` },
+    reason: reason(ctx),
+  }
+}
+
 /** HST-1: the last day of the trial, what happens then, and what stays. */
 function trialEndsEmail(data: NotificationPayload<'studio.trial.ends'>, ctx: RenderContext): EmailBody {
   const params = { date: longDate(data.endsAt) }
@@ -1693,6 +1708,37 @@ function trialEndsEmail(data: NotificationPayload<'studio.trial.ends'>, ctx: Ren
     heading: subject,
     paragraphs: [{ key: `${P}.studio.trial.ends.body`, params }, { key: `${P}.studio.trial.ends.keep` }],
     action: { label: { key: `${P}.studio.trial.ends.action` }, href: `${orgPath(ctx)}/studio/runtimes/trial` },
+    reason: reason(ctx),
+  }
+}
+
+const HOSTED_PAGE = '/studio/runtimes'
+/** What stops the work, what goes on with the settings of before, and what only takes longer. */
+const HOSTED_WHY = {
+  key_away: 'key', shut: 'shut', settings: 'settings', sign_in: 'signIn', certificate: 'certificate', export: 'export', bucket: 'ours', no_room: 'ours', away: 'ours', broken: 'ours', slow: 'ours',
+} as const satisfies Record<NotificationPayload<'studio.hosted.needs_you'>['why'], string>
+
+/** RDY-6: what about the hosted Runtime waits for a person. */
+function hostedNeedsYouEmail(data: NotificationPayload<'studio.hosted.needs_you'>, ctx: RenderContext): EmailBody {
+  const subject: Msg = { key: `${P}.studio.hosted.needs_you.subject` }
+  return {
+    subject,
+    heading: subject,
+    paragraphs: [{ key: `${P}.studio.hosted.needs_you.why.${HOSTED_WHY[data.why]}` }],
+    action: { label: { key: `${P}.studio.hosted.needs_you.action` }, href: `${orgPath(ctx)}${HOSTED_PAGE}` },
+    reason: reason(ctx),
+  }
+}
+
+/** RDY-6: the export can be taken, and until when. */
+function hostedExportEmail(data: NotificationPayload<'studio.hosted.export_ready'>, ctx: RenderContext): EmailBody {
+  const params = { date: longDate(data.deletesAt) }
+  const subject: Msg = { key: `${P}.studio.hosted.export_ready.subject` }
+  return {
+    subject,
+    heading: subject,
+    paragraphs: [{ key: `${P}.studio.hosted.export_ready.body`, params }, { key: `${P}.studio.hosted.export_ready.stay`, params }],
+    action: { label: { key: `${P}.studio.hosted.export_ready.action` }, href: `${orgPath(ctx)}${HOSTED_PAGE}` },
     reason: reason(ctx),
   }
 }

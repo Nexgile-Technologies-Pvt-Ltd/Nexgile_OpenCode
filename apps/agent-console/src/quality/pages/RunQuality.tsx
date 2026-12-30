@@ -16,6 +16,7 @@ import { visible } from '../../ui/outside.ts'
 import { KnownPart } from '../../ui/Page.tsx'
 import { type Wrong, WrongChoice } from '../../ui/WrongChoice.tsx'
 import { hiddenText, isLowResult, type JudgedRun, problemText, resultText, scoreIn } from '../words.ts'
+import { ToPlace } from './ToPlace.tsx'
 
 const LONGEST_WHY = 2_000
 
@@ -53,7 +54,7 @@ export function RunQuality({ area, run, name, isOver, isDeleted, times }: RunQua
         {data && (
           <div className="space-y-4">
             {data.judged.map((one) => (
-              <Judged key={`${one.package}/${one.agent}`} one={one} isAlone={data.judged.length === 1} />
+              <Judged key={`${one.package}/${one.agent}`} area={area.id} one={one} isAlone={data.judged.length === 1} />
             ))}
             {others.length > 0 && (
               <ul className="divide-y divide-subtle rounded-lg border bg-paper text-label">
@@ -84,7 +85,7 @@ export function RunQuality({ area, run, name, isOver, isDeleted, times }: RunQua
   )
 }
 
-function Judged({ one, isAlone }: { one: JudgedRun; isAlone: boolean }) {
+function Judged({ area, one, isAlone }: { area: string; one: JudgedRun; isAlone: boolean }) {
   const texts = useTexts()
   const { t, language } = texts
   const { agent, agentTitle, score, state, problem, judges, words, why } = one
@@ -109,6 +110,7 @@ function Judged({ one, isAlone }: { one: JudgedRun; isAlone: boolean }) {
                 {isLowResult(judge) && <span className="text-info"> · {t('quality.run.low')}</span>}
               </span>
               {judge.reason !== null && <bdi className="block text-secondary wrap-anywhere">{visible(judge.reason)}</bdi>}
+              <ToPlace area={area} run={one.run} at={judge.pointsAt} />
             </li>
           ))}
         </ul>

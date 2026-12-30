@@ -191,7 +191,7 @@ export function gatewayBrowses(env: Record<string, string | undefined>): boolean
 /**
  * The gateway's own variables for a workspace, in order: `NEXGILE_ENV` (the runner's; never missing, which the
  * gateway would read as development), its allow-list (the runner's list and `extraAllowed`), the workspace, its port,
- * `NEXGILE_EGRESS_ONLY_LISTED` when set (HST-1, a trial's: nothing is allowed but that list), the runner's `NEXGILE_EGRESS_PRIVATE_ALLOW` when set (the gateway accepts it in development and staging only), and
+ * `NEXGILE_EGRESS_ONLY_LISTED` when set (HST-1, a trial's: nothing is allowed but that list), `NEXGILE_EGRESS_LIST_URL` with its key when set (RDY-6, a hosted Runtime's: where the list of now stands), the runner's `NEXGILE_EGRESS_PRIVATE_ALLOW` when set (the gateway accepts it in development and staging only), and
  * the runner's `NEXGILE_EGRESS_BROWSE_SECRET` with `NEXGILE_EGRESS_BROWSE_PORT` when set (AGT-8: the `browse` listener of
  * a Specs agent workspace's gateway; any other gateway never listens there).
  */
@@ -209,6 +209,8 @@ export function gatewayEnv(opts: GatewayEnvOptions): Array<[string, string]> {
     ['NEXGILE_EGRESS_PORT', String(GATEWAY_PORT)],
   ]
   if (opts.env.NEXGILE_EGRESS_ONLY_LISTED) env.push(['NEXGILE_EGRESS_ONLY_LISTED', opts.env.NEXGILE_EGRESS_ONLY_LISTED])
+  // RDY-6: the list of a hosted Runtime changes while it works
+  if (opts.env.NEXGILE_EGRESS_LIST_URL) env.push(['NEXGILE_EGRESS_LIST_URL', opts.env.NEXGILE_EGRESS_LIST_URL], ['NEXGILE_EGRESS_LIST_KEY', opts.env.NEXGILE_EGRESS_LIST_KEY ?? ''])
   if (opts.env.NEXGILE_EGRESS_PRIVATE_ALLOW) env.push(['NEXGILE_EGRESS_PRIVATE_ALLOW', opts.env.NEXGILE_EGRESS_PRIVATE_ALLOW])
   if (gatewayBrowses(opts.env)) {
     env.push(['NEXGILE_EGRESS_BROWSE_SECRET', opts.env.NEXGILE_EGRESS_BROWSE_SECRET!.trim()])

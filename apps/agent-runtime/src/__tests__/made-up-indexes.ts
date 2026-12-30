@@ -1,5 +1,6 @@
 /** For the browser tests of KBS-7 (#2000): a made-up Qdrant of the company, and in it an index for each test, filled as its owner did it long before the Runtime came. */
-import { startQdrant } from '../../../../infra/dev/fake-indexes/index.ts'
+import { bringCompany, bringCorpora } from '../../../../infra/dev/fake-indexes/company-at-google.ts'
+import { PROJECT, startQdrant, startRagEngine, startVertexAiSearch } from '../../../../infra/dev/fake-indexes/index.ts'
 
 /** Each test about an index has an area of its own where it needs one. The buttons are pressed in the first. */
 export const INDEX_AREAS = ['herbarium', 'arboretum', 'rosarium', 'fernery']
@@ -34,6 +35,8 @@ export interface GivenIndex {
 
 export class MadeUpIndexes {
   private started: ReturnType<typeof startQdrant> | null = null
+  private atGoogle: ReturnType<typeof startVertexAiSearch> | null = null
+  private corpora: ReturnType<typeof startRagEngine> | null = null
   private count = 0
 
   /** `embed`: the model that made the vectors. */
@@ -63,6 +66,42 @@ export class MadeUpIndexes {
     return { index, url: (await this.store()).url, key: KEY_OF_STORE }
   }
 
+  /** What the company has at Google, and what somebody types to connect it (KNW-1). `more`: so many data stores beside the four. */
+  async google({ groups = ['staff'], see = {}, more = 0 }: { groups?: string[]; see?: Record<string, string[]>; more?: number } = {}) {
+    const fake = await (this.atGoogle ??= startVertexAiSearch())
+    const stores = await bringCompany(fake, TEXTS.map(([title, text], n) => ({ title, text, roles: n === 1 ? ['nobody-here', 'legal'] : groups })), { after: `-${++this.count}`, field: 'groups', see })
+    for (let n = 0; n < more; n++) {
+      const id = `store-${this.count}-${String(n + 1).padStart(4, '0')}`
+      await fetch(`${fake.url}/v1/projects/${PROJECT}/locations/us/collections/default_collection/dataStores?dataStoreId=${id}`, { method: 'POST', headers: { ...fake.signedIn(), 'content-type': 'application/json' }, body: JSON.stringify({ displayName: `Department ${n + 1}`, industryVertical: 'GENERIC', solutionTypes: ['SOLUTION_TYPE_SEARCH'] }) })
+    }
+    return { url: fake.url, project: PROJECT, region: 'eu', keyFile: fake.keyFile(), stores }
+  }
+  /** What the company has in the RAG Engine, with what somebody types to connect it. */
+  async corpus({ groups = ['staff'] }: { groups?: string[] } = {}) {
+    const fake = await (this.corpora ??= startRagEngine())
+    const stores = bringCorpora(fake, TEXTS.map(([title, text], n) => ({ title, text, roles: n === 1 ? ['nobody-here', 'legal'] : groups })), { after: ` ${++this.count}`, field: 'groups' })
+    return { url: fake.url, project: PROJECT, region: 'europe-west3', keyFile: fake.keyFile(), stores }
+  }
+  /** The data stores that the Runtime has made there for itself, and how many of their rows came with a text. */
+  async oursAtGoogle(): Promise<Array<{ name: string; rows: number; texts: number }>> {
+    const fake = await this.atGoogle
+    if (!fake) return []
+    const answer = await fetch(`${fake.url}/v1/projects/${PROJECT}/locations/eu/collections/default_collection/dataStores?pageSize=50`, { headers: fake.signedIn() })
+    const names = ((await answer.json()) as { dataStores?: Array<{ name: string }> }).dataStores?.map(({ name }) => name.slice(name.lastIndexOf('/') + 1)) ?? []
+    return names.filter((name) => name.startsWith('nexgile-')).map((name) => ({ name, rows: fake.documentsOf(name).length, texts: fake.documentsOf(name).filter(({ data }) => data.text !== undefined).length }))
+  }
+  /** The corpora that the Runtime has made there for itself, and what stands in their files. */
+  async oursAsFiles(): Promise<Array<{ name: string; files: string[] }>> {
+    const fake = await this.corpora
+    return (fake?.corpora() ?? []).filter(({ title }) => title.startsWith('nexgile-')).map(({ id, title }) => ({ name: title, files: fake!.filesOf(id).map(({ text }) => text) }))
+  }
+  /** The next requests at Google go wrong, or take so long. Nothing: everything goes well again. */
+  async orderGoogle(fault: Parameters<Awaited<ReturnType<typeof startQdrant>>['order']>[0] | null): Promise<void> {
+    const fake = await this.atGoogle
+    if (fault) fake?.order(fault)
+    else fake?.settle()
+  }
+
   /** The names of all indexes that are there now. */
   async names(): Promise<string[]> {
     return ((await this.send('GET', '')).result.collections as Array<{ name: string }>).map(({ name }) => name)
@@ -80,5 +119,7 @@ export class MadeUpIndexes {
 
   async close(): Promise<void> {
     await (await this.started)?.close()
+    await (await this.atGoogle)?.close()
+    await (await this.corpora)?.close()
   }
 }

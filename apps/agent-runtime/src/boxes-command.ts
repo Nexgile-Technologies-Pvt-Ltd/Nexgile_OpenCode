@@ -5,9 +5,9 @@
 import { mkdirSync, readFileSync, writeFileSync } from 'node:fs'
 import { basename, dirname, extname, join } from 'node:path'
 import { parseArgs } from 'node:util'
-import { type BoxEnd, BoxKeeper, type BoxLanguage, type BoxLimit, type BoxMaker, type BoxState, BROWSER, type BoxUse, COMPUTER, ComputerKeeper, DockerBoxes, KubernetesBoxes, RemoteBoxes, serveBoxes } from '@nexgile/agent-runtime/box'
+import { type BenchImage, BenchKeeper, type BoxEnd, BoxKeeper, type BoxLanguage, type BoxLimit, type BoxMaker, type BoxState, BROWSER, type BoxUse, COMPUTER, ComputerKeeper, DockerBoxes, KubernetesBoxes, type PackageFetch, RemoteBoxes, serveBoxes, WORKBENCH } from '@nexgile/agent-runtime/box'
 import { systemClock } from '@nexgile/agent-runtime/clock'
-import type { OpenNetwork } from '@nexgile/agent-runtime/http'
+import { byWay, type OpenNetwork, wayTo } from '@nexgile/agent-runtime/http'
 import { type BoxesSettings, BOXES_SETTINGS, readBoxesSettings } from './boxes-settings.ts'
 import { errorWords, jsonLog, type Log } from './log.ts'
 import type { Output } from './main.ts'
@@ -53,9 +53,12 @@ export function readBoxesCommand(args: string[]): BoxesCommand | null {
 /** What a browser puts aside while it works: its own files, and the memory that its programs share. */
 const TEMPORARY_OF_BROWSER = 512 * 1024 * 1024
 
-function makerOf({ maker, name }: BoxesSettings, { image, limits, processors }: Pick<BoxesSettings, 'image' | 'limits' | 'processors'>, of: BoxUse, env: Record<string, string | undefined>): BoxMaker {
+/** What programs load again when they need it: packages as they came. */
+const TEMPORARY_OF_WORKBENCH = 1024 * 1024 * 1024
+
+function makerOf({ maker, name }: BoxesSettings, { image, images = {}, limits, processors }: Its, of: BoxUse, env: Record<string, string | undefined>): BoxMaker {
   // each of them takes away its own boxes only
-  const common = { image, limits, processors, installation: of === 'programs' ? name : `${name}-${of}`, ...(of !== 'programs' && { temporary: TEMPORARY_OF_BROWSER }) }
+  const common = { image, limits, processors, installation: of === 'programs' ? name : `${name}-${of}`, ...(of !== 'programs' && { temporary: of === WORKBENCH ? TEMPORARY_OF_WORKBENCH : TEMPORARY_OF_BROWSER }), ...(of === WORKBENCH && { images: Object.values(images) as string[], startsFiles: true as const }) }
   if (maker.kind === 'docker') return new DockerBoxes({ ...common, address: maker.address, gvisor: maker.gvisor })
   const { NEXGILE_AGENTS_POD_NAME: pod, NEXGILE_AGENTS_POD_UID: uid } = env
   const { namespace, runtimeClass, nodeSelector, tolerations, pullSecrets, requests } = maker
@@ -64,19 +67,31 @@ function makerOf({ maker, name }: BoxesSettings, { image, limits, processors }: 
   return new KubernetesBoxes({ ...common, namespace, runtimeClass, nodeSelector, tolerations, pullSecrets, ...(requests && { requests }), owner })
 }
 
+type Its = Pick<BoxesSettings, 'image' | 'limits' | 'processors'> & { images?: Partial<Record<BenchImage, string>> }
+
+/** The service itself asks a mirror for packages, by the one rule for addresses. */
+const packagesOver = (network: Partial<Pick<OpenNetwork, 'fetch' | 'isOverProxy'>>, insideHosts: readonly string[]): PackageFetch => async (address, init) => {
+  const way = await wayTo(new URL(address), { insideHosts, ...(network.isOverProxy && { isOverProxy: network.isOverProxy }) })
+  if (way.kind !== 'open') throw new Error('This address may not be called.')
+  return (network.fetch ?? fetch)(way.url, byWay(way, { ...init, redirect: 'manual' }))
+}
+
 /** Opens the port of the service and begins to try the boxes out. For tests and for `boxes serve`. */
-export function startBoxes(settings: BoxesSettings, env: Record<string, string | undefined>, log: Log = jsonLog(), network?: Pick<OpenNetwork, 'proxyOf' | 'authorities'>): { url: string; keeper: BoxKeeper; browser: BoxKeeper | null; stop(): Promise<void> } {
+export function startBoxes(settings: BoxesSettings, env: Record<string, string | undefined>, log: Log = jsonLog(), network?: Pick<OpenNetwork, 'proxyOf' | 'authorities'> & Partial<Pick<OpenNetwork, 'fetch' | 'isOverProxy'>>): { url: string; keeper: BoxKeeper; browser: BoxKeeper | null; stop(): Promise<void> } {
   const { waitMs, sitesInside, unreachable, listen, key } = settings
   const sites = { inside: sitesInside, ...(network && { proxyOf: network.proxyOf, authorities: network.authorities }) }
-  const keeperOf = (its: Pick<BoxesSettings, 'image' | 'limits' | 'processors' | 'most' | 'warm'>, runs: BoxUse): BoxKeeper =>
+  const keeperOf = (its: Its & Pick<BoxesSettings, 'most' | 'warm'>, runs: BoxUse): BoxKeeper =>
     new BoxKeeper({ maker: makerOf(settings, its, runs, env), runs, clock: systemClock, limits: its.limits, most: its.most, warm: its.warm, waitMs, sites, places: unreachable, log })
   const keeper = keeperOf(settings, 'programs')
   const browser = settings.browser && keeperOf(settings.browser, BROWSER)
   const open = settings.computers && keeperOf({ ...settings.computers, image: settings.browser!.image, warm: 0 }, COMPUTER)
   const computers = open && { boxes: open, keeper: new ComputerKeeper({ boxes: open, limits: settings.computers!.limits, log }) }
+  const { workbenches } = settings
+  const shells = workbenches && keeperOf({ ...workbenches, image: Object.values(workbenches.images)[0]!, warm: 0 }, WORKBENCH)
+  const benches = shells && { boxes: shells, keeper: new BenchKeeper({ boxes: shells, images: workbenches.images, limits: workbenches.limits, processors: workbenches.processors, fetch: packagesOver(network ?? {}, sitesInside), log }) }
   let service: ReturnType<typeof serveBoxes>
   try {
-    service = serveBoxes({ keeper, ...(browser && { browser }), ...(computers && { computers }), key, listen, onError: (error) => log.error('request_failed', errorWords(error)) })
+    service = serveBoxes({ keeper, ...(browser && { browser }), ...(computers && { computers }), ...(benches && { benches }), key, listen, onError: (error) => log.error('request_failed', errorWords(error)) })
   } catch (error) {
     const code = (error as { code?: unknown }).code
     throw new SettingsError([{ field: 'listen', message: code === 'EADDRINUSE' ? `the port ${listen.port} is taken by another program` : `the program cannot listen there (${String(code ?? 'unknown error')})` }])
@@ -84,6 +99,7 @@ export function startBoxes(settings: BoxesSettings, env: Record<string, string |
   keeper.start()
   browser?.start()
   open?.start()
+  shells?.start()
   return { url: service.url, keeper, browser, stop: service.stop }
 }
 
@@ -145,7 +161,8 @@ export async function boxesCommand(command: BoxesCommand, output: Output, env: R
     for (const line of sayState(state)) output.out(line)
     if (state.browser) for (const line of ['', 'Boxes with a browser, for pages of the web:', ...sayState(state.browser)]) output.out(line)
     if (state.computers) for (const line of ['', 'Computers that stay open, for agents that work on one:', ...sayState(state.computers)]) output.out(line)
-    return state.way === null || state.browser?.way === null || state.computers?.way === null ? 1 : 0
+    if (state.benches) for (const line of ['', `Workbenches, for agents that work with a shell (${state.benches.images.join(', ')}):`, ...sayState(state.benches)]) output.out(line)
+    return state.way === null || [state.browser, state.computers, state.benches].some((one) => one?.way === null) ? 1 : 0
   } catch (err) {
     if (!(err instanceof SettingsError)) throw err
     output.err(`${path}: ${err.problems.length === 1 ? 'a setting is' : `${err.problems.length} settings are`} wrong.\n${err.message}`)

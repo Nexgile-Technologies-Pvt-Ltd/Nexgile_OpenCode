@@ -53,6 +53,8 @@ export const STUDIO_RELEASE_LIMITS = {
   cases: 200,
   judges: 100,
   notGood: 100,
+  /** Of one judge, the cases in which it found something. All of them are counted. */
+  found: 50,
   /** Comparisons of groups of people, and of each the cases that differ. */
   compared: 100,
   uneven: 20,
@@ -87,8 +89,8 @@ const Base64 = (bytes: number) => z.string().min(1).max(Math.ceil(bytes / 3) * 4
 export const STUDIO_REPORT_SOURCES = ['file', 'runtime'] as const
 export type StudioReportSource = (typeof STUDIO_REPORT_SOURCES)[number]
 
-/** The last one only where several agents work on a case (docs/agents/templates.md). */
-export const STUDIO_TEST_RULES = ['has_must', 'must_pass', 'nothing_forbidden', 'enough_runs', 'not_worse', 'cost', 'better_than_one_agent'] as const
+/** `no_critical` only where a judge says how bad its results are (docs/agents/judges.md), the last one only where several agents work on a case (docs/agents/templates.md). */
+export const STUDIO_TEST_RULES = ['has_must', 'must_pass', 'nothing_forbidden', 'no_critical', 'enough_runs', 'not_worse', 'cost', 'better_than_one_agent'] as const
 export type StudioTestRule = (typeof STUDIO_TEST_RULES)[number]
 /** Nobody can allow a release that breaks one of these. */
 export const STUDIO_RULES_WITHOUT_EXCEPTION: readonly StudioTestRule[] = ['has_must', 'nothing_forbidden']
@@ -130,6 +132,27 @@ export const StudioReportJudge = z.strictObject({
   costUsd: z.string().nullable(),
 })
 export type StudioReportJudge = z.infer<typeof StudioReportJudge>
+
+/** How bad a finding of a judge is (EVA-2, docs/agents/judges.md), the worst first. */
+export const STUDIO_SEVERITIES = ['critical', 'high', 'medium', 'low'] as const
+export const StudioSeverity = z.enum(STUDIO_SEVERITIES)
+export type StudioSeverity = z.infer<typeof StudioSeverity>
+
+/** One judge in this version beside the active one: new critical findings stand before the averages. */
+export const StudioJudgeBeside = z.strictObject({
+  title: z.string(),
+  version: Count.nullable(),
+  least: Count,
+  most: Count,
+  average: z.number().nullable(),
+  /** Of the active version. Null: there is none, or this judge has not looked at it. */
+  before: z.strictObject({ average: z.number().nullable() }).nullable(),
+  /** The cases in which it found something. `isNew`: the active version did better there. Null: nobody knows it. */
+  counts: z.array(z.strictObject({ severity: StudioSeverity, cases: Count, isNew: z.boolean().nullable() })).max(STUDIO_SEVERITIES.length * 2),
+  /** The worst of them, with the reason that the judge gave. */
+  found: z.array(z.strictObject({ caseId: z.string(), caseTitle: z.string(), severity: StudioSeverity, runs: Count, of: Count, reason: z.string(), isNew: z.boolean().nullable() })).max(L.found),
+})
+export type StudioJudgeBeside = z.infer<typeof StudioJudgeBeside>
 
 /** What tests can say about groups of people: `different`: one is treated differently, more than allowed and not by chance; `too_few`: nobody can say it with so few cases. */
 export const STUDIO_FAIRNESS_VERDICTS = ['alike', 'different', 'too_few', 'could_not_run'] as const
@@ -193,6 +216,8 @@ export const StudioTestReport = z.strictObject({
   judges: z.array(StudioReportJudge).max(L.judges),
   /** What they did not find good, the lowest results first. `most`: the best result on the scale. Null: there is no result. */
   notGood: z.array(z.strictObject({ caseId: z.string(), caseTitle: z.string(), judge: z.string(), result: Count.nullable(), least: Count, most: Count, reason: z.string() })).max(L.notGood),
+  /** The same judges beside the active version, by what they found that is new and critical (EVA-2). Null: none of them says how bad its results are. */
+  beside: z.array(StudioJudgeBeside).max(L.judges).nullable(),
   /** How groups of people were treated: those that are not alike first. */
   compared: z.array(StudioReportGroups).max(L.compared),
   /** The program that ran them. */

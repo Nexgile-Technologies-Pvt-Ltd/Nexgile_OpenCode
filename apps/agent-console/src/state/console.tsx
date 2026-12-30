@@ -160,11 +160,11 @@ export interface Shown<T> extends Known<T> {
 /**
  * What a route answers, asked again every 30 seconds while somebody looks at the page, and at once when the Runtime answers again. While it
  * does not answer, `data` stays with its age in `at`. For what changes something, call `useConsole().client`. `every`: how often instead, also by what
- * the last answer says.
+ * the last answer says. `waits`: something else has to be known first, and until then nobody asks.
  */
-export function useAnswer<Id extends RouteId>(id: Id, input?: CallInput<Id>, options: { every?: number | ((last: Answer<Id> | undefined) => number); timeoutMs?: number } = {}): Shown<Answer<Id>> {
+export function useAnswer<Id extends RouteId>(id: Id, input?: CallInput<Id>, options: { every?: number | ((last: Answer<Id> | undefined) => number); timeoutMs?: number; waits?: boolean } = {}): Shown<Answer<Id>> {
   const { answers, connection } = useConsole()
-  const { timeoutMs } = options
+  const { timeoutMs, waits = false } = options
   const key = Answers.key(id, input)
   const ask = useCallback(() => answers.ask(id, input, timeoutMs), [answers, key, timeoutMs]) // `key` has the route and the input in it
   const known = useSyncExternalStore(
@@ -174,6 +174,7 @@ export function useAnswer<Id extends RouteId>(id: Id, input?: CallInput<Id>, opt
   ) as Known<Answer<Id>>
   const every = typeof options.every === 'function' ? options.every(known.data) : (options.every ?? EVERY_MS)
   useEffect(() => {
+    if (waits) return
     if (!answers.isFresh(key, FRESH_MS)) void ask()
     const timer = setInterval(() => {
       const { awaySince, signedOut } = connection.get()
@@ -191,7 +192,7 @@ export function useAnswer<Id extends RouteId>(id: Id, input?: CallInput<Id>, opt
       document.removeEventListener('visibilitychange', seen)
       off()
     }
-  }, [answers, connection, key, ask, every])
+  }, [answers, connection, key, ask, every, waits])
   return { ...known, refresh: ask }
 }
 

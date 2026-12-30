@@ -60,13 +60,31 @@ export const STUDIO_TABLE_FILES: Record<string, TableFile> = {
       select id, org_id, unit_id, user_id, group_id, directory_group_id, may, added_by, added_at
       from org_unit_people where org_id = ${tx.orgId} and (${id(after, 'id')}::uuid is null or id > ${id(after, 'id')}::uuid) order by id limit ${limit}`,
   },
+  // RDY-1: which new parts the organisation turned on, and which ones it asks for
+  org_studio_parts: {
+    columns: ['org_id', 'part', 'is_on', 'number', 'reason', 'turned_by', 'turned_at', 'asked_for', 'asked_by', 'asked_at'],
+    page: (tx, after, limit) => tx.named('privacy.export_t_org_studio_parts')<Row>`
+      select org_id, part, is_on, number, reason, turned_by, turned_at, asked_for, asked_by, asked_at from org_studio_parts
+      where org_id = ${tx.orgId} and (${id(after, 'part')}::text is null or part > ${id(after, 'part')}::text) order by part limit ${limit}`,
+  },
   org_unit_rules: {
-    columns: ['org_id', 'unit_id', 'layer', 'number', 'models', 'connections_only', 'connections_not', 'month_usd', 'approver_of_unit', 'content', 'written_by', 'written_at', 'reason'],
+    columns: ['org_id', 'unit_id', 'layer', 'number', 'models', 'connections_only', 'connections_not', 'month_usd', 'approver_of_unit', 'content', 'written_by', 'written_at', 'reason', 'limits'],
     page: (tx, after, limit) => tx.named('privacy.export_t_org_unit_rules')<Row>`
-      select org_id, unit_id, layer, number, to_jsonb(models) as models, to_jsonb(connections_only) as connections_only, to_jsonb(connections_not) as connections_not, month_usd::text as month_usd, approver_of_unit, content, written_by, written_at, reason
+      select org_id, unit_id, layer, number, to_jsonb(models) as models, to_jsonb(connections_only) as connections_only, to_jsonb(connections_not) as connections_not, month_usd::text as month_usd, approver_of_unit, content, written_by, written_at, reason, limits
       from org_unit_rules where org_id = ${tx.orgId}
         and (${id(after, 'layer')}::text is null or (coalesce(unit_id, org_id), layer, number) > (coalesce(${id(after, 'unit_id')}::uuid, org_id), ${id(after, 'layer')}::text, ${number(after, 'number')}::int))
       order by coalesce(unit_id, org_id), layer, number limit ${limit}`,
+  },
+  // BLD-10: how a limit is divided between the Runtimes. What one of them keeps back is not told here either
+  studio_limit_shares: {
+    columns: ['org_id', 'limit_id', 'runtime_id', 'share', 'number', 'target', 'holds', 'used', 'wants', 'used_until', 'told_at', 'leaves_at'],
+    page: (tx, after, limit) => tx.named('privacy.export_t_studio_limit_shares')<Row>`
+      select s.org_id, s.limit_id, s.runtime_id, s.share::text as share, s.number, s.target::text as target, s.holds::text as holds, case when k.is_told then s.used::text end as used, case when k.is_told then s.wants::text end as wants, s.used_until, s.told_at, s.leaves_at
+      from studio_limit_shares s left join studio_runtimes t on t.org_id = s.org_id and t.id = s.runtime_id
+        cross join lateral (select t.id is not null and not (case when s.limit_id like '%-runs' then 'runs' else 'cost' end = any(t.keeps_back)) as is_told) k
+      where s.org_id = ${tx.orgId}
+        and (${id(after, 'limit_id')}::text is null or (s.limit_id, s.runtime_id) > (${id(after, 'limit_id')}::text, ${id(after, 'runtime_id')}::uuid))
+      order by s.limit_id, s.runtime_id limit ${limit}`,
   },
   // ORG-4: what somebody locked, and who asks to unlock it
   studio_project_locks: {
@@ -165,6 +183,28 @@ export const STUDIO_TABLE_FILES: Record<string, TableFile> = {
         runtime_id, runtime_version, problem, ended_at, ended_why, ended_by, proof
       from studio_trials where org_id = ${tx.orgId} and (${id(after, 'id')}::uuid is null or id > ${id(after, 'id')}::uuid)
       order by id limit ${limit}`,
+  },
+  // RDY-6: without its keys, its secrets and the settings, in which somebody can have written one, and without what is in the Runtime, of which an Owner takes an export there
+  studio_hosted: {
+    columns: ['id', 'org_id', 'region', 'state', 'size', 'ordered_by', 'created_at', 'ready_at', 'key_kind', 'key_provider', 'key_at', 'runtime_id', 'runtime_version', 'problem', 'leave_asked_at', 'leave_asked_by', 'export_at', 'export_bytes', 'export_files', 'export_sha256', 'delete_at', 'ended_at', 'ended_why', 'ended_by', 'proof'],
+    page: (tx, after, limit) => tx.named('privacy.export_t_studio_hosted')<Row>`
+      select id, org_id, region, state, size, ordered_by, created_at, ready_at, key_kind, key_provider, key_at, runtime_id, runtime_version, problem, leave_asked_at, leave_asked_by, export_at, export_bytes::float8 as export_bytes, export_files,
+        export_sha256, delete_at, ended_at, ended_why, ended_by, proof
+      from studio_hosted where org_id = ${tx.orgId} and (${id(after, 'id')}::uuid is null or id > ${id(after, 'id')}::uuid)
+      order by id limit ${limit}`,
+  },
+  studio_hosted_addresses: {
+    columns: ['org_id', 'hosted_id', 'address', 'note', 'added_by', 'added_at'],
+    page: (tx, after, limit) => tx.named('privacy.export_t_studio_hosted_addresses')<Row>`
+      select org_id, hosted_id, address, note, added_by, added_at from studio_hosted_addresses where org_id = ${tx.orgId}
+        and (${id(after, 'hosted_id')}::uuid is null or (hosted_id, address) > (${id(after, 'hosted_id')}::uuid, ${id(after, 'address')}::text))
+      order by hosted_id, address limit ${limit}`,
+  },
+  studio_hosted_domains: {
+    columns: ['org_id', 'hosted_id', 'name', 'state', 'created_at', 'proven_at', 'problem', 'valid_from', 'valid_until'],
+    page: (tx, after, limit) => tx.named('privacy.export_t_studio_hosted_domains')<Row>`
+      select org_id, hosted_id, name, state, created_at, proven_at, problem, valid_from, valid_until from studio_hosted_domains
+      where org_id = ${tx.orgId} and (${id(after, 'hosted_id')}::uuid is null or hosted_id > ${id(after, 'hosted_id')}::uuid) order by hosted_id limit ${limit}`,
   },
   // what somebody typed in and what came back are gone after 30 days, and are not in it
   studio_runtime_orders: {
@@ -488,12 +528,12 @@ export const STUDIO_TABLE_FILES: Record<string, TableFile> = {
       where org_id = ${tx.orgId} and (${id(after, 'id')}::uuid is null or id > ${id(after, 'id')}::uuid) order by id limit ${limit}`,
   },
   studio_judge_versions: {
-    columns: ['org_id', 'judge_id', 'version', 'title', 'about', 'file', 'counts_as', 'least', 'most', 'good_from', 'note', 'written_by', 'written_at'],
+    columns: ['org_id', 'judge_id', 'version', 'title', 'about', 'file', 'counts_as', 'looks_at', 'least', 'most', 'good_from', 'note', 'written_by', 'written_at'],
     // as every project gets it. A judge with a password or a key is refused, and every member reads all of them
     exact: ['file'],
     pageRows: 50,
     page: (tx, after, limit) => tx.named('privacy.export_t_studio_judge_versions')<Row>`
-      select org_id, judge_id, version, title, about, file, counts_as, least, most, good_from, note, written_by, written_at from studio_judge_versions
+      select org_id, judge_id, version, title, about, file, counts_as, looks_at, least, most, good_from, note, written_by, written_at from studio_judge_versions
       where org_id = ${tx.orgId} and (${id(after, 'judge_id')}::uuid is null or (judge_id, version) > (${id(after, 'judge_id')}::uuid, ${number(after, 'version')}::int))
       order by judge_id, version limit ${limit}`,
   },

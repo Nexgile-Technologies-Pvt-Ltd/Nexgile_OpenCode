@@ -1,5 +1,5 @@
 /** The judges of a package score an answer while a case runs (FLW-6), with the same question and the same scale as in a test (`../evals`). */
-import { type AnyJudge, judgeOf, needsAnswer, runCheck } from '@nexgile/agent-spec/judges'
+import { type AnyJudge, judgeOf, needsAnswer, runCheck, sayPlace, textsOfWork } from '@nexgile/agent-spec/judges'
 import { checkPlace, judgedPlace } from '@nexgile/agent-spec/places'
 import { evaluate } from '@nexgile/agent-spec/expr'
 import { type AgentPackage, modelLabelsOf } from '@nexgile/agent-spec/schema'
@@ -9,8 +9,10 @@ import type { ReadThing } from '../agent-step/read-here.ts'
 import { RECORD_OPTIONS } from '../agent-step/steps.ts'
 import type { Json, JsonObject, JudgeSaid, ModelMessage } from '../contracts/index.ts'
 import { toldTo } from '../evals/judges.ts'
+import { personalIn } from '../evals/personal.ts'
 import { INSTRUCTIONS, MOST_TOKENS, questionOf, rateOnce, rateSentences, rateTogether, whyOwnModel } from '../evals/rate.ts'
 import type { Rated, ToRate } from '../evals/types.ts'
+import { factsOf } from '../evals/work.ts'
 import { knownValues } from '../interpreter/hidden.ts'
 import type { AskModel } from '../claims/index.ts'
 import { type Asked, type Asker, askModel, type AskServices } from './ask.ts'
@@ -77,7 +79,8 @@ async function judged(pkg: AgentPackage, judge: AnyJudge, key: string, made: ToS
       const why = missing && needsAnswer(judge.check) ? `There is nothing to look at: ${of} is not there.` : null
       if (why !== null) return { good: false, reason: why }
       const { value } = await knownValues(content, asker.scope, shown ?? null)
-      return { ...runCheck(judge.check, value, [], shown ?? null) }
+      const { good, reason } = runCheck(judge.check, value, [], shown ?? null, { personalIn })
+      return { good, reason }
     }, RECORD_OPTIONS)
     const { good, reason } = checked as { good: boolean; reason: string }
     return { judge: judge.id, result: good ? 1 : 0, least: 0, most: 1, reason }
@@ -90,6 +93,8 @@ async function judged(pkg: AgentPackage, judge: AnyJudge, key: string, made: ToS
     told: judge.sees.includes('instructions') ? toldTo(pkg, [made.agentId]) : null,
     read: judge.sees.includes('sources') ? readIn(made.messages) : null,
     ...(judge.bySentences && { things: made.things }),
+    // of the work, only what is known of the case: the calls and the conversation are the same for each of the answers
+    ...(judge.sees.includes('facts') && { seen: textsOfWork(['facts'], { facts: [...(judge.sees.includes('input') ? [] : factsOf(made.input, [])), ...readIn(made.messages).map(({ source, text }) => ({ name: source, text }))] }) }),
     known: null,
     writers: made.writers,
     labels: modelLabelsOf([pkg.agents[made.agentId]!]),
@@ -119,7 +124,7 @@ async function judged(pkg: AgentPackage, judge: AnyJudge, key: string, made: ToS
   )
   if (rated.kind === 'none') return { kind: 'none', code: rated.code, message: rated.message }
   const { least, most } = scaleOfJudges([judge])
-  return { judge: judge.id, result: rated.result, least, most, reason: missing && of !== undefined ? `There is nothing to judge: ${of} is not there.` : rated.reason }
+  return { judge: judge.id, result: rated.result, least, most, reason: missing && of !== undefined ? `There is nothing to judge: ${of} is not there.` : `${sayPlace(rated.at ?? null)}${rated.reason}` }
 }
 
 /** What the judge looks at: the answer, or the part of it that its file names. */

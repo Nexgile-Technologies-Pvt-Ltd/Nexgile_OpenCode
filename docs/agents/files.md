@@ -2,7 +2,7 @@
 
 A run can begin with a file: an invoice as a PDF, a photo of a damaged parcel, a table. The file comes in first and gets a number. The Runtime looks into it, and then a start names the number in its input. An agent [reads its text](agent-step.md#a-file-in-the-input), also when it is [a scan or a photo](#scans-and-photos), and a person can open it wherever the case names it.
 
-This is a [new part of an area](runtime.md#new-parts-of-an-area): it is there when the settings of the area have `features: [files]`. Without it, there is nothing at the addresses for handing in files, and a field with `format: file` takes any text, as before.
+This is a [new part of an area](runtime.md#new-parts-of-an-area): it is there when an administrator has [turned it on on the page **New parts**](new-parts.md#turn-a-part-on-and-off), or the settings of the area have `features: [files]`. Without it, there is nothing at the addresses for handing in files, and a field with `format: file` takes any text, as before.
 
 The code is `packages/agent-runtime/src/files`, for scans and photos `packages/agent-runtime/src/recognition` with `packages/text-recognition`, and the routes stand in `apps/agent-runtime/src/routes/files.ts`.
 

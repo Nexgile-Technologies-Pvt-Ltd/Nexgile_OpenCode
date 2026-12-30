@@ -13,7 +13,7 @@ import { existsSync, mkdirSync, readdirSync, readFileSync, rmSync, writeFileSync
 import { join } from 'node:path'
 import { z } from 'zod'
 import { shownExamples } from '../src/catalogue/example.ts'
-import { type AppSummary, summaryOf } from '../src/catalogue/summary.ts'
+import { type AppSummary, summaryOf, systemOf } from '../src/catalogue/summary.ts'
 import { AppDescriptionSchema, type ActionDescription, type AppDescription, type Examples, rightsOf, type StartDescription } from '../src/schema/index.ts'
 import { guideOf, listOfSystems } from './guide.ts'
 import { appIds, APPS, readApp, readExamples } from './read.ts'
@@ -31,7 +31,7 @@ const digestOf = (value: unknown): string => createHash('sha256').update(JSON.st
 function formOf(one: ActionDescription | StartDescription): string {
   const bare = (value: unknown): unknown => (Array.isArray(value) ? value.map(bare) : typeof value === 'object' && value !== null ? Object.fromEntries(Object.entries(value).filter(([name, inside]) => !((name === 'title' || name === 'description') && typeof inside === 'string')).map(([name, inside]) => [name, bare(inside)])) : value)
   const { input, output } = one
-  return digestOf({ input: bare(input), output: bare(output), rights: rightsOf(one), ...(one.right_with && { right_with: one.right_with }), ...('changes' in one ? { changes: one.changes, undo: one.undo ?? null, repeat: one.repeat ?? null } : { id: one.ask.id }) })
+  return digestOf({ input: bare(input), output: bare(output), rights: rightsOf(one), ...(one.right_with && { right_with: one.right_with }), ...('changes' in one ? { changes: one.changes, undo: one.undo ?? null, repeat: one.repeat ?? null, ...(one.asks_first && { asks_first: one.asks_first }) } : { id: one.ask.id }) })
 }
 
 export function versionsOf(app: AppDescription): Record<string, string> {
@@ -58,6 +58,7 @@ export function modulesOf(apps: readonly AppDescription[], examplesOf: (id: stri
     ...apps.map((app): [string, string] => [`${app.id}.ts`, `${HEAD}import type { AppDescription } from '../../schema/index.ts'\n\nexport default JSON.parse(${JSON.stringify(literal(app))}) as AppDescription\n`]),
     ...apps.map(({ id }): [string, string] => [`${id}.examples.ts`, `${HEAD}import type { ShownExamples } from '../example.ts'\n\nexport default JSON.parse(${JSON.stringify(literal(shownExamples(examplesOf(id))))}) as ShownExamples\n`]),
     ['summaries.ts', `${HEAD}import type { AppSummary } from '../summary.ts'\n\nexport default JSON.parse(${JSON.stringify(literal(apps.map(summaryOf).toSorted(byName)))}) as AppSummary[]\n`],
+    ['systems.ts', `${HEAD}import type { SystemSummary } from '../summary.ts'\n\nexport default JSON.parse(${JSON.stringify(literal(apps.map(summaryOf).toSorted(byName).map(systemOf)))}) as SystemSummary[]\n`],
     ['index.ts', `${HEAD}import type { AppDescription } from '../../schema/index.ts'\nimport type { ShownExamples } from '../example.ts'\n\nexport const APP_FILES: Readonly<Record<string, () => Promise<{ default: AppDescription }>>> = {\n${apps.map(({ id }) => `  ${JSON.stringify(id)}: () => import('./${id}.ts'),\n`).join('')}}\n\nexport const EXAMPLE_FILES: Readonly<Record<string, () => Promise<{ default: ShownExamples }>>> = {\n${apps.map(({ id }) => `  ${JSON.stringify(id)}: () => import('./${id}.examples.ts'),\n`).join('')}}\n`],
     ['all.ts', `${HEAD}import type { AppDescription } from '../../schema/index.ts'\n${apps.map(({ id }, index) => `import app${index} from './${id}.ts'\n`).join('')}\nexport default { ${apps.map(({ id }, index) => `${JSON.stringify(id)}: app${index}`).join(', ')} } as Readonly<Record<string, AppDescription>>\n`],
   ])

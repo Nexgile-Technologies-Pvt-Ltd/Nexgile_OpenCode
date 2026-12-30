@@ -21,6 +21,7 @@ import { type ConnectionNeed, sayNeeds } from '@nexgile/agent-runtime/releases'
 import { SECRET_PLACES, type SecretPlace } from '@nexgile/agent-runtime/secrets'
 import { type AreaTx, deleteConnection, deleteSecret, deleteStoredSecret, forgetConnectionLook, lockReleases, putConnection } from '@nexgile/agent-runtime/store'
 import { WELL_KNOWN_SERVERS, wellKnownAt, type WellKnownServer } from '@nexgile/agent-connectors/servers'
+import { howToTurnOn } from '@nexgile/agent-spec/parts'
 import { checkSwitches, CONNECTION_NAME, type ConnectionSettings, connectionsSchema, isAsBot, keepPlace, OF_THE_FILE, secretNames, setConnection } from '../connectors-part.ts'
 import { type AreaSettings, type McpServersSettings, readValue, type Settings } from '../settings.ts'
 import { allowsMore, identityOf, isOfMachine, isOpenField, kindOfPages, type NamedAddress, otherWay, SWITCHES_OF_PAGES } from './connection-kinds.ts'
@@ -115,7 +116,9 @@ export const asOfPage = ({ events: _, moreSecrets = [], secret, ...connection }:
   ({ ...connection, secret: secret && 'stored', ...(moreSecrets.length > 0 && { moreSecrets: moreSecrets.map((one) => ({ ...one, place: 'stored' as const })) }) })
 /** For a page, whose value names no variable of the machine, no file and no key service: it could take a secret that is not for this area. */
 const ONLY_STORED = 'is "stored": an administrator gives it on the page of the connection. Only the settings file can name another place'
-const forPage = (message: string): string => (!message.endsWith(SECRET_PLACES) ? message : message.startsWith('is missing') ? `is missing. It ${ONLY_STORED}` : ONLY_STORED)
+/** What the settings file is told to write, a page turns on with a button. */
+const withButton = (message: string): string => message.replace(/ Write "features: \[([a-z0-9_, ]+)\]" beside "connections" to switch (?:it|them) on$/, (_, names: string) => ` ${howToTurnOn(names.split(', '))}`)
+const forPage = (message: string): string => (!message.endsWith(SECRET_PLACES) ? withButton(message) : message.startsWith('is missing') ? `is missing. It ${ONLY_STORED}` : ONLY_STORED)
 const placesOf = ({ name, secret, moreSecrets = [] }: ConnectionSettings): Map<string, SecretPlace> =>
   new Map([...(secret ? [[name, secret] as const] : []), ...moreSecrets.map((one) => [one.name, one.place] as const)])
 
@@ -165,7 +168,7 @@ export function connectionsKind({ areas, development, folder }: Pick<Settings, '
       const wrong = (path: string[], message: string) => ({ ok: false as const, problems: [{ path, message }] })
       const { kind, settings } = connection
       const needed = kindOfPages(kind).switch
-      if (!features.includes(needed)) return wrong(['kind'], `needs the switch "${needed}", which is off in this area`)
+      if (!features.includes(needed)) return wrong(['kind'], `needs the part "${needed}", which is off in this area. ${howToTurnOn([needed])}`)
       const elsewhere = connection.secret !== null && connection.secret !== 'stored' ? ['secret'] : (connection.moreSecrets ?? []).filter(({ place }) => place !== 'stored').map(({ field }) => (kind === 'app' ? ['events', 'secret'] : ['secrets', field]))[0]
       if (elsewhere) return wrong(elsewhere, ONLY_STORED)
       if (connection.test !== undefined && connection.test !== true) return wrong(['test'], 'is true. Only the settings file can name systems that are made for each test')

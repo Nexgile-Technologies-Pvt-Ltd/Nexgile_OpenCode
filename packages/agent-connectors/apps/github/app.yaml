@@ -2,14 +2,72 @@
 id: github
 name: GitHub
 group: tickets
-short: { en: "Issues, comments, labels, files, pull requests", de: "Issues, Kommentare, Labels, Dateien, Pull Requests" }
+short: { en: "Issues, files, branches, pull requests, releases, workflow runs, discussions, projects", de: "Issues, Dateien, Branches, Pull Requests, Releases, Workflow-Läufe, Diskussionen, Projekte" }
 words:
   en: [repository, code, bug tracker, issue tracker, git, commit, review, open source, software development]
   de: [Repository, Code, Fehlerverfolgung, Git, Commit, Review, Open Source, Softwareentwicklung]
-docs: { url: "https://docs.github.com/en/rest", read: 2026-12-28 }
+docs: { url: "https://docs.github.com/en/rest", read: 2026-12-30 }
 tried_with: made_up_service
-addresses: { api: "https://api.github.com" }
+# where agents may write (src/run/github/guard.ts). Without an entry, only below "agent/", and in no file that starts a workflow
+settings:
+  branches:
+    title:
+      en: 'Branches in which agents may write, with spaces between them. "agent/" is every one that begins like this, and holds without an entry too. The main branch counts only with its whole name'
+      de: 'Branches, in denen Agenten schreiben dürfen, mit Leerzeichen dazwischen. „agent/“ ist jeder, der so beginnt, und gilt auch ohne Eintrag. Der Hauptbranch zählt nur mit seinem ganzen Namen'
+    example: agent/ docs/
+    pattern: "^([^\\s,~^:?*\\[\\\\]+\\*?|\\*)([ ,]+([^\\s,~^:?*\\[\\\\]+\\*?|\\*))*$"
+    optional: true
+  workflows:
+    title:
+      en: "Files below .github/workflows that agents may change, with spaces between them. Without an entry, none: such a file runs by itself and gets the secrets of the repository"
+      de: "Dateien unter .github/workflows, die Agenten ändern dürfen, mit Leerzeichen dazwischen. Ohne Eintrag keine: Eine solche Datei läuft von selbst und bekommt die Geheimnisse des Repositorys"
+    example: .github/workflows/docs.yml
+    pattern: "^\\.github/workflows/[^\\s,]+([ ,]+\\.github/workflows/[^\\s,]+)*$"
+    optional: true
+  host:
+    title:
+      en: "Your own GitHub Enterprise Server: the name of the host in its address. Without an entry, github.com"
+      de: "Ihr eigener GitHub Enterprise Server: der Name des Hosts in seiner Adresse. Ohne Eintrag github.com"
+    example: github.example.com
+    pattern: "^(?!([a-z0-9-]+\\.)*(github|ghe)\\.com$)([a-z0-9-]+\\.)+[a-z0-9-]+$"
+    optional: true
+  storage:
+    title:
+      en: "Only with your own server: the host of the storage in which it keeps logs and files of workflow runs, with its port if it has one"
+      de: "Nur mit eigenem Server: der Host des Speichers, in dem er Protokolle und Dateien von Workflow-Läufen ablegt, mit seinem Port, falls er einen hat"
+    example: storage.example.com:9000
+    pattern: "^([A-Za-z0-9-]+\\.)+[A-Za-z0-9-]+(:[0-9]{1,5})?$"
+    optional: true
+addresses:
+  api: https://api.github.com
+  uploads: https://uploads.github.com
+  # the files of a release and the logs of a run lie in stores, and only a link that ends after a minute opens them:
+  # https://docs.github.com/en/actions/reference/runners/self-hosted-runners#accessible-domains-by-function
+  files: https://*.githubusercontent.com
+  logs: https://*.blob.core.windows.net
+stores: [files, logs]
 headers: { Accept: application/vnd.github+json, X-GitHub-Api-Version: "2026-03-10" }
+# GitHub Enterprise Server: the same actions, for as much as its version has of them (src/run/github/server.ts)
+own_server:
+  setting: host
+  docs: https://docs.github.com/en/enterprise-server@3.23/rest/using-the-rest-api/getting-started-with-the-rest-api
+  addresses:
+    api: "https://${settings.host}/api/v3"
+    # https://docs.github.com/en/enterprise-server@3.23/graphql/guides/forming-calls-with-graphql#the-graphql-endpoint
+    graph: "https://${settings.host}/api"
+    uploads: "https://${settings.host}/api/uploads"
+    files: "https://${settings.host}"
+    # with "subdomain isolation", a server has names below its own for what people have uploaded
+    media: "https://*.${settings.host}"
+    logs: "https://${settings.storage}"
+  stores: [files, media, logs]
+  # the one version of the API that every server knows, and one that it does not know is refused with 410
+  headers: { X-GitHub-Api-Version: "2022-11-28" }
+  key: { from: "https://${settings.host}/settings/personal-access-tokens" }
+  consent: { authorize_url: "https://${settings.host}/login/oauth/authorize", token_url: "https://${settings.host}/login/oauth/access_token" }
+  certificate: { token_url: "https://${settings.host}/api/v3/app/installations/${account}/access_tokens", page: "https://${settings.host}/settings/apps" }
+  rights_page: "https://${settings.host}/settings/personal-access-tokens"
+  account: { at: graph, method: POST, path: /graphql, body: { query: "{ viewer { login id } }" } }
 # "no more than 80 content-generating requests per minute", and 900 points in all: https://docs.github.com/en/rest/using-the-rest-api/rate-limits-for-the-rest-api
 pace: { at_once: 5, per_second: 10 }
 
@@ -40,10 +98,18 @@ rights:
   "issues:read": { title: { en: Read issues, de: Issues lesen } }
   "issues:write": { title: { en: Make and change issues, de: Issues anlegen und ändern }, includes: ["issues:read"] }
   "contents:read": { title: { en: Read files, de: Dateien lesen } }
-  "contents:write": { title: { en: Change files, de: Dateien ändern }, includes: ["contents:read"] }
+  "contents:write": { title: { en: Change files and branches, de: Dateien und Branches ändern }, includes: ["contents:read"] }
   "pull_requests:read": { title: { en: Read pull requests, de: Pull Requests lesen } }
+  "pull_requests:write": { title: { en: Make pull requests and comment on them, de: Pull Requests anlegen und kommentieren }, includes: ["pull_requests:read"] }
+  "actions:read": { title: { en: Read workflows and their runs, de: Workflows und ihre Läufe lesen } }
+  "actions:write": { title: { en: "Start, repeat and stop workflows", de: "Workflows starten, wiederholen und anhalten" }, includes: ["actions:read"] }
   "checks:read": { title: { en: Read the results of checks, de: Ergebnisse von Prüfungen lesen } }
   "statuses:read": { title: { en: Read the states of commits, de: Status von Commits lesen } }
+  "administration:write": { title: { en: Make repositories and change what stands about them, de: Repositorys anlegen und ihre Angaben ändern } }
+  "discussions:read": { title: { en: Read discussions, de: Diskussionen lesen } }
+  "discussions:write": { title: { en: Start discussions and write in them, de: Diskussionen beginnen und darin schreiben }, includes: ["discussions:read"] }
+  "projects:read": { title: { en: Read projects, de: Projekte lesen } }
+  "projects:write": { title: { en: Change what is in projects, de: "Ändern, was in Projekten ist" }, includes: ["projects:read"] }
   "metadata:read": { title: { en: "See repositories, people and labels", de: "Repositorys, Personen und Labels sehen" } }
 rights_page: https://github.com/settings/personal-access-tokens
 account:
@@ -60,11 +126,15 @@ refusals:
     - { status: 403, says: rate limit, means: too_many_calls }
     - { status: 409, says: does not match, means: version_changed }
     - { status: 422, says: "wasn't supplied", means: version_changed }
+    # somebody has written to the branch since we have looked
+    - { status: 422, says: not a fast forward, means: version_changed }
+    - { status: 422, says: expected head sha, means: version_changed }
     - { status: 404, says: Not Found, means: not_allowed, only_changes: true }
   # the way of asking with GraphQL answers 200 to everything
   says_no: { at: [errors, 0], code: type, codes: { NOT_FOUND: not_found, FORBIDDEN: not_allowed, INSUFFICIENT_SCOPES: not_allowed, RATE_LIMITED: too_many_calls }, words: message }
   resets: [{ header: x-ratelimit-reset, in: seconds, while: { header: x-ratelimit-remaining, is: "0" } }]
-  details: [{ at: [errors, "*"], says: "{field}: {message}" }]
+  # an entry can be without a field, or only a text
+  details: [{ at: [errors, "*"], says: "{field}: {message}" }, { at: [errors, "*", message] }, { at: [errors, "*"], says: "{field}: {code}" }, { at: [errors, "*"] }]
 
 fields_of:
   docs: https://docs.github.com/en/issues/tracking-your-work-with-issues/using-issues/managing-issue-fields-in-an-organization
@@ -78,10 +148,25 @@ choices:
   status: { title: { en: Status, de: Status }, docs: "https://docs.github.com/en/graphql/reference/objects#repository", right: "issues:read", within: { repo: needed } }
   label: { title: { en: Label, de: Label }, docs: "https://docs.github.com/en/graphql/reference/objects#repository", right: "issues:read", within: { repo: needed } }
   milestone: { title: { en: Milestone, de: Meilenstein }, docs: "https://docs.github.com/en/graphql/reference/objects#repository", right: "issues:read", within: { repo: needed } }
+  workflow: { title: { en: Workflow, de: Workflow }, docs: "https://docs.github.com/en/rest/actions/workflows#list-repository-workflows", right: "actions:read", within: { repo: needed } }
+  category: { title: { en: Category, de: Kategorie }, docs: "https://docs.github.com/en/graphql/reference/objects#repository", right: "discussions:read", within: { repo: needed } }
+
+# the headings on the page of the system
+parts:
+  issues: { en: Issues, de: Issues }
+  files: { en: Files, de: Dateien }
+  branches: { en: Branches and commits, de: Branches und Commits }
+  pulls: { en: Pull requests, de: Pull Requests }
+  releases: { en: Releases, de: Releases }
+  runs: { en: Workflow runs, de: Läufe von Workflows }
+  discussions: { en: Discussions, de: Diskussionen }
+  projects: { en: Projects, de: Projekte }
+  repositories: { en: Repositories and people, de: Repositorys und Personen }
 
 actions:
   find-issues:
     version: "1"
+    part: issues
     title: { en: Find issues, de: Issues finden }
     about:
       en: 'The one that was changed last comes first. Say where to look: "repos", or all of an "owner". "query" takes a question in the search language of GitHub, beside the other fields.'
@@ -141,6 +226,7 @@ actions:
 
   read-issue:
     version: "1"
+    part: issues
     title: { en: Read an issue, de: Ein Issue lesen }
     about: { en: "Its comments have an action of their own.", de: "Seine Kommentare haben eine eigene Aktion." }
     words:
@@ -159,6 +245,7 @@ actions:
 
   read-comments:
     version: "1"
+    part: issues
     title: { en: Read the comments of an issue, de: Die Kommentare eines Issues lesen }
     about: { en: "The oldest first. A pull request has comments too, under its own number. Remarks to single lines are among its reviews.", de: "Die ältesten zuerst. Auch ein Pull Request hat Kommentare, unter seiner Nummer. Anmerkungen zu einzelnen Zeilen stehen bei seinen Reviews." }
     words:
@@ -187,6 +274,7 @@ actions:
 
   find-repositories:
     version: "1"
+    part: repositories
     title: { en: Find repositories, de: Repositorys finden }
     about: { en: "Those that the account has been given. The one with the newest code comes first.", de: "Die, die das Konto bekommen hat. Das mit dem neuesten Code zuerst." }
     words:
@@ -214,6 +302,7 @@ actions:
 
   read-repository:
     version: "1"
+    part: repositories
     title: { en: "See the labels, types and states of a repository", de: "Die Labels, Typen und Status eines Repositorys sehen" }
     about: { en: "What an issue there can have: labels, milestones, types, states and the fields of your own.", de: "Was ein Issue dort haben kann: Labels, Meilensteine, Typen, Status und eigene Felder." }
     words:
@@ -242,6 +331,7 @@ actions:
 
   find-people:
     version: "1"
+    part: repositories
     title: { en: Find people, de: Personen finden }
     about: { en: "Those who can have an issue of this repository.", de: "Die, die ein Issue dieses Repositorys haben können." }
     words:
@@ -258,6 +348,7 @@ actions:
 
   find-files:
     version: "1"
+    part: files
     title: { en: Find files, de: Dateien finden }
     about: { en: 'What stands in a folder. With "words", the files whose path has these words, in all folders below it.', de: 'Was in einem Ordner steht. Mit „words“ die Dateien, deren Pfad diese Wörter hat, in allen Ordnern darunter.' }
     words:
@@ -289,6 +380,7 @@ actions:
 
   read-file:
     version: "1"
+    part: files
     title: { en: Read a file, de: Eine Datei lesen }
     about: { en: "It comes into the case, at most 50 MB. A text also stands in the answer, when it is not too long.", de: "Sie kommt in den Fall, höchstens 50 MB. Ein Text steht auch in der Antwort, wenn er nicht zu lang ist." }
     words:
@@ -315,6 +407,7 @@ actions:
 
   find-pull-requests:
     version: "1"
+    part: pulls
     title: { en: Find pull requests, de: Pull Requests finden }
     about:
       en: 'The one that was changed last comes first. Say where to look: "repos", or all of an "owner".'
@@ -367,6 +460,7 @@ actions:
 
   read-pull-request:
     version: "1"
+    part: pulls
     title: { en: Read a pull request, de: Einen Pull Request lesen }
     about: { en: "What it changes, its reviews and its checks have actions of their own.", de: "Was er ändert, seine Reviews und seine Prüfungen haben eigene Aktionen." }
     words:
@@ -394,10 +488,11 @@ actions:
       required: [repo, pull, title, state, isDraft, assignees, labels, madeAt, changedAt, link, from, into, commit, commits, files, added, removed, askedForReview]
     record: pull/{repo}/{pull}
     code: read-pull
-    answer: { fields: *pull_from }
+    answer: { fields: *pull_from, version: changedAt }
 
   read-changes:
     version: "1"
+    part: pulls
     title: { en: See what a pull request changes, de: "Sehen, was ein Pull Request ändert" }
     about: { en: "File by file, with the changed lines. GitHub leaves the lines out for a picture and for a very large file, and gives at most 3,000 files.", de: "Datei für Datei, mit den geänderten Zeilen. Bei Bildern und sehr großen Dateien lässt GitHub die Zeilen weg; es gibt höchstens 3.000 Dateien." }
     words:
@@ -424,9 +519,10 @@ actions:
     answer: { list: files }
 
   read-reviews:
-    version: "1"
+    version: "2"
+    part: pulls
     title: { en: Read the reviews of a pull request, de: Die Reviews eines Pull Requests lesen }
-    about: { en: "Also the remarks to single lines. The oldest first.", de: "Auch die Anmerkungen zu einzelnen Zeilen. Die ältesten zuerst." }
+    about: { en: "Also the comments to single lines, with the number that an answer needs. The oldest first.", de: "Auch die Kommentare zu einzelnen Zeilen, mit der Nummer für eine Antwort. Die ältesten zuerst." }
     words:
       en: [review comments, who has approved it, changes requested, remarks to the code]
       de: [Review-Kommentare, wer hat zugestimmt, Änderungen verlangt, Anmerkungen zum Code]
@@ -445,6 +541,9 @@ actions:
           text: { type: string, title: "Text, as Markdown" }
           path: { type: string, title: "File, for a remark to a line", nullable: true }
           line: { type: integer, title: Line in the file, nullable: true }
+          comment: { type: string, title: "Number of the comment to a line. Empty for a whole review", nullable: true }
+          answers: { type: string, title: Number of the comment that it answers, nullable: true }
+          isSettled: { type: boolean, title: "Somebody has marked this talk as settled. Empty for a whole review", nullable: true }
           at: { type: string, title: Written at, format: date-time }
           link: *link
         required: [text, at, link]
@@ -453,6 +552,7 @@ actions:
 
   read-checks:
     version: "1"
+    part: pulls
     title: { en: See whether the checks of a pull request pass, de: "Sehen, ob die Prüfungen eines Pull Requests bestehen" }
     about: { en: "Those of its newest commit.", de: "Die seines neuesten Commits." }
     words:
@@ -485,6 +585,7 @@ actions:
 
   make-issue:
     version: "1"
+    part: issues
     title: { en: Make an issue, de: Ein Issue anlegen }
     about:
       en: 'The text is Markdown. "[@Name](mention:<name on GitHub>)" names somebody. When a label or another choice is not there, the answer says which ones are, and nothing is made.'
@@ -520,6 +621,7 @@ actions:
 
   change-issue:
     version: "1"
+    part: issues
     title: { en: Change an issue, de: Ein Issue ändern }
     about:
       en: '"text" replaces the whole text, and "addText" only adds something at the end. Whoever has made the issue may change its title and text; the rest takes a role in the repository.'
@@ -558,6 +660,7 @@ actions:
 
   label-issue:
     version: "1"
+    part: issues
     title: { en: Add or remove labels, de: Labels hinzufügen oder entfernen }
     about: { en: "The other labels stay. A pull request has labels too, under its own number.", de: "Die anderen Labels bleiben. Auch ein Pull Request hat Labels, unter seiner Nummer." }
     words:
@@ -584,6 +687,7 @@ actions:
 
   close-issue:
     version: "1"
+    part: issues
     title: { en: Close an issue, de: Ein Issue schließen }
     words:
       en: [finish an issue, it is done, will not be done, mark as duplicate, resolve a bug]
@@ -610,6 +714,7 @@ actions:
 
   reopen-issue:
     version: "1"
+    part: issues
     title: { en: Open an issue again, de: Ein Issue wieder öffnen }
     words:
       en: [reopen an issue, it is not done, the bug is back]
@@ -629,6 +734,7 @@ actions:
 
   write-comment:
     version: "1"
+    part: issues
     title: { en: Write a comment, de: Einen Kommentar schreiben }
     about: { en: "To an issue or a pull request. In a public repository, everybody can read it.", de: "Zu einem Issue oder einem Pull Request. In einem öffentlichen Repository kann ihn jeder lesen." }
     words:
@@ -649,6 +755,7 @@ actions:
 
   delete-comment:
     version: "1"
+    part: issues
     title: { en: Delete a comment, de: Einen Kommentar löschen }
     words:
       en: [remove a comment, take a comment back]
@@ -666,9 +773,10 @@ actions:
     look: { code: gone-comment, answer: { list: found } }
 
   write-file:
-    version: "1"
+    version: "2"
+    part: files
     title: { en: Write a file, de: Eine Datei schreiben }
-    about: { en: "A new one, or in place of the one that is there, as a commit in the branch. A branch that asks for a review first refuses it.", de: "Eine neue, oder anstelle der vorhandenen, als Commit im Branch. Ein Branch, der vorher ein Review verlangt, lehnt es ab." }
+    about: { en: "A new one, or in place of the one that is there, as a commit in a branch that agents may write to. A key or a password in it stops it. Several files belong into one commit.", de: "Eine neue, oder anstelle der vorhandenen, als Commit in einem Branch, in den Agenten schreiben dürfen. Ein Schlüssel oder ein Passwort darin hält sie auf. Mehrere Dateien gehören in einen Commit." }
     words:
       en: [change a file, commit a file, update the documentation, new file in the repository, upload a file]
       de: [Datei ändern, Datei committen, Dokumentation aktualisieren, neue Datei im Repository, Datei hochladen]
@@ -685,20 +793,21 @@ actions:
         path: *way
         text: { type: string, title: The whole text of the file, maxLength: 200000 }
         file: { type: string, title: "The file itself, in place of a text", format: file }
-        branch: &inbranch { type: string, title: "Branch. Without it, the main one", maxLength: 250 }
+        branch: &ownbranch { type: string, title: "Branch of the agent, such as agent/new-price", minLength: 1, maxLength: 244 }
         message: &message { type: string, title: "What was changed, in a few words (commit message)", minLength: 1, maxLength: 2000 }
-      required: [repo, path, message]
+      required: [repo, path, branch, message]
     output: &committed { type: object, properties: { path: *path, isNew: { type: boolean, title: It was not there before }, commit: &commit { type: string, title: Commit }, link: *link }, required: [path, commit, link] }
     bounds: { repo: { of: values }, branch: { of: values } }
     record: file/{repo}/{path}
     holds_version: true
-    code: write-file
+    code: write-own-file
     look: { code: written-file, answer: { list: found } }
 
   delete-file:
-    version: "1"
+    version: "2"
+    part: files
     title: { en: Delete a file, de: Eine Datei löschen }
-    about: { en: "As a commit in the branch. The versions before stay in its history.", de: "Als Commit im Branch. Die Versionen davor bleiben in seiner Geschichte." }
+    about: { en: "As a commit in a branch that agents may write to. The versions before stay in its history.", de: "Als Commit in einem Branch, in den Agenten schreiben dürfen. Die Versionen davor bleiben in seiner Geschichte." }
     words:
       en: [remove a file, take a file out of the repository]
       de: [Datei entfernen, Datei aus dem Repository nehmen]
@@ -708,13 +817,1859 @@ actions:
     repeat: look
     right: *codes
     choices: { repo: repo }
-    input: { type: object, properties: { repo: *repo, path: *way, branch: *inbranch, message: *message }, required: [repo, path, message] }
+    input: { type: object, properties: { repo: *repo, path: *way, branch: *ownbranch, message: *message }, required: [repo, path, branch, message] }
     output: { type: object, properties: { commit: *commit, link: *link }, required: [commit, link] }
     bounds: { repo: { of: values }, branch: { of: values } }
     record: file/{repo}/{path}
     holds_version: true
-    code: delete-file
+    code: delete-own-file
     look: { code: gone-file, answer: { list: found } }
+  list-branches:
+    version: "1"
+    part: branches
+    added: 2026-12-30
+    title: { en: List branches, de: Branches auflisten }
+    about: { en: "By their names, and in which of them an agent may write.", de: "Nach ihren Namen, und in welche davon ein Agent schreiben darf." }
+    words:
+      en: [which branches are there, find a branch, does the branch exist, main branch, last commit of a branch]
+      de: [welche Branches gibt es, Branch finden, gibt es den Branch schon, Hauptbranch, letzter Commit eines Branches]
+    docs: https://docs.github.com/en/rest/branches/branches#list-branches
+    changes: false
+    right: *files
+    choices: { repo: repo }
+    input: { type: object, properties: { repo: *repo, words: { type: string, title: "Parts of the name, all of them", maxLength: 200 } }, required: [repo] }
+    output:
+      type: array
+      items:
+        type: object
+        properties:
+          branch: &isbranch { type: string, title: Branch }
+          commit: &last { type: string, title: Its last commit }
+          isMain: { type: boolean, title: It is the main one }
+          isProtected: { type: boolean, title: "GitHub protects it, for example with a review before each change" }
+          mayWrite: { type: boolean, title: An agent may write in it }
+          link: *link
+        required: [branch, commit, isMain, isProtected, mayWrite, link]
+    code: list-branches
+    answer: { list: branches }
+
+  make-branch:
+    version: "1"
+    part: branches
+    added: 2026-12-30
+    title: { en: Make a branch, de: Einen Branch anlegen }
+    about: { en: 'Its name begins with "agent/", unless the settings of the connection say something else. It begins at the last commit of the main branch, or where "from" says.', de: 'Sein Name beginnt mit „agent/“, wenn die Einstellungen der Verbindung nichts anderes sagen. Er beginnt beim letzten Commit des Hauptbranches oder dort, wo „from“ es sagt.' }
+    words:
+      en: [create a branch, new branch, start a repair, prepare a change, branch off, work on a copy of the code]
+      de: [Branch erstellen, neuer Branch, Reparatur beginnen, Änderung vorbereiten, abzweigen, an einer Kopie des Codes arbeiten]
+    docs: https://docs.github.com/en/rest/git/refs#create-a-reference
+    changes: true
+    undo: delete-own-branch
+    repeat: look
+    right: *codes
+    choices: { repo: repo }
+    input: { type: object, properties: { repo: *repo, branch: *ownbranch, from: { type: string, title: "Branch, tag or commit where it begins. Without it, the main branch", maxLength: 250 } }, required: [repo, branch] }
+    output: { type: object, properties: { repo: *inrepo, branch: *isbranch, commit: { type: string, title: Commit where it begins }, link: *link }, required: [repo, branch, commit, link] }
+    bounds: { repo: { of: values }, branch: { of: values } }
+    record: branch/{repo}/{branch}
+    code: make-branch
+    look: { code: made-branch, answer: { list: found } }
+
+  delete-own-branch:
+    version: "1"
+    part: branches
+    added: 2026-12-30
+    title: { en: Delete a branch of the agent, de: Einen Branch des Agenten löschen }
+    about: { en: "Only one that this account has made, and that no open pull request needs. The answer has its last commit: with it, the branch can be made again.", de: "Nur einen, den dieses Konto angelegt hat und den kein offener Pull Request braucht. Die Antwort nennt seinen letzten Commit: Damit lässt er sich wieder anlegen." }
+    words:
+      en: [remove a branch, clean up after a merge, take a branch back]
+      de: [Branch entfernen, nach dem Merge aufräumen, Branch zurücknehmen]
+    docs: https://docs.github.com/en/rest/git/refs#delete-a-reference
+    changes: true
+    undo: make-branch
+    repeat: look
+    right: ["contents:write", "pull_requests:read", *meta]
+    choices: { repo: repo }
+    input: { type: object, properties: { repo: *repo, branch: *ownbranch, lastCommit: &lastCommit { type: string, title: "The commit that you have seen last there. When somebody has written since, nothing is changed", maxLength: 40 } }, required: [repo, branch] }
+    output: { type: object, properties: { from: { type: string, title: "Its last commit, from which it can be made again" } }, required: [from] }
+    bounds: { repo: { of: values }, branch: { of: values } }
+    record: branch/{repo}/{branch}
+    code: delete-branch
+    look: { code: gone-branch, answer: { list: found } }
+
+  make-commit:
+    version: "1"
+    part: branches
+    added: 2026-12-30
+    title: { en: Make a commit with several files, de: Einen Commit mit mehreren Dateien machen }
+    about:
+      en: 'All files, or none. "gone" takes a file away. Each is written byte for byte as it is given. A key or a password in one stops it, with its line. Taken back by another commit with the files of before.'
+      de: 'Alle Dateien oder keine. „gone“ nimmt eine weg. Jede wird Byte für Byte so geschrieben. Ein Schlüssel oder Passwort darin hält alles auf. Zurück geht es nur mit einem neuen Commit.'
+    words:
+      en: [commit files, change several files, push a change, write code, repair a bug in the code, save the repair, rename a file]
+      de: [Dateien committen, mehrere Dateien ändern, Änderung pushen, Code schreiben, Fehler im Code beheben, Reparatur speichern, Datei umbenennen]
+    docs: https://docs.github.com/en/rest/git/commits#create-a-commit
+    changes: true
+    undo: null
+    repeat: look
+    right: *codes
+    choices: { repo: repo }
+    input:
+      type: object
+      properties:
+        repo: *repo
+        branch: *ownbranch
+        message: *message
+        files:
+          type: array
+          title: Files
+          minItems: 1
+          maxItems: 100
+          items:
+            type: object
+            properties:
+              path: *way
+              text: { type: string, title: The whole text of the file, maxLength: 1000000 }
+              file: { type: string, title: "The file itself, in place of a text", format: file }
+              gone: { type: boolean, title: "The file goes away, and has no content here" }
+            required: [path]
+        lastCommit: *lastCommit
+      required: [repo, branch, message, files]
+    output:
+      type: object
+      properties:
+        repo: *inrepo
+        branch: *isbranch
+        commit: *commit
+        before: { type: string, title: The commit before it }
+        files: { type: integer, title: How many files }
+        link: *link
+      required: [repo, branch, commit, before, files, link]
+    bounds: { repo: { of: values }, branch: { of: values } }
+    record: branch/{repo}/{branch}
+    code: make-commit
+    look: { code: made-commit, answer: { list: found } }
+
+  list-commits:
+    version: "1"
+    part: branches
+    added: 2026-12-30
+    title: { en: List commits, de: Commits auflisten }
+    about: { en: 'The newest first. "path" gives only those that have touched this file or folder.', de: 'Die neuesten zuerst. „path“ gibt nur die, die diese Datei oder diesen Ordner berührt haben.' }
+    words:
+      en: [history of a file, who has changed this, what is new in the code, last changes, git log, blame]
+      de: [Geschichte einer Datei, wer hat das geändert, was ist neu im Code, letzte Änderungen, Git-Log, Blame]
+    docs: https://docs.github.com/en/rest/commits/commits#list-commits
+    changes: false
+    right: *files
+    choices: { repo: repo }
+    input:
+      type: object
+      properties:
+        repo: *repo
+        branch: *branch
+        path: { type: string, title: "File or folder, such as docs/start.md", maxLength: 1000 }
+        author: { type: string, title: "Who has written them: their name on GitHub", maxLength: 100 }
+        from: { type: string, title: Not before, format: date-time }
+        until: { type: string, title: Not after, format: date-time }
+      required: [repo]
+    output:
+      type: array
+      items:
+        type: object
+        properties: &oneCommit
+          commit: *commit
+          message: { type: string, title: What it says }
+          by: { type: string, title: "Who has written it: their name on GitHub, or the one in the commit", nullable: true }
+          at: { type: string, title: When, format: date-time }
+          link: *link
+        required: &commit_there [commit, message, at, link]
+    code: list-commits
+    answer: { list: commits, fields: &commit_from { at: { time: at } } }
+
+  read-commit:
+    version: "1"
+    part: branches
+    added: 2026-12-30
+    title: { en: See what a commit changes, de: "Sehen, was ein Commit ändert" }
+    about: { en: "File by file, with the changed lines. GitHub leaves the lines out for a picture and for a very large file.", de: "Datei für Datei, mit den geänderten Zeilen. Bei Bildern und sehr großen Dateien lässt GitHub die Zeilen weg." }
+    words:
+      en: [open a commit, diff of a commit, what was changed in this commit, changed files]
+      de: [Commit öffnen, Diff eines Commits, was wurde in diesem Commit geändert, geänderte Dateien]
+    docs: https://docs.github.com/en/rest/commits/commits#get-a-commit
+    changes: false
+    right: *files
+    choices: { repo: repo }
+    input: { type: object, properties: { repo: *repo, commit: { type: string, title: "Its number. A branch or a tag gives its last commit", minLength: 1, maxLength: 250 } }, required: [repo, commit] }
+    output:
+      type: object
+      properties:
+        <<: *oneCommit
+        before: { type: array, title: "The commits before it. A merge has two", items: { type: string } }
+        added: { type: integer, title: Lines added }
+        removed: { type: integer, title: Lines removed }
+        files: &changed
+          type: array
+          title: Files
+          items:
+            type: object
+            properties:
+              path: *path
+              was: { type: string, title: Path before, nullable: true }
+              change: { type: string, title: What happened to it, enum: [added, changed, renamed, removed, unchanged] }
+              added: { type: integer, title: Lines added }
+              removed: { type: integer, title: Lines removed }
+              lines: { type: string, title: "The changed lines, as a patch", nullable: true }
+            required: [path, change, added, removed]
+      required: [commit, message, at, link, before, added, removed, files]
+    code: read-commit
+    answer: { fields: *commit_from }
+
+  compare:
+    version: "1"
+    part: branches
+    added: 2026-12-30
+    title: { en: Compare two branches or tags, de: Zwei Branches oder Tags vergleichen }
+    about: { en: 'What "to" has and "from" has not, since both were the same for the last time. This is what a pull request from "to" into "from" would show.', de: 'Was „to“ hat und „from“ nicht, seit beide zuletzt gleich waren. Das würde ein Pull Request von „to“ nach „from“ zeigen.' }
+    words:
+      en: [difference between two branches, what has changed since the last release, diff of two versions, is the branch behind, how far ahead]
+      de: [Unterschied zwischen zwei Branches, was hat sich seit dem letzten Release geändert, Diff zweier Versionen, ist der Branch zurück, wie weit voraus]
+    docs: https://docs.github.com/en/rest/commits/commits#compare-two-commits
+    changes: false
+    right: *files
+    choices: { repo: repo }
+    input:
+      type: object
+      properties:
+        repo: *repo
+        from: { type: string, title: "Branch, tag or commit to begin with, such as main", minLength: 1, maxLength: 250 }
+        to: { type: string, title: "Branch, tag or commit that is compared with it", minLength: 1, maxLength: 250 }
+      required: [repo, from, to]
+    output:
+      type: object
+      properties:
+        isSame: { type: boolean, title: Both are at the same commit }
+        ahead: { type: integer, title: "How many commits \"to\" has and \"from\" has not" }
+        behind: { type: integer, title: "How many commits \"from\" has and \"to\" has not" }
+        common: { type: string, title: The commit that both have for the last time }
+        commits: { type: array, title: "Commits, the oldest first", items: { type: object, properties: *oneCommit, required: *commit_there } }
+        files: *changed
+        link: *link
+      required: [isSame, ahead, behind, common, commits, files, link]
+    code: compare
+    answer: { fields: { commits: { each: commits, fields: { commit: commit, message: message, by: by, at: { time: at }, link: link } } } }
+
+  list-tags:
+    version: "1"
+    part: branches
+    added: 2026-12-30
+    title: { en: List tags, de: Tags auflisten }
+    words:
+      en: [which versions are there, version tags, last version, name of a version]
+      de: [welche Versionen gibt es, Versions-Tags, letzte Version, Name einer Version]
+    docs: https://docs.github.com/en/rest/repos/repos#list-repository-tags
+    changes: false
+    right: *files
+    choices: { repo: repo }
+    input: { type: object, properties: { repo: *repo, words: { type: string, title: "Part of the name", maxLength: 200 } }, required: [repo] }
+    output: { type: array, items: { type: object, properties: { tag: { type: string, title: Tag }, commit: *commit }, required: [tag, commit] } }
+    code: list-tags
+    answer: { list: tags }
+
+  make-pull-request:
+    version: "1"
+    part: pulls
+    added: 2026-12-30
+    title: { en: Make a pull request, de: Einen Pull Request anlegen }
+    about: { en: 'Also as a draft. Name the issue in the text: "Closes #12" closes it when a person merges. No action merges or approves.', de: 'Auch als Entwurf. Nenne im Text das Issue: „Closes #12“ schließt es, sobald ein Mensch übernimmt. Keine Aktion übernimmt oder stimmt zu.' }
+    words:
+      en: [open a pull request, create a PR, propose a change, offer a repair, hand in the code for a review]
+      de: [Pull Request öffnen, PR erstellen, Änderung vorschlagen, Reparatur anbieten, Code zur Prüfung geben]
+    docs: https://docs.github.com/en/rest/pulls/pulls#create-a-pull-request
+    changes: true
+    undo: close-pull-request
+    repeat: look
+    right: &pullwrites ["pull_requests:write", "contents:read", *issues, *meta]
+    choices: { repo: repo }
+    input:
+      type: object
+      properties:
+        repo: *repo
+        from: { type: string, title: "Branch with the change, such as agent/new-price", minLength: 1, maxLength: 250 }
+        into: { type: string, title: "Branch that it goes into. Without it, the main branch", minLength: 1, maxLength: 250 }
+        title: *title
+        text: &pulltext { type: string, title: "What it changes and why, as Markdown", maxLength: 60000 }
+        draft: { type: boolean, title: "As a draft: nobody is asked for a review yet" }
+      required: [repo, from, title]
+    output: { type: object, properties: { repo: *inrepo, pull: { type: integer, title: Number of the pull request }, commit: { type: string, title: Its newest commit }, link: *link }, required: [repo, pull, commit, link] }
+    bounds: { repo: { of: values }, from: { of: values }, into: { of: values } }
+    record: pulls/{repo}/{from}
+    code: make-pull
+    look: { code: made-pull, answer: { list: found } }
+
+  change-pull-request:
+    version: "1"
+    part: pulls
+    added: 2026-12-30
+    title: { en: Change a pull request, de: Einen Pull Request ändern }
+    about:
+      en: '"text" replaces the whole text, and "addText" only adds something at the end. "draft" makes it a draft or ready for a review. A label that says that it can be merged is refused.'
+      de: '„text“ ersetzt den ganzen Text, „addText“ fügt nur am Ende etwas an. „draft“ macht ihn zum Entwurf oder bereit zur Prüfung. Ein Label, das zum Übernehmen auffordert, wird abgelehnt.'
+    words:
+      en: [edit a pull request, new title of a PR, ready for review, back to draft, other target branch, label a pull request, assign a pull request]
+      de: [Pull Request bearbeiten, neuer Titel eines PR, bereit zur Prüfung, zurück zum Entwurf, anderer Zielbranch, Pull Request mit Label versehen, Pull Request zuweisen]
+    docs: https://docs.github.com/en/rest/pulls/pulls#update-a-pull-request
+    changes: true
+    undo: null
+    repeat: look
+    right: ["pull_requests:write", "issues:write", "contents:read", *meta]
+    choices: { repo: repo, labels: label, addLabels: label, milestone: milestone }
+    input:
+      type: object
+      properties:
+        repo: *repo
+        pull: &pullnumber { type: integer, title: Number of the pull request, minimum: 1 }
+        title: *title
+        text: { type: string, title: "Text, as Markdown", maxLength: 60000, nullable: true }
+        addText: { type: string, title: "Text to add at the end, as Markdown", minLength: 1, maxLength: 60000 }
+        into: { type: string, title: Another branch that it goes into, minLength: 1, maxLength: 250 }
+        draft: { type: boolean, title: "true: a draft. false: ready for a review" }
+        labels: { type: array, title: "Labels in place of those that are there", items: { type: string, maxLength: 100 }, maxItems: 50 }
+        addLabels: { type: array, title: Labels to add, items: { type: string, maxLength: 100 }, maxItems: 50 }
+        removeLabels: { type: array, title: Labels to take away, items: { type: string, maxLength: 100 }, maxItems: 50 }
+        assignees: { type: array, title: "Who has it, in place of those who have it now", items: { type: string, maxLength: 100 }, maxItems: 10 }
+        milestone: { type: string, title: Milestone, maxLength: 256, nullable: true }
+      required: [repo, pull]
+    output: *nothing
+    bounds: { repo: { of: values }, into: { of: values } }
+    record: pull/{repo}/{pull}
+    holds_version: true
+    code: change-pull
+    look: { code: changed-pull, answer: { list: found } }
+
+  close-pull-request:
+    version: "1"
+    part: pulls
+    added: 2026-12-30
+    title: { en: Close a pull request, de: Einen Pull Request schließen }
+    about: { en: "Without merging it. Its branch stays.", de: "Ohne ihn zu übernehmen. Sein Branch bleibt." }
+    words:
+      en: [give up a pull request, take a PR back, it is not needed any more]
+      de: [Pull Request aufgeben, PR zurückziehen, er wird nicht mehr gebraucht]
+    docs: https://docs.github.com/en/rest/pulls/pulls#update-a-pull-request
+    changes: true
+    undo: reopen-pull-request
+    repeat: look
+    right: &onlypulls ["pull_requests:write", *meta]
+    choices: { repo: repo }
+    input: *onepull
+    output: *nothing
+    bounds: { repo: { of: values } }
+    record: pull/{repo}/{pull}
+    code: close-pull
+    look: { code: closed-pull, answer: { list: found } }
+
+  reopen-pull-request:
+    version: "1"
+    part: pulls
+    added: 2026-12-30
+    title: { en: Open a pull request again, de: Einen Pull Request wieder öffnen }
+    about: { en: "Only one that nobody has merged, and whose branch is still there.", de: "Nur einen, den niemand übernommen hat und dessen Branch noch da ist." }
+    words:
+      en: [reopen a PR, it is needed after all, go on with a pull request]
+      de: [PR erneut öffnen, er wird doch gebraucht, mit einem Pull Request weitermachen]
+    docs: https://docs.github.com/en/rest/pulls/pulls#update-a-pull-request
+    changes: true
+    undo: close-pull-request
+    repeat: look
+    right: *onlypulls
+    choices: { repo: repo }
+    input: *onepull
+    output: *nothing
+    bounds: { repo: { of: values } }
+    record: pull/{repo}/{pull}
+    code: reopen-pull
+    look: { code: open-pull, answer: { list: found } }
+
+  bring-up-to-date:
+    version: "1"
+    part: pulls
+    added: 2026-12-30
+    title: { en: Bring a pull request up to date, de: Einen Pull Request auf den neuen Stand bringen }
+    about:
+      en: "Takes into its branch what has come into its target since. Only where an agent may write. When both have changed the same lines, it says so and changes nothing. Nothing takes the commit back."
+      de: "Holt in seinen Branch, was inzwischen in sein Ziel kam. Nur dort, wo ein Agent schreiben darf. Haben beide dieselben Zeilen geändert, sagt es das und ändert nichts."
+    words:
+      en: [update the branch, merge main into the branch, the branch is behind, take in the changes of the target]
+      de: [Branch aktualisieren, main in den Branch holen, der Branch hinkt hinterher, Änderungen des Ziels übernehmen]
+    docs: https://docs.github.com/en/rest/pulls/pulls#update-a-pull-request-branch
+    changes: true
+    undo: null
+    repeat: look
+    right: ["pull_requests:write", "contents:write", *meta]
+    choices: { repo: repo }
+    input: *onepull
+    output:
+      type: object
+      properties:
+        branch: *isbranch
+        commit: { type: string, title: "Its new last commit. Empty while GitHub is still at it", nullable: true }
+        before: { type: string, title: Its last commit before }
+        taken: { type: integer, title: How many commits came in }
+      required: [branch, before, taken]
+    bounds: { repo: { of: values } }
+    record: pull/{repo}/{pull}
+    code: bring-up-to-date
+    look: { code: is-up-to-date, answer: { list: found } }
+
+  ask-for-review:
+    version: "1"
+    part: pulls
+    added: 2026-12-30
+    title: { en: Ask for a review, de: Um ein Review bitten }
+    about: { en: 'GitHub tells them. Whoever has made the pull request cannot be asked.', de: 'GitHub sagt ihnen Bescheid. Wer den Pull Request angelegt hat, kann nicht gefragt werden.' }
+    words:
+      en: [request a review, choose a reviewer, who shall look at it, ask a team for a review]
+      de: [Review anfordern, Prüfer auswählen, wer soll es ansehen, ein Team um Prüfung bitten]
+    docs: https://docs.github.com/en/rest/pulls/review-requests#request-reviewers-for-a-pull-request
+    changes: true
+    undo: take-back-review-request
+    repeat: look
+    right: *onlypulls
+    choices: { repo: repo }
+    input: &asked
+      type: object
+      properties:
+        repo: *repo
+        pull: *pullnumber
+        people: { type: array, title: "Names with which they sign in, such as octocat, or a team such as acme/reviewers", items: { type: string, maxLength: 140 }, minItems: 1, maxItems: 15 }
+      required: [repo, pull, people]
+    output: *nothing
+    bounds: { repo: { of: values }, people: { of: values } }
+    record: pull/{repo}/{pull}
+    code: ask-for-review
+    look: { code: asked-for-review, answer: { list: found } }
+
+  take-back-review-request:
+    version: "1"
+    part: pulls
+    added: 2026-12-30
+    title: { en: Ask somebody for a review no longer, de: Die Bitte um ein Review zurücknehmen }
+    words:
+      en: [remove a reviewer, somebody else shall look at it, cancel a review request]
+      de: [Prüfer entfernen, jemand anders soll es ansehen, Review-Anfrage zurückziehen]
+    docs: https://docs.github.com/en/rest/pulls/review-requests#remove-requested-reviewers-from-a-pull-request
+    changes: true
+    undo: ask-for-review
+    repeat: look
+    right: *onlypulls
+    choices: { repo: repo }
+    input: *asked
+    output: *nothing
+    bounds: { repo: { of: values } }
+    record: pull/{repo}/{pull}
+    code: take-back-ask
+    look: { code: took-back-ask, answer: { list: found } }
+
+  write-review-comment:
+    version: "1"
+    part: pulls
+    added: 2026-12-30
+    title: { en: Comment at a line of a pull request, de: Eine Zeile eines Pull Requests kommentieren }
+    about: { en: "At a line that the pull request shows, at several, or without a line to the whole file. Never an approval.", de: "Zu einer Zeile, die der Pull Request zeigt, zu mehreren oder ohne Zeile zur ganzen Datei. Nie eine Zustimmung." }
+    words:
+      en: [review comment, remark to the code, comment on a line, point at a mistake in a change]
+      de: [Review-Kommentar, Anmerkung zum Code, Zeile kommentieren, auf einen Fehler in einer Änderung hinweisen]
+    docs: https://docs.github.com/en/rest/pulls/comments#create-a-review-comment-for-a-pull-request
+    changes: true
+    undo: delete-review-comment
+    repeat: look
+    right: *onlypulls
+    choices: { repo: repo }
+    input:
+      type: object
+      properties:
+        repo: *repo
+        pull: *pullnumber
+        path: *way
+        line: &atline { type: integer, title: "Line, as read-changes shows it", minimum: 1 }
+        fromLine: &fromline { type: integer, title: "First line, for a comment to several", minimum: 1 }
+        side: &side { type: string, title: "Which file the line is of. Without it, the new one", enum: [new, old] }
+        text: &remarktext { type: string, title: "Text, as Markdown", minLength: 1, maxLength: 60000 }
+      required: [repo, pull, path, text]
+    output: &remark { type: object, properties: { repo: *inrepo, comment: { type: string, title: Number of the comment }, link: *link }, required: [repo, comment, link] }
+    bounds: { repo: { of: values } }
+    record: pull/{repo}/{pull}
+    code: write-remark
+    look: { code: remarked, answer: { list: found } }
+
+  answer-review-comment:
+    version: "1"
+    part: pulls
+    added: 2026-12-30
+    title: { en: Answer a comment at a line, de: Auf einen Kommentar zu einer Zeile antworten }
+    about: { en: "The answer stands below it, at the same line. Whether the talk is settled stays with people.", de: "Die Antwort steht darunter, an derselben Zeile. Ob das Gespräch erledigt ist, entscheiden Menschen." }
+    words:
+      en: [reply to a review, answer the reviewer, say what was changed]
+      de: [auf ein Review antworten, dem Prüfer antworten, sagen was geändert wurde]
+    docs: https://docs.github.com/en/rest/pulls/comments#create-a-reply-for-a-review-comment
+    changes: true
+    undo: delete-review-comment
+    repeat: look
+    right: *onlypulls
+    choices: { repo: repo }
+    input: { type: object, properties: { repo: *repo, pull: *pullnumber, comment: &remarknumber { type: string, title: "Number of the comment, as read-reviews gives it", maxLength: 20 }, text: *remarktext }, required: [repo, pull, comment, text] }
+    output: *remark
+    bounds: { repo: { of: values } }
+    record: pull/{repo}/{pull}
+    code: answer-remark
+    look: { code: answered-remark, answer: { list: found } }
+
+  delete-review-comment:
+    version: "1"
+    part: pulls
+    added: 2026-12-30
+    title: { en: Delete a comment at a line, de: Einen Kommentar zu einer Zeile löschen }
+    about: { en: "Only one that this account has written.", de: "Nur einen, den dieses Konto geschrieben hat." }
+    words:
+      en: [remove a review comment, take a remark back]
+      de: [Review-Kommentar entfernen, Anmerkung zurücknehmen]
+    docs: https://docs.github.com/en/rest/pulls/comments#delete-a-review-comment-for-a-pull-request
+    changes: true
+    undo: null
+    repeat: look
+    right: *onlypulls
+    choices: { repo: repo }
+    input: { type: object, properties: { repo: *repo, comment: *remarknumber }, required: [repo, comment] }
+    output: *nothing
+    bounds: { repo: { of: values } }
+    code: delete-remark
+    look: { code: gone-remark, answer: { list: found } }
+
+  write-review:
+    version: "1"
+    part: pulls
+    added: 2026-12-30
+    title: { en: Write a review, de: Ein Review schreiben }
+    about:
+      en: "A text and comments to lines, which arrive together. It never approves and never asks for changes: it is a comment, and a person decides. GitHub does not delete a review that was sent."
+      de: "Ein Text und Kommentare zu Zeilen, die zusammen ankommen. Es stimmt nie zu und verlangt nie Änderungen: Entscheiden bleibt bei Menschen. GitHub löscht kein gesendetes Review."
+    words:
+      en: [review a pull request, look through a change, several remarks at once, summary of a review]
+      de: [Pull Request prüfen, Änderung durchsehen, mehrere Anmerkungen auf einmal, Zusammenfassung eines Reviews]
+    docs: https://docs.github.com/en/rest/pulls/reviews#create-a-review-for-a-pull-request
+    changes: true
+    undo: null
+    repeat: look
+    right: *onlypulls
+    choices: { repo: repo }
+    input:
+      type: object
+      properties:
+        repo: *repo
+        pull: *pullnumber
+        text: *remarktext
+        remarks:
+          type: array
+          title: Comments to lines
+          maxItems: 50
+          items: { type: object, properties: { path: *way, line: *atline, fromLine: *fromline, side: *side, text: *remarktext }, required: [path, line, text] }
+      required: [repo, pull, text]
+    output: { type: object, properties: { repo: *inrepo, review: { type: string, title: Number of the review }, link: *link }, required: [repo, review, link] }
+    bounds: { repo: { of: values } }
+    record: pull/{repo}/{pull}
+    code: write-review
+    look: { code: reviewed, answer: { list: found } }
+
+  list-releases:
+    version: "1"
+    part: releases
+    added: 2026-12-30
+    title: { en: List releases, de: Releases auflisten }
+    about: { en: "The newest first, also drafts when this account may write there.", de: "Das neueste zuerst, auch Entwürfe, wenn dieses Konto dort schreiben darf." }
+    words:
+      en: [which versions were published, last release, release of a version, drafts of releases]
+      de: [welche Versionen wurden veröffentlicht, letztes Release, Release einer Version, Entwürfe von Releases]
+    docs: https://docs.github.com/en/rest/releases/releases#list-releases
+    changes: false
+    right: *files
+    choices: { repo: repo }
+    input:
+      type: object
+      properties:
+        repo: *repo
+        words: { type: string, title: "Words in the tag or the title, all of them", maxLength: 200 }
+        state: { type: string, title: "Only drafts, or only published ones", enum: [draft, published] }
+      required: [repo]
+    output:
+      type: array
+      items:
+        type: object
+        properties: &release
+          release: &releasenumber { type: string, title: Number of the release }
+          tag: &tag { type: string, title: Tag }
+          title: { type: string, title: Title, nullable: true }
+          isDraft: { type: boolean, title: "A draft, which only those see who may write there" }
+          isPreview: &ispreview { type: boolean, title: A preview that is not finished }
+          from: { type: string, title: "Commit or branch of its tag", nullable: true }
+          by: { type: string, title: Who has made it, nullable: true }
+          publishedAt: &publishedat { type: string, title: Published at, format: date-time, nullable: true }
+          files: { type: integer, title: How many files it has }
+          link: *link
+        required: [release, tag, isDraft, isPreview, files, link]
+    code: list-releases
+    answer: { list: releases, fields: { publishedAt: { time: publishedAt } } }
+
+  read-release:
+    version: "1"
+    part: releases
+    added: 2026-12-30
+    title: { en: Read a release, de: Ein Release lesen }
+    about: { en: "Its text and its files. The files themselves have an action of their own.", de: "Sein Text und seine Dateien. Die Dateien selbst haben eine eigene Aktion." }
+    words:
+      en: [release notes of a version, what is new in a version, files of a release, downloads of a version]
+      de: [Versionshinweise, was ist neu in einer Version, Dateien eines Releases, Downloads einer Version]
+    docs: https://docs.github.com/en/rest/releases/releases#get-a-release
+    changes: false
+    right: *files
+    choices: { repo: repo }
+    input: &onerelease { type: object, properties: { repo: *repo, release: &thisrelease { type: string, title: 'Number of the release, as "list-releases" gives it', maxLength: 20 } }, required: [repo, release] }
+    output:
+      type: object
+      properties:
+        <<: *release
+        text: { type: string, title: "Text, as Markdown" }
+        files:
+          type: array
+          title: Files
+          items:
+            type: object
+            properties:
+              file: &releasefile { type: string, title: Number of the file }
+              name: &filename { type: string, title: Name }
+              title: { type: string, title: "What stands there in place of the name", nullable: true }
+              bytes: &bytes { type: integer, title: Size in bytes }
+              type: { type: string, title: Type, nullable: true }
+              downloads: { type: integer, title: How often somebody has got it }
+            required: [file, name, bytes, downloads]
+        changedAt: { type: string, title: Changed at, format: date-time, nullable: true }
+      required: [release, tag, isDraft, isPreview, text, files, link]
+    record: release/{repo}/{release}
+    code: read-release
+    answer: { fields: { publishedAt: { time: publishedAt }, changedAt: { time: changedAt } }, version: changedAt }
+
+  read-release-file:
+    version: "1"
+    part: releases
+    added: 2026-12-30
+    title: { en: Read a file of a release, de: Eine Datei eines Releases lesen }
+    about: { en: "It comes into the case, at most 50 MB.", de: "Sie kommt in den Fall, höchstens 50 MB." }
+    words:
+      en: [download a file of a release, get the package of a version, release asset]
+      de: [Datei eines Releases herunterladen, Paket einer Version holen]
+    docs: https://docs.github.com/en/rest/releases/assets#get-a-release-asset
+    changes: false
+    right: *files
+    choices: { repo: repo }
+    input: { type: object, properties: { repo: *repo, file: &thisfile { type: string, title: 'Number of the file, as "read-release" gives it', maxLength: 20 } }, required: [repo, file] }
+    output: { type: object, properties: { file: *releasefile, name: *filename, bytes: *bytes, content: &content { type: string, title: The file, format: file } }, required: [file, name, bytes, content] }
+    code: read-release-file
+
+  write-release-notes:
+    version: "1"
+    part: releases
+    added: 2026-12-30
+    title: { en: Write release notes, de: Versionshinweise schreiben }
+    about:
+      en: "From the pull requests that were merged since the release before. GitHub writes them and keeps nothing: read them through, and put them into a draft."
+      de: "Aus den Pull Requests, die seit dem Release davor gemergt wurden. GitHub schreibt sie und behält nichts: Lesen Sie sie durch und setzen Sie sie in einen Entwurf."
+    words:
+      en: [changelog, what was merged since the last version, text for a release, list of the changes]
+      de: [Changelog, was wurde seit der letzten Version gemergt, Text für ein Release, Liste der Änderungen]
+    docs: https://docs.github.com/en/rest/releases/releases#generate-release-notes-content-for-a-release
+    changes: false
+    right: &writesfiles ["contents:write", *meta]
+    choices: { repo: repo }
+    input:
+      type: object
+      properties:
+        repo: *repo
+        tag: &newtag { type: string, title: "Tag of the release, such as v1.2.0. It need not be there yet", minLength: 1, maxLength: 244 }
+        from: &tagfrom { type: string, title: "Branch or commit for a tag that is not there yet. Without it, the main branch", maxLength: 250 }
+        since: { type: string, title: "Tag of the release before. Without it, GitHub finds it", maxLength: 244 }
+      required: [repo, tag]
+    output: { type: object, properties: { title: { type: string, title: Title }, text: { type: string, title: "Text, as Markdown" } }, required: [title, text] }
+    code: write-notes
+
+  make-release:
+    version: "1"
+    part: releases
+    added: 2026-12-30
+    title: { en: Make a draft of a release, de: Den Entwurf eines Releases anlegen }
+    about:
+      en: "Only those who may write there see it, and there is no tag yet. It holds to the commit at which the branch stands now. To publish it is an action of its own."
+      de: "Nur wer dort schreiben darf, sieht ihn, und es gibt noch keinen Tag. Er bleibt bei dem Commit, bei dem der Branch jetzt steht. Veröffentlichen ist eine eigene Aktion."
+    words:
+      en: [prepare a release, new version, draft release, get a version ready]
+      de: [Release vorbereiten, neue Version, Release-Entwurf, Version fertig machen]
+    docs: https://docs.github.com/en/rest/releases/releases#create-a-release
+    changes: true
+    undo: delete-release-draft
+    repeat: look
+    right: *writesfiles
+    choices: { repo: repo }
+    input:
+      type: object
+      properties:
+        repo: *repo
+        tag: *newtag
+        title: { type: string, title: Title, minLength: 1, maxLength: 256 }
+        text: &releasetext { type: string, title: "What is new, as Markdown", maxLength: 60000 }
+        from: *tagfrom
+        isPreview: *ispreview
+      required: [repo, tag, title]
+    output: { type: object, properties: { repo: *inrepo, release: *releasenumber, tag: *tag, commit: *commit, link: *link }, required: [repo, release, tag, commit, link] }
+    bounds: { repo: { of: values } }
+    record: releases/{repo}/{tag}
+    code: make-release
+    look: { code: made-release, answer: { list: found } }
+
+  change-release:
+    version: "1"
+    part: releases
+    added: 2026-12-30
+    title: { en: Change a draft of a release, de: Den Entwurf eines Releases ändern }
+    about: { en: "Only a draft. What is published was read by others already: a person changes it, or there is a new release.", de: "Nur einen Entwurf. Was veröffentlicht ist, haben andere schon gelesen: Ein Mensch ändert es, oder es gibt ein neues Release." }
+    words:
+      en: [edit release notes, another title for a release, another tag, mark as a preview]
+      de: [Versionshinweise bearbeiten, anderer Titel für ein Release, anderer Tag, als Vorschau markieren]
+    docs: https://docs.github.com/en/rest/releases/releases#update-a-release
+    changes: true
+    undo: null
+    repeat: look
+    right: *writesfiles
+    choices: { repo: repo }
+    input:
+      type: object
+      properties:
+        repo: *repo
+        release: *thisrelease
+        title: { type: string, title: Title, minLength: 1, maxLength: 256 }
+        text: *releasetext
+        tag: { type: string, title: "Another tag", minLength: 1, maxLength: 244 }
+        from: { type: string, title: "Branch or commit at which the tag shall stand", maxLength: 250 }
+        isPreview: *ispreview
+      required: [repo, release]
+    output: *nothing
+    bounds: { repo: { of: values } }
+    record: release/{repo}/{release}
+    holds_version: true
+    code: change-release
+    look: { code: changed-release, answer: { list: found } }
+
+  delete-release-draft:
+    version: "1"
+    part: releases
+    added: 2026-12-30
+    title: { en: Delete a draft of a release, de: Den Entwurf eines Releases löschen }
+    about: { en: "Only one that this account has made, with its files. A release that was published stays.", de: "Nur einen, den dieses Konto angelegt hat, mit seinen Dateien. Ein veröffentlichtes Release bleibt." }
+    words:
+      en: [throw a release draft away, take a prepared version back]
+      de: [Release-Entwurf wegwerfen, vorbereitete Version zurücknehmen]
+    docs: https://docs.github.com/en/rest/releases/releases#delete-a-release
+    changes: true
+    asks_first: [{ because: deletes }]
+    undo: null
+    repeat: look
+    right: *writesfiles
+    choices: { repo: repo }
+    input: *onerelease
+    output: *nothing
+    bounds: { repo: { of: values } }
+    record: release/{repo}/{release}
+    code: delete-draft
+    look: { code: gone-release, answer: { list: found } }
+
+  add-release-file:
+    version: "1"
+    part: releases
+    added: 2026-12-30
+    title: { en: Add a file to a draft of a release, de: Eine Datei an den Entwurf eines Releases hängen }
+    about: { en: "At most 50 MB, and nobody sees it before the release is published. GitHub puts points in place of spaces in its name.", de: "Höchstens 50 MB, und niemand sieht sie, bevor das Release veröffentlicht ist. GitHub setzt im Namen Punkte an die Stelle von Leerzeichen." }
+    words:
+      en: [upload a file to a release, attach the package, release asset, add a download]
+      de: [Datei zu einem Release hochladen, Paket anhängen, Download hinzufügen]
+    docs: https://docs.github.com/en/rest/releases/assets#upload-a-release-asset
+    changes: true
+    undo: delete-release-file
+    repeat: look
+    right: *writesfiles
+    choices: { repo: repo }
+    input:
+      type: object
+      properties:
+        repo: *repo
+        release: *thisrelease
+        file: { type: string, title: "A file of the case. Or give the content as a text", format: file }
+        text: { type: string, title: "The content, for a file that is a text", maxLength: 200000 }
+        name: { type: string, title: "Its name, such as shop-1.2.0.zip. Without it, the one of the file", maxLength: 200 }
+        title: { type: string, title: "What shall stand there in place of the name", maxLength: 200 }
+      required: [repo, release]
+    output: { type: object, properties: { file: *releasefile, name: *filename, bytes: *bytes }, required: [file, name, bytes] }
+    bounds: { repo: { of: values } }
+    record: release/{repo}/{release}
+    code: add-release-file
+    look: { code: added-release-file, answer: { list: found } }
+
+  delete-release-file:
+    version: "1"
+    part: releases
+    added: 2026-12-30
+    title: { en: Delete a file of a draft of a release, de: Eine Datei aus dem Entwurf eines Releases löschen }
+    about: { en: "Only while the release is a draft.", de: "Nur solange das Release ein Entwurf ist." }
+    words:
+      en: [remove a file from a release, exchange the package of a version]
+      de: [Datei aus einem Release entfernen, Paket einer Version austauschen]
+    docs: https://docs.github.com/en/rest/releases/assets#delete-a-release-asset
+    changes: true
+    undo: null
+    repeat: look
+    right: *writesfiles
+    choices: { repo: repo }
+    input: { type: object, properties: { repo: *repo, release: *thisrelease, file: *thisfile }, required: [repo, release, file] }
+    output: *nothing
+    bounds: { repo: { of: values } }
+    record: release/{repo}/{release}
+    code: delete-release-file
+    look: { code: gone-release-file, answer: { list: found } }
+
+  publish-release:
+    version: "1"
+    part: releases
+    added: 2026-12-30
+    title: { en: Publish a release, de: Ein Release veröffentlichen }
+    about:
+      en: "The draft goes out with its text and its files, and GitHub makes the tag. A person sees all of it before. Whoever watches the repository hears of it, so nothing takes it back."
+      de: "Der Entwurf geht mit Text und Dateien hinaus, und GitHub setzt den Tag. Ein Mensch sieht vorher alles davon. Wer das Repository beobachtet, erfährt es, darum nimmt es nichts zurück."
+    words:
+      en: [ship a version, release a version, make a release public, new version is out]
+      de: [Version ausliefern, Version freigeben, Release öffentlich machen, neue Version ist da]
+    docs: https://docs.github.com/en/rest/releases/releases#update-a-release
+    changes: true
+    asks_first: [{ because: public }]
+    shows: what-is-published
+    undo: null
+    repeat: look
+    right: *writesfiles
+    choices: { repo: repo }
+    input: { type: object, properties: { repo: *repo, release: *thisrelease, isLatest: { type: boolean, title: "Whether it stands there as the latest one. Without it, GitHub decides by the number of the version" } }, required: [repo, release] }
+    output: { type: object, properties: { repo: *inrepo, release: *releasenumber, tag: *tag, publishedAt: *publishedat, link: *link }, required: [repo, release, tag, link] }
+    bounds: { repo: { of: values } }
+    record: release/{repo}/{release}
+    code: publish
+    answer: { fields: { publishedAt: { time: publishedAt } } }
+    look: { code: is-published, answer: { list: found, fields: { publishedAt: { time: publishedAt } } } }
+
+  list-workflows:
+    version: "1"
+    part: runs
+    added: 2026-12-30
+    title: { en: List workflows, de: Workflows auflisten }
+    about: { en: 'What GitHub runs by itself for a repository, such as its tests. "read-file" shows the file of one, with the inputs that it takes.', de: 'Was GitHub für ein Repository von selbst ausführt, etwa seine Tests. „read-file“ zeigt die Datei eines Workflows mit den Eingaben, die er nimmt.' }
+    words:
+      en: [which actions are there, automation of a repository, ci, build and test, which jobs can be started]
+      de: [welche Actions gibt es, Automatisierung eines Repositorys, CI, Bauen und Testen, was kann gestartet werden]
+    docs: https://docs.github.com/en/rest/actions/workflows#list-repository-workflows
+    changes: false
+    right: &readsruns [&runs "actions:read", *meta]
+    choices: { repo: repo }
+    input: { type: object, properties: { repo: *repo }, required: [repo] }
+    output: { type: array, items: { type: object, properties: { workflow: &workflow { type: string, title: "Its file, such as ci.yml" }, name: *filename, path: *path, isOn: { type: boolean, title: It is switched on }, link: *link }, required: [workflow, name, path, isOn, link] } }
+    code: list-workflows
+    answer: { list: workflows }
+
+  list-workflow-runs:
+    version: "1"
+    part: runs
+    added: 2026-12-30
+    title: { en: List workflow runs, de: Läufe von Workflows auflisten }
+    about: { en: "The newest first.", de: "Der neueste zuerst." }
+    words:
+      en: [did the tests pass, failed builds, last run of a workflow, is the build green, what runs right now]
+      de: [sind die Tests durch, fehlgeschlagene Builds, letzter Lauf eines Workflows, ist der Build grün, was läuft gerade]
+    docs: https://docs.github.com/en/rest/actions/workflow-runs#list-workflow-runs-for-a-repository
+    changes: false
+    right: *readsruns
+    choices: { repo: repo, workflow: workflow }
+    input:
+      type: object
+      properties:
+        repo: *repo
+        workflow: { type: string, title: "Only of this workflow: its file, such as ci.yml", maxLength: 200 }
+        result: { type: string, title: Only with this result, enum: &results [passed, failed, cancelled, skipped, waits, runs] }
+        branch: { type: string, title: Only of this branch, maxLength: 250 }
+        commit: { type: string, title: "Only of this commit, with its whole number", maxLength: 40 }
+        because: { type: string, title: "Only when this has started it, such as push, pull_request or workflow_dispatch", maxLength: 100 }
+        by: { type: string, title: "Who has started it: their name on GitHub", maxLength: 100 }
+        startedSince: { type: string, title: Begun since, format: date-time }
+      required: [repo]
+    output:
+      type: array
+      items:
+        type: object
+        properties: &run
+          run: &runnumber { type: string, title: Number of the run }
+          workflow: *workflow
+          name: { type: string, title: Name of the workflow, nullable: true }
+          title: { type: string, title: What it is about, nullable: true }
+          number: { type: integer, title: Which run of this workflow it is }
+          attempt: { type: integer, title: Which attempt it is }
+          because: { type: string, title: "What has started it, such as push" }
+          by: { type: string, title: Who has started it, nullable: true }
+          result: &result { type: string, title: Result, enum: *results }
+          branch: { type: string, title: Branch, nullable: true }
+          commit: *commit
+          pulls: { type: array, title: Its pull requests, items: { type: integer } }
+          startedAt: { type: string, title: Begun at, format: date-time }
+          changedAt: *changedAt
+          link: *link
+        required: &run_there [run, workflow, number, attempt, because, result, commit, pulls, startedAt, changedAt, link]
+    code: list-runs
+    answer: { list: runs, fields: { startedAt: { time: startedAt }, changedAt: { time: changedAt } } }
+
+  read-workflow-run:
+    version: "1"
+    part: runs
+    added: 2026-12-30
+    title: { en: Read a workflow run, de: Den Lauf eines Workflows lesen }
+    about: { en: "Its jobs, the files that it has left, and the end of the log of each job that failed. For the log of another job, name it.", de: "Seine Jobs, die Dateien, die er hinterlassen hat, und das Ende des Protokolls jedes fehlgeschlagenen Jobs. Für das Protokoll eines anderen Jobs nennen Sie ihn." }
+    words:
+      en: [why did the build fail, error of a test run, log of a job, end of the log, what went wrong in ci]
+      de: [warum ist der Build fehlgeschlagen, Fehler eines Testlaufs, Protokoll eines Jobs, Ende des Logs, was ging in der CI schief]
+    docs: https://docs.github.com/en/rest/actions/workflow-jobs#list-jobs-for-a-workflow-run
+    changes: false
+    right: *readsruns
+    choices: { repo: repo }
+    input:
+      type: object
+      properties:
+        repo: *repo
+        run: &thisrun { type: string, title: 'Number of the run, as "list-workflow-runs" gives it', maxLength: 20 }
+        job: { type: string, title: "Number of the job whose log you want. Without it, those that failed", maxLength: 20 }
+      required: [repo, run]
+    output:
+      type: object
+      properties:
+        <<: *run
+        jobs:
+          type: array
+          title: Jobs
+          items:
+            type: object
+            properties:
+              job: &jobnumber { type: string, title: Number of the job }
+              name: *filename
+              result: *result
+              startedAt: { type: string, title: Begun at, format: date-time, nullable: true }
+              endedAt: { type: string, title: Ended at, format: date-time, nullable: true }
+              failedAt: { type: array, title: Steps that failed, items: { type: string } }
+              link: { type: string, title: Link, format: uri, nullable: true }
+            required: [job, name, result, failedAt]
+        logs:
+          type: array
+          title: The end of the logs
+          items: { type: object, properties: { job: *jobnumber, name: *filename, end: { type: string, title: Its last lines }, isWhole: { type: boolean, title: This is all of it }, bytes: *bytes }, required: [job, name, end, isWhole, bytes] }
+        files:
+          type: array
+          title: Files that it has left
+          items: { type: object, properties: { artifact: &artifact { type: string, title: Number of the file }, name: *filename, bytes: *bytes, isGone: { type: boolean, title: GitHub has deleted it }, until: { type: string, title: Stays until, format: date-time, nullable: true } }, required: [artifact, name, bytes, isGone] }
+      required: [run, workflow, number, attempt, because, result, commit, pulls, startedAt, changedAt, link, jobs, logs, files]
+    record: run/{repo}/{run}
+    code: read-run
+    answer:
+      fields:
+        startedAt: { time: startedAt }
+        changedAt: { time: changedAt }
+        jobs: { each: jobs, fields: { job: job, name: name, result: result, startedAt: { time: startedAt }, endedAt: { time: endedAt }, failedAt: failedAt, link: link } }
+        files: { each: files, fields: { artifact: artifact, name: name, bytes: bytes, isGone: isGone, until: { time: until } } }
+
+  read-artifact:
+    version: "1"
+    part: runs
+    added: 2026-12-30
+    title: { en: Read a file of a workflow run, de: Eine Datei eines Laufs lesen }
+    about: { en: "GitHub packs it as a ZIP file. It comes into the case, at most 50 MB.", de: "GitHub packt sie als ZIP-Datei. Sie kommt in den Fall, höchstens 50 MB." }
+    words:
+      en: [artifact, download the build, report of the tests, result of a run as a file]
+      de: [Artefakt, Build herunterladen, Testbericht, Ergebnis eines Laufs als Datei]
+    docs: https://docs.github.com/en/rest/actions/artifacts#download-an-artifact
+    changes: false
+    right: *readsruns
+    choices: { repo: repo }
+    input: { type: object, properties: { repo: *repo, artifact: { type: string, title: 'Number of the file, as "read-workflow-run" gives it', maxLength: 20 } }, required: [repo, artifact] }
+    output: { type: object, properties: { artifact: *artifact, name: *filename, bytes: *bytes, content: *content }, required: [artifact, name, bytes, content] }
+    code: read-artifact
+
+  start-workflow:
+    version: "1"
+    part: runs
+    added: 2026-12-30
+    title: { en: Start a workflow, de: Einen Workflow starten }
+    about:
+      en: "Only one that people can start by hand (workflow_dispatch). It can do everything that the repository can, with its secrets, so a person says yes before. Nothing takes back what it does."
+      de: "Nur einen, den Menschen von Hand starten können (workflow_dispatch). Er kann alles, was das Repository kann, mit dessen Geheimnissen, darum sagt vorher ein Mensch Ja. Was er tut, nimmt nichts zurück."
+    words:
+      en: [run an action, trigger a build, start a deployment, workflow dispatch, start the tests by hand]
+      de: [Action ausführen, Build auslösen, Deployment starten, Workflow von Hand starten, Tests starten]
+    docs: https://docs.github.com/en/rest/actions/workflows#create-a-workflow-dispatch-event
+    changes: true
+    asks_first: [{ because: starts }]
+    undo: null
+    repeat: look
+    right: &writesruns ["actions:write", *meta]
+    choices: { repo: repo, workflow: workflow }
+    input:
+      type: object
+      properties:
+        repo: *repo
+        workflow: { type: string, title: "Its file, such as ci.yml", minLength: 1, maxLength: 200 }
+        branch: { type: string, title: "Branch or tag from which it runs. Without it, the main branch", maxLength: 250 }
+        inputs:
+          type: array
+          title: Its inputs
+          maxItems: 25
+          items: { type: object, properties: { name: { type: string, title: Name of the input, minLength: 1, maxLength: 200 }, value: { type: string, title: Value, maxLength: 10000 } }, required: [name, value] }
+      required: [repo, workflow]
+    output: { type: object, properties: { run: { type: string, title: "Number of the run. Empty while it is not there yet", nullable: true }, link: *link }, required: [link] }
+    bounds: { repo: { of: values }, workflow: { of: values }, branch: { of: values } }
+    record: workflow/{repo}/{workflow}
+    code: start-workflow
+    look: { code: started-workflow, answer: { list: found } }
+
+  run-again:
+    version: "1"
+    part: runs
+    added: 2026-12-30
+    title: { en: Run a workflow run again, de: Einen Lauf noch einmal starten }
+    about: { en: "Only the jobs that failed, and those that need them. A person says yes before all of it runs once more. GitHub allows it for 30 days.", de: "Nur die Jobs, die fehlgeschlagen sind, und die, die sie brauchen. Bevor alles noch einmal läuft, sagt ein Mensch Ja. GitHub erlaubt es 30 Tage lang." }
+    words:
+      en: [rerun failed jobs, try the build again, repeat the tests, restart a run]
+      de: [fehlgeschlagene Jobs wiederholen, Build noch einmal versuchen, Tests wiederholen, Lauf neu starten]
+    docs: https://docs.github.com/en/rest/actions/workflow-runs#re-run-failed-jobs-from-a-workflow-run
+    changes: true
+    asks_first: [{ because: starts, when: { field: all, is: [true] } }]
+    undo: stop-workflow-run
+    repeat: look
+    right: *writesruns
+    choices: { repo: repo }
+    input: { type: object, properties: { repo: *repo, run: *thisrun, all: { type: boolean, title: "All jobs, and not only those that failed" } }, required: [repo, run] }
+    output: { type: object, properties: { attempt: { type: integer, title: Which attempt it is now }, link: *link }, required: [attempt, link] }
+    bounds: { repo: { of: values } }
+    record: run/{repo}/{run}
+    code: run-again
+    look: { code: ran-again, answer: { list: found } }
+
+  stop-workflow-run:
+    version: "1"
+    part: runs
+    added: 2026-12-30
+    title: { en: Stop a workflow run, de: Einen Lauf anhalten }
+    about: { en: 'What it has done already stays. "run-again" starts it once more.', de: 'Was er schon getan hat, bleibt. „run-again“ startet ihn noch einmal.' }
+    words:
+      en: [cancel a run, abort the build, stop the tests]
+      de: [Lauf abbrechen, Build abbrechen, Tests anhalten]
+    docs: https://docs.github.com/en/rest/actions/workflow-runs#cancel-a-workflow-run
+    changes: true
+    undo: null
+    repeat: look
+    right: *writesruns
+    choices: { repo: repo }
+    input: { type: object, properties: { repo: *repo, run: *thisrun }, required: [repo, run] }
+    output: *nothing
+    bounds: { repo: { of: values } }
+    record: run/{repo}/{run}
+    code: stop-run
+    look: { code: stopped-run, answer: { list: found } }
+
+  # ── repositories, who works there, and the search in them ──
+  make-repository:
+    version: "1"
+    part: repositories
+    added: 2026-12-30
+    title: { en: Make a repository, de: Ein Repository anlegen }
+    about: { en: "It is private, unless the step says otherwise: then a person has to say yes first. It begins with a commit that has a README in it.", de: "Es ist privat, außer der Schritt sagt es anders: Dann muss vorher eine Person zustimmen. Es beginnt mit einem Commit mit einer README." }
+    words:
+      en: [create a repository, new repo, start a new project, set up a git repository]
+      de: [Repository erstellen, neues Repo, neues Projekt beginnen, Git-Repository einrichten]
+    docs: https://docs.github.com/en/rest/repos/repos#create-an-organization-repository
+    changes: true
+    asks_first: [{ because: public, when: { field: isPublic, is: [true] } }]
+    undo: null
+    repeat: look
+    right: &administers ["administration:write", *meta]
+    input:
+      type: object
+      properties:
+        repo: { type: string, title: "Name of the new repository with its owner, such as acme/new-shop", maxLength: 200 }
+        about: &aboutrepo { type: string, title: "What it is, in one line", maxLength: 350 }
+        isPublic: { type: boolean, title: Everybody can see it }
+        ignore: { type: string, title: "Files that Git leaves out: the name of a template of GitHub, such as Node", maxLength: 60 }
+        license: { type: string, title: "License, by its short name, such as mit or apache-2.0", maxLength: 60 }
+        isEmpty: { type: boolean, title: Without a first commit }
+      required: [repo]
+    output: { type: object, properties: { repo: *inrepo, branch: { type: string, title: Main branch, nullable: true }, isPrivate: { type: boolean, title: Only for those who were invited }, link: *link }, required: [repo, isPrivate, link] }
+    code: make-repository
+    look: { code: made-repository, answer: { list: found } }
+
+  change-repository:
+    version: "1"
+    part: repositories
+    added: 2026-12-30
+    title: { en: Change what stands about a repository, de: Die Angaben zu einem Repository ändern }
+    about: { en: "Its description, its website, its topics, and whether it has issues and a wiki. Its name, its main branch, its rights and who can see it stay with people.", de: "Beschreibung, Website, Themen, und ob es Issues und ein Wiki hat. Name, Hauptbranch, Rechte und wer es sehen kann, bleiben bei Menschen." }
+    words:
+      en: [description of a repository, set topics, change the website, switch on issues, switch off the wiki]
+      de: [Beschreibung eines Repositorys, Themen setzen, Website ändern, Issues einschalten, Wiki ausschalten]
+    docs: https://docs.github.com/en/rest/repos/repos#update-a-repository
+    changes: true
+    undo: null
+    repeat: look
+    right: *administers
+    choices: { repo: repo }
+    input:
+      type: object
+      properties:
+        repo: *repo
+        about: { <<: *aboutrepo, nullable: true }
+        website: { type: string, title: Website, maxLength: 255, nullable: true }
+        topics: { type: array, title: "Topics, in place of those that are there", items: { type: string, maxLength: 50 }, maxItems: 20 }
+        hasIssues: { type: boolean, title: It has issues }
+        hasWiki: { type: boolean, title: It has a wiki }
+      required: [repo]
+    output: *nothing
+    bounds: { repo: { of: values } }
+    code: change-repository
+    look: { code: changed-repository, answer: { list: found } }
+
+  list-people-of-repository:
+    version: "1"
+    part: repositories
+    added: 2026-12-30
+    title: { en: List the people of a repository, de: Die Personen eines Repositorys auflisten }
+    about: { en: "With their roles, also those that they have through a team or the organisation. The account itself needs the role to write there.", de: "Mit ihren Rollen, auch denen aus einem Team oder der Organisation. Das Konto selbst braucht dort die Rolle zum Schreiben." }
+    words:
+      en: [collaborators, who has access, who may write, roles of a repository, who is an administrator]
+      de: [Mitarbeitende, wer hat Zugriff, wer darf schreiben, Rollen eines Repositorys, wer ist Administrator]
+    docs: https://docs.github.com/en/rest/collaborators/collaborators#list-repository-collaborators
+    changes: false
+    right: *meta
+    choices: { repo: repo }
+    input:
+      type: object
+      properties:
+        repo: *repo
+        role: { type: string, title: "This role, or one that may do more", enum: [read, triage, write, maintain, admin] }
+        onlyOutside: { type: boolean, title: Only those who do not belong to the organisation }
+      required: [repo]
+    output:
+      type: array
+      items:
+        type: object
+        properties:
+          person: { type: string, title: Name on GitHub }
+          role: { type: string, title: "Role, such as write, or one of your own", nullable: true }
+          isProgram: { type: boolean, title: "It is a program, and nobody" }
+          link: *link
+        required: [person, isProgram, link]
+    code: list-people
+    answer: { list: people }
+
+  make-label:
+    version: "1"
+    part: repositories
+    added: 2026-12-30
+    title: { en: Make a label, de: Ein Label anlegen }
+    about: { en: "For all issues and pull requests of the repository. A person deletes it, because it goes away from every issue then.", de: "Für alle Issues und Pull Requests des Repositorys. Löschen kann es eine Person, denn dann verschwindet es von jedem Issue." }
+    words:
+      en: [create a label, new label, new tag for issues]
+      de: [Label erstellen, neues Label, neue Kennzeichnung für Issues]
+    docs: https://docs.github.com/en/rest/issues/labels#create-a-label
+    changes: true
+    undo: null
+    repeat: look
+    right: *writes
+    choices: { repo: repo }
+    input:
+      type: object
+      properties:
+        repo: *repo
+        label: { type: string, title: "Name of the label, such as needs a picture", minLength: 1, maxLength: 50 }
+        color: { type: string, title: "Colour as six signs, such as d73a4a. Without it, GitHub chooses one", maxLength: 7 }
+        about: { type: string, title: "What it is for, in one line", maxLength: 100 }
+      required: [repo, label]
+    output: { type: object, properties: { repo: *inrepo, label: { type: string, title: Name of the label }, color: { type: string, title: Colour } }, required: [repo, label, color] }
+    bounds: { repo: { of: values } }
+    code: make-label
+    look: { code: made-label, answer: { list: found } }
+
+  make-milestone:
+    version: "1"
+    part: repositories
+    added: 2026-12-30
+    title: { en: Make a milestone, de: Einen Meilenstein anlegen }
+    about: { en: "Issues and pull requests can belong to it, and GitHub counts how many are done.", de: "Issues und Pull Requests können dazugehören, und GitHub zählt, wie viele erledigt sind." }
+    words:
+      en: [create a milestone, plan a version, new goal, set a due date]
+      de: [Meilenstein erstellen, Version planen, neues Ziel, Termin setzen]
+    docs: https://docs.github.com/en/rest/issues/milestones#create-a-milestone
+    changes: true
+    undo: null
+    repeat: look
+    right: *writes
+    choices: { repo: repo }
+    input:
+      type: object
+      properties:
+        repo: *repo
+        title: { type: string, title: Name of the milestone, minLength: 1, maxLength: 255 }
+        due: { type: string, title: Day on which it is due, format: date }
+        text: { type: string, title: What it is about, maxLength: 60000 }
+      required: [repo, title]
+    output: &milestone
+      type: object
+      properties:
+        repo: *inrepo
+        milestone: { type: string, title: Name of the milestone }
+        due: { type: string, title: Day on which it is due, format: date, nullable: true }
+        isClosed: { type: boolean, title: It is done }
+        issues: { type: object, title: Issues and pull requests in it, properties: { open: { type: integer, title: Open }, closed: { type: integer, title: Closed } }, required: [open, closed] }
+        link: *link
+      required: [repo, milestone, isClosed, issues, link]
+    bounds: { repo: { of: values } }
+    code: make-milestone
+    look: { code: made-milestone, answer: { list: found } }
+
+  change-milestone:
+    version: "1"
+    part: repositories
+    added: 2026-12-30
+    title: { en: Change or close a milestone, de: Einen Meilenstein ändern oder schließen }
+    about: { en: "Its name, its day, its text, and whether it is done. The issues in it stay as they are.", de: "Name, Tag, Text, und ob er erledigt ist. Die Issues darin bleiben, wie sie sind." }
+    words:
+      en: [close a milestone, move the due date, rename a milestone, the version is done]
+      de: [Meilenstein schließen, Termin verschieben, Meilenstein umbenennen, die Version ist fertig]
+    docs: https://docs.github.com/en/rest/issues/milestones#update-a-milestone
+    changes: true
+    undo: null
+    repeat: look
+    right: *writes
+    choices: { repo: repo, milestone: milestone }
+    input:
+      type: object
+      properties:
+        repo: *repo
+        milestone: { type: string, title: Name of the milestone, minLength: 1, maxLength: 255 }
+        title: { type: string, title: Its new name, minLength: 1, maxLength: 255 }
+        due: { type: string, title: "Day on which it is due. null takes it away", format: date, nullable: true }
+        text: { type: string, title: What it is about, maxLength: 60000, nullable: true }
+        isClosed: { type: boolean, title: It is done }
+      required: [repo, milestone]
+    output: *milestone
+    bounds: { repo: { of: values } }
+    code: change-milestone
+    look: { code: changed-milestone, answer: { list: found } }
+
+  find-code:
+    version: "1"
+    part: files
+    added: 2026-12-30
+    title: { en: Search in the code, de: Im Code suchen }
+    about: { en: "Files of the main branch that hold all the words, with the lines around them. Files above 384 KB are not searched, and what is new is found some minutes later.", de: "Dateien des Hauptbranches, die alle Wörter enthalten, mit den Zeilen darum. Dateien über 384 KB fehlen, und Neues wird erst nach einigen Minuten gefunden." }
+    words:
+      en: [find a function, where is this used, search files by their content, grep, which file has this text]
+      de: [Funktion finden, wo wird das benutzt, Dateien nach Inhalt durchsuchen, grep, welche Datei hat diesen Text]
+    docs: https://docs.github.com/en/rest/search/search#search-code
+    changes: false
+    right: *files
+    choices: { repos: repo }
+    input:
+      type: object
+      properties:
+        words: { type: string, title: "Words that stand in the file, all of them", minLength: 1, maxLength: 200 }
+        repos: *repos
+        owner: *owner
+        folder: { type: string, title: "In this folder and below it, such as src/run", maxLength: 200 }
+        file: { type: string, title: "In files with this name, such as package.json", maxLength: 200 }
+        ending: { type: string, title: "In files with this ending, such as ts", maxLength: 20 }
+        language: { type: string, title: "In this language, such as TypeScript", maxLength: 60 }
+      required: [words]
+    output:
+      type: array
+      items:
+        type: object
+        properties:
+          repo: *inrepo
+          path: *path
+          commit: { type: string, title: Commit in which it stands like this, nullable: true }
+          parts: { type: array, title: Lines with the words, items: { type: string } }
+          link: *link
+        required: [repo, path, parts, link]
+    code: find-code
+    answer: { list: found }
+
+  find-commits:
+    version: "1"
+    part: branches
+    added: 2026-12-30
+    title: { en: Search for commits, de: Commits suchen }
+    about: { en: "Those in the main branch whose message has all the words. What is new is found some minutes later.", de: "Die im Hauptbranch, deren Nachricht alle Wörter enthält. Neues wird erst nach einigen Minuten gefunden." }
+    words:
+      en: [find a change, which commit has done this, search the history, when was this repaired]
+      de: [Änderung finden, welcher Commit war das, Geschichte durchsuchen, wann wurde das repariert]
+    docs: https://docs.github.com/en/rest/search/search#search-commits
+    changes: false
+    right: *files
+    choices: { repos: repo }
+    input:
+      type: object
+      properties:
+        words: { type: string, title: "Words in the message, all of them", minLength: 1, maxLength: 200 }
+        repos: *repos
+        owner: *owner
+        author: { type: string, title: "Who has written them: their name on GitHub", maxLength: 100 }
+        from: { type: string, title: Not before, format: date-time }
+        until: { type: string, title: Not after, format: date-time }
+      required: [words]
+    output: { type: array, items: { type: object, properties: { repo: *inrepo, <<: *oneCommit }, required: [repo, commit, message, at, link] } }
+    code: find-commits
+    answer: { list: found, fields: *commit_from }
+
+  assign:
+    version: "1"
+    part: issues
+    added: 2026-12-30
+    title: { en: Assign people, de: Personen zuweisen }
+    about: { en: "To an issue or a pull request. Whoever has it already keeps it, unless the step takes them away.", de: "Einem Issue oder einem Pull Request. Wer es schon hat, behält es, außer der Schritt nimmt ihn weg." }
+    words:
+      en: [give an issue to somebody, who works on it, take over an issue, hand over a pull request]
+      de: [Issue jemandem geben, wer arbeitet daran, Issue übernehmen, Pull Request übergeben]
+    docs: https://docs.github.com/en/rest/issues/assignees#add-assignees-to-an-issue
+    changes: true
+    undo: null
+    repeat: look
+    right: *writes
+    choices: { repo: repo }
+    input:
+      type: object
+      properties:
+        repo: *repo
+        issue: *either
+        add: { type: array, title: "Who gets it: names on GitHub", items: { type: string, maxLength: 100 }, maxItems: 10 }
+        remove: { type: array, title: "Who gives it back: names on GitHub", items: { type: string, maxLength: 100 }, maxItems: 10 }
+      required: [repo, issue]
+    output: { type: object, properties: { people: { type: array, title: Who has it now, items: { type: string } } }, required: [people] }
+    bounds: { repo: { of: values }, add: { of: values } }
+    record: issue/{repo}/{issue}
+    code: assign
+    look: { code: assigned, answer: { list: found } }
+
+  lock-issue:
+    version: "1"
+    part: issues
+    added: 2026-12-30
+    title: { en: Lock an issue, de: Ein Issue sperren }
+    about: { en: "Then only those who may write in the repository can comment. It holds for a pull request too, under its own number.", de: "Dann können nur noch die kommentieren, die im Repository schreiben dürfen. Das gilt auch für einen Pull Request, unter seiner Nummer." }
+    words:
+      en: [close the comments, stop a discussion, no more comments, too heated, spam in an issue]
+      de: [Kommentare schließen, Diskussion beenden, keine Kommentare mehr, zu hitzig, Spam im Issue]
+    docs: https://docs.github.com/en/rest/issues/issues#lock-an-issue
+    changes: true
+    undo: unlock-issue
+    repeat: look
+    right: *writes
+    choices: { repo: repo }
+    input: { type: object, properties: { repo: *repo, issue: *either, reason: { type: string, title: "Why. GitHub shows it", enum: [resolved, off-topic, heated, spam] } }, required: [repo, issue] }
+    output: *nothing
+    bounds: { repo: { of: values } }
+    code: lock
+    look: { code: is-locked, answer: { list: found } }
+
+  unlock-issue:
+    version: "1"
+    part: issues
+    added: 2026-12-30
+    title: { en: Unlock an issue, de: Ein Issue entsperren }
+    words:
+      en: [allow comments again, open the comments]
+      de: [Kommentare wieder erlauben, Kommentare öffnen]
+    docs: https://docs.github.com/en/rest/issues/issues#unlock-an-issue
+    changes: true
+    undo: lock-issue
+    repeat: look
+    right: *writes
+    choices: { repo: repo }
+    input: { type: object, properties: { repo: *repo, issue: *either }, required: [repo, issue] }
+    output: *nothing
+    bounds: { repo: { of: values } }
+    code: unlock
+    look: { code: is-unlocked, answer: { list: found } }
+
+  # ── discussions ──
+  find-discussions:
+    version: "1"
+    part: discussions
+    added: 2026-12-30
+    title: { en: Find discussions, de: Diskussionen finden }
+    about: { en: "The one that has changed last comes first.", de: "Die zuletzt geänderte zuerst." }
+    words:
+      en: [search discussions, questions of the community, unanswered questions, ideas, forum]
+      de: [Diskussionen suchen, Fragen der Community, offene Fragen, Ideen, Forum]
+    docs: &talks https://docs.github.com/en/graphql/guides/using-the-graphql-api-for-discussions
+    changes: false
+    right: &readstalks [&talk "discussions:read", *meta]
+    choices: { repo: repo, category: category }
+    input:
+      type: object
+      properties:
+        repo: *repo
+        words: { type: string, title: "Words in the title or in the text, all of them", maxLength: 200 }
+        category: &category { type: string, title: "Category, such as Q&A", maxLength: 100 }
+        state: { type: string, title: State, enum: [open, closed] }
+        isAnswered: { type: boolean, title: "It has an answer, or has none yet" }
+        changedSince: *changedSince
+      required: [repo]
+    output:
+      type: array
+      items:
+        type: object
+        properties: &discussion
+          repo: *inrepo
+          discussion: &discussionnumber { type: integer, title: Number of the discussion }
+          title: { type: string, title: Title }
+          category: { type: string, title: Category }
+          by: *writer
+          state: { type: string, title: State, enum: [open, closed] }
+          reason: { type: string, title: Why it is closed, enum: [resolved, outdated, duplicate], nullable: true }
+          isAnswered: { type: boolean, title: "Somebody has marked an answer. Null: this category has no answers", nullable: true }
+          isLocked: { type: boolean, title: Only those with a role can write there }
+          comments: *howmany
+          madeAt: *madeAt
+          changedAt: *changedAt
+          link: *link
+        required: &discussion_there [repo, discussion, title, category, state, isLocked, comments, madeAt, changedAt, link]
+    code: find-discussions
+    answer: { list: found, fields: &discussion_from { madeAt: { time: madeAt }, changedAt: { time: changedAt } } }
+
+  read-discussion:
+    version: "1"
+    part: discussions
+    added: 2026-12-30
+    title: { en: Read a discussion, de: Eine Diskussion lesen }
+    about: { en: "With its comments and the answers to them, the oldest first.", de: "Mit ihren Kommentaren und den Antworten darauf, die ältesten zuerst." }
+    words:
+      en: [open a discussion, what was answered, read a question of the community]
+      de: [Diskussion öffnen, was wurde geantwortet, Frage der Community lesen]
+    docs: *talks
+    changes: false
+    right: *readstalks
+    choices: { repo: repo }
+    input: &onediscussion { type: object, properties: { repo: *repo, discussion: &thisdiscussion { type: integer, title: Number of the discussion, minimum: 1 } }, required: [repo, discussion] }
+    output:
+      type: object
+      properties:
+        <<: *discussion
+        text: { type: string, title: "Text, as Markdown" }
+        isWhole: { type: boolean, title: All its comments are here }
+        talk:
+          type: array
+          title: Comments
+          items:
+            type: object
+            properties:
+              <<: &said { comment: { type: string, title: Number of the comment }, by: *writer, text: { type: string, title: "Text, as Markdown" }, at: { type: string, title: When, format: date-time }, isAnswer: { type: boolean, title: It is the answer }, link: *link }
+              answers: { type: array, title: Answers to it, items: { type: object, properties: *said, required: &said_there [comment, text, at, isAnswer, link] } }
+            required: [comment, text, at, isAnswer, link, answers]
+      required: [repo, discussion, title, category, state, isLocked, comments, madeAt, changedAt, link, text, isWhole, talk]
+    code: read-discussion
+    answer: { fields: *discussion_from }
+
+  make-discussion:
+    version: "1"
+    part: discussions
+    added: 2026-12-30
+    title: { en: Start a discussion, de: Eine Diskussion beginnen }
+    about: { en: "In a public repository, everybody can read it. In some categories, such as announcements, only those with a role may begin.", de: "In einem öffentlichen Repository kann sie jeder lesen. In manchen Kategorien, etwa Ankündigungen, dürfen nur die mit einer Rolle beginnen." }
+    words:
+      en: [create a discussion, ask the community, post an announcement, collect ideas]
+      de: [Diskussion erstellen, Community fragen, Ankündigung schreiben, Ideen sammeln]
+    docs: *talks
+    changes: true
+    undo: close-discussion
+    repeat: look
+    right: &writestalks ["discussions:write", *meta]
+    choices: { repo: repo, category: category }
+    input: { type: object, properties: { repo: *repo, category: *category, title: *title, text: { type: string, title: "Text, as Markdown", minLength: 1, maxLength: 60000 } }, required: [repo, category, title, text] }
+    output: { type: object, properties: { repo: *inrepo, discussion: *discussionnumber, link: *link }, required: [repo, discussion, link] }
+    bounds: { repo: { of: values }, category: { of: values } }
+    code: make-discussion
+    look: { code: made-discussion, answer: { list: found } }
+
+  write-in-discussion:
+    version: "1"
+    part: discussions
+    added: 2026-12-30
+    title: { en: Write in a discussion, de: In einer Diskussion schreiben }
+    about: { en: 'A comment, or with "answerTo" an answer to one. Nobody marks it as the answer by that: a person does it.', de: 'Ein Kommentar, oder mit „answerTo“ eine Antwort auf einen. Als die Antwort markiert ihn erst eine Person.' }
+    words:
+      en: [answer a question, comment on a discussion, reply to the community]
+      de: [Frage beantworten, Diskussion kommentieren, der Community antworten]
+    docs: *talks
+    changes: true
+    undo: delete-discussion-comment
+    repeat: look
+    right: *writestalks
+    choices: { repo: repo }
+    input: { type: object, properties: { repo: *repo, discussion: *thisdiscussion, text: { type: string, title: "Text, as Markdown", minLength: 1, maxLength: 60000 }, answerTo: { type: string, title: 'Number of the comment that it answers, as "read-discussion" gives it', maxLength: 200 } }, required: [repo, discussion, text] }
+    output: { type: object, properties: { repo: *inrepo, discussion: *discussionnumber, comment: { type: string, title: Number of the comment }, link: *link }, required: [repo, discussion, comment, link] }
+    bounds: { repo: { of: values } }
+    record: discussion/{repo}/{discussion}
+    code: write-in-discussion
+    look: { code: written-in-discussion, answer: { list: found } }
+
+  delete-discussion-comment:
+    version: "1"
+    part: discussions
+    added: 2026-12-30
+    title: { en: Delete a comment of a discussion, de: Einen Kommentar einer Diskussion löschen }
+    about: { en: "Only one that this account has written.", de: "Nur einen, den dieses Konto geschrieben hat." }
+    words:
+      en: [take an answer back, remove a comment from a discussion]
+      de: [Antwort zurücknehmen, Kommentar aus einer Diskussion entfernen]
+    docs: *talks
+    changes: true
+    undo: null
+    repeat: look
+    right: *writestalks
+    choices: { repo: repo }
+    input: { type: object, properties: { repo: *repo, discussion: *thisdiscussion, comment: { type: string, title: 'Number of the comment, as "read-discussion" gives it', maxLength: 200 } }, required: [repo, discussion, comment] }
+    output: *nothing
+    bounds: { repo: { of: values } }
+    code: delete-discussion-comment
+    look: { code: gone-discussion-comment, answer: { list: found } }
+
+  close-discussion:
+    version: "1"
+    part: discussions
+    added: 2026-12-30
+    title: { en: Close a discussion, de: Eine Diskussion schließen }
+    about: { en: "It can be read as before, and people can still write there.", de: "Sie bleibt lesbar, und man kann dort weiter schreiben." }
+    words:
+      en: [finish a discussion, the question is answered, outdated discussion]
+      de: [Diskussion beenden, die Frage ist beantwortet, veraltete Diskussion]
+    docs: *talks
+    changes: true
+    undo: reopen-discussion
+    repeat: look
+    right: *writestalks
+    choices: { repo: repo }
+    input: { type: object, properties: { repo: *repo, discussion: *thisdiscussion, reason: { type: string, title: "Why. Without it, it is resolved", enum: [resolved, outdated, duplicate] } }, required: [repo, discussion] }
+    output: *nothing
+    bounds: { repo: { of: values } }
+    record: discussion/{repo}/{discussion}
+    code: close-discussion
+    look: { code: closed-discussion, answer: { list: found } }
+
+  reopen-discussion:
+    version: "1"
+    part: discussions
+    added: 2026-12-30
+    title: { en: Open a discussion again, de: Eine Diskussion wieder öffnen }
+    words:
+      en: [reopen a discussion, the question is still open]
+      de: [Diskussion erneut öffnen, die Frage ist noch offen]
+    docs: *talks
+    changes: true
+    undo: close-discussion
+    repeat: look
+    right: *writestalks
+    choices: { repo: repo }
+    input: *onediscussion
+    output: *nothing
+    bounds: { repo: { of: values } }
+    record: discussion/{repo}/{discussion}
+    code: reopen-discussion
+    look: { code: open-discussion, answer: { list: found } }
+
+  # ── projects ──
+  find-projects:
+    version: "1"
+    part: projects
+    added: 2026-12-30
+    title: { en: Find projects, de: Projekte finden }
+    about: { en: "Of an organisation or a person. The one that has changed last comes first.", de: "Einer Organisation oder einer Person. Das zuletzt geänderte zuerst." }
+    words:
+      en: [list the boards, project board, roadmap, which projects are there, planning]
+      de: [Boards auflisten, Projektboard, Roadmap, welche Projekte gibt es, Planung]
+    docs: &projects https://docs.github.com/en/issues/planning-and-tracking-with-projects/automating-your-project/using-the-api-to-manage-projects
+    changes: false
+    right: &readsprojects [&project "projects:read", *meta]
+    input:
+      type: object
+      properties:
+        owner: { type: string, title: "Organisation or person to whom they belong, such as acme", minLength: 1, maxLength: 100 }
+        words: { type: string, title: Words in the title, maxLength: 200 }
+        isClosed: { type: boolean, title: "Only those that are closed, or that are open" }
+      required: [owner]
+    output:
+      type: array
+      items:
+        type: object
+        properties: &projectout
+          project: { type: string, title: "Number of the project with its owner, such as acme/3" }
+          title: { type: string, title: Title }
+          about: { type: string, title: What it is, nullable: true }
+          isPublic: { type: boolean, title: Everybody can see it }
+          isClosed: { type: boolean, title: It is closed }
+          changedAt: *changedAt
+          link: *link
+        required: [project, title, isPublic, isClosed, changedAt, link]
+    code: find-projects
+    answer: { list: found, fields: { changedAt: { time: changedAt } } }
+
+  read-project:
+    version: "1"
+    part: projects
+    added: 2026-12-30
+    title: { en: Read a project, de: Ein Projekt lesen }
+    about: { en: 'What it is, how many entries it has, and which fields with which choices. "list-project-entries" gives what is in it.', de: 'Was es ist, wie viele Einträge es hat, und welche Felder mit welcher Auswahl. „list-project-entries“ gibt, was darin ist.' }
+    words:
+      en: [fields of a project, columns of a board, which iterations are there, states of a project]
+      de: [Felder eines Projekts, Spalten eines Boards, welche Iterationen gibt es, Status eines Projekts]
+    docs: *projects
+    changes: false
+    right: *readsprojects
+    input: { type: object, properties: { project: &thisproject { type: string, title: "Number of the project with its owner, such as acme/3, or the address of its page", minLength: 3, maxLength: 200 } }, required: [project] }
+    output:
+      type: object
+      properties:
+        <<: *projectout
+        text: { type: string, title: "README, as Markdown" }
+        entries: { type: integer, title: How many entries it has }
+        fields:
+          type: array
+          title: Fields
+          items:
+            type: object
+            properties:
+              field: { type: string, title: Name of the field }
+              kind: { type: string, title: "What it holds. A fixed one belongs to the issue or is counted by GitHub", enum: [text, number, date, choice, iteration, fixed] }
+              choices: { type: array, title: What can be chosen, items: { type: object, properties: { value: { type: string, title: Name }, from: { type: string, title: First day of an iteration, format: date, nullable: true }, days: { type: integer, title: Days of an iteration, nullable: true } }, required: [value] } }
+            required: [field, kind, choices]
+      required: [project, title, isPublic, isClosed, changedAt, link, text, entries, fields]
+    code: read-project
+    answer: { fields: { changedAt: { time: changedAt } } }
+
+  list-project-entries:
+    version: "1"
+    part: projects
+    added: 2026-12-30
+    title: { en: List what is in a project, de: "Auflisten, was in einem Projekt ist" }
+    about: { en: "Issues, pull requests and notes with the values of its fields, in the order of the project. What is in the archive is left out.", de: "Issues, Pull Requests und Notizen mit den Werten seiner Felder, in der Reihenfolge des Projekts. Was im Archiv liegt, fehlt." }
+    words:
+      en: [cards of a board, what is in progress, items of a project, what is planned for this iteration]
+      de: [Karten eines Boards, was ist in Arbeit, Einträge eines Projekts, was ist für diese Iteration geplant]
+    docs: *projects
+    changes: false
+    right: *readsprojects
+    input:
+      type: object
+      properties:
+        project: *thisproject
+        query: { type: string, title: 'Which ones, in the language of its filter, such as status:"In progress" assignee:mia', maxLength: 1000 }
+      required: [project]
+    output:
+      type: array
+      items:
+        type: object
+        properties:
+          entry: &entry { type: string, title: Number of the entry }
+          kind: { type: string, title: What it is, enum: [issue, pull_request, note, hidden] }
+          repo: { type: string, title: "Repository, such as acme/shop", nullable: true }
+          number: { type: integer, title: Number of the issue or the pull request, nullable: true }
+          title: { type: string, title: Title, nullable: true }
+          state: { type: string, title: State, nullable: true }
+          people: *people
+          values: { type: array, title: Values of its fields, items: { type: object, properties: { field: { type: string, title: Field }, value: { type: string, title: Value } }, required: [field, value] } }
+          changedAt: *changedAt
+          link: { type: string, title: Link, format: uri, nullable: true }
+        required: [entry, kind, people, values, changedAt]
+    code: list-entries
+    answer: { list: entries, fields: { changedAt: { time: changedAt } } }
+
+  add-to-project:
+    version: "1"
+    part: projects
+    added: 2026-12-30
+    title: { en: Put into a project, de: In ein Projekt aufnehmen }
+    about: { en: "An issue or a pull request. One that is there already stays as it is.", de: "Ein Issue oder einen Pull Request. Was schon darin ist, bleibt, wie es ist." }
+    words:
+      en: [add an issue to a board, plan an issue, put a card on the board]
+      de: [Issue auf ein Board setzen, Issue einplanen, Karte auf das Board legen]
+    docs: *projects
+    changes: true
+    undo: take-out-of-project
+    repeat: look
+    right: &writesprojects ["projects:write", *issues, "pull_requests:read", *meta]
+    choices: { repo: repo }
+    input: { type: object, properties: { project: *thisproject, repo: *repo, issue: *either }, required: [project, repo, issue] }
+    output: { type: object, properties: { project: { type: string, title: Project }, entry: *entry, wasThere: { type: boolean, title: It was in the project before } }, required: [project, entry, wasThere] }
+    bounds: { project: { of: values }, repo: { of: values } }
+    code: add-to-project
+    look: { code: added-to-project, answer: { list: found } }
+
+  take-out-of-project:
+    version: "1"
+    part: projects
+    added: 2026-12-30
+    title: { en: Take out of a project, de: Aus einem Projekt nehmen }
+    about: { en: "The issue itself stays. What stood in the fields of the project is lost, so a person has to say yes first.", de: "Das Issue selbst bleibt. Was in den Feldern des Projekts stand, geht verloren, darum muss vorher eine Person zustimmen." }
+    words:
+      en: [remove a card from the board, not planned any more, remove an item from a project]
+      de: [Karte vom Board nehmen, nicht mehr geplant, Eintrag aus einem Projekt entfernen]
+    docs: *projects
+    changes: true
+    asks_first: [{ because: deletes }]
+    undo: null
+    repeat: look
+    right: *writesprojects
+    choices: { repo: repo }
+    input: { type: object, properties: { project: *thisproject, entry: &thisentry { type: string, title: 'Number of the entry, as "list-project-entries" gives it', maxLength: 200 }, repo: *repo, issue: *either }, required: [project] }
+    output: *nothing
+    bounds: { project: { of: values } }
+    code: take-out-of-project
+    look: { code: is-out-of-project, answer: { list: found } }
+
+  change-field-in-project:
+    version: "1"
+    part: projects
+    added: 2026-12-30
+    title: { en: Change a field in a project, de: Ein Feld in einem Projekt ändern }
+    about: { en: 'Such as the status of a card. With "was", it is changed only while this value still stands there.', de: 'Etwa den Status einer Karte. Mit „was“ wird es nur geändert, solange dieser Wert noch dort steht.' }
+    words:
+      en: [move a card, set the status in the board, plan for an iteration, set the priority, set a date]
+      de: [Karte verschieben, Status im Board setzen, für eine Iteration einplanen, Priorität setzen, Datum setzen]
+    docs: *projects
+    changes: true
+    undo: null
+    repeat: look
+    right: *writesprojects
+    choices: { repo: repo }
+    input:
+      type: object
+      properties:
+        project: *thisproject
+        entry: *thisentry
+        repo: *repo
+        issue: *either
+        field: { type: string, title: "Name of the field, such as Status", minLength: 1, maxLength: 100 }
+        value: { type: string, title: 'What shall stand there: a text, a number, a day such as 2027-04-30, or the name of a choice. For an iteration also "@current" and "@next". null empties it', maxLength: 1024, nullable: true }
+        was: { type: string, title: "What stood there when it was read. When something else stands there now, nothing is changed. null: it was empty", maxLength: 1024, nullable: true }
+      required: [project, field, value]
+    output:
+      type: object
+      properties:
+        project: { type: string, title: Project }
+        entry: *entry
+        field: { type: string, title: Field }
+        value: { type: string, title: What stands there now, nullable: true }
+        was: { type: string, title: What stood there before, nullable: true }
+      required: [project, entry, field]
+    bounds: { project: { of: values }, field: { of: values } }
+    code: change-field
+    look: { code: changed-field, answer: { list: found } }
+
+older:
+  read-reviews:
+    - version: "1"
+      part: pulls
+      title: { en: Read the reviews of a pull request, de: Die Reviews eines Pull Requests lesen }
+      about: { en: "Also the remarks to single lines. The oldest first.", de: "Auch die Anmerkungen zu einzelnen Zeilen. Die ältesten zuerst." }
+      words:
+        en: [review comments, who has approved it, changes requested, remarks to the code]
+        de: [Review-Kommentare, wer hat zugestimmt, Änderungen verlangt, Anmerkungen zum Code]
+      docs: https://docs.github.com/en/rest/pulls/reviews#list-reviews-for-a-pull-request
+      changes: false
+      right: *pulls
+      choices: { repo: repo }
+      input: *onepull
+      output:
+        type: array
+        items:
+          type: object
+          properties:
+            by: { type: string, title: Who wrote it, nullable: true }
+            verdict: { type: string, title: "What the review says. Empty for a remark to a line", enum: [approved, changes_wanted, commented, dismissed], nullable: true }
+            text: { type: string, title: "Text, as Markdown" }
+            path: { type: string, title: "File, for a remark to a line", nullable: true }
+            line: { type: integer, title: Line in the file, nullable: true }
+            at: { type: string, title: Written at, format: date-time }
+            link: *link
+          required: [text, at, link]
+      code: read-reviews-before
+      answer: { list: reviews, fields: { at: { time: at } } }
+
+  # these wrote to any branch, also to the main one, when nobody named another one
+  write-file:
+    - version: "1"
+      part: files
+      title: { en: Write a file, de: Eine Datei schreiben }
+      about: { en: "A new one, or in place of the one that is there, as a commit in the branch. A branch that asks for a review first refuses it.", de: "Eine neue, oder anstelle der vorhandenen, als Commit im Branch. Ein Branch, der vorher ein Review verlangt, lehnt es ab." }
+      words:
+        en: [change a file, commit a file, update the documentation, new file in the repository, upload a file]
+        de: [Datei ändern, Datei committen, Dokumentation aktualisieren, neue Datei im Repository, Datei hochladen]
+      docs: https://docs.github.com/en/rest/repos/contents#create-or-update-file-contents
+      changes: true
+      undo: null
+      repeat: look
+      right: *codes
+      choices: { repo: repo }
+      input:
+        type: object
+        properties:
+          repo: *repo
+          path: *way
+          text: { type: string, title: The whole text of the file, maxLength: 200000 }
+          file: { type: string, title: "The file itself, in place of a text", format: file }
+          branch: &inbranch { type: string, title: "Branch. Without it, the main one", maxLength: 250 }
+          message: *message
+        required: [repo, path, message]
+      output: *committed
+      bounds: { repo: { of: values }, branch: { of: values } }
+      record: file/{repo}/{path}
+      holds_version: true
+      code: write-file
+      look: { code: written-file, answer: { list: found } }
+  delete-file:
+    - version: "1"
+      part: files
+      title: { en: Delete a file, de: Eine Datei löschen }
+      about: { en: "As a commit in the branch. The versions before stay in its history.", de: "Als Commit im Branch. Die Versionen davor bleiben in seiner Geschichte." }
+      words:
+        en: [remove a file, take a file out of the repository]
+        de: [Datei entfernen, Datei aus dem Repository nehmen]
+      docs: https://docs.github.com/en/rest/repos/contents#delete-a-file
+      changes: true
+      undo: null
+      repeat: look
+      right: *codes
+      choices: { repo: repo }
+      input: { type: object, properties: { repo: *repo, path: *way, branch: *inbranch, message: *message }, required: [repo, path, message] }
+      output: { type: object, properties: { commit: *commit, link: *link }, required: [commit, link] }
+      bounds: { repo: { of: values }, branch: { of: values } }
+      record: file/{repo}/{path}
+      holds_version: true
+      code: delete-file
+      look: { code: gone-file, answer: { list: found } }
 
 starts:
   issue-made:
@@ -850,3 +2805,120 @@ starts:
     only: { into: into }
     event: { <<: *event, is: { at: action, one_of: [opened] } }
     ask: { every: 5m, id: "{repo}#{pull}", time: madeAt, code: new-pulls, answer: { list: pulls } }
+
+  review-written:
+    version: "1"
+    title: { en: A review was written, de: Ein Review wurde geschrieben }
+    about: { en: "An answer to a remark is a review too, without a text of its own: \"remarks\" says how many there are, and \"read-reviews\" gives them.", de: "Auch eine Antwort auf eine Anmerkung ist ein Review, ohne eigenen Text: „remarks“ sagt, wie viele es sind, und „read-reviews“ gibt sie." }
+    words:
+      en: [when somebody reviews, pull request approved, changes requested, answer to a review, new review]
+      de: [wenn jemand ein Review schreibt, Pull Request freigegeben, Änderungen verlangt, Antwort auf ein Review, neues Review]
+    docs: https://docs.github.com/en/webhooks/webhook-events-and-payloads#pull_request_review
+    right: *pulls
+    choices: { repo: repo }
+    input:
+      type: object
+      properties:
+        repo: *repo
+        verdict: { type: string, title: Only when the review says this, enum: [approved, changes_wanted, commented, dismissed] }
+        into: { type: string, title: Only for pull requests into this branch, maxLength: 250 }
+        onlyOwn: { type: boolean, title: Only for pull requests that the account of the connection has made }
+        alsoOwn: *alsoOwn
+      required: [repo]
+    output:
+      type: object
+      properties:
+        repo: *inrepo
+        pull: { type: integer, title: Number of the pull request }
+        title: { type: string, title: Title of the pull request }
+        author: { type: string, title: Who has made the pull request, nullable: true }
+        from: { type: string, title: Branch that it comes from }
+        into: *base
+        review: { type: string, title: Number of the review }
+        verdict: { type: string, title: What the review says, enum: [approved, changes_wanted, commented, dismissed] }
+        text: { type: string, title: "Text, as Markdown" }
+        remarks: { type: integer, title: How many remarks to lines it has }
+        by: { type: string, title: Who wrote it, nullable: true }
+        at: { type: string, title: Written at, format: date-time }
+        link: *link
+      required: [repo, pull, title, from, into, review, verdict, text, remarks, at, link]
+    fields: *change_from
+    only: { verdict: verdict, into: into }
+    event: { <<: *event, is: { at: action, one_of: [submitted] } }
+    ask: { every: 5m, id: "{review}", time: at, code: new-reviews, answer: { list: reviews } }
+
+  commits-pushed:
+    version: "1"
+    title: { en: There are new commits in a branch, de: Es gibt neue Commits in einem Branch }
+    about: { en: "Also when a pull request was merged, a branch was made, or its commits were replaced by others. Not when a branch or a tag goes away.", de: "Auch wenn ein Pull Request zusammengeführt, ein Branch angelegt oder seine Commits durch andere ersetzt wurden. Nicht, wenn ein Branch oder Tag gelöscht wird." }
+    words:
+      en: [on push, when code was pushed, main branch has changed, pull request was merged, new branch]
+      de: [bei einem Push, wenn Code hochgeladen wurde, Hauptbranch hat sich geändert, Pull Request wurde zusammengeführt, neuer Branch]
+    docs: https://docs.github.com/en/webhooks/webhook-events-and-payloads#push
+    right: *files
+    choices: { repo: repo }
+    input:
+      type: object
+      properties:
+        repo: *repo
+        branch: { type: string, title: "Only in this branch, such as main", minLength: 1, maxLength: 250 }
+        kind: { type: string, title: Only when it came like this, enum: [written, merged, made, replaced] }
+        alsoOwn: *alsoOwn
+      required: [repo]
+    output:
+      type: object
+      properties:
+        repo: *inrepo
+        branch: *isbranch
+        isMain: { type: boolean, title: It is the main branch }
+        kind: { type: string, title: "How they came: written, merged, with a new branch, or in place of others", enum: [written, merged, made, replaced] }
+        push: { type: string, title: Number of the push }
+        before: { type: string, title: "Last commit before. Empty for a new branch", nullable: true }
+        commit: *last
+        by: { type: string, title: Who did it, nullable: true }
+        at: { type: string, title: Written at, format: date-time }
+        link: *link
+      required: [repo, branch, isMain, kind, push, commit, at, link]
+    fields: *change_from
+    only: { kind: kind }
+    event: { <<: *event, is: { at: ref, begins_with: refs/heads/ } }
+    ask: { every: 5m, id: "{push}", time: at, code: new-pushes, answer: { list: pushes } }
+
+  workflow-run-failed:
+    version: "1"
+    title: { en: A workflow run failed, de: Ein Lauf eines Workflows ist fehlgeschlagen }
+    about: { en: "One that the account of the connection has set off, such as by its commit, counts only with \"alsoOwn\".", de: "Ein Lauf, den das Konto der Verbindung ausgelöst hat, etwa durch seinen Commit, zählt nur mit „alsoOwn“." }
+    words:
+      en: [when the build fails, tests are red, pipeline failed, workflow broken, CI failed]
+      de: [wenn der Build fehlschlägt, Tests sind rot, Pipeline fehlgeschlagen, Workflow kaputt, CI fehlgeschlagen]
+    docs: https://docs.github.com/en/webhooks/webhook-events-and-payloads#workflow_run
+    right: *readsruns
+    choices: { repo: repo, workflow: workflow }
+    input:
+      type: object
+      properties:
+        repo: *repo
+        workflow: { type: string, title: "Only of this workflow: its file, such as ci.yml", maxLength: 200 }
+        branch: { type: string, title: Only of this branch, minLength: 1, maxLength: 250 }
+        alsoOwn: { type: boolean, title: Also runs that the account of the connection has set off itself }
+      required: [repo]
+    output: { type: object, properties: { repo: *inrepo, <<: *run, at: { type: string, title: Failed at, format: date-time } }, required: [repo, run, workflow, number, attempt, because, result, commit, pulls, startedAt, changedAt, link, at] }
+    fields: { at: { time: at }, startedAt: { time: startedAt }, changedAt: { time: changedAt } }
+    event: { <<: *event, is: { at: workflow_run.conclusion, one_of: [failure, timed_out, startup_failure] } }
+    ask: { every: 5m, id: "{run}/{attempt}", time: at, code: failed-runs, answer: { list: runs } }
+
+  release-published:
+    version: "1"
+    title: { en: A release was published, de: Ein Release wurde veröffentlicht }
+    about: { en: "Whoever has made the draft counts as the one who did it, also when somebody else publishes it.", de: "Es zählt, wer den Entwurf angelegt hat, auch wenn jemand anders ihn veröffentlicht." }
+    words:
+      en: [new version is out, when a version is released, new release, release went out]
+      de: [neue Version ist da, wenn eine Version erscheint, neues Release, Release ist erschienen]
+    docs: https://docs.github.com/en/webhooks/webhook-events-and-payloads#release
+    right: *files
+    choices: { repo: repo }
+    input: { type: object, properties: { repo: *repo, alsoPreviews: { type: boolean, title: Also previews that are not finished }, alsoOwn: *alsoOwn }, required: [repo] }
+    output: { type: object, properties: { repo: *inrepo, <<: *release, text: { type: string, title: "Text, as Markdown" }, at: { type: string, title: Published at, format: date-time } }, required: [repo, release, tag, isDraft, isPreview, files, link, text, at] }
+    fields: { at: { time: at }, publishedAt: { time: publishedAt } }
+    event: { <<: *event, is: { at: action, one_of: [published] } }
+    ask: { every: 5m, id: "{release}", time: at, code: new-releases, answer: { list: releases } }

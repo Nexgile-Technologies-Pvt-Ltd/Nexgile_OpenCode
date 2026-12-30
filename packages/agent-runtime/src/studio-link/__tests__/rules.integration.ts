@@ -1,7 +1,7 @@
 /** What the units of the organisation say in Studio, as each part of the Runtime asks for it (ORG-3): with a database and a clock of the test. How they come here is in `link.integration.ts`. */
 import { SQL } from 'bun'
 import { afterAll, beforeAll, beforeEach, expect, test } from 'bun:test'
-import type { StudioLinkBudget, StudioLinkRuleSet } from '@nexgile/agent-spec/studio-link'
+import type { StudioLinkBudget, StudioLinkLimit, StudioLinkRuleSet } from '@nexgile/agent-spec/studio-link'
 import { activateRelease, addStudioCounts, deleteOldStudioDays, getStudioLink, getStudioRules, putStudioRules, type Store } from '../../store/index.ts'
 import { addTestRelease, createTestStore, type TestStore } from '../../store/testing/index.ts'
 import { ManualClock } from '../../testing/manual-clock.ts'
@@ -39,7 +39,7 @@ beforeEach(async () => {
 })
 
 function rules(store: Pick<Store, 'asAdministrator' | 'inArea'> = t.store): StudioRules {
-  const one = new StudioRules({ store, clock, areas: ['finance', 'sales'], onUnknown: (content) => unknown.push(content) })
+  const one = new StudioRules({ store, clock, areas: ['finance', 'sales'], onUnknown: (content) => unknown.push(content), onUnknownZone: (limit) => unknown.push(limit) })
   one.onChange((change) => changes.push(change))
   return one
 }
@@ -52,7 +52,7 @@ async function pair(): Promise<string> {
   return (await t.store.asAdministrator(getStudioLink))!.publicKey
 }
 let digests = 0
-const said = async (key: string, sets: StudioLinkRuleSet[], budgets: StudioLinkBudget[] = []): Promise<void> => t.store.asAdministrator((tx) => putStudioRules(tx, key, JSON.parse(JSON.stringify({ digest: String(++digests).padStart(64, '0'), sets, budgets }))))
+const said = async (key: string, sets: StudioLinkRuleSet[], budgets: StudioLinkBudget[] = [], limits?: unknown[]): Promise<void> => t.store.asAdministrator((tx) => putStudioRules(tx, key, JSON.parse(JSON.stringify({ digest: String(++digests).padStart(64, '0'), sets, budgets, limits }))))
 const cost = (area: string, name: string, usd: string, at = '2027-01-03T10:00:00Z') => t.store.inArea(area, (tx) => addStudioCounts(tx, [{ at: new Date(at), package: name, started: 1, ended: 'done', costUsd: usd }]))
 
 test('models and ready connections: the set that names a package counts for it, and the one for all others for the rest', async () => {
@@ -129,6 +129,27 @@ test('a budget counts what was used in the other areas here, and what Studio has
   await cost('sales', 'refunds', '2', '2027-02-01T12:00:05Z')
   await later.look()
   expect([later.usedElsewhere('finance', unit!, '2027-02'), later.usedElsewhere('finance', unit!, '2027-01')]).toEqual([2, 12.5])
+})
+
+test('limits that Studio divides: one of a later version is left out, and one with a time zone that this machine does not know holds by the hours of UTC', async () => {
+  const key = await pair()
+  const limit = (id: string, more: Partial<StudioLinkLimit> = {}): StudioLinkLimit => ({ id, unit: null, per: 'day', what: 'tokens', amount: 1000, atEnd: 'wait', timeZone: 'Europe/Berlin', packages: null, ...more })
+  // a Studio from before them says nothing of limits
+  await said(key, [])
+  const one = rules()
+  await one.look()
+  expect(one.limits).toEqual([])
+  await said(key, [], [], [limit('company-own-day-tokens'), limit(`${EUROPE}-given-day-tokens`, { unit: 'Europe', timeZone: 'Mars/Olympus' }), { ...limit('company-own-day-runs'), per: 'decade' }, limit('company-own-any-7-days-money', { per: 'any_7_days', what: 'money', timeZone: null })])
+  await one.look()
+  expect(one.limits.map(({ id, timeZone }) => [id, timeZone])).toEqual([['company-own-day-tokens', 'Europe/Berlin'], [`${EUROPE}-given-day-tokens`, 'UTC'], ['company-own-any-7-days-money', null]])
+  expect(unknown).toEqual([{ id: `${EUROPE}-given-day-tokens`, timeZone: 'Mars/Olympus' }])
+  expect(changes).toEqual([{ areaId: 'finance', what: 'budgets' }, { areaId: 'sales', what: 'budgets' }])
+  // another amount is a change, and the same word again is none
+  await one.look()
+  expect(changes).toHaveLength(2)
+  await said(key, [], [], [limit('company-own-day-tokens', { amount: 2000 })])
+  await one.look()
+  expect([one.limits.map(({ amount }) => amount), changes.length]).toEqual([[2000], 4])
 })
 
 test('while the database is away, what is known holds, and a value of another version is not taken for a rule', async () => {

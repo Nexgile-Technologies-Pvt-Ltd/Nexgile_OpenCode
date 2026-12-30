@@ -3,6 +3,8 @@
  * result in each language. `sdks/clients/<language>/examples` holds the same as programs that are run against a real Runtime, and
  * `scripts/__tests__/agent-clients.test.ts` compares.
  */
+export * from './releases.ts'
+
 export const PROGRAM_LIBRARIES = ['python', 'typescript', 'java', 'csharp'] as const
 export type ProgramLibrary = (typeof PROGRAM_LIBRARIES)[number]
 export const isProgramLibrary = (name: string | null): name is ProgramLibrary => (PROGRAM_LIBRARIES as readonly (string | null)[]).includes(name)
@@ -11,6 +13,8 @@ export const isProgramLibrary = (name: string | null): name is ProgramLibrary =>
 export const PROGRAM_LIBRARY_NAMES: Readonly<Record<ProgramLibrary, string>> = { python: 'Python', typescript: 'TypeScript', java: 'Java', csharp: 'C#' }
 
 export const PROGRAM_LIBRARIES_GUIDE = 'https://github.com/Nexgile-Technologies-Pvt-Ltd/Nexgile_OpenCode/blob/main/docs/agents/program-libraries.md'
+/** Its part for a network without internet, and for as long as no public registry has them. */
+export const PROGRAM_LIBRARIES_FILES = `${PROGRAM_LIBRARIES_GUIDE}#without-internet`
 /** What each of them reads from the environment of the program. */
 export const PROGRAM_LIBRARY_VALUES = { address: 'NEXGILE_RUNTIME', key: 'NEXGILE_ACCESS_KEY' } as const
 

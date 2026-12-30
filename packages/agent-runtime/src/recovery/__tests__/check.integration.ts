@@ -3,13 +3,14 @@ import { afterAll, afterEach, beforeAll, expect, test } from 'bun:test'
 import { cp, rm, writeFile } from 'node:fs/promises'
 import { join } from 'node:path'
 import type { Json, RunScope } from '../../contracts/index.ts'
+import { TalkTexts } from '../../conversations/texts.ts'
 import { migrateEngine, PostgresEngine } from '../../engine/index.ts'
 import { Files, USUAL_FILE_RULES } from '../../files/index.ts'
 import { PostgresLedger } from '../../ledger/index.ts'
 import { finished, type RecordWorld, recordWorld } from '../../record/__tests__/db.ts'
 import { deletePersonalData } from '../../record/index.ts'
 import {
-  addApproval, addObservation, addQuestion, addQuestionFile, addStart, endQuestion, endStep, hideValues, type InboxTimes, type Kept, moveRun, putPerson, putPersonAccess, putConnection, putSecret, putTrigger, sha256, startStep,
+  addApproval, addConversation, addObservation, addQuestion, addQuestionFile, addSheetVersion, addStart, addTurn, endQuestion, endStep, hideValues, type InboxTimes, type Kept, moveRun, putPerson, putPersonAccess, putConnection, putSecret, putTrigger, sha256, startStep,
 } from '../../store/index.ts'
 import { until } from '../../testing/cases.ts'
 import { checkRestored, isWhole } from '../index.ts'
@@ -145,6 +146,8 @@ test('every column that can name an object is asked for', async () => {
     where d.table_schema = 'public' and d.column_name like '%digest' order by 1`
   expect(pairs.map(({ name }: { name: string }) => name)).toEqual([
     'action_attempts.input_digest', 'action_attempts.output_digest', 'approvals.request_digest',
+    // of what the row has. A long sheet is named in it
+    'conversation_sheets.digest',
     // of the whole file. The digest of each of its parts stands in "parts"
     'files.digest',
     'observations.kept_digest', 'question_files.digest', 'questions.answer_digest', 'questions.request_digest', 'releases.archive_digest',
@@ -186,4 +189,27 @@ test('open runs that the engine does not know, and a copy without the schemas of
   const found = await look(['test', 'old', 'older'])
   expect(found.notInEngine).toEqual([open.runId])
   expect(isWhole(found)).toBe(false)
+})
+
+test('a long sheet beside a conversation lies there too, and a short one does not', async () => {
+  const { runId } = open
+  const [{ releaseId, caseId }] = await w.sql`select release_id as "releaseId", case_id as "caseId" from runs where id = ${runId}`
+  const texts = new TalkTexts(w.t.store.objects)
+  const before = (await look()).objects.named
+  const title = await texts.closeTitle({ areaId: 'finance', runId }, new Uint8Array(32), 'A talk')
+  await w.t.store.inArea('finance', (tx) => addConversation(tx, { id: 'talk', personId: 'sam', package: 'refunds', agent: 'helper', caseId, firstRunId: runId, releaseId, title, beginKey: null, at: w.clock.now(), keepMs: 86_400_000 }))
+  const said = await texts.closeSaid({ areaId: 'finance', runId }, new Uint8Array(32), { text: 'A report, please.' })
+  await w.t.store.inArea('finance', (tx) => addTurn(tx, { conversationId: 'talk', number: 1, runId, key: 'first', body: 'b', said, at: w.clock.now(), isNewer: false }))
+  const put = async (text: string): Promise<void> => {
+    const closed = await texts.closeSheet({ areaId: 'finance', runId }, new Uint8Array(32), { title: 'A report' }, { kind: 'document', text })
+    await w.t.store.inArea('finance', (tx) => addSheetVersion(tx, { conversationId: 'talk', number: null, kind: 'document', by: 'agent', basedOn: null, isForAll: false, runId, turn: 1, requestKey: `${text.length}`, ...closed, digest: sha256(closed.body), size: text.length, rests: [], at: w.clock.now(), mostSheets: 50, mostVersions: 200 }))
+  }
+  await put('short')
+  expect((await look()).objects.named).toBe(before)
+  // it is packed before it is encrypted, so the same word many times would be short
+  await put(Array.from({ length: 60_000 }, (_, at) => (at * 7919) % 100_003).join(' '))
+  expect((await look()).objects).toMatchObject({ named: before + 1, lost: [] })
+  const [name] = objects().filter((one) => one.includes(`${runId}/private-`))
+  await lose([name!])
+  expect((await look()).objects.lost).toEqual([name!])
 })

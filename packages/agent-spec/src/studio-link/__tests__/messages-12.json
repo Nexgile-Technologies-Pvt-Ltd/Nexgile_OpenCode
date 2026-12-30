@@ -1,0 +1,21 @@
+{
+  "order": {
+    "do": "judge",
+    "id": "0194b6a2-0000-7000-8000-0000000000fb",
+    "link": 12,
+    "area": "finance-tests",
+    "times": 1,
+    "judge": { "id": "chose-the-right-tool", "title": "Chose the right tool", "version": 1, "ready": "chose-the-right-tool" },
+    "answers": [
+      {
+        "id": "late-chair-1", "answer": "It comes on Monday.", "input": "Where is my chair?", "told": "Look the order up first.", "read": "",
+        "seen": {
+          "facts": "customer: C-1",
+          "talk": "Message 1, the person: Where is my chair?\nMessage 2, the program: It comes on Monday.",
+          "calls": "The tools that it had:\n- get-order, reads\n\nIts calls, the first one first:\nCall 1: get-order\n  With: {\"order\":\"4711\"}\n  It gave: {\"leaves\":\"Monday\"}",
+          "searches": "It did not search."
+        }
+      }
+    ]
+  }
+}

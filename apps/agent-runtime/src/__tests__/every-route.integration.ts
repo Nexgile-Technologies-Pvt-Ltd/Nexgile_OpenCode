@@ -1,12 +1,11 @@
 /** Every route, called as everybody: each role, a role that only packages know, another area, keys that hold and keys that do not. */
 import { afterAll, beforeAll, describe, expect, test } from 'bun:test'
 import { ROLES, type Role } from '@nexgile/agent-runtime/store'
-import { AREA_FEATURES } from '../features.ts'
 import type { Program } from '../program.ts'
 import { ROUTES } from '../routes/index.ts'
 import { addKey, addPerson, call, NOBODY, type TestCaller } from './callers.ts'
 import { madeUpChannels } from './made-up-channels.ts'
-import { ROUTE_FIXTURES, type RouteFixture, withPeopleInMemory } from './route-fixtures.ts'
+import { PARTS_IN_FILE, ROUTE_FIXTURES, type RouteFixture, withPeopleInMemory } from './route-fixtures.ts'
 import { createInstallation, type TestInstallation, withFeatures } from './test-program.ts'
 import { GRANT, workerConnection } from './worker-calls.ts'
 
@@ -35,7 +34,7 @@ let kinds: Map<string, Kind>
 
 beforeAll(async () => {
   // a database of this machine can be tried: the settings file allows it
-  t = await createInstallation((text) => withPeopleInMemory(withFeatures(...AREA_FEATURES)(text)).replace(/^( {2}finance:\n)/m, '$1    connectionHosts: [127.0.0.1]\n'))
+  t = await createInstallation((text) => withPeopleInMemory(withFeatures(...PARTS_IN_FILE)(text)).replace(/^( {2}finance:\n)/m, '$1    connectionHosts: [127.0.0.1]\n'))
   program = await t.start({ connectionsIn: 'database', channels: madeUpChannels() })
   kinds = await everybody()
 })

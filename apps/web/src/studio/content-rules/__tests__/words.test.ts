@@ -35,7 +35,7 @@ const BEFORE: OrganizationRules = {
     places: { input: { birth_date: 'note' }, to_model: { birth_date: 'note' } }, marks: { invisible_characters: 'note' }, harm: { places: { input: { hate: { medium: 'refuse' } } } },
     own: [{ name: 'Projects', words: ['Bluebird', 'Kingfisher'] }, { name: 'Old', words: ['Magpie'], then: 'refuse' }], topics: [{ name: 'Prices', about: 'Prices that are not public.' }], readable: ['Example Corp'], outsideCheckFails: 'note',
   },
-  checks: { http: { away: 'stop' } }, models: { names: ['claude-*'], labels: ['eu'] },
+  checks: { http: { away: 'stop' } }, models: { names: ['claude-*'], labels: ['eu'] }, memory: { services: [] },
 }
 const AFTER: OrganizationRules = {
   content: {
@@ -43,7 +43,7 @@ const AFTER: OrganizationRules = {
     own: [{ name: 'Projects', words: ['Bluebird', 'Heron', 'Stork'], pattern: 'P-[0-9]{4}', then: 'refuse' }], topics: [{ name: 'Prices', about: 'Prices and discounts.', then: 'note' }, { name: 'Plans', about: 'Plans that are not public.' }],
     readable: ['Example Corp', 'Example GmbH'], shownToPeople: ['email'], outsideCheckFails: 'refuse', sources: { least: '0.95', below: 'try_again' },
   },
-  checks: { http: { away: 'ask', places: ['input'] }, 'model-armor': { places: ['input'], found: 'refuse' } }, models: { names: ['gpt-*'], labels: ['eu', 'no-training'] },
+  checks: { http: { away: 'ask', places: ['input'] }, 'model-armor': { places: ['input'], found: 'refuse' } }, models: { names: ['gpt-*'], labels: ['eu', 'no-training'] }, memory: { services: ['agentcore', 'house'] },
 }
 const GDPR = switchedOn({}, findLawSet('gdpr'))
 const ANSWERED: WrittenRules = { sets: { gdpr: { ...GDPR.sets!.gdpr!, edition: 2, answers: { special: { says: 'no', words: 'Not yet.' } }, lawyer: { name: 'Nora Notary', on: '2026-12-01' } } } }
@@ -68,6 +68,13 @@ describe('what is different', () => {
     expect(summary({}, GDPR)).toContain('“GDPR” switched on')
     expect(summary(GDPR, {})).toContain('“GDPR” switched off')
     expect(summary(GDPR, ANSWERED)).toBe('1 answer and checked by a lawyer')
+  })
+  test('where agents remember: nowhere, or which services', () => {
+    expect(lines({}, { memory: { services: [] } })).toEqual([['Where agents remember', 'Each area decides', 'Only in the database of the Runtime']])
+    expect(lines({ memory: { services: [] } }, { memory: { services: ['agentcore', 'house'] } })).toEqual([
+      ['Where agents remember', 'Only in the database of the Runtime', 'Also at these services'], ['Memory service “Bedrock AgentCore”', 'Nothing', 'Allowed'], ['Memory service “house”', 'Nothing', 'Allowed'],
+    ])
+    expect(summary({}, { memory: { services: ['mem0'] } })).toBe('where agents remember changed')
   })
   test('says what it was and what it is', () => {
     const table = lines(BEFORE, AFTER)

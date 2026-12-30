@@ -35,9 +35,13 @@ export function nearest(rows: Iterable<Row>, { name, vector, most, way = 'cosine
 
 export const wordsOf = (text: unknown): string[] => String(text ?? '').toLowerCase().match(/[\p{L}\p{N}]+/gu) ?? []
 
-/** Those with at least one of the words, the ones with the rarest of them first. */
-export function byWords(rows: Iterable<Row>, { fields, query, most, fits }: { fields: readonly string[]; query: string; most: number; fits(row: Row): boolean }): Array<{ row: Row; score: number }> {
-  const all = [...rows].map((row) => ({ row, has: new Set(fields.flatMap((name) => wordsOf(row.values[name]))) }))
+/** Those with at least one of the words, the ones with the rarest of them first. `known`: the words of rows that are asked for again and again. */
+export function byWords(rows: Iterable<Row>, { fields, query, most, fits, known = new WeakMap() }: { fields: readonly string[]; query: string; most: number; fits(row: Row): boolean; known?: WeakMap<Row, Set<string>> }): Array<{ row: Row; score: number }> {
+  const all = [...rows].map((row) => {
+    const has = known.get(row) ?? new Set(fields.flatMap((name) => wordsOf(row.values[name])))
+    known.set(row, has)
+    return { row, has }
+  })
   const asked = [...new Set(wordsOf(query))].map((word) => ({ word, weight: Math.log(1 + all.length / (1 + all.filter(({ has }) => has.has(word)).length)) }))
   return all
     .filter(({ row }) => fits(row))

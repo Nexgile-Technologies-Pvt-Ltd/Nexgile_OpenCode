@@ -25,6 +25,7 @@ import type { Suggestion } from '@nexgile/platform-client'
 import { expectNoSeriousViolations } from '../support/axe.ts'
 import { gate } from '../support/scripted.ts'
 import { en } from '../support/session-checks.ts'
+import { holds } from '../support/waits.ts'
 import { clientOf, expect, openInbox, test, type SpecsTeam } from './support/specs-fixtures.ts'
 import { caretAtEndOf, collabStatus, editorContent, editorSpec, openDocument, seedDocument, selectText, storedMarkdown, untilStored, type EditorSpec } from './support/spec-editor.ts'
 import { chooseMode, modesOffered } from './support/document-actions.ts'
@@ -355,6 +356,12 @@ test('a Commenter suggests a criterion with Enter below the last one: it shows t
   await commenter.keyboard.press('Enter')
   await commenter.keyboard.type('WHEN a link is used twice THEN the system SHALL say so')
   for (const page of [owner, commenter]) await expect(editorContent(page).locator('[data-new-item]')).toHaveAttribute('data-new-item', '2.', { timeout: 15_000 })
+  // "No test" is said of the criterion above: it stands behind its words, not behind the ones that are suggested below it
+  const isBehindItsOwn = () => editorContent(owner).evaluate((text) => {
+    const [mark, words] = [text.querySelector('[data-criterion-tests="1.1"]'), text.querySelector('[data-new-item]')]
+    return mark !== null && words !== null && (mark.compareDocumentPosition(words) & Node.DOCUMENT_POSITION_FOLLOWING) !== 0
+  })
+  await expect.poll(isBehindItsOwn, { timeout: 15_000 }).toBe(true)
   const before = (await editorContent(owner).locator('[data-new-item]').boundingBox())!
   expect(await storedMarkdown(team, documentId)).not.toContain('used twice')
 
@@ -368,8 +375,7 @@ test('a Commenter suggests a criterion with Enter below the last one: it shows t
   await expect(criteria.nth(1)).toHaveText(new RegExp(`^WHEN a link is used twice THEN the system SHALL say so\\s*(${en('specs.tests.criterion.none')})?$`))
   await expect(editorContent(commenter).locator('li', { hasText: 'THEN the system SHALL' })).toHaveCount(2)
   // the words stay where they were read
-  const after = (await criteria.nth(1).boundingBox())!
-  expect(Math.abs(after.y - before.y)).toBeLessThan(24)
+  await holds(async () => Math.abs((await criteria.nth(1).boundingBox())!.y - before.y) < 24, true, 1_000, 'the words where they were read')
   await expect.poll(() => storedMarkdown(team, documentId), { timeout: 15_000 }).toContain('SHALL refuse it\n2. WHEN a link is used twice THEN the system SHALL say so\n')
   await expectNoSeriousViolations(owner)
 })

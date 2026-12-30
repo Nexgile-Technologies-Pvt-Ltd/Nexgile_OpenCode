@@ -101,10 +101,18 @@ function Opened({ org, project, client, mayAsk, sheet, place }: ConnectionsSheet
   }
   const goOn = useRef(go)
   goOn.current = go
+  /** What the text led to: the person writes on there, so the sheet does not take the focus from it. Forgotten with the next that something else led to. */
+  const led = useRef<string | null>(null)
+  useEffect(() => {
+    if (led.current !== place.of) led.current = null
+  }, [place.of])
   useEffect(() => {
     if (!pressed || pressed.press === seen.current) return
     seen.current = pressed.press
-    if (inText && inText.anchor !== null && text?.anchor && inText.anchor !== text.anchor) goOn.current({ of: refOfPlace(inText.documentId, inText.anchor), box: null })
+    if (inText && inText.anchor !== null && text?.anchor && inText.anchor !== text.anchor) {
+      led.current = refOfPlace(inText.documentId, inText.anchor)
+      goOn.current({ of: led.current, box: null })
+    }
     // eslint-disable-next-line react-hooks/exhaustive-deps -- a press in the text moves the map, nothing else does
   }, [pressed])
 
@@ -156,7 +164,7 @@ function Opened({ org, project, client, mayAsk, sheet, place }: ConnectionsSheet
   )
   const title = named ? t('specs.connections.title', { name: pageTitle(named) }) : t('specs.connections.titleLoading')
   return (
-    <SideSheet sheet={sheet} makesRoom title={<span title={title}>{title}</span>} is={is} actions={isWide && switches ? <span className="me-1 flex items-center gap-2">{switches}</span> : undefined}>
+    <SideSheet sheet={sheet} makesRoom isFollowing={led.current === place.of} title={<span title={title}>{title}</span>} is={is} actions={isWide && switches ? <span className="me-1 flex items-center gap-2">{switches}</span> : undefined}>
       {answer && shown && (
         <div ref={body} className="connections" data-connections={place.of} data-connections-shows={place.box !== null ? 'box' : view} data-connections-reading={read.isReading ? '' : undefined}>
           {(place.box !== null || cameFromInside()) && <BackRow words={words} onBack={back} />}

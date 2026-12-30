@@ -15,6 +15,7 @@ import { STUDIO_DOCUMENT_ROUTES } from './schemas/studio-documents.ts'
 import { STUDIO_AGENT_ROUTES } from './schemas/studio-agents.ts'
 import { STUDIO_ALL_RUNTIMES_ROUTES } from './schemas/studio-all-runtimes.ts'
 import { STUDIO_REGISTRY_ROUTES } from './schemas/studio-registry.ts'
+import { STUDIO_PART_ROUTES } from './schemas/studio-parts.ts'
 import { STUDIO_PIPELINE_ROUTES } from './schemas/studio-pipeline.ts'
 import { STUDIO_PROGRESS_ROUTES } from './schemas/studio-progress.ts'
 import { GIVEN_CHECKER_ROUTES, STUDIO_GIVEN_ROUTES } from './schemas/studio-given.ts'
@@ -29,6 +30,7 @@ import { STUDIO_JUDGE_ROUTES } from './schemas/studio-judges.ts'
 import { STUDIO_ROUND_ROUTES } from './schemas/studio-rounds.ts'
 import { STUDIO_IMPROVE_ROUTES } from './schemas/studio-improve.ts'
 import { STUDIO_SYSTEMS_ROUTES } from './schemas/studio-systems.ts'
+import { STUDIO_HOSTED_ROUTES } from './schemas/studio-hosted.ts'
 import { STUDIO_TRIAL_ROUTES, TRIAL_OPERATOR_ROUTES } from './schemas/studio-trials.ts'
 import { STUDIO_ANSWER_ROUTES } from './schemas/studio-answers.ts'
 import { STUDIO_TABLES_ROUTES } from './schemas/studio-tables.ts'
@@ -55,6 +57,7 @@ export const STUDIO_AREA_ROUTES = {
   ...STUDIO_LOCK_ROUTES,
   ...STUDIO_UNIT_ROUTES,
   ...STUDIO_UNIT_RULE_ROUTES,
+  ...STUDIO_PART_ROUTES,
   ...STUDIO_PIPELINE_ROUTES,
   ...STUDIO_NOTE_ROUTES,
   ...STUDIO_PACKAGES_ROUTES,
@@ -77,6 +80,7 @@ export const STUDIO_AREA_ROUTES = {
   ...STUDIO_IMPROVE_ROUTES,
   ...STUDIO_CLASS_ROUTES,
   ...STUDIO_TRIAL_ROUTES,
+  ...STUDIO_HOSTED_ROUTES,
   ...TRIAL_OPERATOR_ROUTES,
   ...STUDIO_CONTENT_RULES_ROUTES,
   ...STUDIO_RULE_SETS_ROUTES,

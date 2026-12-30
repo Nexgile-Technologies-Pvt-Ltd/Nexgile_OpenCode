@@ -1,0 +1,20 @@
+id: a-talk-about-a-refund
+title: Somebody asks for the rules, and then wants the money back
+agent: refunds
+person: { account: mia, roles: [role:employee] }
+start:
+  ledgerly:
+    invoices:
+      - { invoiceId: INV-1, customerId: C-1, amount: "480.00", status: paid }
+input: {}
+talk:
+  - What are the rules when a customer sends something back?
+  - The chair of the invoice INV-1 came broken. Please refund it.
+answers:
+  - { step: answer, by: role:employee, answer: "yes" }
+expect:
+  state: done
+  actions:
+    - { action: book-refund, times: 1 }
+  judges:
+    - judge: looks-first

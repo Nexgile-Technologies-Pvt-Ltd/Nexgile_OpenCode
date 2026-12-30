@@ -397,7 +397,8 @@ export async function answerTurn(tx: AreaTx, { runId, answered, rest = [], token
   if (!held) return null
   const isFirst = answered !== null && !held.isAnswered && !held.isNotWanted
   const [turn] = await sql<{ answered: Uint8Array | null }>`
-    update conversation_turns set tokens = greatest(tokens, ${tokens}::bigint), answered = case when ${isFirst} then ${answered}::bytea else answered end, answered_at = case when ${isFirst} then ${at}::timestamptz else answered_at end
+    update conversation_turns set tokens = greatest(tokens, ${tokens}::bigint), answered = case when ${isFirst} then ${answered}::bytea else answered end, answered_at = case when ${isFirst} then ${at}::timestamptz else answered_at end,
+      first_shown_at = case when ${isFirst} then coalesce(first_shown_at, greatest(${at}::timestamptz, said_at)) else first_shown_at end
     where area_id = ${tx.area} and run_id = ${runId} returning answered`
   if (isFirst) {
     await sql`
@@ -442,7 +443,7 @@ export interface TurnRow {
 const turnsWhere = async (tx: AreaTx, conversationId: string, which: ReturnType<ReturnType<typeof partOf>>): Promise<TurnRow[]> => {
   const rows = await sqlOf(tx)<Omit<TurnRow, 'tokens' | 'waitsForBudget'> & { tokens: string; waitsForBudget: string | null }>`
     select t.number, t.run_id as "runId", t.body, t.said, t.said_at as "saidAt", t.answered, t.answered_at as "answeredAt", t.stopped_at as "stoppedAt", t.shown, t.tokens::text as tokens, t.is_newer as "isNewer", l.version as "releaseVersion", l.digest as "releaseDigest", s.for_person is not null as "isInTheirName",
-      r.state, r.error->>'code' as "errorCode", s.begun_at is null and r.ended_at is null as "isInLine", case when b.waits_budget is not null and s.begun_at is null and r.ended_at is null then b.waits::text end as "waitsForBudget", (r.cost_usd + r.cost_rest)::text as "costUsd", r.ended_at as "endedAt",
+      r.state, r.error->>'code' as "errorCode", s.begun_at is null and r.ended_at is null as "isInLine", case when b.waits_budget is not null and s.begun_at is null and r.ended_at is null then b.waits::text when r.ended_at is null then (select w.said::text from budget_rests w where w.area_id = r.area_id and w.first_run = r.id order by w.since limit 1) end as "waitsForBudget", (r.cost_usd + r.cost_rest)::text as "costUsd", r.ended_at as "endedAt",
       r.ended_at is null and (exists (select 1 from approvals a where a.area_id = r.area_id and a.state = 'open' and a.run_id = r.id) or exists (select 1 from questions q where q.area_id = r.area_id and q.state = 'open' and q.run_id = r.id)) as "waitsForPerson"
     from conversation_turns t join runs r on r.area_id = t.area_id and r.id = t.run_id join starts s on s.area_id = r.area_id and s.run_id = r.id join releases l on l.area_id = r.area_id and l.id = r.release_id
       left join budget_runs b on b.area_id = r.area_id and b.run_id = r.id

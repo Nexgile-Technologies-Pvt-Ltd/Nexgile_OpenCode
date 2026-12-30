@@ -1,5 +1,5 @@
 import { describe, expect, test } from 'bun:test'
-import { allowsModel, CONTENT_PLACES, CONTENT_RULES, CONTENT_SHAPES, ContentSchema, OrganizationRulesSchema, readKnownRules, whyNoPattern } from '../index.ts'
+import { allowsMemoryService, allowsModel, CONTENT_PLACES, CONTENT_RULES, CONTENT_SHAPES, ContentSchema, type OrganizationRules, OrganizationRulesSchema, readKnownRules, whyNoPattern } from '../index.ts'
 
 const problems = (rules: unknown): string[] => {
   const read = OrganizationRulesSchema.safeParse(rules)
@@ -18,6 +18,7 @@ const WHOLE = {
   },
   checks: { 'azure-content-safety': { places: ['to_system'], away: 'ask', found: 'refuse' }, 'own-rules': {} },
   models: { names: ['claude-*', 'made-up-model'], labels: ['eu'] },
+  memory: { services: ['agentcore', 'mem0'] },
 }
 
 describe('what an organisation writes', () => {
@@ -40,6 +41,9 @@ describe('what an organisation writes', () => {
     [{ models: { names: [] } }, 'models.names allows no model at all'],
     [{ models: { names: ['**'] } }, 'models.names.0 allows every model'],
     [{ models: { names: ['two words'] } }, 'models.names.0 is one word'],
+    [{ memory: {} }, 'memory.services'],
+    [{ memory: { services: ['Two words'] } }, 'memory.services.0 is not the id of a memory service'],
+    [{ memory: { services: ['mem0', 'mem0'] } }, 'memory.services names a service twice'],
     [{ sources: {} }, ' Unrecognized key: "sources"'],
   ])('%j is refused, with its place', (rules, says) => expect(problems(rules).join('\n')).toContain(says))
 
@@ -65,6 +69,22 @@ describe('which models may be asked', () => {
     [['a+b(c)'], 'a+b(c)', true],
     [['one', 'two'], 'two', true],
   ])('%j and %s: %p', (names, model, may) => expect(allowsModel({ labels: ['eu'], ...(names && { names }) }, model)).toBe(may))
+})
+
+describe('where what agents remember may be kept', () => {
+  test.each<[OrganizationRules['memory'] | null, string, boolean]>([
+    [undefined, 'mem0', true],
+    [null, 'mem0', true],
+    [{ services: [] }, 'mem0', false],
+    [{ services: ['agentcore'] }, 'agentcore', true],
+    [{ services: ['agentcore'] }, 'mem0', false],
+  ])('%j and %s: %p', (memory, service, may) => expect(allowsMemoryService(memory, service)).toBe(may))
+
+  test('a list with a word that a program does not know holds without it, and never lets more through', () => {
+    // a newer program may name what this one cannot read; what is left stays a list, and an empty one still says "nowhere"
+    expect(readKnownRules({ memory: { services: ['mem0', { id: 'new' }] } })).toEqual({ rules: { memory: { services: ['mem0'] } }, notKnown: ['memory.services[1]'] })
+    expect(readKnownRules({ memory: { services: [{ id: 'new' }], more: true } })).toEqual({ rules: { memory: { services: [] } }, notKnown: ['memory.services[0]', 'memory.more'] })
+  })
 })
 
 describe('a version with words that a program does not know yet', () => {

@@ -4,12 +4,14 @@ import { RunNews, WebhookCalls, WebhookDesk } from '@nexgile/agent-runtime/progr
 import type { StoredRunRecord } from '@nexgile/agent-runtime/record'
 import type { OpenNetwork } from '@nexgile/agent-runtime/http'
 import type { AreaSecrets } from '@nexgile/agent-runtime/secrets'
-import { setRunNews, type Store } from '@nexgile/agent-runtime/store'
+import { noteRunNews, setRunNews, type Store } from '@nexgile/agent-runtime/store'
 import { hostsInside } from './alert-problems.ts'
 import { taskCallOf } from './asked/call-backs.ts'
 import { type AreaFeature, hasFeature } from './features.ts'
 import type { KeyCaller } from './http/caller.ts'
 import type { Log } from './log.ts'
+import type { PartsInProgram } from './area-settings-part.ts'
+import { AfterParts, type HearsOfParts, onParts } from './new-parts/where-on.ts'
 import type { Part } from './parts.ts'
 import type { Runtime } from './runtime.ts'
 import { SharedReads } from './runs/shared-reads.ts'
@@ -29,6 +31,8 @@ export interface Programs {
 
 export interface ProgramsBase {
   settings: Pick<Settings, 'address' | 'areas' | 'database' | 'development' | 'encryptionKeys' | 'network'>
+  areaSettings: HearsOfParts
+  newParts: Pick<PartsInProgram, 'rests'>
   store: Store
   record: StoredRunRecord
   secrets: AreaSecrets
@@ -42,38 +46,54 @@ export interface ProgramsBase {
 /** A program with a key of this area reads as much: what belongs to one person alone goes to nobody. */
 const readerIn = (area: string): KeyCaller => ({ kind: 'access_key', id: 'webhook', name: 'webhook', area, role: 'operator', worker: null, agent: null, madeBy: 'webhook' })
 
-export function createPrograms({ settings, store, record, secrets, network, clock, log, runtime }: ProgramsBase): { part: Part; programs: Programs } {
-  const areasWith = (...features: AreaFeature[]) => settings.areas.filter(({ id }) => features.some((feature) => hasFeature(settings, id, feature))).map(({ id }) => id)
-  const areas = areasWith('programs')
-  // agents of other platforms follow their tasks too
-  const followed = areasWith('programs', 'a2a')
+export function createPrograms({ settings, areaSettings, newParts, store, record, secrets, network, clock, log, runtime }: ProgramsBase): { part: Part; programs: Programs } {
+  const areasWhere = (isIt: (area: string, feature: AreaFeature) => boolean, ...features: AreaFeature[]) => settings.areas.map(({ id }) => id).filter((id) => features.some((feature) => isIt(id, feature)))
+  const isOn = (area: string, feature: AreaFeature): boolean => hasFeature(settings, area, feature)
+  const called = (): string[] => areasWhere(isOn, 'programs')
+  // agents of other platforms follow their tasks too. Where the part rests, what happened stays there for whoever goes on where they stopped
+  const followed = (): string[] => areasWhere((area, feature) => isOn(area, feature) || newParts.rests(area, feature), 'programs', 'a2a')
   const { origin, path } = settings.address
   const sending = { fetch: network.fetch, inside: { insideHosts: hostsInside(settings), isOverProxy: network.isOverProxy } }
   const webhooks = new WebhookDesk({ store, clock, keys: settings.encryptionKeys, secrets, sending, plain: settings.development !== null })
   const calls = new WebhookCalls({
-    store, clock, log, areas, desk: webhooks, sending, record, address: `${origin}${path}`,
+    store, clock, log, get areas() { return called() }, desk: webhooks, sending, record, address: `${origin}${path}`,
     async outputOf({ areaId, runId }, kept) {
       const { events: [told] } = await toldOf(runtime(), { area: areaId, runId }, [kept], readerIn(areaId))
       return told?.values === 'shown' && kept.event.type === 'run.finished' ? { output: kept.event.output } : null
     },
     taskCallOf: async (areaId, of) => await taskCallOf(runtime(), areaId, of),
   })
-  const news = new RunNews({ store, clock, log, areas: followed, calling: areas, onCalls: () => calls.wake() })
+  const news = new RunNews({ store, clock, log, get areas() { return followed() }, get calling() { return called() }, onCalls: () => calls.wake() })
   const [stopped, closing] = [new AbortController(), new AbortController()]
-  let work: Promise<unknown> = Promise.resolve()
+  const work: Array<Promise<unknown>> = []
+  const after = new AfterParts({ clock, log, signal: stopped.signal })
+  const isAt = { news: false, calls: false }
+  let forget = (): void => {}
+  /** Until an area has one of the two, nothing works here. */
+  const begin = (): void => {
+    if (!isAt.news && followed().length > 0) work.push(news.run(stopped.signal))
+    if (!isAt.calls && called().length > 0) work.push(calls.run(stopped.signal))
+    Object.assign(isAt, { news: isAt.news || followed().length > 0, calls: isAt.calls || called().length > 0 })
+  }
   return {
     // a third of the connections, so that two of three are there for everybody else
     programs: { news, webhooks, reads: new SharedReads(Math.max(1, Math.floor(settings.database.connections / 3))), closing: closing.signal },
     part: {
       name: 'programs',
       start: async () => {
-        await store.asAdministrator((tx) => setRunNews(tx, followed, { series: crypto.randomUUID(), at: clock.now() }), 'programs.set')
-        work = Promise.all([...(followed.length > 0 ? [news.run(stopped.signal)] : []), ...(areas.length > 0 ? [calls.run(stopped.signal)] : [])])
+        await store.asAdministrator((tx) => setRunNews(tx, followed(), { series: crypto.randomUUID(), at: clock.now() }), 'programs.set')
+        begin()
+        forget = onParts(areaSettings, (area) => {
+          begin()
+          if (followed().includes(area)) after.do(`programs ${area}`, () => store.inArea(area, (tx) => noteRunNews(tx, { series: crypto.randomUUID(), at: clock.now() }), 'programs.note'))
+          calls.wake()
+        })
       },
       stop: async () => {
+        forget()
         closing.abort()
         stopped.abort()
-        await work
+        await Promise.all([...work, after.idle()])
       },
     },
   }

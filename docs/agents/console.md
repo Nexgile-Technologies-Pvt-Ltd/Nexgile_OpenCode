@@ -60,7 +60,7 @@ One run (`runs/<run>`) has these depths, each with an address of its own:
 | What happened | Sentences that code makes from the record, never a model (`src/runs/story.ts`), with the values beside them: for a decision the rule with its version, the data as it was then, and the person. The items of an `each`, branches side by side and the helpers of an agent stand together and can be opened |
 | Steps (`/steps`) | Every step with its state, how long it took, and what its models cost. What is inside of another step is set in |
 | Files (`/files/<file>/<page>`) | In an area with the part `files` or `sealed_box`: what came in with the case, [what the agents made](calculate.md#charts-and-tables), and beside it a chart, the first rows of a table, or the pages of a scan or a photo, with the words that a person has to check and the places where the values of the agents stand ([files](files.md#a-person-says-what-a-word-is)) |
-| Agents and costs (`/agents`) | Who asked whom: each agent below the workflow or the agent that asked it, also in the runs inside, with how often it was asked, how that ended, and what its models cost, alone and with those it asked |
+| Agents and costs (`/agents`) | In an area with the part `models`, [where the time went](#where-the-time-went) and each call of a model. Then who asked whom: each agent below the workflow or the agent that asked it, also in the runs inside, with how often it was asked, how that ended, and what its models cost, alone and with those it asked |
 | Plan (`/plan`) | Only when a step of the run [plans its own work](plans.md): the parts of the plan with their workers as they are now, each version with its reason, and what the plans, the workers and the end have cost. An operator stops one worker here, or says something to the planner |
 | Everything (`/events`) | Every event as it stands in the record: input, output, model, tokens |
 
@@ -75,6 +75,26 @@ One run (`runs/<run>`) has these depths, each with an address of its own:
 - **Times** are those of the person's own time zone. Where a page is about what holds in an area, such as the last day of a certificate, the last test of a connection or a change of its settings, they are those of the area. When the clocks change during a run, each time says how far it is from UTC, and so does a moment in the hour that comes twice in autumn.
 - A long run shows its first 200 entries and its last 20, and more on request.
 
+### Where the time went
+
+In an area with the [part](runtime.md#new-parts-of-an-area) `models`, **Agents and costs** begins with the time of the run (`src/runs/pages/RunTimes.tsx`). The Runtime works it out of the record (`packages/agent-runtime/src/runs/times.ts`), with the runs that the steps of this one have started. Every moment from the beginning to the end belongs to one part, so the numbers at the top are the whole time together.
+
+| Part | What it says |
+| --- | --- |
+| The numbers at the top | How long until the first word, how long altogether, and how much of it was for models, for tools, for a person who was asked, and for the queue before the run began. Of an answer in a conversation, the first number is the time until the person saw the first word, and otherwise until the model had written it. A wait for a day or an event, and the time of the program itself, stand there when they are more than 1 in 100 |
+| The picture | A line for each step that asked a model, for each tool, each rule and each person, with what it took. The rounds of a loop and the items of a list are on one line. The mark on a bar is the first word of the model. When more than one mark has no room, the line has the first one only. A bar under the mouse says from when to when it was, and a screen reader hears that with each line |
+| Calls of the model | Each call with its first word, its [words in a second](models.md#how-long-a-model-takes), the tokens that went in and came out, those from the cache, those for thinking with what they cost, and why it stopped. A sentence below says which call another model has answered, and why the first one did not |
+| Models, last 7 days | How long the models of this run take in the area until their first word. The [page of the models](models.md#the-page-models) has more of it |
+| What it thought | Below a call, where the role [keeps it](models.md#what-a-model-thinks), for whoever sees the values of the case |
+
+- When two things happened at once, such as two items of a list, the moment counts once: for the model before a tool, for a tool before a person, then for the queue, a wait, and a rule.
+- **Not told by the vendor** stands where a vendor does not say a number. It is never 0. **Not measured** stands in runs from before this part was there, and with calls that were made while the area had it off. Their time counts for the program itself, and the page says so.
+- **A run that a stop with "end" cancels** keeps nothing of the call of a model that was at work at that moment: no line, no tokens and no cost. Its time counts for the program itself (#2217). When a person stops the answer in their own conversation, the call stays, with what had come of it.
+- When a model gave no answer and the step asks once more after a pause, the pause counts for the model. The table has each of these calls, with why it failed.
+- Of a very long run the picture has the 200 longest lines and the table the first 1,000 calls, and the page says how many more there are. The numbers at the top count all of it.
+- While the run goes on, all of it is asked for again every three seconds.
+- A program reads the same with `GET /api/v1/areas/<area>/runs/<run>/times` ([the description of all routes](runtime-openapi.json)). It has no word of the case.
+
 ### Finding runs by everything
 
 An area with the [new part](runtime.md#new-parts-of-an-area) `runs` has more on this page (`src/runs/pages/FindRuns.tsx`). It begins with the last seven days; an address that asks for something else, such as one from before, still finds runs of any time. What is asked for stands in the address (`src/runs/filter.ts`), so a link, "Back" and a reload come to the same runs.
@@ -82,6 +102,7 @@ An area with the [new part](runtime.md#new-parts-of-an-area) `runs` has more on 
 | Part | What it does |
 | --- | --- |
 | Filter | Time, agent, state, slower than, model and tool stand there always. **+ Filter** has the others: workflow, package, release, who, what kind of start, dearer than, error, what stands in its record (a text in which something was found, a yes or a no of a person, an answer, a decision of a rule, a stop, a fault), [cost centre](usage.md#cost-centres), tag, and when it ended. Each lists only what the runs of this time have. The words at the right say how many runs fit, and of how many. The days are those of the area, also when its clocks change |
+| Six numbers above it | [Each beside the time before](#six-numbers-above-the-runs) |
 | How long a run takes | Half of the runs, 95% and 99% of them are over within this time. It is the time in which a run works, without the times at which it waits for a person, an event or a day. Runs that are not over do not count here |
 | Runs with an error | Those that failed or became overdue |
 | Cost | What the models of these runs cost |
@@ -94,6 +115,36 @@ An area with the [new part](runtime.md#new-parts-of-an-area) `runs` has more on 
 - **The numbers are those of the list**: one short row for each run is written in the same moment as the run itself ([database.md](database.md)). So they are never behind, nothing counts twice after a program was killed, and a filter over a million runs answers within a second. After the update that brought it, the Runtime counts the runs of before beside its other work, the newest first, in areas that have this part. Until all are counted, the page says from when on its numbers are complete.
 - The page asks again every five seconds, for the charts of an area with more than 50,000 runs every 30.
 - Programs read the same with an access key: `GET /api/v1/areas/<area>/runs?with=facts`, `/runs/numbers`, `/runs/uses` and `/runs/choices` ([the description of all routes](runtime-openapi.json)).
+
+### Six numbers above the runs
+
+In an area with the part `runs`, six numbers stand above the runs, each beside the same number of the time before (`src/runs/cards.ts`, `src/runs/pages/RunCards.tsx`). They stand on the page of an agent and on the overview of the area too, there with a time of their own.
+
+| Card | What it counts | What is worse |
+| --- | --- | --- |
+| Runs | How many there are | Neither: more runs are not better and not worse |
+| Failed | Which part of the runs failed or was not ready in time, and how many these are. Whoever asks only for failed runs reads how many there are | More |
+| Middle time | Half of the runs worked no longer than this, and 95% no longer than the number below it. Without the times at which they waited | Longer |
+| First word | The same for the time until a person could read the first word | Longer |
+| Tokens | What the models read and wrote | Neither |
+| Cost | What the models cost, in US dollars | Neither |
+| Conversations | How many there were. Each of them has one or more runs | Neither |
+| People | Who started a run, or in whose name one works. Each counts once | Neither |
+| Scores | The mean of what [judges](quality.md) gave the runs that the lot chose, from 1 to 5. For whoever sees all runs, in an area with the part `quality` | Lower |
+| Waited for a person | How long half of the runs that asked somebody had to wait. Two questions at the same time count once | Longer |
+| Calls of tools | What the runs read with tools, and did with them, also what was refused | Neither |
+| Saved by the cache | What the models would have cost more without the cache of their vendor, by the prices of the day of the call. It can be below 0, because writing into a cache costs | Neither |
+
+- **Choose six of twelve**: everybody chooses their own, for each area, and finds them in each browser. The first six are the usual ones.
+- **The time before is as long as this one, and ends at the same hour of the clock**: at 10:14, the last 7 days are the six days before today and today until 10:14. Beside them stand the seven days before, also until 10:14. A month stands beside the month before, the last 24 hours beside the 24 before, and days that somebody chose beside as many days before them. **Same days a year ago** compares with those. The hours are those of the area, so on the day on which its clocks change, "until 10:14" is until 10:14 on both days.
+- **Good and bad are words and a sign**, never a colour alone. A screen reader hears one sentence for each card: "Failed: 12, 4 more than in the 7 days before, worse". When there are more failures because there are more runs, the card goes by their part of the runs, and the sentence says both.
+- **Too few before**: with fewer than ten runs to count from in the time before, a card shows its number and no change. Three in place of one are no 200%. For a part of the runs and for a middle time, the same holds for now. **Nothing to count** stands where no run has the number, for example without a price for the model.
+- **A press on a card** opens the runs that it counts, with the same filter: "First word" those in which somebody read an answer, "People" those with a person. The list then has as many runs as the card has counted. The same choice stands under **+ Filter** as **Runs with**.
+- **Show the time before as a pale line** puts it into the charts, day beside day, and its numbers into the table below them. It stands in the address, as everything that is asked for.
+- The numbers of the time before are asked for on their own. When they come late or not at all, those of now stand there all the same, and **Try again** asks once more.
+- Everybody sees the numbers of the runs that they may see. Who sees a run sees its cost, and so the change of the cost comes from no other run.
+- After the update that brought them, the Runtime counts the waits, the calls of tools and the caches of older runs beside its other work. Until it is done, the cards say "still being counted". What a cache saved is known only of calls since this update.
+- A program reads the same with `GET /api/v1/areas/<area>/runs/numbers?with=tokens,firstWord&against=before` (or `against=year_ago`), and what a person chose stands at `/run-look`.
 
 ### A run on its picture
 
@@ -236,8 +287,8 @@ The page **Cost** (`areas/<area>/cost`), for the same people, says what the call
 - The days stand in the address: `?days=7`, `30`, `90` or `1` goes on with the calendar, `?from=2026-12-01&to=2026-12-24` stays. At most 92 days. They are days of the area, also for a person in another time zone.
 - A click on a column shows that day alone, with its agents, workflows and models. The table below the chart has the same days as links, for the keyboard and for a screen reader.
 - **Calls without a price** stand there loudly, because the real cost is higher than the sum. Put the price into the settings ([models.md](models.md)). It counts from then on.
-- Agents that have used at least 80 % of a limit stand above everything, each with the way to its page. These are the limits of actions. A step of an agent has a budget of its own. What an area, a package, an agent or a person may use in a day, a week or a month is said by a [budget](budgets.md).
-- **Budgets** stand below the lists when the area has the part [`budgets`](budgets.md#the-page): for whom, how much, how much is used and what happens at the end. A budget at its end stands beside the page, with what waits and a way to give more. `cost/budgets` opens the page there.
+- Agents that have used at least 80 % of a limit stand above everything, each with the way to its page. These are the limits of actions. A step of an agent has a budget of its own. What an area, a package, an agent, a person or a key may use in an hour, a day, a week or a month is said by a [budget](budgets.md).
+- **Limits** stand beside the page when the area has the part [`budgets`](budgets.md#the-page): the five that are reached or nearest to it, with a link to all of them. The page **Limits** (`src/pages/Limits.tsx`, `src/budgets`) has the whole list, the box for a new one, the way to give more until a time, and what a program hears. `cost/budgets` leads there.
 
 In an area with the part [`usage`](usage.md) the page shows **a month** instead, beside the month before, by agent, workflow, model, person or cost centre: `?month=2026-12&by=person`. Months that are over stay there for years, also when their runs are deleted.
 
@@ -335,6 +386,7 @@ When a system did not say whether an action happened, and the Runtime cannot ask
 | A source | Opens beside the text, at the place that the agent has read |
 | Below an answer | Copy it, a thumb up or down ([quality.md](quality.md#what-people-think)), one line why, and of an answer out of tables [what was wrong](questions.md#was-that-right) |
 | At the top | How long it is kept, **Rename**, **Export** and **Delete**. Above a long conversation, its summary, which the person can correct |
+| Another agent has gone on with it [at Vertex AI Sessions](conversations.md#kept-at-vertex-ai-sessions-too) | What it added stands below the last answer, with its name, until the next message takes it along. **Also at Vertex AI Sessions** at the top has the address of the copy |
 
 - **It is one approval, in two places.** An answer in the conversation is in the inbox within two seconds, and the other way round, also when an entry is open there.
 - **Before a yes goes out**, the page asks the business system once more. When something is different from what the card shows, the yes is not sent, and the card shows what is different. The Runtime asks a system at most every 10 seconds; if something changes in between, the gateway sees it right before the action, does nothing, and the agent asks anew.

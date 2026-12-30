@@ -19,6 +19,8 @@ export interface Grid {
   columns: number
   frozen: number
   cells: (Cell | undefined)[][]
+  /** The rows that a filter hides. */
+  filtered?: ReadonlySet<number>
 }
 /** Rows and columns count from 0; `bottom` and `right` are not in it any more. */
 export interface Area { grid: Grid; top: number; left: number; bottom: number; right: number }

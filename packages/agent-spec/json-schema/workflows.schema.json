@@ -4504,6 +4504,206 @@
             },
             "kind": {
               "type": "string",
+              "const": "keep-in-knowledge"
+            },
+            "after": {
+              "maxItems": 200,
+              "type": "array",
+              "items": {
+                "type": "string",
+                "pattern": "^[a-z0-9][a-z0-9-]*$",
+                "maxLength": 64
+              },
+              "description": "The steps of the same list that must be finished before. Without it: the step that stands before this one. An empty list: none."
+            },
+            "when": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 2000,
+              "description": "False: the step is skipped."
+            },
+            "connection": {
+              "type": "string",
+              "pattern": "^[a-z0-9][a-z0-9-]*$",
+              "maxLength": 64,
+              "description": "The knowledge base: a connection of the kind \"knowledge\" in connections.yaml."
+            },
+            "items": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 2000,
+              "description": "A list, when there is more than one document: \"${steps.minutes.output.topics}\". The other fields then use \"${item}\" and \"${index}\". At most 200 entries."
+            },
+            "key": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 10000,
+              "description": "What the document is, under a name that stays: \"ticket-${input.number}\". The next one with the same key replaces it."
+            },
+            "name": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 10000,
+              "description": "What people call the document: \"Solution of ticket ${input.number}\". Without it, the name of the file or the key."
+            },
+            "file": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 2000,
+              "description": "A file of the case: \"${steps.contract.output.file}\"."
+            },
+            "text": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 10000,
+              "description": "What stands in the document, in Markdown: \"${steps.solution.output.text}\"."
+            },
+            "look": {
+              "type": "boolean",
+              "const": true,
+              "description": "true: only looks whether the document is there."
+            },
+            "take_out": {
+              "type": "boolean",
+              "const": true,
+              "description": "true: takes the document out of the base."
+            },
+            "fields": {
+              "type": "object",
+              "propertyNames": {
+                "type": "string"
+              },
+              "additionalProperties": {},
+              "minProperties": 1,
+              "maxProperties": 30,
+              "description": "What is known about the document beside its text, for a search that takes only some documents: { country: \"${input.country}\" }."
+            },
+            "readers": {
+              "minItems": 1,
+              "maxItems": 20,
+              "type": "array",
+              "items": {
+                "type": "string",
+                "pattern": "^(role):[a-z0-9][a-z0-9-]*$",
+                "description": "A role, such as \"role:finance-lead\". The settings of the area say who has it."
+              },
+              "description": "Who may find it: [\"role:legal\"]. Without it, everybody who may search in the base."
+            },
+            "hide": {
+              "minItems": 1,
+              "type": "array",
+              "items": {
+                "type": "string",
+                "enum": [
+                  "card",
+                  "iban",
+                  "us_ssn",
+                  "email",
+                  "phone",
+                  "secret",
+                  "name",
+                  "address",
+                  "birth_date",
+                  "user_name",
+                  "tax_id",
+                  "national_id",
+                  "health_id",
+                  "passport",
+                  "driving_licence",
+                  "number_plate",
+                  "bank_code",
+                  "ip_address",
+                  "mac_address",
+                  "location"
+                ]
+              },
+              "description": "What is hidden before the document is kept: [name, email]. Of a file, its text is then kept, and not the file."
+            },
+            "then": {
+              "type": "string",
+              "enum": [
+                "wait",
+                "go_on"
+              ],
+              "description": "\"wait\": the run waits until the document can be found, also when the owner of the base has to say yes first. \"go_on\": it goes on at once. \"wait\" when nothing is written."
+            },
+            "deadline": {
+              "type": "string",
+              "pattern": "^([1-9][0-9]{0,6})([smhd])$",
+              "description": "How long it waits at most. After it the step fails, and the document still comes into the base. Without it, the time of the run counts."
+            },
+            "on_failure": {
+              "anyOf": [
+                {
+                  "type": "string",
+                  "enum": [
+                    "stop",
+                    "continue"
+                  ]
+                },
+                {
+                  "type": "object",
+                  "properties": {
+                    "steps": {
+                      "description": "The steps inside.",
+                      "minItems": 1,
+                      "maxItems": 200,
+                      "type": "array",
+                      "items": {
+                        "$ref": "#/$defs/Step"
+                      }
+                    },
+                    "then": {
+                      "type": "string",
+                      "enum": [
+                        "stop",
+                        "continue"
+                      ],
+                      "description": "What comes after these steps."
+                    }
+                  },
+                  "required": [
+                    "steps",
+                    "then"
+                  ],
+                  "additionalProperties": false
+                }
+              ],
+              "description": "What happens when this step fails: \"stop\", \"continue\", or steps of its own and then one of the two."
+            }
+          },
+          "required": [
+            "id",
+            "title",
+            "kind",
+            "connection",
+            "key"
+          ],
+          "additionalProperties": false
+        },
+        {
+          "type": "object",
+          "properties": {
+            "id": {
+              "type": "string",
+              "pattern": "^[a-z0-9][a-z0-9-]*$",
+              "maxLength": 64,
+              "description": "The name of this step, once in the workflow. Others use it in \"${steps.<id>.output}\"."
+            },
+            "title": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 200,
+              "description": "A short name for people, in any language."
+            },
+            "description": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 2000,
+              "description": "What it is for, in a few sentences."
+            },
+            "kind": {
+              "type": "string",
               "const": "workflow"
             },
             "after": {

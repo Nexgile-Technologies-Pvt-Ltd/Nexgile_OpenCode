@@ -9,13 +9,13 @@ import { join } from 'node:path'
 import type { ReactElement } from 'react'
 import { renderToStaticMarkup } from 'react-dom/server'
 import { I18nextProvider } from 'react-i18next'
-import { isProgramLibrary, PROGRAM_LIBRARIES, PROGRAM_LIBRARY_NAMES, programExample } from '@nexgile/agent-spec/program-libraries'
+import { INSTALL_LINES, isProgramLibrary, LIBRARY_REGISTRIES, PROGRAM_LIBRARIES, PROGRAM_LIBRARIES_FILES, PROGRAM_LIBRARY_NAMES, programExample } from '@nexgile/agent-spec/program-libraries'
 import { ORG_ROLES, STUDIO_PEOPLE_ONLY, STUDIO_SCOPES, StudioSent, type OrgRole, type StudioScope } from '@nexgile/platform-client'
 import en from '@nexgile/shared/i18n/locales/en.json'
 import { i18n, setupI18n } from '@nexgile/shared/i18n'
 import { matchStudioRoute, studioProgramsPath } from '../../paths'
 import { ANSWER, EXAMPLES, FILES, isExample, requestWith, studioAddress, VALUES } from '../examples'
-import { Libraries } from '../Libraries'
+import { Libraries, LibraryVersions } from '../Libraries'
 import { BuildServer, Rights } from '../ProgramsPage'
 import { chosenRights, OPENS, PEOPLE_ONLY, rightsInAddress } from '../rights'
 
@@ -97,5 +97,25 @@ describe('the libraries for programs that start runs (OPN-5)', () => {
   test('it says that nothing starts twice, and what the program needs', () => {
     const html = show(<Libraries open="python" onOpen={() => {}} />)
     for (const text of ['Tries again by itself with the same key, so nothing starts twice.', 'NEXGILE_RUNTIME', 'NEXGILE_ACCESS_KEY', 'A token of Studio opens no Runtime.', '/docs/agents/program-libraries.md']) expect(html).toContain(text)
+  })
+  test('while no registry has one it names none, and shows the way with a file', () => {
+    for (const open of PROGRAM_LIBRARIES) {
+      const html = plain(show(<Libraries open={open} releases={[]} onOpen={() => {}} />))
+      expect(html).toContain('It is on no public registry yet.')
+      expect(html).toContain(`href="${PROGRAM_LIBRARIES_FILES}"`)
+      expect(html).not.toMatch(/pip install|npm install|dotnet add|com\.nexgile:/)
+    }
+    expect(show(<LibraryVersions releases={[]} />)).toBe('')
+  })
+  test('with libraries at the registries it shows the one line of each, where it comes from, and which goes with which Runtime (RDY-5)', () => {
+    const releases = [{ version: '1.8.0' }, { version: '1.7.2' }, { version: '1.6.1', wrong: 'It loses the <key>.' }]
+    for (const open of PROGRAM_LIBRARIES) {
+      const html = plain(show(<Libraries open={open} releases={releases} onOpen={() => {}} />))
+      expect(html.replaceAll(/<[^>]+>/g, '')).toContain(INSTALL_LINES[open]('1.8.0'))
+      for (const text of ['1.8.0 is the newest', `From ${LIBRARY_REGISTRIES[open]}, built from our sources with a proof`, 'No internet here?', `href="${PROGRAM_LIBRARIES_FILES}"`, `aria-label="Copy the line for ${PROGRAM_LIBRARY_NAMES[open]}"`]) expect(html).toContain(text)
+      expect(html).not.toContain('It is on no public registry yet.')
+    }
+    const rows = [...show(<LibraryVersions releases={releases} />).matchAll(/<tr[^>]*>(.*?)<\/tr>/g)].map(([, row]) => [...row!.matchAll(/<t[hd][^>]*>(.*?)<\/t[hd]>/g)].map(([, cell]) => cell!.replaceAll(/<[^>]+>/g, '|').replaceAll(/^\|+|\|+$/g, '')))
+    expect(rows).toEqual([['Library', 'Runtime', 'State'], ['1.8', '1.7 to 1.9', 'newest'], ['1.7', '1.6 to 1.8', 'supported'], ['1.6.1', '', 'marked as wrong||It loses the &lt;key&gt;.']])
   })
 })

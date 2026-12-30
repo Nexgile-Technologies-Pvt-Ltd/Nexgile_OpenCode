@@ -42,13 +42,16 @@ import type { StoredReleases } from '@nexgile/agent-runtime/releases'
 import type { AreaSecrets, KeptSecrets } from '@nexgile/agent-runtime/secrets'
 import type { StopSwitches, StoredStops } from '@nexgile/agent-runtime/stops'
 import type { AddressDesk, AddressDoor } from '@nexgile/agent-runtime/event-addresses'
+import type { Tries } from '@nexgile/agent-runtime/tries'
 import type { AppAsker, AppEventDoor, EventDoor, ScheduleDesk, Starts } from '@nexgile/agent-runtime/triggers'
 import type { Store } from '@nexgile/agent-runtime/store'
 import type { StudioTrust } from '@nexgile/agent-runtime/studio-trust'
 import type { UsageDesk } from '@nexgile/agent-runtime/usage'
 import type { StudioLink, StudioRules, WantedTests } from '@nexgile/agent-runtime/studio-link'
 import type { WorkerExchange, WorkerFiles } from '@nexgile/agent-runtime/workers'
+import type { LibraryRelease } from '@nexgile/agent-spec/program-libraries'
 import type { DocumentSystemsOfAreas } from './document-systems.ts'
+import type { PartsInProgram } from './area-settings-part.ts'
 import type { AreaSettingsNow } from './area-settings/kinds.ts'
 import type { Asked } from './asked/asked.ts'
 import type { FileDesk } from './files-part.ts'
@@ -81,6 +84,8 @@ export interface Runtime {
   readonly areaSettings: AreaSettingsNow
   /** Where administrators change them. */
   readonly settingsDesk: SettingsDesk
+  /** The parts of the areas that go on and off (RDY-1): what the settings file names, what each one needs, and what stands still without it. */
+  readonly newParts: PartsInProgram
   /** The rules of the whole organisation (SAF-1). `areaSettings` has them in its answers already. */
   readonly organizationRules: OrganizationRules
   /** With whom in Studio this Runtime is connected, and the keys of releases that people trust on a page (FIN-6). */
@@ -131,6 +136,8 @@ export interface Runtime {
   readonly areaAccess: AreaAccess
   /** How the systems of the catalogue stand that an area has connected. */
   readonly readyConnections: ReadyConnections
+  /** One action of such a system that a person tries on its page. */
+  readonly tries: Pick<Tries, 'start' | 'look' | 'say'>
   /** Runs that wait for a broken connection. */
   readonly repairs: ConnectionRepairs
   /** The only way to a business system, for runs (`act`) and for an operator who takes something back (`undo`). */
@@ -254,6 +261,8 @@ export interface Runtime {
   readonly clock: Clock
   readonly log: Log
   readonly version: string
+  /** Which release this is, and which libraries for programs its page may name (RDY-5). */
+  readonly release: () => { version: string; releases: readonly LibraryRelease[] }
   /** The parts that work by themselves, in the order in which they start. */
   readonly parts: readonly Part[]
   /** True from the moment the program was told to stop. */

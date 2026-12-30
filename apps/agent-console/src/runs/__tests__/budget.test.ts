@@ -20,3 +20,14 @@ test('whoever starts a run reads whose budget it is and until when, and no amoun
   expect(say(en, told({ ...ofUnit, unit: null }), 'refused')).toBe('The budget of the organisation in Studio for this month is used up. Start it again on MOMENT or later, or ask for a higher budget in Studio.')
   for (const texts of [en, de]) for (const whom of ['unit', 'area', 'package', 'other_packages', 'agent', 'person', 'access_key'] as const) for (const isHeld of [true, false]) for (const does of ['waits', 'refused'] as const) expect(say(texts, told({ for: whom, isHeld }), does)).not.toMatch(/\{\{|undefined|USD|\d/)
 })
+
+test('whoever is held back by the share of this Runtime reads that, and no amount', () => {
+  const say = (texts: typeof en, more: Partial<BudgetTold>, does: 'waits' | 'refused') => toldSentence(texts, { for: 'unit', unit: 'Europe', per: 'any_60_minutes', until: '2026-12-28T23:00:00.000Z', isHeld: false, message: 'In English', ...more }, { does, isTheirs: false, moment: () => 'MOMENT' })
+  expect(say(en, { share: 'full' }, 'waits')).toBe('The share of this Runtime in the budget of “Europe” in Studio for any 60 minutes is used up. The run begins by itself on MOMENT, or when the budget is raised in Studio.')
+  expect(say(en, { share: 'full', unit: null, says: 'Ask your lead.' }, 'refused')).toBe('The share of this Runtime in the budget of the organisation in Studio for any 60 minutes is used up. Start it again on MOMENT or later, or ask for a higher budget in Studio. Ask your lead.')
+  const grows = 'The budget of “Europe” in Studio for any 60 minutes is not used up, but the share of this Runtime is. The others need less, so it gets more in a moment.'
+  expect(say(en, { share: 'grows' }, 'waits')).toBe(`${grows} The run begins by itself.`)
+  expect(say(en, { share: 'grows', isCall: true }, 'waits')).toBe(`${grows} The run waits before its next question to a model, and goes on by itself.`)
+  expect(say(en, { share: 'grows', isCall: true }, 'refused')).toBe(`${grows} Try again in a minute.`)
+  expect(say(de, { share: 'grows' }, 'waits')).toBe('Das Budget von „Europe“ in Studio für je 60 Minuten ist nicht aufgebraucht, der Anteil dieser Runtime aber schon. Die anderen brauchen weniger, deshalb bekommt sie gleich mehr. Der Lauf beginnt von selbst.')
+})

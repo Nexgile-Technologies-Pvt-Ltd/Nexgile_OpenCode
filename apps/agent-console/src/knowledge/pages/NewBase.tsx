@@ -10,7 +10,7 @@ import { basePath } from '../address.ts'
 import { askedBase, firstWritten, idOf, settingsOf, type Written, type Wrong, wrongIn } from '../settings.ts'
 import type { Base } from '../words.ts'
 import { Refused } from './Refused.tsx'
-import { AccessFields, ApprovalField, NameFields, OwnerField, RuleFields, useChoices, wrongText } from './SettingsFields.tsx'
+import { AccessFields, ApprovalField, NameFields, OwnerField, RuleFields, useChoices, WritersField, wrongText } from './SettingsFields.tsx'
 
 export interface NewBaseProps {
   area: AreaOfMe
@@ -104,6 +104,7 @@ function Rest({ area, id, isOpen, onId, ...fields }: { area: AreaOfMe; id: strin
             {(shared) => <input {...shared} value={id} maxLength={63} spellCheck={false} autoCapitalize="none" onChange={(event) => onId(event.target.value)} />}
           </Field>
           <AccessFields {...all} />
+          <WritersField {...all} />
           <RuleFields {...all} />
         </div>
       </details>

@@ -2,7 +2,7 @@
 
 On the page **Runs** of the Console somebody writes "Why are refunds slower since Friday?" and gets an answer in a few sentences. Every number in it comes from the runs that this person may see, and a press on it opens the list with exactly these runs. A model only chooses what is looked up and puts it into words. It never counts, and it never reads the text of a case.
 
-This part is off until the settings file names it for an area. It needs the page Runs and a [model](models.md):
+This part is off until an administrator [turns it on on the page **New parts**](new-parts.md#turn-a-part-on-and-off), or the settings file names it for an area. It needs the page Runs and a [model](models.md):
 
 ```yaml
 areas:

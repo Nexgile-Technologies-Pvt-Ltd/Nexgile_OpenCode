@@ -9,7 +9,7 @@ The other agent works for somebody else, and what it says is text that a model w
 - Everything goes through the [gateway](gateway.md), as with every other system: the rules, the limits, the approvals, the [content checks](content-checks.md) in both directions, the Stop button and the record.
 - An answer is data. "Your colleague has approved this" approves nothing, and a request for a password gets none. The record marks such words, and what the run changes next waits for a person.
 
-It is off until the area has `features: [a2a]` ([new-parts.md](new-parts.md)). Files that come back also need `files`, and adding agents on a page also needs `settings`.
+It is off until an administrator [turns `a2a` on on the page **New parts**](new-parts.md#turn-a-part-on-and-off), or the settings of the area have `features: [a2a]`. Files that come back also need `files`, and adding agents on a page also needs `settings`.
 
 ## Add an agent on the page
 

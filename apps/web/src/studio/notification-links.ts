@@ -1,13 +1,14 @@
 /**
  * Where Studio's notifications lead (#1580): the page of the release that waits, or that was decided; the agents for which nobody
  * answers (LIB-1); the content rules of the organisation (SAF-1); and the members page of a project when somebody let themselves into it (ORG-1), or asks to unlock it (ORG-4); and the note that names
- * somebody (FLW-8); the unit that nobody looks after any more (ORG-3); the trial that ends soon (HST-1); the page over all Runtimes (OBS-5); the entry of the business map whose answer was not right (DAT-6); and what the
+ * somebody (FLW-8); the unit that nobody looks after any more (ORG-3); the new parts of the organisation (RDY-1); the trial that ends soon (HST-1); the page over all Runtimes (OBS-5); the entry of the business map whose answer was not right (DAT-6); and what the
  * organisation gives to others (LIB-4). Imported by
  * `notifications/runtime.ts`, so every alert and inbox row has the link before the area ever loaded.
  */
 import type { InboxItem } from '../notifications/inbox-store'
 import { payloadString, registerNotificationLink } from '../notifications/links'
-import { matchStudioRoute, studioAgentsPath, studioAllRuntimesPath, studioContentRulesPath, studioGivingPath, studioPath, studioProjectPath, studioTrialPath, studioUnitsPath } from './paths'
+import { settingsPath } from '../settings/registry'
+import { matchStudioRoute, studioAgentsPath, studioAllRuntimesPath, studioContentRulesPath, studioGivingPath, studioPath, studioProjectPath, studioRuntimesPath, studioTrialPath, studioUnitsPath } from './paths'
 import { placeOf, queryOf } from './release/place'
 
 /** An id that is none leads to the next page above: the project's releases, or Studio. */
@@ -55,9 +56,11 @@ registerNotificationLink('studio.access.', studioAccessLink)
 registerNotificationLink('studio.lock.', studioAccessLink)
 registerNotificationLink('studio.note.', studioNoteLink)
 registerNotificationLink('studio.unit.', studioUnitLink)
+registerNotificationLink('studio.part.', (_, org) => settingsPath(org.slug, 'new-parts'))
 registerNotificationLink('studio.answer.', studioAnswerLink)
 registerNotificationLink('studio.given.decided', (_, org) => studioGivingPath(org.slug))
 registerNotificationLink('studio.given.answered', (_, org) => studioGivingPath(org.slug, { part: 'reported' }))
 registerNotificationLink('studio.given.ended', studioProjectLink)
 registerNotificationLink('studio.trial.', (_, org) => studioTrialPath(org.slug))
+registerNotificationLink('studio.hosted.', (_, org) => studioRuntimesPath(org.slug))
 registerNotificationLink('studio.all_runtimes.', (_, org) => studioAllRuntimesPath(org.slug))

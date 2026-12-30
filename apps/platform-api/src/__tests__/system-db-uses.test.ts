@@ -123,6 +123,7 @@ describe('SYSTEM_DB_USES.md', () => {
       'studio.all_runtimes',
       'studio.git',
       'studio.given',
+      'studio.hosted',
       'studio.registry',
       'studio.runtimes',
       'studio.trials',

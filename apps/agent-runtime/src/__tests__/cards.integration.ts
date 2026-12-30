@@ -155,6 +155,36 @@ describe('what stands on a card', () => {
     }
   })
 
+  test('whoever is asked reads on the card why the system itself wants a yes', async () => {
+    const role = newRole()
+    const mia = await addPerson(program, 'Mia', { finance: [role] })
+    const id = await askApproval(program, { run: await openRun(program), role, askedBy: 'system-check', asksFirst: ['public', 'costs'] })
+    expect(open(await look(mia, id)).card.notes).toEqual(expect.arrayContaining(['Everybody can see this, so a person says yes first.', 'This costs money, so a person says yes first.']))
+    expect(open(await look(mia, id, { language: 'de' })).saw).toContain('Das können alle sehen, deshalb sagt zuerst ein Mensch Ja.')
+  })
+
+  test('whoever is asked reads what would come of a yes: the finished text in rows, who gets it and who is left out, and what is too long leads to the Console', async () => {
+    const role = newRole()
+    const mia = await addPerson(program, 'Mia', { finance: [role] })
+    const long = Array.from({ length: 90 }, (_, at) => `word${at}`).join(' ')
+    const shows = { parts: [{ to: 'Kim Example', title: 'Your offer ends', text: long }], people: 2, leftOut: [{ name: 'Mo Muster', why: 'wants_none' as const }], facts: [{ kind: 'written_down_at' as const, value: 'Opportunity 1182' }, { kind: 'at' as const, value: '2027-01-21T08:00:00Z' }] }
+    const ask = async (more: object = {}) => askApproval(program, { run: await openRun(program), role, input: { template: 'offer' }, shows: { ...shows, ...more } })
+    const id = await ask()
+    const now = open(await look(mia, id))
+    expect([rowOf(now.card, 'Kim Example'), rowOf(now.card, 'Goes to'), rowOf(now.card, 'Left out'), rowOf(now.card, 'Is written down at'), rowOf(now.card, 'Goes out at')]).toEqual(['Your offer ends', '2 people', 'Mo Muster (wants no mail)', 'Opportunity 1182', '21 Jan 2027, 09:00'])
+    const text = now.card.rows.filter(({ name }) => name === '').map(({ value }) => value)
+    expect(text.length).toBeGreaterThan(1)
+    expect(text.join(' ')).toBe(long)
+    expect(now.answers.map(({ answer }) => answer)).toEqual(['yes', 'no'])
+    const german = open(await look(mia, id, { language: 'de' })).card
+    expect([rowOf(german, 'Geht an'), rowOf(german, 'Ausgelassen')]).toEqual(['2 Personen', 'Mo Muster (will keine Post)'])
+    // another text is another thing to say yes to
+    expect(open(await look(mia, await ask({ parts: [{ ...shows.parts[0]!, text: `${long}!` }] }))).about).not.toBe(now.about)
+    const longer = open(await look(mia, await ask({ parts: [{ text: 'word '.repeat(2000) }] })))
+    expect(longer.answers).toEqual([])
+    expect(longer.card.notes.at(-1)).toBe('There is more to this than fits here. Read and answer it in the Console.')
+  })
+
   test('whoever is asked reads on the card that something in it was marked, such as a hidden order', async () => {
     const role = newRole()
     const mia = await addPerson(program, 'Mia', { finance: [role] })

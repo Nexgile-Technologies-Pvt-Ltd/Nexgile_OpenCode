@@ -16,6 +16,7 @@ import { channelSettingRoutes } from './channel-settings.ts'
 import { channelRoutes } from './channels.ts'
 import { checkRoutes } from './checks.ts'
 import { connectRoutes } from './connect.ts'
+import { connectionTryRoutes } from './connection-tries.ts'
 import { connectionRoutes } from './connections.ts'
 import { mcpServerRoutes } from './mcp-servers.ts'
 import { otherAgentRoutes } from './other-agents.ts'
@@ -39,11 +40,13 @@ import { knowledgeFactRoutes } from './knowledge-facts.ts'
 import { knowledgeQuestionRoutes } from './knowledge-questions.ts'
 import { knowledgeSourceRoutes } from './knowledge-sources.ts'
 import { keptValueRoutes } from './kept-values.ts'
+import { libraryRoutes } from './libraries.ts'
 import { memoryRoutes } from './memory.ts'
 import { memoryProposalRoutes } from './memory-proposals.ts'
 import { memoryServiceRoutes } from './memory-services.ts'
 import { modelConnectionRoutes } from './model-connections.ts'
 import { modelRoutes } from './models.ts'
+import { newPartRoutes } from './new-parts.ts'
 import { myConnectionRoutes } from './my-connections.ts'
 import { outsideRoutes } from './outside.ts'
 import { pageRoutes } from './pages.ts'
@@ -72,6 +75,7 @@ import { studioPageRoutes } from './studio-page.ts'
 import { telemetryRoutes } from './telemetry.ts'
 import { toolRoutes } from './tools.ts'
 import { troubleRoutes } from './troubles.ts'
+import { timeRoutes } from './times.ts'
 import { toursRoutes } from './tours.ts'
 import { usageRoutes } from './usage.ts'
 import { workRoutes } from './work.ts'
@@ -83,6 +87,7 @@ export const ROUTES: readonly Route[] = [
   ...signInRoutes,
   ...meRoutes,
   ...connectionRoutes,
+  ...connectionTryRoutes,
   ...mcpServerRoutes,
   ...otherAgentRoutes,
   ...askedRoutes,
@@ -126,6 +131,7 @@ export const ROUTES: readonly Route[] = [
   ...boxRoutes,
   ...calculationRoutes,
   ...areaSettingRoutes,
+  ...newPartRoutes,
   ...modelRoutes,
   ...modelConnectionRoutes,
   ...checkRoutes,
@@ -146,11 +152,13 @@ export const ROUTES: readonly Route[] = [
   ...findRunRoutes,
   ...runQuestionRoutes,
   ...runPictureRoutes,
+  ...timeRoutes,
   ...actionRoutes,
   ...decisionRoutes,
   ...inboxRoutes,
   ...outsideRoutes,
   ...programRoutes,
+  ...libraryRoutes,
   ...telemetryRoutes,
   ...workerRoutes,
   ...doorRoutes,

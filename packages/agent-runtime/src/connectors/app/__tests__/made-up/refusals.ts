@@ -164,6 +164,8 @@ export const REFUSALS: Readonly<Record<string, readonly Refusal[]>> = {
     { entry: 'rate limit', status: 403, headers: { 'retry-after': '60' }, body: { message: 'You have exceeded a secondary rate limit. Please wait a few minutes before you try again.' }, means: 'too_many_calls' },
     { entry: 'does not match', status: 409, body: { message: 'README.md does not match 95b966ae1c166bd92f8ae7d1c313e738c731dfc3', status: '409' }, means: 'version_changed' },
     { entry: "wasn't supplied", status: 422, body: { message: 'Invalid request.\n\n"sha" wasn\'t supplied.', status: '422' }, means: 'version_changed' },
+    { entry: 'not a fast forward', status: 422, body: { message: 'Update is not a fast forward', status: '422' }, means: 'version_changed' },
+    { entry: 'expected head sha', status: 422, body: { message: "expected head sha didn't match current head ref.", status: '422' }, means: 'version_changed' },
     { entry: 'Not Found', status: 404, body: { message: 'Not Found', status: '404' }, means: 'not_allowed', read: 'not_found' },
     { entry: 'says_no.NOT_FOUND', ...graph('NOT_FOUND', "Could not resolve to a node with the global id of 'x'."), means: 'not_found' },
     { entry: 'says_no.FORBIDDEN', ...graph('FORBIDDEN', 'Resource not accessible by personal access token'), means: 'not_allowed' },
@@ -293,9 +295,13 @@ export const REFUSALS: Readonly<Record<string, readonly Refusal[]>> = {
   // https://developers.hubspot.com/docs/developer-tooling/platform/usage-guidelines
   hubspot: [{ entry: 'codes.DAILY', status: 429, body: { status: 'error', message: 'You have reached your daily limit.', errorType: 'RATE_LIMIT', correlationId: '0', policyName: 'DAILY' }, means: 'day_used_up' }],
   salesforce: [
-    ...SALESFORCE.map(([code, means, status, message = '']): Refusal => ({ entry: `codes.${code}`, ...salesforce(status, code, message), means })),
+    // a question begins with the fields of its kind of record, and this is what it hears of a kind that is not there
+    ...SALESFORCE.map(([code, means, status, message = '']): Refusal => ({ entry: `codes.${code}`, ...salesforce(status, code, message), means, ...(code === 'NOT_FOUND' && { read: 'bad_input' as const }) })),
     { entry: 'concurrent', ...salesforce(403, 'REQUEST_LIMIT_EXCEEDED', 'ConcurrentRequests (Concurrent API Requests) Limit exceeded.'), means: 'too_many_calls' },
+    { entry: 'every 60 minutes', ...salesforce(403, 'FORBIDDEN', "You can't run more than 500 reports synchronously every 60 minutes. Try again later."), means: 'too_many_calls' },
+    { entry: 'requests at a time', ...salesforce(403, 'FORBIDDEN', "Reports and Dashboards REST API can't process the request because it can accept only as many as 20 requests at a time to run reports synchronously."), means: 'too_many_calls' },
     { entry: 'statuses.409', ...salesforce(409, 'IDEMPOTENCY_IN_PROGRESS', 'A request with this key is in progress.'), means: 'still_running' },
+    { entry: 'statuses.410', ...salesforce(410, 'GONE', 'The requested resource has been retired or removed. Delete or update any references to the resource.'), means: 'not_found' },
   ],
   // https://learn.microsoft.com/en-us/power-apps/developer/data-platform/reference/web-service-error-codes and .../api-limits
   dynamics: [

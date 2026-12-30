@@ -148,6 +148,8 @@ A case can also lose the values of some of its runs and go on: the oldest messag
 
 What agents have [remembered out of this case](memory.md#personal-data) goes too, except for what [has to stay for a legal case](memory.md#what-has-to-stay-for-a-legal-case). What they remember about the same customer out of other cases stays: an operator deletes it on the page **Memory** of the Console.
 
+**What the case has put into a [knowledge base](knowledge-bases.md#when-a-case-is-deleted)** others find, too. When there is something, the command names these documents and deletes nothing. Give it again with `--documents keep`, and they stay there without a way back to the case, or with `--documents delete`, and they go out of every version. `record find` does not look into knowledge bases: search there for the person as well.
+
 What a workflow [keeps for its next runs](kept-values.md#personal-data) stays, because it belongs to all of them: only what its history says about this case goes. An operator puts the value right or deletes it.
 
 The events stay, and the check still passes: who decided, when, by which rule, how it ended and with which code. Do not write a name into `--reason`; it stays in the record of the area.

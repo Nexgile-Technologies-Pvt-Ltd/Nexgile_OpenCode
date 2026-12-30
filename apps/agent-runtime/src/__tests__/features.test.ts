@@ -195,10 +195,10 @@ describe('what the API says of them', () => {
 
   test('the description of the API says which switch a route needs, and the table finds a switch that there is not', () => {
     const operation = (one: Route) => (openApi([one]).paths as Record<string, { get: { description: string; responses: object } }>)['/api/v1/areas/{area}/things']!.get
-    expect(operation(things('chat'))).toMatchObject({ 'x-feature': 'chat', description: expect.stringContaining('Only where the area has "chat" under its features') })
+    expect(operation(things('chat'))).toMatchObject({ 'x-feature': 'chat', description: expect.stringContaining('Only where the area has the part "chat" switched on') })
     expect(Object.keys(operation(things('chat')).responses)).toContain('404')
     expect(operation(things())).not.toHaveProperty('x-feature')
-    expect(operation(things(['chat', 'a2a']))).toMatchObject({ 'x-feature': ['chat', 'a2a'], description: expect.stringContaining('Only where the area has "chat" or "a2a" under its features') })
+    expect(operation(things(['chat', 'a2a']))).toMatchObject({ 'x-feature': ['chat', 'a2a'], description: expect.stringContaining('Only where the area has the part "chat" or "a2a" switched on') })
     expect(routeProblems([things('telepathy' as AreaFeature)]).join()).toContain('belongs to "telepathy", which is no switch of an area')
     expect(routeProblems([things('chat', { path: '/api/v1/things', who: { kind: 'signed_in' } })]).join()).toContain('belongs to a switch of an area, but has no area in its path')
   })

@@ -14,6 +14,8 @@ import { handbook, likenessAt, NASTY, type Part, question, vectorAt } from './ha
 export interface OpenedStore {
   settings: Pick<CompanyIndexSettings, 'store' | 'sign_in'> & Partial<CompanyIndexSettings>
   secret: string | null
+  /** Another secret of the same form, which is not right. */
+  wrong?: string
   /** Puts the handbook there as its owner would have done, and says what its index is called. */
   fill(fill: Fill): Promise<{ index: string; fields: IndexFields }>
   /** How many requests have come. Null: the program does not say it. */
@@ -46,7 +48,15 @@ export interface AboutTests {
     nestedFilters?: true
     /** What the Runtime makes there comes with the first part. */
     make?: true
+    /** Only the text, the title and the address of a part come back. By the other fields it only finds. */
+    shown?: true
+    /** One part by its id. */
+    one?: true
+    /** It has always some that are nearest, also when nothing fits. */
+    nothing?: true
   }
+  /** It takes only vectors with so many numbers. */
+  most?: number
   /** `size`: how many numbers the vectors have, for a store that wants to know it before. */
   open(size: number): Promise<OpenedStore>
 }
@@ -64,7 +74,7 @@ const failureOf = async (work: Promise<unknown>): Promise<unknown> => {
   throw new Error('It went well, and it had to fail.')
 }
 
-export function everyStore({ store, about = 0.005, what, without = {}, open }: AboutTests): void {
+export function everyStore({ store, about = 0.005, what, without = {}, most: largest = Infinity, open }: AboutTests): void {
   describe(`${store}, ${what}`, () => {
     const parts = handbook(60, SIZE)
     let opened: OpenedStore
@@ -99,15 +109,16 @@ export function everyStore({ store, about = 0.005, what, without = {}, open }: A
       }
       return lines.with(store, around(), (one, line, signal) => one.byMeaning(line, from, { vector: question(from.look.fields.find(({ name }) => name === from.fields.vector)!.size ?? SIZE), most, filter, signal }))
     }
-    const numbersOf = (hits: readonly IndexHit[]): number[] => hits.map(({ values }) => parts.findIndex(({ text }) => text === values.text))
+    const numbersOf = (hits: readonly IndexHit[]): number[] => hits.map(({ values }) => parts.findIndex(({ text }) => text === values[place.fields.text]))
     const fitting = (fits: (part: Part, n: number) => boolean, most = 10): number[] => parts.flatMap((part, n) => (fits(part, n) ? [n] : [])).slice(0, most)
     const is = (field: string, is: FixedCondition['is'], values: string[], orEmpty = false): FixedCondition => ({ field, is, values, orEmpty })
 
     test('it says what is in it: how many parts, which fields, and what each of them can', async () => {
       const { look, fields } = place
-      expect(look.parts).toBe(parts.length)
-      const can = await lines.with(store, around(), (one) => Promise.resolve({ ...one.can(place), own: one.own !== undefined }))
-      expect([can.meaning, can.words !== null, can.write]).toEqual([!without.meaning, !without.words, !without.own])
+      // one that does not say how many parts it has made knows how many documents came: one for each here
+      expect(look.parts ?? look.documents).toBe(parts.length)
+      const can = await lines.with(store, around(), (one) => Promise.resolve({ ...one.can(place), own: one.own !== undefined, files: one.ownFiles !== undefined }))
+      expect([can.meaning, can.words !== null || can.question === true, can.write]).toEqual([!without.meaning, !without.words, !without.own || can.files])
       const vector = look.fields.find(({ name }) => name === fields.vector)
       if (without.meaning) expect(vector).toBeUndefined()
       else expect(vector).toMatchObject({ kind: 'vector', size: SIZE })
@@ -125,16 +136,20 @@ export function everyStore({ store, about = 0.005, what, without = {}, open }: A
         const part = parts.find(({ text }) => text === hit.values[place.fields.text])!
         expect(hit.values[place.fields.title!]).toBe(part.title)
         expect(hit.values[place.fields.address!]).toBe(part.address)
+        expect(JSON.stringify(hit.values)).not.toContain('"vector"')
+        if (without.shown) {
+          expect(Object.keys(hit.values).sort()).toEqual([place.fields.text, place.fields.title!, place.fields.address!].sort())
+          continue
+        }
         expect(Number(hit.values.year)).toBe(part.year)
         expect(new Date(String(hit.values[place.fields.date!])).toISOString().slice(0, 16)).toBe(part.changed.slice(0, 16))
-        expect(JSON.stringify(hit.values)).not.toContain('"vector"')
       }
     })
 
     test('the nearest first, with the likeness that they really have', async () => {
       const hits = await near()
       expect(numbersOf(hits)).toEqual([0, 1, 2, 3, 4, 5, 6, 7, 8, 9])
-      if (without.meaning) expect(hits.map(({ likeness }) => likeness)).toEqual(hits.map(() => null))
+      if (without.meaning) expect(hits.filter(({ likeness }) => likeness !== null && (likeness < 0 || likeness > 1))).toEqual([])
       else for (const [n, { likeness }] of hits.entries()) isRight(likeness, n)
       expect((await near([], null, 3)).length).toBe(3)
     })
@@ -165,8 +180,9 @@ export function everyStore({ store, about = 0.005, what, without = {}, open }: A
       // what comes back passes the second look, too, and with other conditions it does not
       const [first] = await near([is('year', 'equals', ['2023'])])
       expect(stillFits(first!.values, { rights: null, conditions: [is('year', 'equals', ['2023'])], look: place.look })).toBe(true)
-      expect(stillFits(first!.values, { rights: null, conditions: [is('year', 'equals', ['2024'])], look: place.look })).toBe(false)
-      expect(stillFits(first!.values, { rights: { field: place.fields.rights!, values: ['strangers'] }, conditions: [], look: place.look })).toBe(false)
+      // of a field that never comes back, only the store knows
+      expect(stillFits(first!.values, { rights: null, conditions: [is('year', 'equals', ['2024'])], look: place.look })).toBe(without.shown === true)
+      expect(stillFits(first!.values, { rights: { field: place.fields.rights!, values: ['strangers'] }, conditions: [], look: place.look })).toBe(without.shown === true)
     })
 
     test('days, with the whole day in it', async () => {
@@ -234,17 +250,24 @@ export function everyStore({ store, about = 0.005, what, without = {}, open }: A
     test('words', async () => {
       const ask = (words: string[], conditions: FixedCondition[] = []) => lines.with(store, around(), (one, line, signal) => one.byWords(line, place, { words, most: 20, filter: filterOf(conditions, place.look), signal }))
       if (without.words) return expect(place.look.fields.some(({ words }) => words)).toBe(false)
-      expect(numbersOf(await ask(['marzipan']))).toEqual([7])
-      const refunds = numbersOf(await ask(['refunds', 'marzipan']))
+      // the others come behind them, where there are always some
+      const only = (all: number[], count: number): number[] => (without.nothing ? all.slice(0, count) : all)
+      expect(only(numbersOf(await ask(['marzipan'])), 1)).toEqual([7])
+      const refunds = only(numbersOf(await ask(['refunds', 'marzipan'])), 11)
       expect(refunds.toSorted((a, b) => a - b)).toEqual(expect.arrayContaining([0, 6, 7, 12]))
       expect(refunds).not.toContain(1)
-      expect(numbersOf(await ask(['refunds'], [is('year', 'equals', ['2020'])])).toSorted((a, b) => a - b)).toEqual(fitting((part, n) => n % 6 === 0 && part.year === 2020))
-      expect(await ask(['xylophone'])).toEqual([])
+      const early = fitting((part, n) => n % 6 === 0 && part.year === 2020)
+      expect(only(numbersOf(await ask(['refunds'], [is('year', 'equals', ['2020'])])), early.length).toSorted((a, b) => a - b)).toEqual(early)
+      expect((await ask(['xylophone'])).length).toBe(without.nothing ? 20 : 0)
     })
 
     test('one part by its id, and none when it is not there', async () => {
       const [first] = await near()
       const one = (id: string) => lines.with(store, around(), (it, line, signal) => it.one(line, place, id, signal))
+      if (without.one) {
+        const error = await failureOf(one(first!.id))
+        return expect(error instanceof StoreProblem && error.code).toBe('cannot')
+      }
       expect((await one(first!.id))?.values[place.fields.text]).toBe(parts[0]!.text)
       // a link can hold anything where the id stands, also what no part of this store could be called
       for (const id of ['00000000-0000-4000-8000-999999999999', '7', '-1', '99999999999999999999', 'refunds.md#2', "x' or 1=1 --", '../../other', '{"$ne": null}', '"', 'ü 漢字', 'a'.repeat(600)]) expect([id, await one(id)]).toEqual([id, null])
@@ -256,7 +279,7 @@ export function everyStore({ store, about = 0.005, what, without = {}, open }: A
       expect((gone as StoreProblem).code).toBe('no_index')
       if (opened.secret === null || without.refusal) return
       const right = secret
-      secret = 'surely-wrong'
+      secret = opened.wrong ?? 'surely-wrong'
       const refused = await failureOf(near())
       secret = right
       expect(refused).toBeInstanceOf(IndexAway)
@@ -318,11 +341,18 @@ export function everyStore({ store, about = 0.005, what, without = {}, open }: A
         await Bun.sleep(500)
       }
     }
+    /** The store has a limit, so no index of a company is larger, and one of ours is refused with a sentence. */
+    const tooLarge = async (size: number): Promise<void> => {
+      if (without.own) return
+      const error = await failureOf((await ownOf(lines, size))(({ make }) => make()))
+      expect([size, error instanceof StoreProblem && error.code]).toEqual([size, 'cannot'])
+      expect((error as StoreProblem).message).toContain(String(largest))
+    }
     const isRight = (likeness: number | null, n: number): void => expect(Math.abs(likeness! - likenessAt(n))).toBeLessThan(about)
 
     if (!without.meaning) {
       for (const [size, element] of [[384, 'float32'], [1_536, 'float16'], [3_072, 'float16']] as const) {
-        test(`vectors with ${size.toLocaleString('en')} numbers, ${element === 'float16' ? 'kept in half the room where the store can do that, ' : ''}of the company and of our own`, () => anew(size, async ({ opened: other, lines: own }) => {
+        test(`vectors with ${size.toLocaleString('en')} numbers, ${element === 'float16' ? 'kept in half the room where the store can do that, ' : ''}of the company and of our own`, () => size > largest ? tooLarge(size) : anew(size, async ({ opened: other, lines: own }) => {
           const some = handbook(40, size)
           const filled = await other.fill({ name: `large${size}`, parts: some, size, element })
           const look = await own.with(store, around(), (one, line, signal) => one.look(line, filled.index, signal))
@@ -389,10 +419,10 @@ export function everyStore({ store, about = 0.005, what, without = {}, open }: A
 
       test('the test before a base may keep its vectors there says that all of it works, and leaves nothing', async () => {
         const run = ({ timeoutMs, mayWrite }: { timeoutMs: number; signal?: AbortSignal; mayWrite?: true }, work: OwnWork<unknown>) => lines.with(store, { ...around(mayWrite ? { mayWrite } : {}), timeoutMs }, (one, line, signal) => work(one.own!, line, signal)) as Promise<never>
-        const place = { title: 'The store', names: await lines.with(store, around(), (one) => Promise.resolve(one.own!.names)), run }
-        const tried = await tryOwnIndex(place, { area: 'support', size: SIZE, clock: systemClock, signal: AbortSignal.timeout(80_000) })
+        const place = { title: 'The store', texts: false, names: await lines.with(store, around(), (one) => Promise.resolve(one.own!.names)), run }
+        const tried = await tryOwnIndex(place, { area: 'support', size: SIZE, model: 'made-up', clock: systemClock, signal: AbortSignal.timeout(80_000) })
         expect(tried.name).toMatch(/^nexgile[-_]?support[-_]?test[-_]?[a-z0-9]+$/i)
-        expect(tried.ms).toBeGreaterThanOrEqual(tried.foundAfterMs)
+        expect(tried.ms).toBeGreaterThanOrEqual(tried.foundAfterMs!)
         const left = await lines.with(store, around(), (one, line, signal) => one.look(line, tried.name, signal)).catch((error: unknown) => error)
         if (!without.make) expect((left as StoreProblem).code).toBe('no_index')
       }, 90_000)

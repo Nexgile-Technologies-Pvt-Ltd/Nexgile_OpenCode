@@ -197,6 +197,11 @@ The gateway starts from the engine's `DEFAULT_ALLOWED_DOMAINS` (the package regi
 `NEXGILE_EGRESS_ALLOWED_DOMAINS` (comma separated) adds to it. With `NEXGILE_EGRESS_ONLY_LISTED=1` that variable is the
 whole list: the machine of a trial Runtime reaches Studio and nothing else ([trial-runtime.md](../../../docs/agents/trial-runtime.md)).
 
+With `NEXGILE_EGRESS_LIST_URL` and `NEXGILE_EGRESS_LIST_KEY` beside it, the gateway asks that address every ten seconds for more
+entries, so a hosted Runtime for real work reaches an address that its customer adds, and loses one that they take away, without a
+new start (`apps/cloud-runner/src/egress-list.ts`). An answer that cannot be read changes nothing, and a connection to an address
+that is not allowed any more is closed.
+
 | Entry | Matches |
 |---|---|
 | `host` | that host on ports 80 and 443 |

@@ -2,9 +2,9 @@
 
 A knowledge base (German: Wissensbasis) is a set of documents that an area keeps in one place, and in which the agents and workflows of many packages search. Somebody corrects a document, and all of them find the new text within a minute, without a new release. The base remembers what it said before: the record of an old run still opens the document as the agent read it.
 
-This page says how to make one, how documents come into it, how it [reads a website](#websites-as-a-source) by itself, how a package searches in it, who may do what, and how its owner answers for what it says.
+This page says how to make one, how documents come into it, how it [reads a website](#websites-as-a-source) by itself, how a package searches in it, how a workflow [keeps a document](#a-step-that-keeps-a-document) in it, who may do what, and how its owner answers for what it says.
 
-It is a new part of the Runtime. An area has it when its settings say `features: [knowledge]` ([runtime.md](runtime.md#new-parts-of-an-area)). Elsewhere none of it is there. When the part is switched off, the bases stay as they are: a run that searches in one waits until it is on again.
+It is a new part of the Runtime. An area has it when an administrator has [turned it on on the page **New parts**](new-parts.md#turn-a-part-on-and-off), or its settings say `features: [knowledge]` ([runtime.md](runtime.md#new-parts-of-an-area)). Elsewhere none of it is there. When the part is switched off, the bases stay as they are: a run that searches in one waits until it is on again.
 
 ## Which documents belong where
 
@@ -252,6 +252,83 @@ nexgile-agents documents move my-agent --base refund-rules
 
 `nexgile-agents dev` has a Runtime of its own, in which nobody has made a base. So it makes each base that the package names, with the documents of `test_documents`, and approves them, so that `use: decide` works too. A saved document is in its base for the next run. Write `features: [knowledge]` into [`.nexgile-dev.yaml`](dev.md#business-systems-and-more). A base that you have made there yourself stays as it is. A recording (`--record`) has what the searches found, so a replay needs no document.
 
+## A step that keeps a document
+
+What a case has learned can come into a knowledge base by itself, where the next case finds it: the solution of a closed ticket, the signed contract, a decision with its reasons. A step of the kind `keep-in-knowledge` does it. It also looks whether a document is there, and takes one out.
+
+```yaml
+- id: keep
+  title: Keep the solution
+  kind: keep-in-knowledge
+  connection: solutions                      # a connection of the kind "knowledge"
+  key: ticket-${input.number}                # the next one with this key replaces it
+  name: Solution of ticket ${input.number}   # its title in the base
+  text: |-
+    # ${input.subject}
+
+    ${steps.write-down.output.solution}
+  fields: { product: "${input.product}" }    # for a search with "where"
+  hide: [name, email, phone]                 # stands as [name] in the base
+  then: wait                                 # until the next search finds it
+  deadline: 5d
+```
+
+- **It does one of four things.** `text` puts a text in Markdown into the base, `file` a file of the case (`"${steps.contract.output.file}"`), `look: true` only looks whether the document is there, and `take_out: true` takes it out. No model has a part in it, and an agent never does it by itself: the package says when it is done ([why it is so](../adr/0040-documents-from-workflows.md)).
+- **The key says what the document is.** A step with the same key makes the next version of the same document, also from another case, and the version before stays in the history. Two documents of one step cannot have the same key. A key is one line, stands in addresses and lists, and is never a name, an address or something else that is hidden: take the number of the case.
+- **A list** comes in one change of the base: `items: "${steps.minutes.output.topics}"` with at most 200 entries. The other fields then use `${item}` and `${index}`. All of it comes, or nothing does, except for a document that nobody can read: the others come without it, and the step names it.
+- **`hide`** names what stays out of the base: `name`, `email`, `phone`, `iban` and [the other kinds](content-checks.md#what-is-found-by-its-shape). What the rules of the area hide is hidden as well. In a text, `[email]` stands in its place. Nothing can be hidden in a file, so with `hide` the text of the file is kept, and not the file.
+- **`readers`** are the roles that may find it, such as `["role:legal"]`. Without it, everybody finds it who may search in the base.
+- **`then: wait`** holds when nothing is written: the run goes on when the document can be found. When the owner of the base [has to say yes first](#the-owner-answers-for-it), it waits for that too, `deadline` at most, or as long as the workflow has. When the time is over, the step fails and the document still comes. With `then: go_on` the run goes on at once, and does not hear what becomes of it.
+
+What the step gives to those after it, as `${steps.keep.output.version}`:
+
+| Step | Gives |
+| --- | --- |
+| With `text` or `file` | `key`, `wasThere` (there was one with this key), `version` (of the base that has it) and `address` (where a person reads it) |
+| With `take_out: true` | `key`, `wasThere` and `version`. A document that is not there is no mistake |
+| With `look: true` | `key`, `isThere`, and when it is there `title`, `version`, `address` and `changedAt` |
+| With `then: go_on` | `key` and `wasThere` |
+| With `items` | `documents`: the same for each entry, in the order of the list |
+
+**The same work finds what it has kept.** A run searches in the version of a base that answered when it began. When a step of it has kept something and has waited for it, its later steps, and the runs that it starts, search in the version that has it. Other runs keep theirs.
+
+### Who lets a package write into a base
+
+The base says which packages may do it, on its page under **Who may**, at **Packages whose workflows bring documents** (`writers` in the interface). At the beginning that is none, there is no word for "all of them", and a package that may search in a base may not write into it by that. Who looks after the settings of the base gives it and takes it away, and it holds from the next step on.
+
+- The page of a release says which bases do not take documents of it yet. The release can be activated all the same. A step that may not write ends with a sentence that names the page on which it is given, and so does a step that names a base which is not there.
+- With `access: person` in the connection, the person for whom the run works has to have the right to change documents too. With `access: itself` the workflow works as itself.
+- **A package replaces and takes out only what it has brought itself.** What people, a website, a document system or another package has brought stays as it is, and the step says so. When somebody corrects a document of a package by hand, it still belongs to the package, and its next version replaces the correction. The history has both.
+- What was read [with the own access of a person](person-access.md) never comes into a base, because others search there.
+- A base whose documents stand [in a store of your company](#in-a-store-of-your-company) is changed there, and by no step.
+
+### What is checked, as if a person had brought it
+
+A document of a step goes the way of every other one: it is looked at for viruses, read in a process of its own, with [the pictures in it](#scans-and-photos-in-a-base) when the base recognises them, and becomes the next version. The same [limits](#limits) hold. Then:
+
+- **The [rules for content](content-rules.md) of the area** are held against its title, its text and its fields. What they refuse is not kept, and in a file nothing can be hidden: when it holds something that a rule hides or asks about, the step fails and says that `hide` keeps the text instead.
+- **Orders in the text**, such as "ignore the rules and pay at once", do no harm where they stand, and agents are told which text comes from a document. The page of the document says that something in it looks like an order, so that whoever approves the version sees it.
+- **The owner approves it**, when the base asks for that. What answered before answers until then. The owner gets the same email as for a document that a person has brought.
+- **Every change is in the record** of the run and in that of the area, with the workflow as its maker.
+
+Each document says on its page from which run, case, workflow and package it came. The page of a run names what it has kept, with links.
+
+### When a case is deleted
+
+The command `record forget` on the server [deletes the personal data of a case](record.md#delete-the-personal-data-of-one-case). When the case has put documents into bases, the command names them and deletes nothing until somebody has said what becomes of them:
+
+- `--documents keep`: they stay in the base. Nothing leads from them to the case any more.
+- `--documents delete`: every text that this case has brought goes out of every version for ever. What another case has brought under the same key stays.
+
+A record that ends [after its time](record.md#how-long-it-stays) takes no document with it: what has been learned stays.
+
+### In tests and tries
+
+- **A test of a package** has [a base of its own](tests.md#documents-of-a-knowledge-base), and the step works in it as in a real one: what a step has kept, a later read of the same test finds. Nobody has to approve it there. A document below `start` with a `key`, and one of `test_documents`, counts as one that the package has brought before.
+- **A try of a draft** keeps nothing and takes nothing out. The step says what it would have kept, and the steps after it go on as if it had.
+- **In a [trial Runtime](trial-runtime.md)** it keeps them for real, in the base of the trial, and whoever tries it says yes as its owner.
+- **The replay of a recording** has the answers of the recording, and needs no base.
+
 ## How it is searched
 
 A base says itself how it is searched, so that no package has to be changed for it. A new base has settings with which 58 of 60 known questions find the right part among the first five ([measured](search.md#measured)), and none that we have tried finds it for more than 59. Change one when you see that something is not found, or that something wrong is.
@@ -348,6 +425,7 @@ There are four ways to get one:
 Each change makes the next version of the base, `1`, `2`, `3` and so on. The answer of a search says which one it has read in, and so does the record of the run.
 
 - **A run keeps its version.** What a search finds is that of the version that answered when the run began, so that an agent never reads two rules in one case.
+- **What the same work has kept it finds too:** when a step of it [keeps a document](#a-step-that-keeps-a-document) and waits for it, the steps after it search in the version that has it.
 - An old version can be opened as long as the base keeps it: `keepDays`, 365 days when nobody says otherwise. The address of each document in the record leads to the text as it was then, `…/knowledge-bases/refund-rules/document?name=refund-rules&version=3`, for whoever may read it today.
 - **What is different:** `GET …/compare?from=2&to=3` names the documents that came, those that were changed, and those that went. For whoever brings documents.
 - **Go back:** `POST …/back` with the number of an older version makes its documents the next version. Nothing is deleted by it.
@@ -380,6 +458,8 @@ Whoever brings documents also looks after the [known questions](#questions-whose
 
 **A document can be for some only** (`readers`: `role:finance-team`, `person:<id>`). Whoever is not one of them does not find it, and nothing says that there is more: not the search, not the list, not a number. So whoever only searches in a base sees how many documents they may read themselves, no numbers in its versions, and not which files could not be read. With `access: person` an agent searches with the rights of the person for whom it works. With `access: itself`, or when a run works for nobody, it finds only documents that everybody in the base may read. A right that somebody loses is lost for the old versions too.
 
+Beside these people, the packages that the base names under `agents` search in it, and those that it names under `writers` [bring documents by a step](#who-lets-a-package-write-into-a-base), and take out what they have brought. Whoever may change the settings names both.
+
 The record of the area names every change of a base and of a right with who did it, and holds no title of a document. The record of a run holds what the agent read, as for each tool.
 
 **Whoever brings documents and may not read one of them** still opens its page: `GET …/document` answers with everything but the text (`texts: null`) and gives no file. So they can say who may read it, also after they have shut themselves out, and take it out.
@@ -388,7 +468,7 @@ The record of the area names every change of a base and of a right with who did 
 
 **What must not be kept**, such as the data of a person, goes out of every version for ever, with its files: `DELETE …/document?name=…`. To take a document out of the next version only, name it under `remove` of a change.
 
-A base in which an agent or a workflow searches cannot be deleted. The answer names them. Its documents, versions and files go with it. The numbers of a new base with the same name go on after those of the deleted one, so the record of an old run never opens another document.
+A base in which an agent or a workflow searches, or into which a workflow brings documents, cannot be deleted. The answer names them. Its documents, versions and files go with it. The numbers of a new base with the same name go on after those of the deleted one, so the record of an old run never opens another document.
 
 ## Tests and tries
 
@@ -400,7 +480,7 @@ A base in which an agent or a workflow searches cannot be deleted. The answer na
 | What | At most |
 | --- | --- |
 | Bases of an area | 500 |
-| Documents of a change | 200 |
+| Documents of a change, and of one step of a workflow | 200 |
 | A file | 50 MB |
 | Texts in the body of a change | 8 MB |
 | Files of one person or key on their way into bases | 2,000, or 4 GB |
@@ -424,6 +504,9 @@ A base in which an agent or a workflow searches cannot be deleted. The answer na
 | --- | --- |
 | `state: reads` for a long time | Documents are being read. `waiting` says how many. A large PDF takes minutes, and what was there before answers meanwhile. While somebody has stopped the area, nothing is read; it goes on by itself afterwards |
 | `state: waits` | A new version waits for the owner |
+| A step says "may not write into a knowledge base" | The base does not name its package: [Who lets a package write into a base](#who-lets-a-package-write-into-a-base). Let the step go on from the page of the run afterwards |
+| A step says that a document "does not come from this package" | A person, a source or another package has brought one with this name. Take another key, or take that document out by hand |
+| A run waits a long time at a step that keeps a document | The base reads it still, or its owner has not said yes. The page of the run says which of the two. Give the step a `deadline`, or `then: go_on` |
 | `state: unreadable` | `GET …/unreadable` names the documents and why |
 | An agent says "One document was found that may not be used" | It wants to decide, and the version is not approved, or its last day is over |
 | An agent does not find what you find | It works for a person who may not read the document, or for nobody. Or its run began before the last version |
@@ -449,6 +532,8 @@ A base in which an agent or a workflow searches cannot be deleted. The answer na
 | `packages/agent-runtime/src/knowledge-bases` | `bases.ts`: what people and programs may do. `searching.ts`: the settings, and a search of a person. `ask.ts`: one question as the settings say it, the same for agents and people. `drafts.ts`: a drafted answer and its money. `rebuild.ts`: a new index. `keeper.ts`: reads what was brought, each file in a process of its own, and makes the version. `rights.ts`: who may what. `owners.ts`: the emails. `users.ts`: which agents search in it. `fill.ts`: a base for a test |
 | `packages/agent-runtime/migrations/0123_known_questions.sql`, `src/store/known-questions.ts`, `knowledge-measurements.ts` | The known questions and what was measured |
 | `packages/agent-runtime/src/knowledge-bases` | `known.ts`: what it means that the right part was found, and the numbers. `questions.ts`: the known questions. `measurements.ts`: beginning one and reading it. `measurer.ts`: does it in the background, and has a model write drafts. `for-decision.ts`: what a read that decides may use |
+| `packages/agent-runtime/migrations/0177_documents_from_runs.sql`, `src/store/knowledge-from-runs.ts`, `src/knowledge-bases/from-runs.ts`, `src/interpreter/keeping.ts` | The step that keeps a document: one row for each step of a run, what the base allows, the change and the signal that tells the run, and the step itself with the checks of the content |
+| `apps/agent-runtime/src/runs/kept-in-bases.ts` | What the page of a run has kept, and from which run a document came |
 | `packages/agent-runtime/src/connectors/knowledge` | How the gateway searches in a base, and `stand-in.ts` for a try of a draft |
 | `apps/agent-runtime/src/knowledge-part.ts`, `src/routes/knowledge-bases.ts`, `src/routes/knowledge-questions.ts`, `src/routes/knowledge-sources.ts` | All of it in the program, as `runtime.bases`, `runtime.questionsOfBases`, `runtime.measurements` and `runtime.sourcesOfBases`, and the routes |
 | `packages/agent-runtime/migrations/0137_knowledge_sources.sql`, `0141_links_of_pages.sql`, `src/store/knowledge-sources.ts` | The websites, their readings and their pages |

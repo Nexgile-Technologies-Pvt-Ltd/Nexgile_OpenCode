@@ -1,0 +1,400 @@
+/**
+ * The program of the machine of a hosted Runtime (RDY-6; infra/hosted starts it). In one machine are the Runtime and its database, of one customer alone. docs/agents/hosted-runtime-operators.md says how the
+ * platform makes, changes and ends such machines.
+ *
+ * At its start it knows nothing but the key of the door. The platform then tells it what it shall be (`Spec`), again after each change, and the machine works until it is so:
+ *
+ * - The database begins once, and its files are on the volume, which the next machine gets. No password and no key is on it.
+ * - Other settings start the Runtime once more. Whoever comes meanwhile waits (gate.ts). When it does not start with them, it goes on with those of before, and says so.
+ * - What is wrong in the customer's part is said before anything changes.
+ */
+import { createHmac } from 'node:crypto'
+import { existsSync } from 'node:fs'
+import { mkdir, open, readFile, rename, rm } from 'node:fs/promises'
+import { join } from 'node:path'
+import { setTimeout as sleep } from 'node:timers/promises'
+import { SQL } from 'bun'
+import { z } from 'zod'
+import { askThisMachineDirectly } from '../inside.ts'
+import { errorWords, type Log } from '../log.ts'
+import { startProgram, type Program, type ProgramOptions } from '../program.ts'
+import { SettingsError, type Settings } from '../settings.ts'
+import { studioCommand } from '../studio-command.ts'
+import { type Passwords, prepareDatabase, type Server, startServer } from '../trial/database.ts'
+import { VERSION } from '../version.ts'
+import { Bucket } from './bucket.ts'
+import { exportOf, inBucket, inFolder } from './export.ts'
+import { createGate, HOLD_MS } from './gate.ts'
+import { administratorsOf, hostedSettings, OBJECTS_PREFIX, Spec } from './settings.ts'
+
+const Given = z.strictObject({ door: z.string().min(32) })
+
+export interface MachineOf {
+  door: string
+  /** On the volume. */
+  folder: string
+  listen: { host: string; port: number; tls?: { cert: string; key: string } }
+  /** The platform's way to see that a machine lives. Null: it has none. */
+  healthPort: number | null
+  database: { bin: string; size: Size } | { bin: string; adminUrl: string; name: string }
+  program?: ProgramOptions
+}
+
+/** What the database takes of the machine, by the size that the customer chose. */
+export const SIZES = {
+  small: { max_connections: 60, shared_buffers: '256MB', effective_cache_size: '768MB' },
+  medium: { max_connections: 120, shared_buffers: '1GB', effective_cache_size: '3GB' },
+} as const
+export type Size = keyof typeof SIZES
+
+const Env = z.object({
+  NEXGILE_RUNNER_CREDENTIAL_FILE: z.string().min(1),
+  NEXGILE_HOSTED_SIZE: z.enum(['small', 'medium']).default('small'),
+  NEXGILE_HOSTED_FOLDER: z.string().min(1).default('/data/hosted'),
+  NEXGILE_HOSTED_POSTGRES: z.string().min(1).default('/usr/lib/postgresql/16/bin'),
+  /** For development and tests: an administrator's address of a server, and the name of the database there. */
+  NEXGILE_HOSTED_DATABASE_URL: z.string().optional(),
+  NEXGILE_HOSTED_DATABASE_NAME: z.string().optional(),
+  NEXGILE_RPC_HOST: z.string().min(1).default('0.0.0.0'),
+  NEXGILE_RPC_PORT: z.coerce.number().int().min(0).max(65_535).default(9100),
+  NEXGILE_HEALTH_PORT: z.coerce.number().int().min(0).max(65_535).optional(),
+  NEXGILE_RPC_TLS_CERT: z.string().optional(),
+  NEXGILE_RPC_TLS_KEY: z.string().optional(),
+})
+
+/** What the platform has set for this machine. Whatever has a certificate listens to the platform; without one, this computer alone reaches it. */
+export async function readMachine(env: Record<string, string | undefined>): Promise<MachineOf> {
+  const read = Env.parse(env)
+  const { NEXGILE_RPC_TLS_CERT: cert, NEXGILE_RPC_TLS_KEY: key, NEXGILE_HOSTED_DATABASE_URL: adminUrl, NEXGILE_HOSTED_DATABASE_NAME: name, NEXGILE_HOSTED_POSTGRES: bin } = read
+  return {
+    door: Given.parse(JSON.parse(await readFile(read.NEXGILE_RUNNER_CREDENTIAL_FILE, 'utf8'))).door,
+    folder: read.NEXGILE_HOSTED_FOLDER,
+    listen: cert && key ? { host: read.NEXGILE_RPC_HOST, port: read.NEXGILE_RPC_PORT, tls: { cert: await readFile(cert, 'utf8'), key: await readFile(key, 'utf8') } } : { host: '127.0.0.1', port: read.NEXGILE_RPC_PORT },
+    healthPort: read.NEXGILE_HEALTH_PORT ?? null,
+    database: adminUrl && name ? { bin, adminUrl, name } : { bin, size: read.NEXGILE_HOSTED_SIZE },
+  }
+}
+
+export interface Problem {
+  field: string
+  message: string
+}
+export interface Told {
+  generation: number
+  problems: Problem[]
+}
+
+/** How far the machine is, as the platform reads it. */
+export interface State {
+  version: string
+  /** Of the spec that holds now. 0: it was told nothing yet. */
+  generation: number
+  database: boolean
+  /** The Runtime answers. */
+  answers: boolean
+  /** Whether the sign-in service of the customer answered. Null: nobody named one, or nobody asked it yet. */
+  signIn: boolean | null
+  /** Since when the Runtime is connected with Studio, as it says itself. */
+  connected: boolean
+  /** When an administrator signed in for the first time. */
+  administratorAt: string | null
+  /** The spec that could not be used, and why. The Runtime goes on with the one of before. */
+  refused: Told | null
+  exported: { id: string; state: 'making' | 'made' | 'failed'; bytes: number; files: number; sha256: string | null } | null
+}
+
+export interface Machine {
+  port: number
+  state(): Promise<State>
+  tell(spec: unknown, isOnlyChecked?: boolean): Promise<Told>
+  /** Settles when nothing is under way any more. */
+  settled(): Promise<void>
+  /** Settles when its database ends by itself, or cannot begin. */
+  broken: Promise<string>
+  stop(): Promise<void>
+}
+
+/** So long running work may go on when the Runtime starts once more. What did not come to its end goes on after it. */
+const STOP_MS = 15_000
+const SIGN_IN_MS = 10_000
+/** A sign-in service that did not answer is asked again after this time. */
+const ASK_AGAIN_MS = 30_000
+/** The longest time between two tries to begin while a service of ours does not answer. */
+const WAIT_MS = 15_000
+const ADMIN = 'hosted_admin'
+
+const passwordsOf = (seed: string): Passwords => {
+  const of = (what: string): string => createHmac('sha256', seed).update(`nexgile hosted ${what}`).digest('hex')
+  return { admin: of('admin'), owner: of('owner'), program: of('program') }
+}
+
+/** A free port of this machine: only this program looks for one here. */
+function freePort(): number {
+  const probe = Bun.listen({ hostname: '127.0.0.1', port: 0, socket: { data() {} } })
+  const { port } = probe
+  probe.stop(true)
+  return port
+}
+
+const problemsOf = (err: unknown): Problem[] =>
+  err instanceof SettingsError ? err.problems.slice(0, 50).map(({ field, message }) => ({ field: field.slice(0, 300), message: message.slice(0, 1_000) })) : [{ field: '', message: 'The Runtime did not start with these settings. Its log says why.' }]
+
+/** Whether the Runtime works with it: not while it is paused, and not before anybody can sign in. */
+const runs = (spec: Spec): boolean => spec.signIn !== null && !spec.isPaused
+
+const fieldsOf = (err: unknown): string => (err instanceof SettingsError ? err.problems.map(({ field }) => field).join(', ') : '')
+
+/** The database and the bucket are ours, not what somebody wrote in the settings: when one does not answer, no change is refused for it, and it is tried again. */
+const isAway = (err: unknown): boolean => err instanceof SettingsError && err.problems.length > 0 && err.problems.every(({ field }) => /^(?:database|objects)(?:\.|$)/.test(field))
+
+/** Whether two specs make the same Runtime: a new code for Studio alone starts nothing. */
+const runtimeOf = ({ generation: _, studio: { code: __, ...studio }, ...rest }: Spec): string => JSON.stringify({ ...rest, studio })
+
+export async function startMachine(of: MachineOf, log: Log): Promise<Machine> {
+  const { folder, listen, healthPort } = of
+  const objectsFolder = join(folder, 'objects')
+  const exportsFolder = join(folder, 'exports')
+  const ending = new AbortController()
+  const broken = Promise.withResolvers<string>()
+  let now: { spec: Spec; settings: Settings; env: Record<string, string>; program: Program | null } | null = null
+  let server: Server | null = null
+  let logins: { url: string; ownerUrl: string } | null = null
+  let refused: Told | null = null
+  let connected = false
+  let signIn: { issuer: string; ok: boolean; at: number } | null = null
+  let administratorAt: string | null = null
+  let exported: State['exported'] = null
+  /** Of the spec that is on its way: nobody waits for one of before. */
+  let latest = 0
+  let changing: Promise<void> | null = null
+
+  const read = (spec: Spec) => {
+    const { url, ownerUrl } = logins ?? { url: 'postgres://nobody:nothing@127.0.0.1:5432/hosted', ownerUrl: 'postgres://nobody:nothing@127.0.0.1:5432/hosted' }
+    return hostedSettings(spec, { folder, port: freePort(), databaseUrl: url, ownerUrl, objectsFolder })
+  }
+
+  const begin = async (seed: string): Promise<void> => {
+    if (logins) return
+    await mkdir(folder, { recursive: true, mode: 0o700 })
+    const passwords = passwordsOf(seed)
+    if ('adminUrl' in of.database) logins = await prepareDatabase(of.database.adminUrl, of.database.name, passwords)
+    else {
+      server = await startServer({ folder, bin: of.database.bin, password: passwords.admin, admin: ADMIN, tuning: SIZES[of.database.size] })
+      void server.exited.then((code) => broken.resolve(`the database ended with ${code}`))
+      logins = await prepareDatabase(server.adminUrl, 'hosted', passwords)
+    }
+    log.info('hosted_database')
+  }
+
+  /** The Runtime with this spec. */
+  const run = async (spec: Spec): Promise<typeof now> => {
+    const { settings, env } = read(spec)
+    if (!runs(spec)) return { spec, settings, env, program: null }
+    const all = { ...process.env, ...env }
+    return { spec, settings, env, program: await startProgram(settings, { log, env: all, signal: ending.signal, stopMs: STOP_MS, ...of.program }) }
+  }
+
+  /** Until our own services answer, or somebody wants something else. */
+  const started = async (spec: Spec, isWanted: () => boolean): Promise<typeof now> => {
+    for (let tries = 0; ; tries++) {
+      try {
+        return await run(spec)
+      } catch (err) {
+        if (!isAway(err) || !isWanted() || ending.signal.aborted) throw err
+        log.warn('hosted_waits', { generation: spec.generation, tries, ...errorWords(err), fields: fieldsOf(err) })
+        await sleep(Math.min(1_000 * 2 ** tries, WAIT_MS), undefined, { signal: ending.signal }).catch(() => {})
+      }
+    }
+  }
+
+  const connect = async ({ spec, settings, env }: NonNullable<typeof now>): Promise<void> => {
+    if (spec.studio.code === null) return
+    const said: string[] = []
+    const failed = await studioCommand({ what: 'pair', code: spec.studio.code, by: 'hosted' }, settings, { out: () => {}, err: (line) => said.push(line) }, { ...process.env, ...env })
+    connected = !failed || said.some((line) => line.startsWith('This Runtime is connected already'))
+    if (!connected) log.warn('hosted_not_connected')
+  }
+
+  const change = async (spec: Spec): Promise<void> => {
+    await begin(spec.seed).catch((err: unknown) => {
+      log.error('hosted_no_database', errorWords(err))
+      broken.resolve('the database did not begin')
+      throw err
+    })
+    const before = now
+    if (before && runtimeOf(before.spec) === runtimeOf(spec) && (before.program !== null) === runs(spec)) now = { ...before, spec }
+    else {
+      // read first: what is wrong in it stops nothing
+      read(spec)
+      const isWanted = (): boolean => latest === spec.generation
+      // another bucket than the one that worked is a change like any other, and can be refused
+      const isSamePlace = !before || JSON.stringify(before.spec.bucket) === JSON.stringify(spec.bucket)
+      await before?.program?.stop()
+      try {
+        now = await started(spec, () => isSamePlace && isWanted())
+      } catch (err) {
+        if (before && !ending.signal.aborted) {
+          // the one of before did work. Nobody needs it when the next change is there already
+          const last = (now = { ...before, program: null })
+          if (isWanted()) now = await started(before.spec, isWanted).catch((worse: unknown) => {
+            if (isWanted()) {
+              log.error('hosted_not_back', errorWords(worse))
+              broken.resolve('the Runtime did not start again')
+            }
+            return last
+          })
+        }
+        throw err
+      }
+      log.info('hosted_changed', { generation: spec.generation, runs: now!.program !== null })
+    }
+    if (refused && refused.generation <= spec.generation) refused = null
+    if (now!.program) await connect(now!)
+  }
+
+  let line: Promise<unknown> = Promise.resolve()
+  /** One after the other. One that a newer one has overtaken is left out. */
+  const tell = async (told: unknown, isOnlyChecked = false): Promise<Told> => {
+    const spec = Spec.safeParse(told)
+    // its values are secrets: only the place is said
+    if (!spec.success) return { generation: 0, problems: spec.error.issues.slice(0, 20).map(({ path }) => ({ field: path.map(String).join('.'), message: 'cannot be read' })) }
+    const { generation } = spec.data
+    try {
+      read(spec.data)
+    } catch (err) {
+      return { generation, problems: problemsOf(err) }
+    }
+    if (!isOnlyChecked && generation > latest) {
+      latest = generation
+      const mine = line.then(async () => {
+        if (generation < latest || ending.signal.aborted) return
+        const work = change(spec.data).catch((err: unknown) => {
+          if (ending.signal.aborted) return
+          log.error('hosted_not_changed', { generation, ...errorWords(err), ...(err instanceof SettingsError && { fields: fieldsOf(err) }) })
+          refused = { generation, problems: problemsOf(err) }
+        })
+        changing = work
+        await work
+        changing = null
+      })
+      line = mine
+    }
+    return { generation, problems: [] }
+  }
+
+  /** Whether the customer's sign-in service is there. It is asked while the platform wants to know, and not again once it answered. */
+  const askSignIn = async (): Promise<boolean | null> => {
+    const issuer = now?.spec.signIn?.issuer
+    if (issuer === undefined) return null
+    if (signIn?.issuer === issuer && (signIn.ok || Date.now() - signIn.at < ASK_AGAIN_MS)) return signIn.ok
+    signIn = { issuer, ok: signIn?.issuer === issuer && signIn.ok, at: Date.now() }
+    const ok = await (of.program?.fetch ?? fetch)(`${issuer.replace(/\/+$/, '')}/.well-known/openid-configuration`, { redirect: 'manual', signal: AbortSignal.timeout(SIGN_IN_MS) }).then(
+      async (res) => res.ok && typeof ((await res.json()) as { authorization_endpoint?: unknown } | null)?.authorization_endpoint === 'string', () => false)
+    signIn = { issuer, ok, at: Date.now() }
+    return ok
+  }
+
+  /** The Runtime keeps who signed in and with which groups. The program's own login does not read across areas, and this is no question of an area. */
+  const askAdministrator = async (): Promise<string | null> => {
+    if (administratorAt || !now?.program || !logins) return administratorAt
+    const { groups, people } = administratorsOf(now.settings)
+    const sql = new SQL(logins.ownerUrl, { max: 1, connectionTimeout: 5 })
+    try {
+      const [row] = await sql<Array<{ at: Date | null }>>`
+        select min(s.started_at) as at from sign_ins s join people p on p.id = s.person_id
+        where s.groups && ${sql.array(groups, 'text')} or lower(p.email) = any(${sql.array(people, 'text')})`
+      return (administratorAt = row?.at?.toISOString() ?? null)
+    } catch (err) {
+      log.warn('hosted_people_not_read', errorWords(err))
+      return null
+    } finally {
+      await sql.close().catch(() => {})
+    }
+  }
+
+  const state = async (): Promise<State> => ({
+    version: VERSION, generation: now?.spec.generation ?? 0, database: logins !== null, answers: (now?.program ?? null) !== null && changing === null, signIn: await askSignIn(), connected, administratorAt: await askAdministrator(), refused, exported,
+  })
+
+  /** Begins once for each id. It lies in the customer's bucket, or in a folder of the volume. */
+  const makeExport = (id: string): boolean => {
+    if (exported?.id === id && exported.state !== 'failed') return true
+    if (!now || !logins || exported?.state === 'making') return false
+    const { spec } = now
+    const bucket = spec.bucket && new Bucket(spec.bucket)
+    const mine: NonNullable<State['exported']> = { id, state: 'making', bytes: 0, files: 0, sha256: null }
+    exported = mine
+    const bytes = exportOf(
+      { bin: of.database.bin, ownerUrl: logins.ownerUrl, files: bucket ? inBucket(bucket, OBJECTS_PREFIX) : inFolder(objectsFolder), settings: spec.settings, secrets: Object.keys(spec.secrets).sort(), version: VERSION, at: new Date() },
+      (sum) => Object.assign(mine, sum),
+    )
+    line = line.then(() => (bucket ? bucket.write(exportKey(id), bytes) : writeFileOf(exportsFolder, `${id}.tar`, bytes))).then(
+      () => void (mine.state = 'made'),
+      (err: unknown) => {
+        log.error('hosted_not_exported', errorWords(err))
+        mine.state = 'failed'
+      },
+    )
+    return true
+  }
+
+  /** Waits while the Runtime starts once more. */
+  const runtime = async (signal: AbortSignal): Promise<string | null> => {
+    const until = performance.now() + HOLD_MS
+    while (changing && !signal.aborted && performance.now() < until) await Promise.race([changing, Bun.sleep(1_000)])
+    return changing || signal.aborted ? null : (now?.program?.url ?? null)
+  }
+
+  const gate = Bun.serve({
+    hostname: listen.host, port: listen.port, idleTimeout: 0, ...(listen.tls && { tls: listen.tls }),
+    fetch: createGate({ doorKey: of.door, state, tell, makeExport, readExport: (id) => fileOf(exportsFolder, id), runtime }),
+  })
+  const health = healthPort === null ? null : Bun.serve({ hostname: listen.host, port: healthPort, fetch: ({ url }) => (new URL(url).pathname === '/health' ? new Response('ok') : new Response(null, { status: 404 })) })
+  return {
+    port: gate.port!, state, tell, broken: broken.promise,
+    settled: async () => void (await line),
+    async stop() {
+      ending.abort()
+      await line
+      await now?.program?.stop()
+      await server?.stop()
+      await Promise.all([gate.stop(true), health?.stop(true)])
+    },
+  }
+}
+
+/** Beside the files of the Runtime in the customer's bucket. */
+export const exportKey = (id: string): string => `exports/${id}.tar`
+
+const fileOf = (folder: string, id: string): string | null => {
+  const file = join(folder, `${id}.tar`)
+  return /^[\w-]{1,100}$/.test(id) && existsSync(file) ? file : null
+}
+
+async function writeFileOf(folder: string, name: string, bytes: AsyncIterable<Uint8Array>): Promise<void> {
+  await mkdir(folder, { recursive: true, mode: 0o700 })
+  const half = join(folder, `${name}.half`)
+  const file = await open(half, 'w', 0o600)
+  try {
+    for await (const piece of bytes) await file.writeFile(piece)
+    await file.sync()
+    await file.close()
+    await rename(half, join(folder, name))
+  } catch (err) {
+    await file.close().catch(() => {})
+    await rm(half, { force: true })
+    throw err
+  }
+}
+
+/** Runs until it is told to stop, or something of it ends; the answer is the exit code. */
+export async function runMachine(env: Record<string, string | undefined>, log: Log, told: AbortSignal, onPort: (port: number) => void = () => {}): Promise<number> {
+  askThisMachineDirectly()
+  const machine = await startMachine(await readMachine(env), log)
+  onPort(machine.port)
+  const over = new Promise<null>((resolve) => (told.aborted ? resolve(null) : told.addEventListener('abort', () => resolve(null), { once: true })))
+  const why = await Promise.race([machine.broken, over])
+  if (why !== null) log.error('hosted_broken', { why })
+  await machine.stop()
+  return why === null ? 0 : 1
+}

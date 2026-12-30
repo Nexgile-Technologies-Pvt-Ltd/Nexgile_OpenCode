@@ -10,7 +10,7 @@
  * Every change writes its audit row in its own transaction. No row and no log line holds a word of a judge or of an answer.
  */
 import { idFrom } from '@nexgile/agent-spec/edit'
-import { READY } from '@nexgile/agent-spec/judges'
+import { judgeOf, looksAt, READY } from '@nexgile/agent-spec/judges'
 import { READY_JUDGES, type PackageJudge } from '@nexgile/agent-spec/schema'
 import { forNobody, type OrgTx } from '@nexgile/db'
 import { STUDIO_JUDGE_LIMITS as L, type StudioJudge, type StudioJudgeAt, type StudioJudgeInfo, type StudioJudgeList, type StudioJudgeNew, type StudioJudgeWrite } from '@nexgile/platform-client'
@@ -68,12 +68,18 @@ function infoOf(j: Omit<StudioJudgeInfo, 'agreement' | 'marked' | 'projects' | '
   }
 }
 
-const rowInfo = ({ id, name, title, about, version, kind, least, most, goodFrom, writtenBy, writtenByName, writtenAt }: db.JudgeRow) => ({
-  id, name, isReady: false, title, about, version, counts: { kind, least, most, goodFrom }, writtenBy: person(writtenBy, writtenByName), writtenAt: writtenAt.toISOString(),
+/** Of a version from before it was written down: its file says it. */
+function looksOf(name: string, file: string | null): string[] {
+  const judge = file === null ? null : readJudge(name, file)
+  const read = judge && judgeOf(judge)
+  return read ? looksAt(read) : ['answer']
+}
+const rowInfo = ({ id, name, title, about, version, kind, least, most, goodFrom, looksAt: looks, file, writtenBy, writtenByName, writtenAt }: db.JudgeRow) => ({
+  id, name, isReady: false, title, about, version, counts: { kind, least, most, goodFrom }, looksAt: looks ?? looksOf(name, file), writtenBy: person(writtenBy, writtenByName), writtenAt: writtenAt.toISOString(),
 })
 function readyInfo(id: string) {
   const { name, title, about, version, judge } = readyOf(id)!
-  return { id: name as StudioJudgeInfo['id'], name, isReady: true, title, about, version, counts: countsOf(judge), writtenBy: null, writtenAt: null }
+  return { id: name as StudioJudgeInfo['id'], name, isReady: true, title, about, version, counts: countsOf(judge), looksAt: looksAt(judge), writtenBy: null, writtenAt: null }
 }
 
 /** Those of the program first, in their own order, and then those of the organisation by their titles. */
@@ -120,9 +126,9 @@ export async function createJudge(env: StudioEnv, tx: OrgTx, by: Writer, input: 
   // the title is looked at with the rest of the file
   const title = typeof input.file.title === 'string' ? input.file.title.slice(0, 200) : ''
   const name = input.name ?? idFrom(title, 'judge', new Set([...taken, ...READY_JUDGES]))
-  const { counts, file, title: said, about } = newVersionOf(name, 1, input.file)
+  const { counts, file, title: said, about, looksAt: looks } = newVersionOf(name, 1, input.file)
   const id = Bun.randomUUIDv7()
-  await db.insertJudge(tx, id, name, { ...counts, file, title: said, about, version: 1, note: input.note, userId: by.userId, at: new Date(env.now()) })
+  await db.insertJudge(tx, id, name, { ...counts, file, title: said, about, looksAt: looks, version: 1, note: input.note, userId: by.userId, at: new Date(env.now()) })
   await record(env, tx, by, 'studio.judge.written', id, { version: 1, kind: counts.kind })
   return getJudge(tx, id)
 }
@@ -131,13 +137,13 @@ export async function writeJudge(env: StudioEnv, tx: OrgTx, by: Writer, id: stri
   const held = await db.lockJudge(tx, id, 'change')
   if (!held) throw noJudge()
   const version = held.version + 1
-  const { counts, file, title, about } = newVersionOf(held.name, Math.min(version, L.versionNumber), sent)
+  const { counts, file, title, about, looksAt: looks } = newVersionOf(held.name, Math.min(version, L.versionNumber), sent)
   const newest = await openJudge(tx, id)
   // also a second click, or what somebody else wrote meanwhile in the same words
   if (Bun.deepEquals({ ...readJudge(held.name, file)!, version: held.version }, newest.file, true)) return getJudge(tx, id)
   if (base !== held.version) throw conflict('newer_version', 'Somebody wrote a newer version of this judge.', { base, currentVersion: held.version })
   if (held.version >= L.versionNumber) throw new ApiError('limit_reached', 'This judge was changed too often. Make a new one.', { details: { limit: 'studio_judge_versions', max: L.versionNumber } })
-  await db.addVersion(tx, id, held.name, { ...counts, file, title, about, version, note, userId: by.userId, at: new Date(env.now()) }, L.versions)
+  await db.addVersion(tx, id, held.name, { ...counts, file, title, about, looksAt: looks, version, note, userId: by.userId, at: new Date(env.now()) }, L.versions)
   await record(env, tx, by, 'studio.judge.written', id, { version, kind: counts.kind })
   return getJudge(tx, id)
 }

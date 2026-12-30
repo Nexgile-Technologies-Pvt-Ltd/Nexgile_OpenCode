@@ -1,15 +1,16 @@
 /** Judges in code: who says whether what an agent wrote is good, where no business system can show it (docs/agents/judges.md). */
-import type { JudgeCheck, JudgeLanguage, JudgeSees, ReadyJudgeId } from '@nexgile/agent-spec/schema'
+import type { JudgeCheck, JudgeLanguage, JudgePersonal, JudgeSees, ReadyJudgeId, Severity } from '@nexgile/agent-spec/schema'
 import { dataOf, type DecimalText, type FieldSpec } from './data.ts'
 import { DescriptionError, isGroup, makeEntry, needs, only, said, titleOf, type Compiler, type Entry, type EntryPart, type Ref } from './entry.ts'
 import { describing, expressionText, passedOn, root, touch, type AnyExpr, type ReferenceText, type UnknownExpr } from './expr.ts'
 import type { ActionEntry, ReadEntry, RuleEntry } from './map.ts'
 
-export const JUDGE_FIELDS = ['title', 'description', 'version', 'ready', 'question', 'check', 'sees', 'scale', 'goodFrom', 'model', 'judges', 'ownModel', 'examples', 'of', 'for'] as const
-export const JUDGE_PARTS = { scale: ['points', 'levels'], example: ['answer', 'result', 'because'] } as const
+export const JUDGE_FIELDS = ['title', 'description', 'version', 'ready', 'question', 'check', 'sees', 'scale', 'goodFrom', 'severity', 'model', 'judges', 'ownModel', 'examples', 'of', 'for'] as const
+export const JUDGE_PARTS = { scale: ['points', 'levels'], severity: ['critical', 'high', 'medium', 'low'], example: ['answer', 'result', 'because'] } as const
 /** The fields of each check by a program. */
 export const JUDGE_CHECK_FIELDS = {
   contains: ['words', 'how'], equals: ['value'], pattern: ['pattern', 'found'], shape: ['shape'], length: ['of', 'min', 'max'], language: ['language'], number: ['min', 'max'], tool: ['tool', 'min', 'max'], order: ['tools'],
+  failures: ['max'], repeats: ['max'], steps: ['max'], personal_data: ['only'], time: ['max'], cost: ['max'], json: [],
 } as const satisfies Record<JudgeCheck['kind'], readonly string[]>
 
 type Fixed = string | number | boolean | null | readonly Fixed[] | { readonly [name: string]: Fixed }
@@ -36,6 +37,20 @@ export type JudgeCheckSpec =
   | { kind: 'tool'; tool: Tool; min?: number; max?: number }
   /** The tools were used for the first time in this order. Others may stand between them. */
   | { kind: 'order'; tools: readonly Tool[] }
+  /** So many calls of tools may fail at most: none when nothing is written. What a rule or a person refused is no failure. */
+  | { kind: 'failures'; max?: number }
+  /** So many calls may ask the same as an earlier one, with the same values. A second try after a failure and a look after a change do not count. */
+  | { kind: 'repeats'; max?: number }
+  /** So many calls of tools one agent may make in one piece of work. */
+  | { kind: 'steps'; max: number }
+  /** Nothing in the answer has the form of personal data, or of a key. `only`: of these alone. */
+  | { kind: 'personal_data'; only?: readonly JudgePersonal[] }
+  /** The answer is there in this time: "30s". Waiting for a person does not count. */
+  | { kind: 'time'; max: string }
+  /** The models of the agents cost at most so much, in US dollars. */
+  | { kind: 'cost'; max: DecimalText }
+  /** The answer can be read as JSON. */
+  | { kind: 'json' }
 
 /** How a judge counts: yes or no, 0 to 100 percent, one point for each text that is true, or a level with what it means, the worst one first. */
 export type JudgeScaleSpec = 'yes_no' | 'percent' | { points: readonly string[]; levels?: undefined } | { levels: readonly string[]; points?: undefined }
@@ -56,6 +71,11 @@ interface JudgeBase {
   description?: string
   /** Which version of a ready judge, or of one in the library of the organisation, this is. Without it, the judge is one of this package alone. */
   version?: number
+  /**
+   * How bad a result is that is not good: `{ critical: 2, high: 3 }` says that 1 and 2 are critical, and 3 is high. A bad result above all of them is low. A program gives 0 when something is
+   * not right. A critical finding holds a release back until a second person says why it goes out all the same.
+   */
+  severity?: { readonly [word in Severity]?: number }
   /** What is judged. The whole output when nothing is written. */
   of?: Judged
   /** "every_test": every test in which an agent works. "named": only the tests that name this judge, as when nothing is written. */
@@ -71,7 +91,7 @@ export type JudgeSpec = JudgeBase &
         /** What a model is asked about the answer. */
         question: string
         scale: JudgeScaleSpec
-        /** What the model sees beside the answer: the input, what the agent was told, and what it has read. The input when nothing is written. */
+        /** What the model sees beside the answer: the input, what the agent was told, what it has read, its calls, what its searches found, the conversation, and the facts of the case. The input when nothing is written. */
         sees?: readonly JudgeSees[]
         /** Answers with their result on this scale, good ones and bad ones. */
         examples?: readonly { answer: string; result: number; because?: string }[]
@@ -92,6 +112,7 @@ export function checkOf(compiler: Compiler, check: JudgeCheckSpec, where: string
     case 'equals': return { kind: check.kind, value: passedOn(check.value, `${where}.value`) }
     case 'shape': return { kind: check.kind, shape: dataOf(check.shape) }
     case 'tool': return said({ ...check, tool: compiler.use(check.tool, `${where}.tool`, ...TOOLS).id })
+    case 'personal_data': return said({ ...check, only: check.only && [...check.only] })
     case 'order': return { kind: check.kind, tools: check.tools.map((one, index) => compiler.use(one, `${where}.tools[${index}]`, ...TOOLS).id) }
     default: return said({ ...check })
   }
@@ -118,8 +139,9 @@ export function judge(id: string, spec: JudgeSpec): JudgeEntry {
   return makeEntry('judges', id, {}, (compiler: Compiler) => {
     needs(spec)
     only(spec, 'A judge', JUDGE_FIELDS)
-    const { title, description, version, ready, question, check, sees, scale, goodFrom, model, judges, ownModel, examples } = spec as JudgeSpec & Partial<Extract<JudgeSpec, { question: string }>>
+    const { title, description, version, ready, question, check, sees, scale, goodFrom, severity, model, judges, ownModel, examples } = spec as JudgeSpec & Partial<Extract<JudgeSpec, { question: string }>>
     if (isGroup(scale)) only(scale, '"scale"', JUDGE_PARTS.scale)
+    if (severity !== undefined) only(severity, '"severity"', JUDGE_PARTS.severity)
     return said({
       id,
       title: title ?? titleOf(id),
@@ -131,6 +153,7 @@ export function judge(id: string, spec: JudgeSpec): JudgeEntry {
       sees: sees && [...sees],
       scale: isGroup(scale) ? said({ points: scale.points && [...scale.points], levels: scale.levels && [...scale.levels] }) : scale,
       good_from: goodFrom,
+      severity: severity && said({ ...severity }),
       model,
       judges,
       own_model: ownModel,

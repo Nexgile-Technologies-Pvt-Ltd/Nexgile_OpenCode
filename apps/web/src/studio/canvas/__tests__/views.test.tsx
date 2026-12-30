@@ -376,6 +376,29 @@ describe('the words about a step', () => {
     // the key has a line of its own, and nothing is there twice
     expect(said({ add: 1, key: '${input.customer}' }).rows).toEqual(['What happens', 'If it fails', 'Which one'])
   })
+  test('a step that keeps a document in a knowledge base says which one, under which key, and what else holds for it', () => {
+    const said = (one: Record<string, unknown>) => {
+      const connections = new TextEncoder().encode(stringify({ connections: { solved: { kind: 'knowledge', base: 'solutions', access: 'itself' } } }))
+      const files = new Map([...file('w', { id: 'w', steps: [{ id: 'a', title: 'A', kind: 'keep-in-knowledge', connection: 'solved', ...one }] }), ['connections.yaml', connections] as const])
+      const seen = look(files, 'w')
+      return { what: factsInWords(seen.context, seen.step('a'))[0]!.text, rows: Object.fromEntries(rowsOf(seen.context, seen.step('a')).map(({ label, text }) => [label, text])) }
+    }
+    const one = said({ key: 'ticket-${input.number}', name: 'Ticket ${input.number}', text: '${input.solution}', fields: { product: 'Pump' }, hide: ['name', 'email'] })
+    expect(one.what).toBe('solutions · key: ticket-“number” from the start')
+    expect(one.rows).toMatchObject({
+      'Title in the base': 'Ticket “number” from the start', 'Its text': '“solution” from the start', 'What is known about it': ['product: Pump'],
+      'Who may find it': 'Everybody who may search in the base', 'Hidden before it is kept': ['Names of people', 'Email addresses'], Then: 'It waits until the document can be found',
+    })
+    expect(one.rows['Who allows it']).toContain('At the beginning it names none.')
+    expect(said({ key: '${item.id}', items: '${input.topics}', file: '${item.file}', then: 'go_on', readers: ['role:legal'] })).toMatchObject({ what: 'solutions · each of “topics” from the start · key: “id” of the item', rows: { Then: 'It goes on at once', 'Who may find it': ['legal'] } })
+    expect(said({ key: 'a', text: 'b', deadline: '2d' }).rows.Then).toBe('It waits until the document can be found, for at most 2 days')
+    const looks = said({ key: 'a', look: true })
+    expect(looks.what).toBe('Looks whether it is in solutions · key: a')
+    expect(Object.keys(looks.rows)).toEqual(['What happens', 'If it fails'])
+    expect(said({ key: 'a', take_out: true }).what).toBe('Takes it out of solutions · key: a')
+    // a base that is not there yet has the name of its connection
+    expect(said({ key: 'a', take_out: true, connection: 'more' }).what).toBe('Takes it out of more · key: a')
+  })
   test('a half-written step has whole sentences', () => {
     const half = look(file('w', { id: 'w', steps: STEP_KINDS.map((kind) => ({ id: kind, title: kind, kind })) }), 'w')
     for (const step of half.picture.steps) {

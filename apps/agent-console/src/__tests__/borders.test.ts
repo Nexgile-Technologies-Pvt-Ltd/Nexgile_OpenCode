@@ -59,7 +59,7 @@ test('the pages of a group stand together, in the order of the groups', () => {
   const of = (group: string) => PAGES.filter((page) => page.group === group && !page.isByLink).map(({ path }) => path)
   expect(of('work').slice(0, 3)).toEqual(['overview', 'inbox', 'runs'])
   expect(of('knowledge')).toEqual(['knowledge-bases', 'files', 'pages', 'memory'])
-  expect(of('setUp').at(-1)).toBe('access')
+  expect(of('setUp').slice(-2)).toEqual(['access', 'new-parts'])
 })
 
 test('each page has an address of its own, and shows for the roles that may ask for what is on it', async () => {
@@ -144,6 +144,9 @@ test('the pages for employees: a start, their frame, its texts, and the largest 
   // 3,000 + 500 + 1,500 + 800 random bytes, and what stands in both only once
   expect(work!.bytes - alone).toBeGreaterThan(6000)
   expect(work!.bytes - alone).toBeLessThan(7600)
+  // what comes after a page stands there is no part of a start
+  const catalogue = (file: string) => ({ ...files, 'more.js': chunk(random(30_000), { isDynamicEntry: true, facadeModuleId: `/packages/agent-connectors/src/catalogue/files/${file}.ts` }) })
+  expect([startSize(catalogue('summaries')).page, startSize(catalogue('systems')).page]).toEqual(['console.js', 'more.js'])
   // one that opens there alone counts there, and one that the Console opens too counts in both
   const huge = { 'cases.js': chunk(random(20_000), { isDynamicEntry: true }) }
   const both = startSize({ ...files, ...texts, ...huge, 'work.js': frame })

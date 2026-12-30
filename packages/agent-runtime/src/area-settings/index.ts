@@ -4,4 +4,5 @@ export { differencesOf, MOST_DIFFERENCES, type SettingDifference } from './diffe
 export { inFile, isInstead, isOfFileAlone, keyedKind, type KeyedKind, kindOf, limitOf, type NamedKind, oneKind, type OneKind, type SettingKind, type SettingApplied, type SettingDoubt, type SettingKinds, type SettingProblem, type SettingReading, type SettingUsers, type ValueOf, withChange, withoutChange } from './kinds.ts'
 export { LiveSettings, type LiveSettingsOptions, type NotHolding, type SettingsLog, type StoredSetting } from './live.ts'
 export { checkSeal, sealSetting } from './seal.ts'
+export { takeSettingAway } from './taken.ts'
 export { type ChangesToRead, type PartSince, PartsSince } from './since.ts'

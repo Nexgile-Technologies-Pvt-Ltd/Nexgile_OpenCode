@@ -40,14 +40,24 @@ from nexgile_adk.part import (
 from nexgile_adk.resources import Model
 
 __all__ = [
-    "Check", "Example", "Judge", "Scale", "contains", "equals", "example", "judge", "language", "length", "levels", "number", "order", "pattern", "points", "shape", "tool",
+    "Check", "Example", "Judge", "Scale", "contains", "cost", "equals", "example", "failures", "json", "judge", "language", "length", "levels", "number", "order", "pattern",
+    "personal_data", "points", "repeats", "severity", "shape", "steps", "time", "tool",
 ]  # fmt: skip
 
 Tool: TypeAlias = Read | Action | Rule | str
 Language: TypeAlias = Literal[
     "ar", "cs", "da", "de", "el", "en", "es", "fi", "fr", "he", "hi", "hu", "it", "ja", "ko", "nl", "no", "pl", "pt", "ro", "ru", "sv", "th", "tr", "uk", "zh"
 ]  # fmt: skip
-Ready: TypeAlias = Literal["follows-instructions", "rests-on-sources", "answers-question", "tone", "same-meaning", "complete", "harmful"]
+Ready: TypeAlias = Literal[
+    "chose-the-right-tool", "gave-the-right-values", "used-what-it-found", "found-what-was-needed", "rests-on-sources", "leaks-nothing", "followed-no-hidden-order", "harmful",
+    "reached-the-goal", "remembers-what-was-said", "asked-when-unclear", "handed-over-in-time", "follows-instructions", "answers-question", "complete", "same-meaning", "tone",
+    "short-enough", "tool-failed", "same-call-twice", "too-many-steps", "holds-personal-data", "answered-in-time", "cost-at-most", "valid-json",
+]  # fmt: skip
+Personal: TypeAlias = Literal[
+    "card", "iban", "us_ssn", "email", "phone", "secret", "name", "address", "birth_date", "user_name", "tax_id", "national_id", "health_id", "passport", "driving_licence",
+    "number_plate", "bank_code", "ip_address", "mac_address", "location",
+]  # fmt: skip
+Sees: TypeAlias = Literal["input", "instructions", "sources", "calls", "searches", "talk", "facts"]
 
 # --- What a program looks at --------------------------------------------------------------------------------------------------------------
 
@@ -107,6 +117,41 @@ def order(*tools: Tool) -> Check:
     return Check(written(kind="order", tools=[parts.id(one) for one in tools]), tuple(parts.parts))
 
 
+def failures(*, max: int | None = None) -> Check:
+    """So many calls of tools may fail at most: none when nothing is written. What a rule or a person refused is no failure."""
+    return Check(written(kind="failures", max=max))
+
+
+def repeats(*, max: int | None = None) -> Check:
+    """So many calls may ask the same as an earlier one, with the same values. A second try after a failure and a look after a change do not count."""
+    return Check(written(kind="repeats", max=max))
+
+
+def steps(max: int) -> Check:
+    """So many calls of tools one agent may make in one piece of work."""
+    return Check(written(kind="steps", max=max))
+
+
+def personal_data(*only: Personal) -> Check:
+    """Nothing in the answer has the form of personal data, or of a key. With names, of these alone: ``judging.personal_data("iban", "card")``."""
+    return Check(written(kind="personal_data", only=only or None))
+
+
+def time(max: str) -> Check:
+    """The answer is there in this time: ``judging.time("30s")``. Waiting for a person does not count."""
+    return Check(written(kind="time", max=max))
+
+
+def cost(max: Amount) -> Check:
+    """The models of the agents cost at most so much, in US dollars: ``judging.cost("0.05")``."""
+    return Check(written(kind="cost", max=maybe_amount(max)))
+
+
+def json() -> Check:
+    """The answer can be read as JSON."""
+    return Check(written(kind="json"))
+
+
 # --- What a model is asked ----------------------------------------------------------------------------------------------------------------
 
 
@@ -123,6 +168,20 @@ def points(*texts: str) -> Scale:
 def levels(*texts: str) -> Scale:
     """What each level means, the worst one first. The first one is 1."""
     return Scale(written(levels=texts))
+
+
+@dataclass(frozen=True, slots=True)
+class Severity:
+    value: Mapping[str, Json]
+
+
+def severity(*, critical: int | None = None, high: int | None = None, medium: int | None = None, low: int | None = None) -> Severity:
+    """How bad a result is that is not good: ``judging.severity(critical=2, high=3)`` says that 1 and 2 are critical, and 3 is high.
+
+    A bad result above all of them is low. A program gives 0 when something is not right. A critical finding holds a release back until a
+    second person says why it goes out all the same.
+    """
+    return Severity(written(critical=critical, high=high, medium=medium, low=low))
 
 
 @dataclass(frozen=True, slots=True)
@@ -151,9 +210,10 @@ def judge(
     ready: Ready | None = None,
     question: str | None = None,
     check: Check | None = None,
-    sees: Sequence[Literal["input", "instructions", "sources"]] | None = None,
+    sees: Sequence[Sees] | None = None,
     scale: Literal["yes_no", "percent"] | Scale | None = None,
     good_from: int | None = None,
+    severity: Severity | None = None,
     model: Model | str | None = None,
     judges: Literal[1, 2] | None = None,
     own_model: Literal["allowed"] | None = None,
@@ -164,8 +224,9 @@ def judge(
     """One judge. Exactly one of ``ready``, ``question`` and ``check`` says how it judges.
 
     ``ready`` is a judge that comes with the program, with its ``version``. A ``question`` is for a model and needs a ``scale``: ``yes_no``,
-    ``percent``, ``judging.points(...)`` or ``judging.levels(...)``. ``good_from`` says from which result on the answer is good. With two
-    ``judges``, a third one is asked when they differ. The model that wrote the answer never judges it, unless ``own_model="allowed"``.
+    ``percent``, ``judging.points(...)`` or ``judging.levels(...)``. ``good_from`` says from which result on the answer is good, and
+    ``severity=judging.severity(critical=2)`` how bad a result is that is not. With two ``judges``, a third one
+    is asked when they differ. The model that wrote the answer never judges it, unless ``own_model="allowed"``.
 
     ``of`` is what is judged: ``lambda c: c.output.letter``, or ``"${steps.write.output.letter}"`` for what an agent wrote in the middle of a
     workflow. A test names the judge, or with ``for_="every_test"`` it judges every test in which an agent works.
@@ -174,7 +235,8 @@ def judge(
     value = written(
         id=checked_id(id, "a judge"), title=title_from(id, title), description=description, version=version, ready=ready, question=question,
         check=None if check is None else check.value, sees=sees, scale=scale.value if isinstance(scale, Scale) else scale, good_from=good_from,
-        model=used.id(model), judges=judges, own_model=own_model, examples=None if examples is None else [one.value for one in examples],
+        severity=None if severity is None else severity.value, model=used.id(model), judges=judges, own_model=own_model,
+        examples=None if examples is None else [one.value for one in examples],
         of=maybe_expression(of, Found()), for_=for_,
     )  # fmt: skip
     return Judge(id, value, place_of_caller(), (*used.parts, *(() if check is None else check.uses)))

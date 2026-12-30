@@ -4,7 +4,7 @@ import { madeUpVectorModel } from '../../testing/index.ts'
 import { type AboutReaders, type RightsIn, type TriedIndex, VectorProblem, whyNotUsable } from '../index.ts'
 import { likelyFields, likelyRights, matched } from '../matching.ts'
 import { type FieldKind, IndexAway, type IndexField, type IndexLook } from '../stores/index.ts'
-import { type About, FIELDS, HELP, part, type Values, world } from './made-up-index.ts'
+import { type About, FIELDS, HELP, OPEN, part, type Values, world } from './made-up-index.ts'
 
 const field = (name: string, kind: FieldKind, more: Partial<IndexField> = {}): IndexField => ({ name, kind, filters: true, words: kind === 'text', shows: kind !== 'vector', ...more })
 const lookOf = (...fields: IndexField[]): IndexLook => ({ parts: 100, fields, isWhole: true })
@@ -106,6 +106,46 @@ describe('the whole look', () => {
     const all = JSON.stringify(await world().tried())
     for (const { values } of HELP) for (const text of [values.content, values.title, values.url]) expect(all).not.toContain(String(text))
     expect(all).not.toContain('staff')
+  })
+  test('three titles say whether it is the right index, and only of parts that the person may see themself', async () => {
+    const people = (groups: string[]): About['parts_'] => ({ readers: { groups: () => Promise.resolve(groups), email: () => Promise.resolve(null), known: () => Promise.resolve(1) } })
+    const titles = async (groups: string[], about: About = {}) => (await world({ ...about, parts_: people(groups) }).tried({ rights: 'groups', reader: ['person:ann'] })).examples.map(({ title }) => title)
+    expect(await titles(['staff'])).toEqual(['Page refund', 'Page holiday', 'Page outage'])
+    expect(await titles(['desk'])).toEqual(['Page refund-staff', 'Page outage'])
+    expect(await titles([])).toEqual([])
+    expect(await titles([], OPEN)).toEqual([])
+    // an index that is open to all shows them to whoever connects it, and the same title once
+    const open = { ...OPEN, fields: { text: 'content', title: 'title' }, parts: [part('a', 'One text of it.', { title: 'Twice' }), part('b', 'Another text of it.', { title: 'Twice' }), part('c', 'A third text of it.', { title: 'Once' })] }
+    expect((await world(open).tried()).examples).toEqual([{ title: 'Twice', place: null }, { title: 'Once', place: null }])
+    expect((await world({ ...open, fields: { text: 'content' } }).tried()).examples).toEqual([])
+  })
+  test('of a store that does not give back who may see a part, the titles come from a search for this person', async () => {
+    const people = (groups: string[]): About['parts_'] => ({ readers: { groups: () => Promise.resolve(groups), email: () => Promise.resolve(null), known: () => Promise.resolve(0) } })
+    const usual = HELP.map(({ id }) => id)
+    for (const about of [{ hidden: ['groups'], order: usual }, { hidden: ['groups'] }] as About[]) {
+      const titles = async (groups: string[]) => (await world({ ...about, parts_: people(groups) }).tried({ rights: 'groups', reader: ['person:ann'] })).examples.map(({ title }) => title)
+      expect(await titles(['desk'])).toEqual(['Page refund-staff', 'Page outage'])
+      expect(await titles(['staff'])).not.toContain('Page refund-staff')
+      expect(await titles([])).toEqual([])
+    }
+  })
+  test('a store with an order of its own is tried with whole questions, and says what works otherwise there', async () => {
+    const found = await world({ ...OPEN, order: HELP.map(({ id }) => id), fields: { text: 'content', title: 'title' }, says: { documents: 5, of: 'files', notes: [{ code: 'own_order', text: 'It has an order of its own.' }] } }).tried()
+    expect(why(found)).toBeNull()
+    expect(found).toMatchObject({ documents: 5, of: 'files', isPersonal: false, notes: [{ code: 'own_order', text: 'It has an order of its own.' }], can: { words: null, question: true }, model: null, questions: { asked: 3, found: 3 } })
+    const none = await world({ ...OPEN, order: [], fields: { text: 'content', title: 'title' } }).tried()
+    expect(why(none)?.code).toBe('finds_nothing')
+  })
+  test('one that shows each person something else is tried in the name of whoever connects it', async () => {
+    const personal: About = { index: { rights: null, asPerson: true }, order: HELP.map(({ id }) => id), fields: { text: 'content', title: 'title' }, says: { isPersonal: true } }
+    const people = (email: string | null): About['parts_'] => ({ readers: { groups: () => Promise.resolve([]), email: () => Promise.resolve(email), known: () => Promise.resolve(0) } })
+    const { tried, asked } = world({ ...personal, parts_: people('ann@acme.test') })
+    expect((await tried({ reader: ['person:ann'] })).isPersonal).toBe(true)
+    expect(new Set(asked.flatMap(({ as }) => as ?? []))).toEqual(new Set(['ann@acme.test']))
+    const nobody = await world({ ...personal, parts_: people(null) }).tried({ reader: ['person:ann'] }).catch((error: unknown) => error)
+    expect(nobody instanceof IndexAway && nobody.code).toBe('no_person')
+    const wrong = await world({ ...personal, index: { rights: null } }).tried().catch((error: Error) => error.message)
+    expect(wrong).toContain('ask_as_person')
   })
   test('when nobody has matched the fields, the likeliest ones are tried', async () => {
     const found = await world().tried({ fields: null })

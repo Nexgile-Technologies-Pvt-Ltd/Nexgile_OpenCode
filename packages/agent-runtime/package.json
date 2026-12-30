@@ -28,6 +28,7 @@
     "@nexgile/agent-ontology": "workspace:*",
     "@nexgile/agent-spec": "workspace:*",
     "@nexgile/db": "workspace:*",
+    "@nexgile/diagram-source": "workspace:*",
     "@nexgile/document-systems": "workspace:*",
     "@nexgile/file-readers": "workspace:*",
     "@nexgile/redaction": "workspace:*",

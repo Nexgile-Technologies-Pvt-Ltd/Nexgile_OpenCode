@@ -63,7 +63,9 @@ export async function checkMessage(
   const held = heldBy(harm, areaId, note, said)
   if (held) return { hides, harms, ...held }
   const { text, files: names, before: read, view }: typeof whole = typeof value === 'string' ? { text: value, files: [], before: [] } : (value as unknown as typeof whole)
-  return { text, files: files.map((file, index) => ({ ...file, name: names[index]! })), before: read, ...(sheet && { sheet: { ...sheet, ...(view && { view }) } }), hides, note: saysSomething(note) ? note : null }
+  // where a message comes from is no word of anybody
+  const known = read.map((one, index) => { const id = before[index]?.id; return id === undefined || read.length !== before.length ? one : { ...one, id } })
+  return { text, files: files.map((file, index) => ({ ...file, name: names[index]! })), before: known, ...(sheet && { sheet: { ...sheet, ...(view && { view }) } }), hides, note: saysSomething(note) ? note : null }
 }
 
 /** Why the rules of the area do not let in what a person has written. Null: they do. */

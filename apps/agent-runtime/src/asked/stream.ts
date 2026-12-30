@@ -1,5 +1,6 @@
 /** How somebody hears what becomes of a task without asking again and again (OPN-4): over an open line, or by waiting for the answer. */
 import type { AskedTaskRow } from '@nexgile/agent-runtime/store'
+import { hasFeature } from '../features.ts'
 import { errorWords } from '../log.ts'
 import { type Asking, cancelTask, seenTask, taskRow } from './operations.ts'
 import { AskedError, isOver, type StreamEvent, type Task } from './protocol.ts'
@@ -125,7 +126,7 @@ export async function streamOf(asking: Asking, row: AskedTaskRow, { isAnswer, wr
         line.close()
       },
     }
-  }, { isPlain: true, longestMs: asker.until === null ? LONGEST_LINE_MS : Math.min(LONGEST_LINE_MS, Math.max(0, asker.until.getTime() - runtime.clock.now().getTime())) })
+  }, { isPlain: true, isOn: () => hasFeature(runtime.settings, asking.offer.area, 'a2a'), longestMs: asker.until === null ? LONGEST_LINE_MS : Math.min(LONGEST_LINE_MS, Math.max(0, asker.until.getTime() - runtime.clock.now().getTime())) })
   return answer!
 }
 

@@ -1,6 +1,6 @@
-/** A chart, a table, a document or a page that an agent has made, beside the conversation, or over it where there is no room. The pane itself is that of `@nexgile/ui/sheets`. */
+/** A chart, a table, a document or a page that an agent has made, beside the conversation, or over it where there is no room. The pane itself is that of `@nexgile/agent-picture/sheets`. */
 import type { SheetView } from '@nexgile/agent-spec/sheets'
-import { type ChangeAnswer, type SheetChange, type SheetHost, SheetPane } from '@nexgile/ui/sheets'
+import { type ChangeAnswer, type SheetChange, type SheetHost, SheetPane } from '@nexgile/agent-picture/sheets'
 import { type ReactNode, useCallback, useEffect, useId, useMemo, useRef, useState } from 'react'
 import { addressOf, type Answer, ApiError } from '../../api/client.ts'
 import { keyNamed } from '../../i18n/index.ts'

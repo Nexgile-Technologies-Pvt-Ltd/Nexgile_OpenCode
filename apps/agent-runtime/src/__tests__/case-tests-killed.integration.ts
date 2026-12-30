@@ -39,7 +39,6 @@ const running: OwnProcess[] = []
 
 beforeAll(async () => {
   server = studio.serve()
-  studio.casesTakeMs = () => 20 + Math.random() * 200
   t = await createInstallation((text) => (settings = world.settings(null)(text).replace('https://studio.example.com', server.url)))
   const program = await t.start()
   olga = await addPerson(program, 'Olga', { finance: ['operator'] })
@@ -130,6 +129,10 @@ test(`${CASES} cases go to Studio once each, while ${PROGRAMS} programs are kill
   }
   let kills = 0
   let isOver = false
+  // Studio thinks about every tenth one for longer than a program lives here: it has the test, and its answer finds nobody. By chance alone no
+  // program was killed at that moment on a slow machine
+  let sent = 0
+  studio.casesTakeMs = () => (sent++ % 10 === 0 && kills < KILLS - 2 * PROGRAMS ? 10_000 : 20 + Math.random() * 200)
   const start = async () => {
     const program = await startProcess(t, settings)
     running.push(program)

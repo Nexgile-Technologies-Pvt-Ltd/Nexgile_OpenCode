@@ -2,7 +2,7 @@
 
 What the clock starts stands in the package: [a start of the kind `schedule`](starts.md#the-clock). With this part, an administrator changes when it starts, on which days it does not, and with what, without a new release. The area can also have schedules of its own, for a workflow that a package has. Operators pause a schedule, let it go on and start it now. Everybody who looks after the area sees what became of each time.
 
-This part is off until the settings file names it for an area:
+This part is off until an administrator [turns it on on the page **New parts**](new-parts.md#turn-a-part-on-and-off), or the settings file names it for an area:
 
 ```yaml
 areas:

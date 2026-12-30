@@ -168,7 +168,30 @@ async function azure(owner: Owner, { name, parts, size, element, isNested }: Fil
   return { index: name, fields: isNested ? NESTED : USUAL }
 }
 
-export const OWNERS: Partial<Record<StoreName, (owner: Owner, fill: Fill) => Filled>> = { qdrant, opensearch, elasticsearch, weaviate, milvus, pinecone, 'azure-ai-search': azure, neptune, 'neptune-analytics': neptune }
+/** One table with everything in it. What is done with it goes on for a while after the answer. */
+async function vertexAiSearch(owner: Owner, { name, parts, size, isNested }: Fill): Filled {
+  const send = sender(owner)
+  const home = '/v1/projects/example-knowledge/locations/eu/collections/default_collection/dataStores'
+  const done = async (operation: any): Promise<void> => {
+    for (let last = operation; ; await Bun.sleep(20)) {
+      if (last.error || last.metadata?.failureCount) throw new Error(JSON.stringify(last))
+      if (last.done || !last.name.includes('/operations/')) return
+      last = await send('GET', `/v1/${last.name}`)
+    }
+  }
+  const found = { retrievable: true, indexable: true }
+  const others = {
+    title: { type: 'string', searchable: true, retrievable: true }, address: { type: 'string', ...found }, groups: { type: 'array', items: { type: 'string', ...found } }, label: { type: 'string', ...found }, year: { type: 'integer', ...found },
+    price: { type: 'number', ...found }, changed: { type: 'datetime', ...found }, open: { type: 'boolean', ...found }, region: { type: 'string', ...found },
+  }
+  const vector = { type: 'array', keyPropertyMapping: 'embedding_vector', dimension: size, items: { type: 'number' } }
+  const properties = { text: { type: 'string', searchable: true, retrievable: true }, vector, ...(isNested ? { metadata: { type: 'object', properties: others } } : others) }
+  await done(await send('POST', `${home}?dataStoreId=${name}`, { displayName: 'The handbook', industryVertical: 'GENERIC', solutionTypes: ['SOLUTION_TYPE_SEARCH'], contentConfig: 'NO_CONTENT', startingSchema: { structSchema: { type: 'object', properties } } }))
+  for (const some of inPieces(parts, 100)) await done(await send('POST', `${home}/${name}/branches/0/documents:import`, { inlineSource: { documents: some.map((part) => ({ id: part.id, structData: { ...written(part, isNested), vector: part.vector } })) } }))
+  return { index: name, fields: isNested ? NESTED : USUAL }
+}
+
+export const OWNERS: Partial<Record<StoreName, (owner: Owner, fill: Fill) => Filled>> = { 'vertex-ai-search': vertexAiSearch, qdrant, opensearch, elasticsearch, weaviate, milvus, pinecone, 'azure-ai-search': azure, neptune, 'neptune-analytics': neptune }
 
 export async function pgvector(url: string, { name, parts, size, element, isNested }: Fill): Filled {
   const client = new pg.Client({ connectionString: url })

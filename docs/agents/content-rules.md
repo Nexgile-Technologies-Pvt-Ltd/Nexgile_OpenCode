@@ -1,7 +1,7 @@
 # Content rules of the whole organization
 
 One set of rules says what no agent of the company may take in or give out: kinds of personal data, words of the company, topics, harmful
-content, the servers that are asked first, and the models that may be used. It holds in every area of every Runtime. An area can be stricter, and
+content, the servers that are asked first, the models that may be used, and whether what agents remember may leave the network. It holds in every area of every Runtime. An area can be stricter, and
 so can [a package](#what-a-package-adds) for its own runs, and neither can be looser (SAF-1, [#2033](https://github.com/Nexgile-Technologies-Pvt-Ltd/Nexgile_OpenCode/issues/2033)).
 
 A version of the rules is written by one person and approved by another. Then it is signed like a [release](release.md) and comes into
@@ -100,6 +100,7 @@ place that says what each of them does.
 | `content.sources` | [Every sentence of an answer rests on a source](sources-of-answers.md#for-all-agents), for all agents: `least`, how many of them need one, and `below`, what follows with fewer. Without the two words 80 %, and a person decides. An area needs the part `answer_sources` for it: without it, the page and `rules status` name the area as one where this rule does not hold |
 | `checks` | Which servers are asked, by their id in the settings file or by their kind, such as `azure-content-safety` |
 | `models` | `names` that may be asked, with `*` for any characters, and `labels` that the connection of a model needs. A deployment has the name that somebody gave it: where the settings say which model it is (`knownAs`), both names have to be allowed. Only a connection of the settings file can promise a [label](models.md#labels) to the organization: whoever saves a provider on the page "Models" writes its labels themselves |
+| `memory` | `services`: the [memory services](memory.md#a-memory-service-of-another-company) that may keep what agents remember, by their ids: `mem0`, `agentcore`, `azurefoundry`, `vertex`. An empty list: none, and it stays in the database of the Runtime. Without this part each area decides |
 
 **What the rules do not say is left to the areas.** A version that only names dates of birth changes nothing else. The one exception is
 `content.harm`: whoever writes something there also gets the careful values of [harmful content](harmful-content.md) for what is left out.
@@ -117,6 +118,7 @@ takes the strictest of them for each kind and each place, every time it looks at
 | Sources of answers | the higher share, and the stricter word: `say_so`, `try_again`, `person` |
 | Servers that are asked | those of both, at the places of both, with the stricter word for when one is away |
 | Models | the lists of the area, without what the organization does not allow. A model on the same machine goes to nobody and is always allowed |
+| Memory services | those that both allow: `memory.services` of the settings file, and the list of the organization. Nobody can connect another one. Where an area uses one that a new version does not name, no text goes there from the moment on in which the version holds, and no agent reads there. What stands there is deleted when somebody presses **Bring it back** |
 
 There is no way around it: the settings file, the page of an area and a package are all below. The page "Overview" of the Console says beside
 each line whether it comes from the organization, what the area lets stay readable in vain, and below that what each package adds. Another list of models with one that is not

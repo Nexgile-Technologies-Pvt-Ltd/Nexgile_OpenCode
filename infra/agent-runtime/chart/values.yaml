@@ -166,6 +166,36 @@ computers:
   # As docs/agents/computer.md explains them: most, processors, limits
   settings: {}
 
+# Agents work on a computer of their own with a shell: commands, files, and packages from the mirrors that an area allows (docs/agents/workbench.md).
+# The service of the boxes makes them too, so "boxes" has to be enabled. Name the sites, the mirrors, or the proxy of your company, in boxes.targets
+workbenches:
+  enabled: false
+  # The images of the release, "agent-workbench-<name>", or your copies of them. What an agent finds beside the shell: general nothing more, python pip,
+  # node npm, java a JDK and Maven. Empty the repository of one that nobody needs
+  images:
+    general:
+      repository: ""
+      digest: ""
+      # Only used without a digest
+      tag: ""
+    python:
+      repository: ""
+      digest: ""
+      # Only used without a digest
+      tag: ""
+    node:
+      repository: ""
+      digest: ""
+      # Only used without a digest
+      tag: ""
+    java:
+      repository: ""
+      digest: ""
+      # Only used without a digest
+      tag: ""
+  # As docs/agents/workbench.md explains them: most, processors, limits
+  settings: {}
+
 # Files of old Office programs (.doc, .xls, .ppt, OpenDocument, RTF) are opened by LibreOffice, in a service of its own that reaches nothing
 # (docs/agents/files.md). Without it, an agent hears that such a file cannot be opened here. The settings of the Runtime name the service:
 # office: { address: "http://<release>-office:4170", requireTls: false, key: … }

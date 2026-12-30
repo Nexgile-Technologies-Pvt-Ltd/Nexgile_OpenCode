@@ -557,6 +557,15 @@ export async function getStudioReleases(tx: AdminTx): Promise<{ digest: string; 
   return row?.digest ? { digest: row.digest, releases: JSON.parse(row.releases) as Json, keys: JSON.parse(row.keys) as Json } : null
 }
 
+/** The share of this Runtime in a limit of a unit, in runs, tokens or millionths of a US dollar (`StudioLinkShare`). */
+export interface StudioShare {
+  number: number
+  share: number
+  most: number
+  elsewhere: number
+  runtimes: number
+}
+
 /** What the units of the organisation say, as Studio said it last. */
 export async function putStudioRules(tx: AdminTx, publicKey: string, { digest, ...rules }: { digest: string } & JsonObject): Promise<void> {
   await sqlOf(tx)`update studio_link set rules_digest = ${digest}, rules = ${JSON.stringify(rules)}::text::jsonb where public_key = ${publicKey}`
@@ -566,6 +575,16 @@ export async function putStudioRules(tx: AdminTx, publicKey: string, { digest, .
 export async function getStudioRules(tx: AdminTx, known: string | null): Promise<{ digest: string | null; rules: Json }> {
   const row = one(await sqlOf(tx)<{ digest: string | null; rules: string | null }>`select rules_digest as digest, case when rules_digest is distinct from ${known} then rules::text end as rules from studio_link`)
   return { digest: row?.digest ?? null, rules: row?.rules ? (JSON.parse(row.rules) as Json) : null }
+}
+
+/** What Studio lets this Runtime use of each limit of a unit. A late word is not taken in place of a newer one. A limit that is not among them is there no more. */
+export async function putStudioShares(tx: AdminTx, publicKey: string, shares: ReadonlyArray<{ id: string } & StudioShare>): Promise<void> {
+  const said = JSON.stringify(Object.fromEntries(shares.map(({ id, number, share, most, elsewhere, runtimes }) => [id, { number, share, most, elsewhere, runtimes }])))
+  await sqlOf(tx)`
+    update studio_link l set shares = (
+        select coalesce(jsonb_object_agg(x.key, case when (l.shares #>> array[x.key, 'number'])::bigint > (x.value ->> 'number')::bigint then l.shares -> x.key else x.value end), '{}') from jsonb_each(${said}::text::jsonb) x),
+        shares_wanted = (select coalesce(jsonb_object_agg(w.key, w.value), '{}') from jsonb_each(l.shares_wanted) w where ${said}::text::jsonb ? w.key)
+      where l.public_key = ${publicKey} and l.shares <> ${said}::text::jsonb`
 }
 
 /** What the models of each package cost in each area since this day, in US dollars. Runs for tests are not in it. */
@@ -836,6 +855,16 @@ export async function endChannelWork(tx: AdminTx, at: Date): Promise<number> {
  */
 export async function askForSentMemory(tx: AdminTx, at: Date): Promise<number> {
   return (await sqlOf(tx)`update memory_outside set tried_at = ${at} where there is null and tried_at is null and state in ('waits', 'doubt') returning 1 as ok`).length
+}
+
+/**
+ * The same for the copies of conversations: each one is compared with what stands in the service, before anything goes there. What came to them since the
+ * backup comes back out of the service, and a copy that no row names any more is deleted there.
+ */
+export async function askForSentTalks(tx: AdminTx, at: Date): Promise<number> {
+  const sql = sqlOf(tx)
+  await sql`update memory_services set talks_lost = true where talks = 'on'`
+  return (await sql`update talks_outside set state = 'waits', news = news + 1, unsure_at = ${at}, again_at = null, tries = 0, after = null, holder = null, held_until = null where state <> 'goes' and begun_at is not null returning 1 as ok`).length
 }
 
 /**

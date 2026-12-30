@@ -185,6 +185,7 @@ function Delete({ area, about, shown, failed, isUnsure, onGone }: Omit<ActionsPr
       onDone={onGone}
     >
       <p className="text-label">{t('chat.delete.what')}</p>
+      {about.outside && <p className="text-label">{t('chat.delete.alsoAt', { service: visible(about.outside.service) })}</p>}
       <p className="text-label text-secondary">{t('chat.delete.stays')}</p>
     </ReasonDialog>
   )

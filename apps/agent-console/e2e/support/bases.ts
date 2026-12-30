@@ -23,6 +23,8 @@ export interface GivenBase {
   editors?: string[]
   searchers?: string[]
   agents?: string[]
+  /** Packages whose workflows bring documents. */
+  writers?: string[]
   needsApproval?: boolean
   /** Each is a version of its own. */
   changes?: GivenText[][]

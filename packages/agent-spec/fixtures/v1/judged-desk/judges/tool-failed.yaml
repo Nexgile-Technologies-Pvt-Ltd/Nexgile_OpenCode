@@ -1,0 +1,5 @@
+id: tool-failed
+title: No tool failed
+version: 1
+ready: tool-failed
+for: every_test

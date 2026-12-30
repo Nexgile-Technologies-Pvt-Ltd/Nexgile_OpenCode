@@ -2,8 +2,9 @@
 import { withDecisions } from './check.ts'
 import { comparedWithOneAgent, dollars, percent, seconds } from './decide.ts'
 import { comparedGroupsOf } from './groups.ts'
-import { judgesOf } from './judges.ts'
+import { judgesBeside, judgesOf } from './judges.ts'
 import { comparedLevels } from './levels.ts'
+import { SEVERITIES } from '../schema/index.ts'
 import { type GateRules, mainPart, type ReportCase, type ReportPart, type ReportValues, type Rule, type RuleResult, START_RULES, type TestReportFile } from './report.ts'
 
 const RESULTS = { passed: 'passed its tests', failed: 'did not pass its tests', passed_with_exception: 'passed its tests with an exception' } as const
@@ -12,6 +13,7 @@ const QUESTIONS: Record<Rule, string> = {
   has_must: 'Is there a case that has to pass?',
   must_pass: 'Did each of them pass in every run?',
   nothing_forbidden: 'Was nothing done that must not be done?',
+  no_critical: 'Did no judge find something critical?',
   enough_runs: 'Did each case run often enough?',
   not_worse: 'Is it not worse than the active version?',
   cost: 'Does it cost about the same?',
@@ -32,6 +34,7 @@ export function explainReport(given: TestReportFile): string {
     ...sayRules(rules),
     ...(exceptions.length > 0 ? ['## Exceptions', ...exceptions.map(({ rule, cases, person, reason, until }) => `- **${QUESTIONS[rule]}** ${person} allows it until ${until}${cases.length > 0 ? `, for ${cases.join(', ')}` : ''}: ${reason}`)] : []),
     ...sayTeam(report),
+    ...sayFindings(main),
     ...sayFailures(main.cases),
     ...sayJudges(main.cases),
     ...sayGroups(main.cases),
@@ -103,6 +106,25 @@ function sayFailures(cases: readonly ReportCase[]): string[] {
   }
   const rows = bad.slice(0, MOST_CASES).map((one) => [one.title ?? 'A locked case', one.id, one.must ? 'yes' : 'no', `${one.runs.filter(({ result }) => result === 'passed').length} of ${one.runs.length}`, why(one)])
   return ['## What failed', table(['Case', 'Id', 'Has to pass', 'Passed', 'The first reason'], rows), ...(bad.length > MOST_CASES ? [`${bad.length - MOST_CASES} more are in the report.`] : [])]
+}
+
+const isWord = (isNew: boolean | null): string => (isNew === null ? '' : isNew ? 'new' : 'as before')
+/** What the judges found, the worst first and before any average (EVA-2): one bad answer among a hundred good ones changes no average. */
+function sayFindings(main: ReportPart): string[] {
+  const all = (judgesBeside(main) ?? []).flatMap(({ title, found }) => found.map((one) => ({ title, ...one })))
+  if (all.length === 0) return []
+  const rows = SEVERITIES.flatMap((word) => {
+    const those = all.filter(({ severity }) => severity === word)
+    return [...those.filter(({ isNew }) => isNew !== false), ...those.filter(({ isNew }) => isNew === false)]
+  })
+  const titles = new Map(main.cases.map(({ id, title }) => [id, title ?? id]))
+  return [
+    '## What the judges found',
+    table(['How bad', 'Judge', 'Case', 'In runs', ...(main.before ? [`Beside ${main.before.version}`] : []), 'Why'], rows.slice(0, MOST_CASES).map(({ severity, title, caseId, runs, isNew, reason }) => [
+      severity === 'critical' ? '**critical**' : severity, title, titles.get(caseId)!, String(runs), ...(main.before ? [isWord(isNew)] : []), reason,
+    ])),
+    ...(rows.length > MOST_CASES ? [`${rows.length - MOST_CASES} more are in the report.`] : []),
+  ]
 }
 
 /** What the judges say, for a person who wants to know how good the answers are and not only that they are good enough. */

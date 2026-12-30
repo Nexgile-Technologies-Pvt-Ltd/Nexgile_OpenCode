@@ -36,11 +36,14 @@ export interface OutsideIndex {
   fields: IndexFields
   /** Null: an administrator has said that everybody who may search in the base may see all of it. */
   rights: { in: RightsIn; /** What stands there for everybody. */ everybody: string | null } | null
+  /** The store itself knows who may see what: every question goes there in the name of whoever asks, and without a person nothing does. */
+  asPerson?: boolean
   /** The model that made its vectors, as the area can ask it. Null: the one of the area. */
   model: JsonObject | null
   /** Another one after each change of the settings: what the index said before counts no more then. */
   digest: string
-  run<T>(around: { timeoutMs: number; signal?: AbortSignal }, work: Work<T>): Promise<T>
+  /** `as`: the address of the person in whose name the store is asked. */
+  run<T>(around: { timeoutMs: number; signal?: AbortSignal; as?: string }, work: Work<T>): Promise<T>
 }
 
 /** Which knowledge base is searched in which index of the company. */
@@ -120,9 +123,11 @@ export class OutsideSearch {
     const begun = performance.now()
     if (await this.parts.isHeld(areaId, index.connection)) throw new IndexAway('stopped', `A person holds the connection "${index.connection}" back, so nothing leaves over it, and nothing was searched.`, false)
     const asked = await this.allowed(index, question)
-    const rights = index.rights && { field: index.fields.rights!, values: await this.valuesOf(areaId, index.rights, reader) }
+    const rights = index.rights && { field: index.fields.rights!, values: await valuesFor(this.parts.readers, areaId, index.rights, reader) }
     if (rights?.values.length === 0) return nothing(begun, [`In ${index.title}, each part says who may see it, and this search is for nobody whom it could name. So nothing was found.`])
-    const over = { signal, until: begun + withinMs }
+    const as = index.asPerson ? await addressFor(this.parts.readers, areaId, reader) : undefined
+    if (as === null) return nothing(begun, [`${index.title} shows each person only what they may see there, and this search is for nobody whom it could name. So nothing was found.`])
+    const over = { signal, until: begun + withinMs, ...(as !== undefined && { as }) }
     const vector = question.by === 'words' ? null : this.vectorOf(index, question, asked, signal)
     // whoever asks waits for both, and a failure of the store ends the other one, too
     void vector?.catch(() => undefined)
@@ -139,12 +144,14 @@ export class OutsideSearch {
   /** A part by its id, for whoever may see it. Null: it is not there, or not for them. */
   async one(index: OutsideIndex, { areaId, id, reader = null, signal, withinMs = WITHIN_MS }: Pick<Question, 'areaId' | 'reader' | 'signal' | 'withinMs'> & { id: string }): Promise<{ of: FoundDocumentRow; text: string } | null> {
     if (await this.parts.isHeld(areaId, index.connection)) throw new IndexAway('stopped', `A person holds the connection "${index.connection}" back, so nothing leaves over it.`, false)
-    const rights = index.rights && { field: index.fields.rights!, values: await this.valuesOf(areaId, index.rights, reader) }
+    const rights = index.rights && { field: index.fields.rights!, values: await valuesFor(this.parts.readers, areaId, index.rights, reader) }
     if (rights?.values.length === 0) return null
+    const as = index.asPerson ? await addressFor(this.parts.readers, areaId, reader) : undefined
+    if (as === null) return null
     const place = await this.placeOf(areaId, index, [], { signal, until: performance.now() + withinMs })
     // a store that keeps the rights for itself says nothing of them with a part, and then nobody can know
     if (rights && !(fieldNamed(place.look, rights.field)?.shows ?? false)) return null
-    const hit = await index.run({ timeoutMs: withinMs, ...(signal && { signal }) }, (store, line, within) => store.one(line, place, id, within))
+    const hit = await index.run({ timeoutMs: withinMs, ...(signal && { signal }), ...(as !== undefined && { as }) }, (store, line, within) => store.one(line, place, id, within))
     if (!hit || !stillFits(hit.values, { rights, conditions: [], look: place.look })) return null
     const [text] = textsIn(hit.values[index.fields.text])
     return text === undefined ? null : { of: rowOf(index, hit, text), text }
@@ -159,6 +166,8 @@ export class OutsideSearch {
       look = await index.run({ timeoutMs: left(until), ...(signal && { signal }) }, (store, line, within) => store.look(line, index.index, within))
       this.looks.set(key, { digest: index.digest, at: performance.now(), look })
     }
+    const wrong = whoIsAsked(index, look)
+    if (wrong !== null) throw wrong
     const also = named.flatMap((name) => fieldNamed(look, name)?.name ?? [])
     return { index: index.index, fields: index.fields, look, also: [...new Set(also)] }
   }
@@ -185,19 +194,6 @@ export class OutsideSearch {
     return { question: found.question }
   }
 
-  /** What can stand in the field of the rights for this reader. */
-  private async valuesOf(areaId: string, { in: kind, everybody }: NonNullable<OutsideIndex['rights']>, reader: readonly string[] | null): Promise<string[]> {
-    const person = reader?.find((one) => one.startsWith('person:'))?.slice('person:'.length)
-    const own = async (): Promise<string[]> => {
-      if (kind === 'roles') return (reader ?? []).flatMap((one) => (one.startsWith('role:') ? [one.slice('role:'.length)] : []))
-      if (person === undefined) return []
-      if (kind === 'groups') return this.parts.readers.groups(areaId, person)
-      const email = await this.parts.readers.email(areaId, person)
-      return email === null ? [] : [email, email.toLowerCase()]
-    }
-    return [...new Set([...(everybody === null ? [] : [everybody]), ...(await own())])]
-  }
-
   private async vectorOf(index: OutsideIndex, { areaId, forRelease, draft = null }: Question, { question }: { question: string }, signal?: AbortSignal): Promise<{ model: VectorModel; vector: Float32Array; drafted: boolean; savedMs: number } | { without: WithoutMeaning; why: string }> {
     if (!saysSomething(question)) return { without: 'only_codes', why: '' }
     if (index.fields.vector === undefined) return { without: 'no_vectors', why: 'The settings of the index name no field with vectors.' }
@@ -222,15 +218,18 @@ export class OutsideSearch {
     }
   }
 
-  private async find(index: OutsideIndex, { areaId, by, limit, where = [], how, isTry = false, forRelease, signal }: Question, { question }: { question: string }, rights: { field: string; values: string[] } | null, asking: ReturnType<OutsideSearch['vectorOf']> | null, over: { signal: AbortSignal | undefined; until: number }, begun: number): Promise<SearchAnswer> {
+  private async find(index: OutsideIndex, { areaId, by, limit, where = [], how, isTry = false, forRelease, signal }: Question, { question }: { question: string }, rights: { field: string; values: string[] } | null, asking: ReturnType<OutsideSearch['vectorOf']> | null, over: { signal: AbortSignal | undefined; until: number; as?: string }, begun: number): Promise<SearchAnswer> {
     const place = await this.placeOf(areaId, index, where.map(({ field }) => field), over)
     const { look } = place
     const can = await index.run({ timeoutMs: left(over.until) }, (store) => Promise.resolve(store.can(place)))
     const filter = all([rights && readBy(rights.field, rights.values, look), filterOf(where, look)])
     const words = [...new Set(tellingWords(searchWords(question)))]
     const finder = new Finder(words)
-    const within = () => ({ timeoutMs: left(over.until), ...(over.signal && { signal: over.signal }) })
-    const wordsIn = (): Promise<IndexHit[]> => (can.words === null || words.length === 0 ? Promise.resolve([]) : index.run(within(), (store, line, ends) => store.byWords(line, place, { words, most: NEAREST, filter, signal: ends })))
+    const within = () => ({ timeoutMs: left(over.until), ...(over.signal && { signal: over.signal }), ...(over.as !== undefined && { as: over.as }) })
+    // a store with an order of its own takes the whole question, and looks for its words and its meaning at once
+    const isWhole = can.question === true
+    const isAlone = isWhole && index.fields.vector === undefined
+    const wordsIn = (): Promise<IndexHit[]> => (isWhole ? index.run(within(), (store, line, ends) => store.byQuestion!(line, place, { question, most: NEAREST, filter, signal: ends })) : can.words === null || words.length === 0 ? Promise.resolve([]) : index.run(within(), (store, line, ends) => store.byWords(line, place, { words, most: NEAREST, filter, signal: ends })))
     const nearTo = async (): Promise<{ near: IndexHit[]; model: VectorModel; drafted: boolean; savedMs: number } | { without: WithoutMeaning; why: string } | null> => {
       const got = asking && (await this.before(asking, left(over.until) * VECTOR_SHARE))
       if (got === null || 'without' in got) return got
@@ -240,7 +239,7 @@ export class OutsideSearch {
       const near = await index.run(within(), (store, line, ends) => store.byMeaning(line, place, { vector: got.vector, most: NEAREST, filter, signal: ends }))
       return { near: near.filter(({ likeness }) => likeness === null || likeness >= (got.model.least ?? -1)), model: got.model, drafted: got.drafted, savedMs: got.savedMs }
     }
-    const [inWords, meaning] = await Promise.all([by === 'meaning' ? [] : wordsIn(), nearTo()])
+    const [inWords, meaning] = await Promise.all([by === 'meaning' && !isAlone ? [] : wordsIn(), isAlone ? null : nearTo()])
     const without = meaning && 'without' in meaning ? meaning : null
     if (without) this.parts.onWithout?.(areaId, without.without, without.why)
     const compared = meaning && 'near' in meaning ? meaning : null
@@ -252,14 +251,15 @@ export class OutsideSearch {
       if (those.length < hits.length) this.parts.onStrange?.(areaId, index.connection, hits.length - those.length)
       return those
     }
-    const lists = made(index, finder, words.length, look.parts, fitting(byWords), fitting(compared?.near ?? []))
+    // what a store has put in its order by the meaning, too, has a place in this list, also when none of the words stands in it
+    const lists = isAlone ? made(index, finder, words.length, look.parts, [], fitting(byWords)) : made(index, finder, words.length, look.parts, fitting(byWords), fitting(compared?.near ?? []))
     // a store that only says which parts have a word leaves the order to us
     if (can.words === 'found') lists.words.sort((a, b) => b.weighed - a.weighed || a.text.length - b.text.length)
     const codes = codesOf(question)
     const isFirst = ({ of, text }: Hit): boolean => hasCode(`${of.title}\n${text}`, codes)
     // when there is no meaning to compare, the words are all that there is, and the other way round
-    const weight = !compared ? 0 : by === 'meaning' || can.words === null ? 1 : how ? how.meaning : 0.5
-    const joined = joinByRank<Hit>({ words: lists.words, meaning: lists.meaning, keyOf: ({ of }) => of.digest, isFaint: ({ share }) => share < ENOUGH_WORDS, isFirst: (hit) => weight < 1 && isFirst(hit), ...(how && { weights: weightsOf(weight) }) })
+    const weight = isAlone ? 1 : !compared ? 0 : by === 'meaning' || (can.words === null && !isWhole) ? 1 : how ? how.meaning : 0.5
+    const joined = joinByRank<Hit>({ words: lists.words, meaning: lists.meaning, keyOf: ({ of }) => of.digest, isFaint: ({ share }) => !isWhole && share < ENOUGH_WORDS, isFirst: (hit) => weight < 1 && isFirst(hit), ...(how && { weights: weightsOf(weight) }) })
     const likeness = new Map(lists.meaning.map((hit) => [hit.of.digest, hit.likeness]))
     // a store whose number is no likeness still has them in order: the first place counts as very alike, and the last one as half of it
     const isMeasured = lists.meaning.every((hit) => hit.likeness !== null)
@@ -279,12 +279,40 @@ export class OutsideSearch {
     const counts = { words: 0, meaning: 0, both: 0 }
     for (const one of parts) counts[one.by]++
     return {
-      parts, counts, more: best.more || byWords.length === NEAREST, under: best.under.slice(0, MOST_UNDER).map(shown), underCount: best.under.length, alike: best.alike.map(shown), sortedBy: best.sortedBy, notSorted: best.notSorted,
+      parts, counts, more: best.more || byWords.length >= NEAREST, under: best.under.slice(0, MOST_UNDER).map(shown), underCount: best.under.length, alike: best.alike.map(shown), sortedBy: best.sortedBy, notSorted: best.notSorted,
       without: without?.without ?? null, model: compared?.model.name ?? null, drafted: compared?.drafted ?? false, savedMs: compared?.savedMs ?? 0, ms: performance.now() - begun,
-      ...(can.words === null && by !== 'meaning' && { said: [`${index.title} does not look for words in this index, so only meanings were compared. A name or a number can be missing.`] }),
+      ...(can.words === null && !isWhole && by !== 'meaning' && { said: [`${index.title} does not look for words in this index, so only meanings were compared. A name or a number can be missing.`] }),
     }
   }
 }
+
+/** One that shows each person something else has to know who asks, and one that does not would show everything to everybody. */
+export function whoIsAsked({ title, asPerson = false }: Pick<OutsideIndex, 'title' | 'asPerson'>, { isPersonal = false }: IndexLook): StoreProblem | null {
+  if (isPersonal === asPerson) return null
+  return new StoreProblem(isPersonal ? 'personal' : 'not_personal', isPersonal
+    ? `This index of ${title} shows each person only what they may see there, so it has to be asked in the name of whoever asks. Say that in its settings: { ask_as_person: true }.`
+    : `This index of ${title} shows the same to everybody, so asking it in the name of a person holds nothing back. Say which of its fields holds who may see a part, or why everybody may see all of it.`)
+}
+
+/** What can stand in the field of the rights for this reader. */
+export async function valuesFor(readers: Pick<AboutReaders, 'groups' | 'email'>, areaId: string, { in: kind, everybody }: NonNullable<OutsideIndex['rights']>, reader: readonly string[] | null): Promise<string[]> {
+  const own = async (): Promise<string[]> => {
+    if (kind === 'roles') return (reader ?? []).flatMap((one) => (one.startsWith('role:') ? [one.slice('role:'.length)] : []))
+    if (kind === 'groups') {
+      const person = personIn(reader)
+      return person === undefined ? [] : readers.groups(areaId, person)
+    }
+    const email = await addressFor(readers, areaId, reader)
+    return email === null ? [] : [email, email.toLowerCase()]
+  }
+  return [...new Set([...(everybody === null ? [] : [everybody]), ...(await own())])]
+}
+/** By which a store knows the person who asks. Null: nobody asks, or somebody who has left. */
+export async function addressFor(readers: Pick<AboutReaders, 'email'>, areaId: string, reader: readonly string[] | null): Promise<string | null> {
+  const person = personIn(reader)
+  return person === undefined ? null : readers.email(areaId, person)
+}
+const personIn = (reader: readonly string[] | null): string | undefined => reader?.find((one) => one.startsWith('person:'))?.slice('person:'.length)
 
 const left = (until: number): number => Math.max(1, Math.round(until - performance.now()))
 
@@ -306,7 +334,7 @@ function made(index: OutsideIndex, finder: Finder, asked: number, total: number 
     const first = documents.get(row.id)
     if (!first) documents.set(row.id, row)
     const text = whole.length > MOST_LETTERS ? pieceFor(finder, whole.slice(0, MOST_READ), MOST_LETTERS) : whole
-    known.set(hit.id, { id: hit.id, of: first ? { ...first, digest: row.digest } : row, place: '', text, has: [...finder.countIn(wordsOf(`${row.title} ${whole.slice(0, MOST_READ)}`)).keys()] })
+    known.set(hit.id, { id: hit.id, of: first ? { ...first, digest: row.digest } : row, place: hit.place ?? '', text, has: [...finder.countIn(wordsOf(`${row.title} ${whole.slice(0, MOST_READ)}`)).keys()] })
   }
   const counts = Array.from({ length: asked }, () => 0)
   for (const { has } of known.values()) for (const word of has) counts[word]!++
@@ -321,6 +349,9 @@ function made(index: OutsideIndex, finder: Finder, asked: number, total: number 
   return { words: listOf(inWords), meaning: listOf(near) }
 }
 
+/** As a page shows it. */
+export const titleOf = (text: string): string => text.trim().slice(0, LONGEST_TITLE).toWellFormed()
+
 /** A part as a document: its text is what the version stands for, so a changed text is another version. */
 function rowOf({ fields, index }: OutsideIndex, { id, values }: IndexHit, text: string): FoundDocumentRow {
   const digest = createHash('sha256').update(text).digest('hex')
@@ -328,7 +359,7 @@ function rowOf({ fields, index }: OutsideIndex, { id, values }: IndexHit, text: 
   const [title = ''] = fields.title === undefined ? [] : textsIn(values[fields.title])
   return {
     id: address === '' ? `part ${id}` : address, name: id, digest, parts: 1, words: 0,
-    title: (title.trim() || nameIn(address) || index).slice(0, LONGEST_TITLE).toWellFormed(),
+    title: titleOf(title) || titleOf(nameIn(address)) || titleOf(index),
     about: { version: digest.slice(0, 12), address: address === '' ? null : address, changedAt: fields.date === undefined ? null : timeIn(values[fields.date]), notes: [] },
   }
 }

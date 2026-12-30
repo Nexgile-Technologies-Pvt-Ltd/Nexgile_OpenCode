@@ -23,7 +23,8 @@ The button **Connection map** stands at the top of a spec, a feature, a design, 
 - **Many of a kind** are one box: "Tests, 14 (2 failed)". It opens in its place, and closes again. Up to six stand by themselves.
 
 **Whole page** shows what is connected to the page. Press a requirement in the text, and **Only 1.3** shows what is connected to that one
-alone; it is marked in the text. While it is on, a press on another requirement of the text changes the map.
+alone; it is marked in the text. While it is on, a press on another requirement of the text changes the map, and
+you go on writing in the text.
 
 ## The line of one criterion
 

@@ -429,6 +429,7 @@ start:
 - **A read with `ask_facts` needs `facts` beside the text** ([knowledge-facts.md](knowledge-facts.md#in-the-tests-of-a-package)). Nothing is taken out of the text of a
   test by a model, so a test costs the same each time.
 - Its owner has approved all of it, so agents may decide by it.
+- **A step [`keep-in-knowledge`](knowledge-bases.md#a-step-that-keeps-a-document) works in this base** as in a real one, and what it has kept a later read of the test finds. A document with a `key` counts as one that this package has brought before, so the step finds it, replaces it and takes it out: `{ key: ticket-7, title: Solution of ticket 7, text: Clean the glass. }`. One without a `key` was brought by a person, and the step leaves it alone.
 - Two connections to the same base find the same documents. So only one of them stands below `start`.
 - **There are no faults.** The base stands in the Runtime itself.
 

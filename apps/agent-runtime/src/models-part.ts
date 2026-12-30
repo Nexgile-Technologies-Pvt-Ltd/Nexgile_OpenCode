@@ -124,6 +124,7 @@ export async function createModels(base: ModelsBase): Promise<ModelClient> {
     levelsTested: (question) => releases.levelsTested(question),
     states: statesOf(base),
     hasNewWays: (area) => hasFeature(settings, area, 'models'),
+    measures: (area) => hasFeature(settings, area, 'models'),
   })
 }
 

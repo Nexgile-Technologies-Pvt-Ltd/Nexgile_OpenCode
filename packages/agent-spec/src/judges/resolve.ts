@@ -1,8 +1,10 @@
 /** What a judge of a package asks and how it counts, wherever its words stand: in the file, or in the program for a ready one. */
 import { agentsAtWork, helpersOf } from '../one-agent/at-work.ts'
 import { canJudge } from '../places/index.ts'
-import { type AgentPackage, goodFromOf, type JudgeCheck, type JudgeExample, type JudgeScale, type JudgeSees, type Judged, type PackageJudge, type PackageTest, rangeOfScale, testedBy } from '../schema/index.ts'
-import { readyJudge } from './ready.ts'
+import { type Agent, type AgentPackage, goodFromOf, type JudgeCheck, type JudgeExample, type JudgeScale, type JudgeSees, type JudgeSeverity, type Judged, type PackageJudge, type PackageTest, rangeOfScale, testedBy } from '../schema/index.ts'
+import { isReadyCheck, type JudgeNeeds, readyJudge } from './ready.ts'
+import { type JudgeNames, seesWork } from './seen.ts'
+import { hasFor } from './fits.ts'
 
 /** The role of the model that judges, when the package says no other one. */
 export const JUDGE_ROLE = 'judge'
@@ -18,13 +20,24 @@ export interface ModelJudge {
   sees: readonly JudgeSees[]
   examples: readonly JudgeExample[]
   needsKnown: boolean
-  empty: 'worst' | 'best'
+  empty: 'worst' | 'best' | 'ask'
   role: string
   /** How many are asked. With two, a third one follows when they differ. */
   judges: 1 | 2
   mayBeWriter: boolean
   /** The sentences are held against the sources one by one, and the result is counted (SAF-5). */
   bySentences?: true
+  /** It says which call, message or sentence decides its result. */
+  names?: readonly JudgeNames[]
+  /** Its reason says only the kind and the place of what it found. */
+  keepsValues?: true
+  /** What is judged is all that the program says and does in the conversation, and not its last answer. */
+  wholeTalk?: true
+  /** Only when the conversation is over. */
+  atEnd?: true
+  needs?: JudgeNeeds
+  /** As its file says. Left out: nobody says how bad a result is. */
+  severity?: JudgeSeverity
 }
 export interface ProgramJudge {
   kind: 'program'
@@ -32,23 +45,31 @@ export interface ProgramJudge {
   title: string
   version: number | null
   check: JudgeCheck
+  needs?: JudgeNeeds
+  severity?: JudgeSeverity
 }
 export type AnyJudge = ModelJudge | ProgramJudge
 
 /** Null: the program does not know this version of a ready judge. A newer program does. */
 export function judgeOf(judge: PackageJudge): AnyJudge | null {
   const { id, title, version = null } = judge
-  if (judge.check) return { kind: 'program', id, title, version, check: judge.check }
-  const own = { kind: 'model' as const, id, title, version, role: judge.model ?? JUDGE_ROLE, judges: (judge.judges ?? 1) as 1 | 2, mayBeWriter: judge.own_model === 'allowed' }
+  const bad = judge.severity && { severity: judge.severity }
+  if (judge.check) return { kind: 'program', id, title, version, check: judge.check, ...bad }
+  const own = { kind: 'model' as const, id, title, version, role: judge.model ?? JUDGE_ROLE, judges: (judge.judges ?? 1) as 1 | 2, mayBeWriter: judge.own_model === 'allowed', ...bad }
   if (judge.ready === undefined) {
     const scale = judge.scale!
-    return { ...own, question: judge.question!, scale, goodFrom: goodFromOf(scale, judge.good_from), sees: judge.sees ?? ['input'], examples: judge.examples ?? [], needsKnown: false, empty: 'worst' }
+    const names = judge.sees && namesOf(judge.sees)
+    return { ...own, question: judge.question!, scale, goodFrom: goodFromOf(scale, judge.good_from), sees: judge.sees ?? ['input'], examples: judge.examples ?? [], needsKnown: false, empty: judge.sees && seesWork(judge.sees) ? 'ask' : 'worst', ...(names && names.length > 0 && { names }) }
   }
   const ready = readyJudge(judge.ready, version ?? 1)
   if (!ready) return null
+  if (isReadyCheck(ready)) return { kind: 'program', id, title, version, check: ready.check, ...(ready.needs && { needs: ready.needs }), ...bad }
   const { most } = rangeOfScale(ready.scale)
-  return { ...own, question: ready.question, scale: ready.scale, goodFrom: Math.min(judge.good_from ?? ready.goodFrom, most), sees: ready.sees, examples: ready.examples, needsKnown: ready.needsKnown === true, empty: ready.empty, ...(ready.bySentences && { bySentences: true as const }) }
+  return { ...own, question: ready.question, scale: ready.scale, goodFrom: Math.min(judge.good_from ?? ready.goodFrom, most), sees: ready.sees, examples: ready.examples, needsKnown: ready.needsKnown === true, empty: ready.empty, ...(ready.bySentences && { bySentences: true as const }), ...(ready.names && { names: ready.names }), ...(ready.keepsValues && { keepsValues: true as const }), ...(ready.group === 'talks' && { wholeTalk: true as const }), ...(ready.atEnd && { atEnd: true as const }), ...(ready.needs && { needs: ready.needs }) }
 }
+
+/** A judge of a package that reads the calls or the conversation can say which one it means. */
+const namesOf = (sees: readonly JudgeSees[]): JudgeNames[] => [...(sees.includes('calls') || sees.includes('searches') ? ['call' as const] : []), ...(sees.includes('talk') ? ['message' as const] : [])]
 
 /** What is judged in one test. */
 export interface Judgement {
@@ -67,15 +88,27 @@ export interface Judgement {
 /** A rule or an action alone has no agent, so nobody wrote anything there. */
 const hasAgent = (test: PackageTest): boolean => ['workflow', 'agent'].includes(testedBy(test).kind)
 
-/** Whether the agents of this test have the tools that a program looks for. Nobody can use one that they do not have. */
+/** The agents that work in this test, with the helpers of a single one. */
+function agentsOf(test: PackageTest, pkg: AgentPackage): Agent[] {
+  const { kind, id } = testedBy(test)
+  if (kind !== 'agent') return agentsAtWork(pkg, id).map((one) => pkg.agents[one]!)
+  const agent = Object.hasOwn(pkg.agents, id) ? pkg.agents[id]! : null
+  return agent ? [agent, ...helpersOf(pkg, agent)] : []
+}
+
+/** What the judge looks at and the agents of this test do not have: tools, a search, a conversation, a way to a person. Null: they have it. */
+export function missingFor(judge: PackageJudge, test: PackageTest, pkg: AgentPackage): JudgeNeeds | null {
+  const needs = judgeOf(judge)?.needs
+  return needs === undefined || hasFor(needs, agentsOf(test, pkg), pkg) ? null : needs
+}
+
+/** Whether the agents of this test have what the judge looks at, also the tools that a program looks for. Nobody can use what they do not have. */
 function hasTools(judge: PackageJudge, test: PackageTest, pkg: AgentPackage): boolean {
+  if (missingFor(judge, test, pkg) !== null) return false
   const { check } = judge
   const wanted = check?.kind === 'tool' ? [check.tool] : check?.kind === 'order' ? check.tools : []
   if (wanted.length === 0) return true
-  const { kind, id } = testedBy(test)
-  const agent = kind === 'agent' && Object.hasOwn(pkg.agents, id) ? pkg.agents[id]! : null
-  const agents = agent ? [agent, ...helpersOf(pkg, agent)] : agentsAtWork(pkg, id).map((one) => pkg.agents[one]!)
-  const has = new Set(agents.flatMap(({ tools, team }) => [...tools, ...(team?.tools ?? [])]).map((tool) => tool.replace(/^[a-z]+:/, '')))
+  const has = new Set(agentsOf(test, pkg).flatMap(({ tools, team }) => [...tools, ...(team?.tools ?? [])]).map((tool) => tool.replace(/^[a-z]+:/, '')))
   return wanted.every((tool) => has.has(tool))
 }
 
@@ -97,5 +130,6 @@ export function judgementsOf(test: PackageTest, pkg: AgentPackage): Judgement[] 
 /** It compares with a known answer, and only a test that names it can give one. */
 export function judgeNeedsKnown(judge: PackageJudge): boolean {
   if (judge.ready === undefined) return false
-  return readyJudge(judge.ready, judge.version ?? 1)?.needsKnown === true
+  const ready = readyJudge(judge.ready, judge.version ?? 1)
+  return ready !== null && !isReadyCheck(ready) && ready.needsKnown === true
 }

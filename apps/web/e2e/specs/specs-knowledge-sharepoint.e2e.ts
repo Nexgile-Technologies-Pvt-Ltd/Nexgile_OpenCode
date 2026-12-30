@@ -32,8 +32,8 @@ const EDITOR = 'editor@acme.test'
 const VIEWER = 'viewer@acme.test'
 const c = (key: string, values?: Record<string, string | number>) => en(`specs.knowledge.choose.${key}`, values)
 const p = (key: string, values?: Record<string, string | number>) => en(`specs.knowledge.places.${key}`, values)
-/** A count and a copy run in the stack's jobs; the page reads them every few seconds. */
-const JOBS_MS = 60_000
+/** A count and a copy run in the stack's jobs; the page reads them every few seconds. Beside a test that uploads 300 files they come after those: 62 s were seen. */
+const JOBS_MS = 120_000
 
 async function order(command: 'app' | 'site' | 'library' | 'file' | 'list' | 'sitepage' | 'fail', body: Record<string, unknown>): Promise<void> {
   const answer = await fetch(`${stack.fakeDocuments}/_dev/${command}`, { method: 'POST', body: JSON.stringify(body) })

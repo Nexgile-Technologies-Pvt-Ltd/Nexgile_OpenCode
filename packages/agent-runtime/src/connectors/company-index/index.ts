@@ -2,6 +2,7 @@
 import * as stores from '../../search/stores/index.ts'
 import type { CommandLine, HttpLine, IndexStore, SqlLine, Work } from '../../search/stores/index.ts'
 import { asDatabase, DatabaseLines } from './databases.ts'
+import { isAtGoogle, keyFileOf } from './google.ts'
 import { type Around, asHttp, HttpLines, type LineParts } from './line.ts'
 import type { HttpSettings } from '../http/settings.ts'
 import { secretOf as databaseSecret } from '../sql/secret.ts'
@@ -14,13 +15,17 @@ export * from './settings.ts'
 export { testOfIndex } from './test.ts'
 
 const OVER_HTTP: Partial<Record<StoreName, IndexStore<HttpLine>>> = {
-  'azure-ai-search': stores.azureAiSearch, opensearch: stores.opensearch, elasticsearch: stores.elasticsearch, qdrant: stores.qdrant, weaviate: stores.weaviate, milvus: stores.milvus, pinecone: stores.pinecone, neptune: stores.neptune, 'neptune-analytics': stores.neptuneAnalytics,
+  'azure-ai-search': stores.azureAiSearch, opensearch: stores.opensearch, elasticsearch: stores.elasticsearch, qdrant: stores.qdrant, weaviate: stores.weaviate, milvus: stores.milvus, pinecone: stores.pinecone, 'vertex-ai-search': stores.vertexAiSearch, 'rag-engine': stores.ragEngine, neptune: stores.neptune, 'neptune-analytics': stores.neptuneAnalytics,
 }
 
 /** What a secret of an index is held to before it is kept: the settings of a service, or nothing more where `secretOf` of a database reads it. */
 export function settingsOfSecret(settings: CompanyIndexSettings, secret: string): { http: HttpSettings; text: string } | null {
   if (aboutStore(settings.store).over !== 'http') {
     if (wayOf(settings.sign_in) === 'certificate') databaseSecret(asDatabase(settings), secret)
+    return null
+  }
+  if (isAtGoogle(settings)) {
+    keyFileOf(settings, secret)
     return null
   }
   const { settings: http, secret: text } = asHttp({ settings, secret })
@@ -30,9 +35,16 @@ export const certificateOfIndex = (settings: CompanyIndexSettings, secret: strin
 
 /** How a store lets the names of our own indexes be. Null: the Runtime makes none there. */
 export function ownNamesOf(name: StoreName): { begins: string; between: '-' | '_' } | null {
+  const store = storeOf(name)
+  return (store.own ?? store.ownFiles)?.names ?? null
+}
+/** It keeps whole files, and cuts them itself. */
+export const keepsFiles = (name: StoreName): boolean => storeOf(name).ownFiles !== undefined
+/** Its accounts can ask what they may do there. */
+export const saysRights = (name: StoreName): boolean => storeOf(name).tooMuch !== undefined
+const storeOf = (name: StoreName): Pick<IndexStore<never>, 'own' | 'ownFiles' | 'tooMuch'> => {
   const { over } = aboutStore(name)
-  const store = over === 'sql' ? stores.pgvector : over === 'commands' ? stores.mongodbAtlas : OVER_HTTP[name]!
-  return store.own?.names ?? null
+  return over === 'sql' ? stores.pgvector : over === 'commands' ? stores.mongodbAtlas : OVER_HTTP[name]!
 }
 
 export class CompanyIndexLines {

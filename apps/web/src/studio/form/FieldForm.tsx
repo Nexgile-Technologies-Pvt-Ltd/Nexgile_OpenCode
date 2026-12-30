@@ -249,7 +249,7 @@ function Value({ field, label, id, first, last, opened, describedBy, isWrong, is
     case 'choice': {
       const words = (
         <ChoiceInput
-          {...control} isRequired={field.isRequired} value={isEmpty(value) ? null : String(value)} onCommit={(next) => set(next === null ? undefined : input.options.find((one) => String(one) === next) ?? next)}
+          {...control} isRequired={field.isRequired || field.usual !== undefined} value={isEmpty(value) ? (field.usual === undefined ? null : String(field.usual)) : String(value)} onCommit={(next) => set(next === null ? undefined : input.options.find((one) => String(one) === next) ?? next)}
           options={[...input.options.filter((one) => one === value || isOn(groupsOfWord(part, path, one), groupsOn)), ...(isEmpty(value) || input.options.some((one) => one === value) ? [] : [value as Json])].map((one) => ({ value: String(one), label: choiceWord(t, part, path, one) }))}
         />
       )

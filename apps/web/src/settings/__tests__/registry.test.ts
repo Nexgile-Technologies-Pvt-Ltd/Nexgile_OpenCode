@@ -91,11 +91,11 @@ describe('registering', () => {
 })
 
 describe("the web app's pages (pages/index.ts)", () => {
-  test('owners see every page, admins all but Billing and Single sign-on, editors and viewers the read-only ones with AI, Usage, Activity, Knowledge and Automations (WEB-16, WEB-17, WEB-18, PLT-18, OPS-07, SAG-02, SAG-04, SRC-2)', () => {
-    const owner = ['setup', 'general', 'data', 'members', 'guests', 'sso', 'workspaces', 'git', 'ai', 'automations', 'knowledge', 'connections', 'unread-files', 'secrets', 'network', 'api-tokens', 'audit', 'usage', 'billing', 'activity']
+  test('owners see every page, admins all but Billing and Single sign-on, editors and viewers the read-only ones with AI, Usage, Activity, Knowledge, Automations and New parts of Studio (WEB-16, WEB-17, WEB-18, PLT-18, OPS-07, SAG-02, SAG-04, SRC-2, RDY-1)', () => {
+    const owner = ['setup', 'general', 'data', 'members', 'guests', 'sso', 'workspaces', 'git', 'ai', 'automations', 'new-parts', 'knowledge', 'connections', 'unread-files', 'secrets', 'network', 'api-tokens', 'audit', 'usage', 'billing', 'activity']
     expect(ids(orgSettingsRegistry.allowedPages('owner'))).toEqual(owner)
     expect(ids(orgSettingsRegistry.allowedPages('admin'))).toEqual(owner.filter(id => id !== 'billing' && id !== 'sso'))
-    const readOnly = ['general', 'members', 'workspaces', 'git', 'ai', 'automations', 'knowledge', 'usage', 'activity']
+    const readOnly = ['general', 'members', 'workspaces', 'git', 'ai', 'automations', 'new-parts', 'knowledge', 'usage', 'activity']
     expect(ids(orgSettingsRegistry.allowedPages('editor'))).toEqual(readOnly)
     expect(ids(orgSettingsRegistry.allowedPages('viewer'))).toEqual(readOnly)
     // an auditor reads the audit log besides, whatever their role; a Studio approver has no page more here
@@ -186,6 +186,12 @@ describe("the web app's pages (pages/index.ts)", () => {
   test('no pending page (another issue\'s) is registered here yet under the same id with another owner', () => {
     for (const id of Object.keys(PENDING_PAGES)) expect(orgSettingsRegistry.page(id)).toBeUndefined()
   })
+})
+
+test('new parts of Studio: every member sees the page, also in a personal space, and only where Studio is on', () => {
+  const def = orgSettingsRegistry.page('new-parts')!
+  expect([def.titleKey, def.group, def.order, def.action, def.ofStudio]).toEqual(['web.settings.studioParts.title', 'agents', 220, undefined, true])
+  for (const role of ORG_ROLES) for (const personal of [false, true]) expect(pageAllowed(def, role, personal)).toBe(true)
 })
 
 test('settingsPath encodes the slug and page', () => {

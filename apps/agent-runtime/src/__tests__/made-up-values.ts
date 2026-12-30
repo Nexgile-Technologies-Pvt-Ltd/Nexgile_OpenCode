@@ -91,7 +91,7 @@ class Maker {
     const id = `s${++this.count}`
     const gives = (field = 'text') => seen.push(`\${steps.${id}.output.${field}}`)
     const text = this.text(seen)
-    const kinds = ['read', 'read', 'read', 'act', 'act', 'lost', 'code', 'script', 'script', 'script', 'data', 'data', 'write', 'write', 'rule', 'rule', 'ask', 'wait', 'fails', 'agent', 'agent', 'keep', 'keep', 'find', 'find', 'decide', 'decide', 'sort', 'order', 'better', 'plan', 'plan', 'computer', 'computer', ...(depth < 3 ? ['choose', 'parallel', 'each', 'repeat'] : []), ...(this.inner > 0 ? ['workflow'] : [])]
+    const kinds = ['read', 'read', 'read', 'act', 'act', 'lost', 'code', 'script', 'script', 'script', 'data', 'data', 'write', 'write', 'rule', 'rule', 'ask', 'wait', 'fails', 'agent', 'agent', 'keep', 'keep', 'find', 'find', 'shelve', 'shelve', 'shelve', 'shelf', 'decide', 'decide', 'sort', 'order', 'better', 'plan', 'plan', 'computer', 'computer', ...(depth < 3 ? ['choose', 'parallel', 'each', 'repeat'] : []), ...(this.inner > 0 ? ['workflow'] : [])]
     const step: Step = { id, title: id }
     switch (random.pick(kinds)) {
       case 'read':
@@ -157,6 +157,22 @@ class Maker {
         const search = { id: `${id}r`, title: 'Search', kind: 'read', read: random.pick(['find-all', 'find-approved']), with: { text } }
         const each = { id: `${id}e`, title: 'Each', kind: 'each', items: `\${steps.${id}r.output}`, at_once: 2, max: 10, steps: [{ id: `${id}l`, title: 'Last', kind: 'rule', rule: 'hands-on', with: { text: `\${item.${random.pick(['text', 'title', 'address'])}}` } }], output: { text: `\${steps.${id}l.output.text}` } }
         return { id, title: id, kind: 'parallel', branches: [{ id: `b${id}`, title: 'Documents', steps: [search, each] }] }
+      }
+      case 'shelve':
+        // everybody who may search in the base reads it, so what somebody's own access has read may not come there
+        Object.assign(step, {
+          kind: 'keep-in-knowledge', connection: 'shelf', key: `\${input.case}-${id}${seen.includes('${item.text}') ? '-${index}' : ''}`, name: random.pick([text, `${id} of ${text}`, id]), text: `It says ${text}.`, fields: { from: random.pick([id, text]) }, ...random.pick([{ then: 'wait', deadline: '1h' }, { then: 'go_on' }]),
+          on_failure: 'continue',
+        })
+        gives('key')
+        break
+      case 'shelf': {
+        // the titles that others have written, in whichever run it was
+        const keys = { id: `${id}n`, title: 'Keys', kind: 'data', results: { all: `parse_csv("key\\n${this.shelved().join('\\n')}", "key")` } }
+        const look = { id: `${id}k`, title: 'Look', kind: 'keep-in-knowledge', connection: 'shelf', items: `\${steps.${id}n.output.all}`, key: '${item.key}', look: true }
+        const join = { id: `${id}d`, title: 'Join', kind: 'data', results: { text: `join(pick(\${steps.${id}k.output.documents}, "title"), " ")` } }
+        seen.push(`\${steps.${id}d.output.text}`)
+        return { id, title: id, kind: 'parallel', branches: [{ id: `b${id}`, title: 'Titles', steps: [keys, look, join] }] }
       }
       case 'decide':
         Object.assign(step, { kind: 'agent', agent: 'decider', with: { text }, on_failure: 'continue' })
@@ -230,6 +246,13 @@ class Maker {
         break
     }
     return step
+  }
+
+  /** Keys that steps of a few cases have used. */
+  private shelved(): string[] {
+    const { random } = this
+    const keys = Array.from({ length: 5 }, () => `case-${random.below(WORKFLOWS)}-s${1 + random.below(8)}`)
+    return [...new Set(keys)]
   }
 
   /** Whatever the seed: what every seed has to have. */
@@ -499,7 +522,7 @@ export class MadeUpValues {
     const files: Record<string, string> = {
       'tests/comes-back.yaml': 'id: comes-back\ntitle: Somebody looks\nworkflow: flow-0\ninput: { case: A-1, text: a }\nmust: true\nexpect: { result: over }\n',
       'models.yaml': 'models:\n  main: { description: Hands on. }\n',
-      'connections.yaml': `connections:\n  mine: { kind: http, title: Mine, access: person }\n  ours: { kind: http, title: Ours, access: itself }\n  far: { kind: worker, title: Far, access: itself }\n  portal: { kind: web, title: Portal, access: itself, sites: [${PORTAL}] }\n  books: { kind: sharepoint, title: Books, access: person }\n`,
+      'connections.yaml': `connections:\n  mine: { kind: http, title: Mine, access: person }\n  ours: { kind: http, title: Ours, access: itself }\n  far: { kind: worker, title: Far, access: itself }\n  portal: { kind: web, title: Portal, access: itself, sites: [${PORTAL}] }\n  books: { kind: sharepoint, title: Books, access: person }\n  shelf: { kind: knowledge, title: Shelf, access: itself, base: shelf }\n`,
       'scripts/hands-on.py': 'def run(input):\n    return input\n',
       'scripts/hands-on.js': 'export const run = (input) => input\n',
       'policies/all.cedar': 'permit (principal is Person, action, resource);\npermit (principal is Workflow, action, resource);\npermit (principal is Agent, action, resource);\n',

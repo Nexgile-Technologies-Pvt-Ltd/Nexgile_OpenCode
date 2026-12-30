@@ -10,6 +10,7 @@ import { CallRecord } from '../agent-step/call-record.ts'
 import { askPerson, checkAnswer, checkForModel, kindsWith, looksAtAnswers, whyHeld } from '../agent-step/content-step.ts'
 import { emptyUse } from '../agent-step/limits.ts'
 import { callModel, type ToRepair } from '../agent-step/model-step.ts'
+import type { CallRoom } from '../agent-step/room.ts'
 import type { AgentStepFailure } from '../agent-step/types.ts'
 import type { ContentAbout, ContentAllowed, ContentChecks, DurableContext, Json, ModelAnswer, ModelClient, ModelMessage, ModelRequest, Questions, RunRecord, RunScope, Stops } from '../contracts/index.ts'
 
@@ -23,6 +24,8 @@ export interface AskServices {
   content: ContentChecks
   questions: Questions
   budgets: Budgets
+  /** The budgets of the area that are asked before each call. Left out: none is. */
+  room?: CallRoom
   record: Pick<RunRecord, 'append'>
 }
 
@@ -78,7 +81,7 @@ export async function askModel(key: string, { role, instructions, text, before, 
   const { scope, workflowId, step, until, allowed } = of
   const about: ContentAbout = { run: scope.runId, workflow: workflowId }
   const actor = { kind: 'workflow', id: workflowId } as const
-  const written = new CallRecord({ ctx, record, scope, step, actor })
+  const written = new CallRecord({ ctx, record, scope, step, actor, thoughts: { content, about, ...(modelLabels?.length && { modelLabels }) } })
   const messages: ModelMessage[] = [{ role: 'user', text }, ...(before ? [{ role: 'assistant' as const, text: before.answer, toolCalls: [], vendor: null }, { role: 'user' as const, text: before.message }] : [])]
   const use = emptyUse()
   let counted = { messages: 0, tokens: 0 }
@@ -89,6 +92,7 @@ export async function askModel(key: string, { role, instructions, text, before, 
     const result = await callModel({
       ...services,
       key: `${key}/model-${asked}`,
+      step,
       scope,
       who: { agentIds: [], workflowId },
       request,
@@ -107,7 +111,7 @@ export async function askModel(key: string, { role, instructions, text, before, 
       isWatched: false,
       use,
       counted,
-      report: (callKey, answer, note, shown) => written.call(callKey, request, answer, note, shown),
+      report: (callKey, answer, note, more) => written.call(callKey, request, answer, note, more),
     })
     switch (result.kind) {
       case 'limit': return { kind: 'failed', ...result.hit }

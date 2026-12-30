@@ -7,7 +7,7 @@ import { readdir, rm, writeFile } from 'node:fs/promises'
 import { join } from 'node:path'
 import { storedHiddenValues } from '../../content-checks/stored-hidden-values.ts'
 import type { Json, RunScope } from '../../contracts/index.ts'
-import { addQuestion, addQuestionFile, addRun, changeRunTags, endTriggerEvent, getRun, keepTriggerEvent, putTrigger, sha256 } from '../../store/index.ts'
+import { addStepInBase, addQuestion, addQuestionFile, addRun, changeRunTags, endTriggerEvent, getRun, keepTriggerEvent, putTrigger, sha256 } from '../../store/index.ts'
 import { addAreaEvent } from '../area-record.ts'
 import { type CaseCopy, exportCase, fileNameFor } from '../case-copy.ts'
 import { deletePersonalData } from '../deletion.ts'
@@ -96,7 +96,9 @@ describe('the search for a person', () => {
 
     await w.sql`insert into event_waits (area_id, run_id, step, event, key, until, created_at) values ('finance', ${scope.runId}, 'parcel', 'parcel-came', 'parcel for Di Example', now(), now())`
     await w.t.store.inArea('finance', (tx) => changeRunTags(tx, scope.runId, { add: ['a first one', 'call Ed Example'], remove: [], by: 'sam', at: w.clock.now() }))
+    await w.t.store.inArea('finance', (tx) => addStepInBase(tx, { runId: scope.runId, step: 'keep', caseId: scope.caseId, workId: scope.runId, base: 'solutions', change: 1, needs: null, package: 'refunds', workflow: 'refund', documents: [{ name: 'ticket-1', title: 'Letter of Flo Example', what: 'put', wasThere: false }], waits: false }, w.clock.now()))
 
+    expect(await placesOf('Flo Example')).toEqual([{ in: 'row', runId: scope.runId, what: 'document', name: 'solutions keep' }])
     expect(await placesOf('ada@example.test')).toEqual([{ in: 'key' }])
     expect(await placesOf('Di Example')).toEqual([{ in: 'row', runId: scope.runId, what: 'wait', name: 'parcel' }])
     expect(await placesOf('Bo Example')).toEqual([{ in: 'name', runId: inside.runId }])

@@ -16,6 +16,11 @@ export interface NumberedNews extends NewsRow {
   result: string | null
 }
 
+/** In this area the news of the runs are noted from now on. `setRunNews` does it for all areas at the start of a program. */
+export async function noteRunNews(tx: AreaTx, { series, at }: { series: string; at: Date }): Promise<void> {
+  await sqlOf(tx)`insert into run_news_areas (area_id, series, since) values (${tx.area}, ${series}, ${at}) on conflict do nothing`
+}
+
 /** Gives the next events their numbers, and answers them. Null: another program does it at this moment. */
 export async function numberNews(tx: AreaTx, limit: number): Promise<NumberedNews[] | null> {
   const sql = sqlOf(tx)

@@ -58,7 +58,7 @@ const FINDERS: { [Part in PartName]?: (value: never, add: (part: PartName, id: s
       add('workflows', ownWorkflowOf(step), [...path, 'workflow'], here)
       if (step.kind === 'script') add(step.language, step.script, [...path, 'script'], here)
       if (step.kind === 'write-file' && step.template !== undefined) add('templates', step.template, [...path, 'template'], here)
-      if (step.kind === 'code') add('connections', step.connection, [...path, 'connection'], here)
+      if (step.kind === 'code' || step.kind === 'keep-in-knowledge') add('connections', step.connection, [...path, 'connection'], here)
       if (step.kind === 'classify' || step.kind === 'rank') add('models', step.model, [...path, 'model'], here)
       if (step.kind === 'plan') {
         add('models', step.worker?.model, [...path, 'worker', 'model'], here)

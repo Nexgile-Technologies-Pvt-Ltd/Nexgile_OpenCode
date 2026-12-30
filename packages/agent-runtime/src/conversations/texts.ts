@@ -24,6 +24,8 @@ export interface SaidBefore {
   /** ISO 8601 */
   at: string
   text: string
+  /** Its name in the memory service of another company, where somebody has added it to this conversation (`outside.ts`). Left out: it comes from the thread of a chat program. */
+  id?: string
 }
 export interface SaidFile {
   id: string
@@ -43,7 +45,7 @@ export interface KeptAnswer extends ChatAnswer {
   steps?: AnswerSteps
 }
 
-type What = 'said' | 'answered' | 'title' | 'shown' | 'piece' | 'source' | 'summary' | 'sheet' | 'sheet_head'
+type What = 'said' | 'answered' | 'title' | 'shown' | 'piece' | 'source' | 'summary' | 'heard' | 'sheet' | 'sheet_head'
 type Place = { areaId: string; runId: string }
 
 export class TalkTexts {
@@ -62,6 +64,9 @@ export class TalkTexts {
   /** `place`: the first run of the conversation. */
   closeTitle = (place: Place, key: Uint8Array, title: string): Promise<Uint8Array> => this.close(place, key, 'title', { title })
 
+  /** What others have added in another place. `place`: the first run of the conversation. */
+  closeHeard = (place: Place, key: Uint8Array, heard: SaidBefore): Promise<Uint8Array> => this.close(place, key, 'heard', heard as unknown as JsonObject)
+
   /** These give null for what nobody can read any more: it was deleted, or its key or its bytes are lost. */
   openSaid = async (place: Place, key: Uint8Array | null, bytes: Uint8Array): Promise<SaidText | null> => (await this.open(place, key, 'said', bytes)) as unknown as SaidText | null
   openAnswer = async (place: Place, key: Uint8Array | null, bytes: Uint8Array): Promise<KeptAnswer | null> => (await this.open(place, key, 'answered', bytes)) as unknown as KeptAnswer | null
@@ -69,6 +74,7 @@ export class TalkTexts {
   openPiece = async (place: Place, key: Uint8Array | null, bytes: Uint8Array): Promise<AnswerPiece | null> => (await this.open(place, key, 'piece', bytes)) as unknown as AnswerPiece | null
   openSource = async (place: Place, key: Uint8Array | null, bytes: Uint8Array): Promise<AnswerSource | null> => (await this.open(place, key, 'source', bytes)) as unknown as AnswerSource | null
   openSummary = async (place: Place, key: Uint8Array | null, bytes: Uint8Array): Promise<ChatSummary | null> => (await this.open(place, key, 'summary', bytes)) as unknown as ChatSummary | null
+  openHeard = async (place: Place, key: Uint8Array | null, bytes: Uint8Array): Promise<SaidBefore | null> => (await this.open(place, key, 'heard', bytes)) as unknown as SaidBefore | null
   openSheetHead = async (place: Place, key: Uint8Array | null, bytes: Uint8Array): Promise<SheetHead | null> => (await this.open(place, key, 'sheet_head', bytes)) as unknown as SheetHead | null
   openSheet = async (place: Place, key: Uint8Array | null, bytes: Uint8Array): Promise<SheetContent | null> => (await this.open(place, key, 'sheet', bytes)) as unknown as SheetContent | null
   openTitle = async (place: Place, key: Uint8Array | null, bytes: Uint8Array | null): Promise<string | null> => (bytes === null ? null : (((await this.open(place, key, 'title', bytes))?.title as string | undefined) ?? null))

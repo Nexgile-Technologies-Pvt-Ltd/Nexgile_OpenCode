@@ -46,6 +46,8 @@ export interface OrgSettingsPageDef {
   teamOnly?: boolean
   /** A page about agents: not in the navigation of an organisation that uses no AI, and its address says why. */
   aboutAgents?: boolean
+  /** A page of Studio: not in the navigation where Studio is off (`studio.enabled`), and its address says that it is off. */
+  ofStudio?: boolean
   load: () => Promise<{ default: ComponentType }>
 }
 

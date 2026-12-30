@@ -6,6 +6,8 @@ import { z } from 'zod'
 import { JOB_STATES } from '../plans/index.ts'
 import { PACKAGE_LIMITS } from '../schema/limits.ts'
 import { EmailSchema, ID_PATTERN } from '../schema/text.ts'
+import { SheetChangeSchema, SheetContentSchema, SheetViewSchema } from '../sheets/schema.ts'
+import { ShownBeforeView } from '../shown-before/index.ts'
 
 /** So many rows of a table are named that decided together. */
 export const MOST_ROWS_SAID = 20
@@ -30,6 +32,10 @@ export const TRY_LIMITS = {
   fileBytes: 20 * 1024 * 1024,
   /** What a model was given in a chat, as JSON. */
   toldBytes: 512 * 1024,
+  /** One version of a sheet beside a chat, as JSON, with the picture that it shows. */
+  sheetBytes: 3.5 * 1024 * 1024,
+  /** What a person may change by hand in the sheets of a chat between two messages. */
+  sheetChanges: 50,
   /** Characters of an answer in a chat. */
   answer: 400_000,
   /** Roles of the person who is played. */
@@ -85,6 +91,8 @@ const tool = z.object({
   pinned: z.literal(true).optional(),
   /** How long it worked, without the time for which it waited for a person. Only in a chat, and only when it is over. */
   ms: Milliseconds.optional(),
+  /** The number of its answer in the record, as `receipt` of a source of a sheet names it. Only in a chat. */
+  receipt: z.string().max(100).optional(),
   /** Of a question about tables: how the database was asked. Not there: it was not, or the Runtime is from before #2007. */
   query: z.object({
     system: z.string().max(40),
@@ -152,6 +160,8 @@ const asked = z.object({
       action: Deed,
       /** What would happen, exactly as the action would get it. */
       input: TryValue,
+      /** What would come of a yes, as its system says: the finished text, who gets it, who is left out. A Runtime from before #2140 does not say it. */
+      shows: ShownBeforeView.optional(),
       amount: z.object({ value: z.string().max(100), currency: z.string().max(10) }).nullable(),
       effect: z.enum(['reversible', 'compensated', 'final']),
       /** The rule or the policy that asks for it, and its condition. */
@@ -168,6 +178,15 @@ const asked = z.object({
 
 const list = <T extends z.ZodType>(entry: T) => z.array(entry).max(L.perStep)
 
+const SheetNumber = z.int().min(1).max(1_000)
+export type TrySheetChange = z.infer<typeof SheetChangeSchema>
+
+export const TrySheetsOfPerson = z.object({
+  open: z.object({ sheet: SheetNumber, version: SheetNumber, view: SheetViewSchema.optional() }).optional(),
+  changes: z.array(z.object({ sheet: SheetNumber, change: SheetChangeSchema })).max(L.sheetChanges).optional(),
+})
+export type TrySheetsOfPerson = z.infer<typeof TrySheetsOfPerson>
+
 /** A message of a chat with an agent of the draft (#1988). One order for each message and each model that answers it. */
 export const TryChat = z.object({
   text: z.string().max(PACKAGE_LIMITS.chatMessage),
@@ -179,6 +198,11 @@ export const TryChat = z.object({
    * are for a package that says something of the person. Left out: the Runtime makes them up.
    */
   as: z.object({ roles: z.array(Id).min(1).max(L.roles), name: Name.optional(), email: EmailSchema.optional() }),
+  /**
+   * What the person has done with the sheets of this chat (docs/agents/sheets.md#in-studio). `open`: the one that they look at, and which lines of it. `changes`: what they
+   * have changed by hand since the last message, in their order: each becomes the next version, and then the message is answered. A Runtime from before #2176 has no sheets.
+   */
+  sheets: TrySheetsOfPerson.optional(),
 })
 export type TryChat = z.infer<typeof TryChat>
 
@@ -194,6 +218,19 @@ const source = z.object({
   document: z.object({ address: z.string().max(2_000), version: Name, places: z.array(Name).max(10) }).nullable(),
 })
 
+/** A version of a sheet that this answer has made, or the person by hand just before it, without what stands in it. */
+const sheetAbout = z.object({
+  sheet: SheetNumber,
+  version: SheetNumber,
+  /** One of `SHEET_KINDS`, or one that only a newer Runtime knows. */
+  kind: z.string().max(40),
+  title: Name.nullable(),
+  by: z.enum(['agent', 'person']),
+  basedOn: SheetNumber.nullable(),
+  at: At,
+})
+export type TrySheetAbout = z.infer<typeof sheetAbout>
+
 /** The answer of a chat, as far as it is written. */
 const talk = z.object({
   text: z.string().max(L.answer),
@@ -204,6 +241,8 @@ const talk = z.object({
   firstWordMs: Milliseconds.nullable(),
   /** How long it waited for what somebody was asked. That time says nothing about the model. */
   waitedMs: Milliseconds,
+  /** What stands beside the chat because of it, the newest versions when they are many. Not there: nothing. */
+  sheets: list(sheetAbout).optional(),
 })
 export type TryTalk = z.infer<typeof talk>
 export type TrySource = TryTalk['sources'][number]
@@ -363,6 +402,17 @@ export const TryToldInput = z.object({
   tools: z.array(z.object({ name: z.string(), description: z.string(), input: z.unknown() })),
 })
 export type TryToldInput = z.infer<typeof TryToldInput>
+/**
+ * The key of another entry that is no step: `output` is one version of a sheet (`TrySheet`). It comes once. What stands in a sheet can be long, so whoever shows a chat
+ * leaves these entries out, and asks for one when somebody opens it.
+ */
+const TRY_SHEET = 'answer@sheet/'
+export const trySheetKey = ({ sheet, version }: Pick<TrySheetAbout, 'sheet' | 'version'>): string => `${TRY_SHEET}${sheet}/${version}`
+/** Whether it says what a model was told or what stands in a sheet, and nothing of what the agent did. */
+export const isBesideSteps = (key: string): boolean => key === TRY_TOLD || key.startsWith(TRY_SHEET)
+/** What `output` of that entry is, when it was not cut. `picture`: the bytes of the file that a sheet of the kind `picture` shows, as Base64. */
+export const TrySheet = z.object({ content: SheetContentSchema, picture: z.string().optional() })
+export type TrySheet = z.infer<typeof TrySheet>
 export type TryAsk = TryStep['asks'][number]
 /** Whether it is about something that an agent wants to press on its computer. */
 export const asksToPress = ({ about }: Pick<TryAsk, 'about'>): boolean => about.kind === 'approval' && isPress(about.action)

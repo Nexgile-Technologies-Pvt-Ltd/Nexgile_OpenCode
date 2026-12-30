@@ -100,6 +100,11 @@ function stepOf(value: Fields, name: string): Step {
     case 'remember':
       step.name = textOf(value.name)
       break
+    case 'keep-in-knowledge':
+      step.key = textOf(value.key)
+      for (const name of ['items', 'name', 'file', 'text']) if (typeof step[name] !== 'string') delete step[name]
+      if (!isFields(value.fields)) delete step.fields
+      break
     case 'classify': {
       step.classes = listOf(value.classes).map(fieldsOf).map((one) => ({ ...one, id: textOf(one.id), title: textOf(one.title), description: textOf(one.description), examples: texts(one.examples) }))
       if (!isFields(value.set_right)) delete step.set_right

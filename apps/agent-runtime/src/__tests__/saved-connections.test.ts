@@ -2,7 +2,9 @@
 import { describe, expect, test } from 'bun:test'
 import { systemClock } from '@nexgile/agent-runtime/clock'
 import type { Json } from '@nexgile/agent-runtime/contracts'
+import { APPS } from '@nexgile/agent-connectors/all'
 import { WELL_KNOWN_SERVERS } from '@nexgile/agent-connectors/servers'
+import { exampleSettings, waysOf } from '@nexgile/agent-connectors/settings'
 import { connectionsKind, serverRules, serversFor, writeConnection } from '../area-settings/connections.ts'
 import type { ConnectionSettings } from '../connectors-part.ts'
 import { parseSettings, SettingsError } from '../settings.ts'
@@ -39,7 +41,7 @@ describe('a value from a page', () => {
     expect(said(mcp({ sign_in: 'bearer' }, { secret: { env: 'HOME' } }))).toEqual([expect.stringMatching(/^secret: is "stored"/)])
     expect(said(mcp({ sign_in: 'bearer' }, { secret: { file: '/etc/passwd' } }))).toEqual([expect.stringMatching(/^secret: is "stored"/)])
     expect(said(mcp({}, { test: { worlds: 'http://127.0.0.1:4151/_dev/worlds', system: 'x' } }))).toEqual([expect.stringMatching(/^test: is true/)])
-    expect(said({ kind: 'worker', settings: {} })).toEqual([expect.stringMatching(/^kind: needs the switch "connections"/)])
+    expect(said({ kind: 'worker', settings: {} })).toEqual([expect.stringMatching(/^kind: needs the part "connections"/)])
     expect(said({ kind: 'ftp', settings: {} })).toEqual([expect.stringMatching(/^kind: is not a kind of connection/)])
   })
 
@@ -121,8 +123,8 @@ describe('a system over HTTP', () => {
     expect(reading).toMatchObject({ ok: true, value: { name: 'yardly', kind: 'http', secret: 'stored', forTests: true } })
     expect(writeConnection((reading as { value: ConnectionSettings }).value) as Json).toEqual(value)
     expect(said(value, '', 'mcp')).toEqual([expect.stringMatching(/^settings\.client_certificate: is a new part of connections over HTTP/)])
-    expect(said(http({}), '', 'mcp')).toEqual([expect.stringMatching(/^kind: needs the switch "connections"/)])
-    expect(said(mcp({}), '', ON)).toEqual([expect.stringMatching(/^kind: needs the switch "mcp"/)])
+    expect(said(http({}), '', 'mcp')).toEqual([expect.stringMatching(/^kind: needs the part "connections"/)])
+    expect(said(mcp({}), '', ON)).toEqual([expect.stringMatching(/^kind: needs the part "mcp"/)])
   })
 
   test('never signs in as the machine of the Runtime: only the settings file says who that is', () => {
@@ -261,6 +263,30 @@ describe('the other kinds', () => {
     same(app({ actions: ['find-tasks'] }))
     expect(said({ ...(app({ made_up: 'http://127.0.0.1:4154' }) as object), test: true }, '', ON)).toEqual([expect.stringMatching(/^settings\.made_up: leads into the network/)])
     expect(said(app({ app: 'nobody' }), '', ON)).toEqual([expect.stringMatching(/^settings\.app: The catalogue here has no system "nobody"/)])
+  })
+
+  test('every system of the catalogue, in every way to sign in, also when it keeps files at many hosts', async () => {
+    // what the DNS of the internet really says: nobody has the name with the star
+    const outside = async (host: string) => { if (host.includes('*')) throw new Error('ENOTFOUND'); return ['93.184.215.14'] }
+    const settings = settingsWith('', ON)
+    const saved = connectionsKind(settings, systemClock, serverRules(settings, outside, () => false))
+    const ways = Object.values(APPS).flatMap((app) => waysOf(app).filter((way) => way !== 'channel').map((way) => [app, way] as const))
+    expect(ways.length).toBeGreaterThan(Object.keys(APPS).length)
+    for (const [app, way] of ways) {
+      const reading = saved.read('finance', { kind: 'app', settings: exampleSettings(app, way) as unknown as Json, ...KEPT }, 'tools')
+      expect([app.id, way, reading.ok ? await saved.look!('finance', reading.value, 'tools') : reading.problems]).toEqual([app.id, way, []])
+    }
+  })
+
+  test('a GitHub Enterprise Server: inside of the network only when the settings file names it, and then also the hosts below it', async () => {
+    const own = (fields: { [name: string]: Json }): Json => ({ kind: 'app', settings: { app: 'github', sign_in: 'key', fields }, ...KEPT })
+    const inside = own({ host: 'github.tools.corp', storage: 'files.tools.corp:9000' })
+    same(own({ host: 'github.acme.example' }))
+    const places = (lines: string) => said(inside, lines, ON)
+    expect(new Set(places(''))).toEqual(new Set([expect.stringMatching(/^settings\.fields: leads into the network of the Runtime/) as unknown as string]))
+    expect(places('    connectionHosts: [github.tools.corp]\n')).toHaveLength(1)
+    expect(places('    connectionHosts: [github.tools.corp, files.tools.corp]\n')).toEqual([])
+    expect(said(own({ host: 'https://github.acme.example' }), '', ON)).toEqual([expect.stringMatching(/^settings\.fields\.host: /)])
   })
 
   test('the key that names a Trello app is no secret, and only what looks like one is taken there', () => {

@@ -19,7 +19,7 @@ import { expectNoSeriousViolations } from '../support/axe.ts'
 import { en } from '../support/session-checks.ts'
 import { documentActions, focusDocumentAction } from './support/document-actions.ts'
 import { clientOf, expect, openShown, specsPaths, test, type SpecsTeam } from './support/specs-fixtures.ts'
-import { caretAtEndOf, editorSpec, lockDocument, openDocument, seedDocument, storedMarkdown, untilStored, type EditorSpec } from './support/spec-editor.ts'
+import { caretAtEndOf, editorContent, editorSpec, lockDocument, openDocument, seedDocument, selectText, storedMarkdown, untilStored, type EditorSpec } from './support/spec-editor.ts'
 import { openPanel } from './support/side-panel.ts'
 
 const EDITOR = 'editor@acme.test'
@@ -261,6 +261,13 @@ test('a Viewer, somebody it is only shared with, an approved document, and an ol
   })
 })
 
+/** What the paragraph with the caret has behind it; null while something is selected. */
+const behindCaret = (page: Page): Promise<string | null> =>
+  editorContent(page).evaluate((element) => {
+    const { empty, $head } = (element as HTMLElement & { editor: { state: { selection: { empty: boolean; $head: { parentOffset: number; parent: { textContent: string } } } } } }).editor.state.selection
+    return empty ? $head.parent.textContent.slice($head.parentOffset) : null
+  })
+
 test('LNK-3: a criterion split in two with Enter: both halves show the old source, in the text and on their maps; undone, there is one', async ({ page, browser, specsTeam }) => {
   test.setTimeout(180_000)
   const team = await specsTeam(browser, [{ email: EDITOR, orgRole: 'editor' }])
@@ -269,9 +276,12 @@ test('LNK-3: a criterion split in two with Enter: both halves show the old sourc
   await openDocument(page, team, target, 'requirements')
   await expect(mark(page, '1.1')).toBeVisible()
   const text = page.locator('[data-spec-editor-content]')
-  await caretAtEndOf(page, FIRST)
-  // before "accept the request."
-  for (let i = 0; i < 'accept the request.'.length; i++) await page.keyboard.press('ArrowLeft')
+  // a press of an arrow is lost when the marks behind the words are drawn at that moment: again, until the caret is before them
+  await expect(async () => {
+    await selectText(page, 'accept the request.')
+    await page.keyboard.press('ArrowLeft')
+    expect(await behindCaret(page)).toBe('accept the request.')
+  }).toPass({ timeout: 20_000 })
   await page.keyboard.press('Enter')
   // the others keep their numbers, the new half takes the next free one
   await untilStored(team, documentId, (markdown) => /\n3\. accept the request\.\n2\. WHEN the order/.test(markdown), 'the two halves')

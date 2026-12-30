@@ -16,6 +16,7 @@
  * - `is` says what the sheet has: while it loads, when it could not be read (with **Try again**), and when it does not
  *   exist or may not be seen. That last one is one sentence for both, without a title.
  * - With `makesRoom` the page beside it gets narrower instead of being covered: a text can be read, scrolled and written there.
+ *   Where the caret in it leads to what the sheet shows (`isFollowing`), the focus stays in the text.
  * - `isUnsaved`: closing, or going to another thing, asks once. With `keepsText` the content keeps the words of each thing by
  *   itself, and only closing asks.
  */
@@ -156,6 +157,8 @@ export interface SideSheetProps {
   startWidth?: SheetWidth
   /** The page gets as much narrower as the sheet is wide, for a text that is read and written beside it. Without it the sheet lies over the page. */
   makesRoom?: boolean
+  /** The text beside it led to what it shows now: who writes there goes on writing. */
+  isFollowing?: boolean
   /** After the person closed it. */
   onClose?(): void
   children?: ReactNode
@@ -176,7 +179,7 @@ export function SideSheet(props: SideSheetProps) {
   return column && createPortal(<Sheet {...props} column={column.parentElement} />, column)
 }
 
-function Sheet({ sheet, title, beside, actions, before, after, openFull, is = 'ready', isUnsaved = false, keepsText = false, focusNext, startWidth = 'half', makesRoom = false, onClose, children, column }: SideSheetProps & { column: HTMLElement | null }) {
+function Sheet({ sheet, title, beside, actions, before, after, openFull, is = 'ready', isUnsaved = false, keepsText = false, focusNext, startWidth = 'half', makesRoom = false, isFollowing = false, onClose, children, column }: SideSheetProps & { column: HTMLElement | null }) {
   const { t } = useTranslation()
   const id = useId()
   const name = sheetName(sheet)
@@ -237,7 +240,8 @@ function Sheet({ sheet, title, beside, actions, before, after, openFull, is = 'r
       return
     }
     // The title is drawn anew with each answer, so a screen reader says it again. Somebody who is elsewhere by now stays there.
-    if (isOther || isFocusLost()) heading.current?.focus({ preventScroll: true })
+    if ((isOther && !isFollowing) || isFocusLost()) heading.current?.focus({ preventScroll: true })
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- what led to this one is asked once, when it is shown
   }, [name, state])
   // The window became too narrow for both, or the sheet was made as wide as the page: what had the focus is behind it now
   useLayoutEffect(() => {

@@ -153,6 +153,8 @@ export interface EgressProxy {
   readonly address: string;
   readonly port: number | null;
   stats(): EgressStats;
+  /** Closes the CONNECT tunnels to targets that are not allowed any more (RDY-6: the list of a hosted Runtime changes while it works). How many. */
+  closeTunnels(isAllowed: (host: string, port: number) => boolean): number;
   close(): Promise<void>;
 }
 
@@ -377,9 +379,11 @@ export async function startEgressProxy(listen: EgressListen, options: EgressProx
   const sockets = new Set<Duplex>();
   const limits = options.limits ?? {};
   const now = limits.now ?? Date.now;
-  const lookup = options.lookup ?? ((host: string) => dnsLookup(host, { all: true, verbatim: true }));
+  // RFC 6761, 6.3: a name below `localhost` is this machine, and nobody asks a server for it. Whether that address is allowed is another question
+  const lookup = options.lookup ?? (async (host: string) => (host.endsWith('.localhost') ? [{ address: '127.0.0.1', family: 4 }] : dnsLookup(host, { all: true, verbatim: true })));
   const recent: number[] = [];
   const totals: EgressStats = { open: 0, bytesUp: 0, bytesDown: 0 };
+  const tunnels = new Map<() => void, { host: string; port: number }>();
 
   const report = (decision: EgressDecision) => {
     try {
@@ -574,6 +578,7 @@ export async function startEgressProxy(listen: EgressListen, options: EgressProx
       const finish = () => {
         if (closed) return;
         closed = true;
+        tunnels.delete(finish);
         idleness.stop();
         admission.release();
         try {
@@ -726,6 +731,7 @@ export async function startEgressProxy(listen: EgressListen, options: EgressProx
         }
       };
       sockets.add(remote);
+      tunnels.set(finish, { host: target.host, port: target.port });
       remote.on('close', () => { sockets.delete(remote); finish(); });
       remote.on('error', () => finish());
       clientSocket.on('close', finish);
@@ -772,6 +778,11 @@ export async function startEgressProxy(listen: EgressListen, options: EgressProx
     address: 'socketPath' in listen ? listen.socketPath : `127.0.0.1:${port}`,
     port,
     stats: () => ({ ...totals }),
+    closeTunnels: (isAllowed) => {
+      const over = [...tunnels].filter(([, { host, port }]) => !isAllowed(host, port));
+      for (const [finish] of over) finish();
+      return over.length;
+    },
     close: () => new Promise<void>((resolve) => {
       for (const socket of sockets) socket.destroy();
       server.close(() => resolve());

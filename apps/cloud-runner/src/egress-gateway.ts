@@ -18,6 +18,10 @@
  * nothing), applies the same address check after DNS with no exception, and logs its decisions with
  * `listener: "browse"`. Without the secret it does not listen at all.
  *
+ * A list that changes while it runs (RDY-6, `NEXGILE_EGRESS_LIST_URL`): the gateway of a hosted Runtime asks the platform
+ * every ten seconds what the customer allows now (egress-list.ts). Its own variables hold until the first answer, and the
+ * last answer while the platform is away. What is not allowed any more is closed, open connections too.
+ *
  * A configuration it refuses stops it with exit 78, one line per problem.
  */
 import { timingSafeEqual } from 'node:crypto'
@@ -25,6 +29,7 @@ import type { IncomingMessage } from 'node:http'
 import net from 'node:net'
 import { startEgressProxy, type EgressLimits, type EgressProxy } from '@nexgile/shared/sandbox/egress-proxy'
 import { addressRefusal, allowListAnswer, gatewayAddressRefusal, readEgressRules, type EgressRules } from './egress-allow-list.ts'
+import { followList, LIST_EVERY_MS, type ListAddress, readListAddress } from './egress-list.ts'
 import { logEvent, runnerLogger } from './log.ts'
 import { captureConsole } from './telemetry/logger.ts'
 import { MetricsRegistry, setMetricsRegistry } from './telemetry/metrics.ts'
@@ -57,6 +62,8 @@ export interface GatewayConfig {
   relays: GatewayRelay[]
   /** RUN-06: the `browse` listener, only when `NEXGILE_EGRESS_BROWSE_SECRET` is set. */
   browse?: { port: number; secret: string }
+  /** RDY-6: where the list of now stands, only when `NEXGILE_EGRESS_LIST_URL` is set. */
+  list?: ListAddress
 }
 
 type Env = Record<string, string | undefined>
@@ -109,8 +116,9 @@ export function readGatewayConfig(env: Env): { config?: GatewayConfig; problems:
   } else if (env.NEXGILE_EGRESS_BROWSE_PORT?.trim()) {
     problems.push('NEXGILE_EGRESS_BROWSE_PORT is set without NEXGILE_EGRESS_BROWSE_SECRET')
   }
+  const list = readListAddress(env, problems)
   if (problems.length || !rules) return { problems }
-  return { config: { rules, workspaceId, host, port, limits, relays, ...(browse ? { browse } : {}) }, problems }
+  return { config: { rules, workspaceId, host, port, limits, relays, ...(browse ? { browse } : {}), ...(list ? { list } : {}) }, problems }
 }
 
 export interface EgressGateway {
@@ -134,6 +142,8 @@ export function browseAuthorized(req: IncomingMessage, secret: string): boolean 
 export interface GatewayDeps {
   lookup?(host: string): Promise<Array<{ address: string; family: number }>>
   now?(): number
+  /** How often the list is asked for (tests). */
+  listEveryMs?: number
 }
 
 function startRelay(relay: GatewayRelay, workspaceId: string): Promise<net.Server> {
@@ -157,7 +167,9 @@ function startRelay(relay: GatewayRelay, workspaceId: string): Promise<net.Serve
 }
 
 export async function startEgressGateway(config: GatewayConfig, deps: GatewayDeps = {}): Promise<EgressGateway> {
-  const { rules, workspaceId } = config
+  const { workspaceId } = config
+  // the list can change; who asks for it reads it anew each time
+  const rules: EgressRules = { ...config.rules }
   const limits: EgressLimits = {
     maxOpen: config.limits.maxOpen,
     maxNewPerSecond: config.limits.maxNewPerSecond,
@@ -222,12 +234,18 @@ export async function startEgressGateway(config: GatewayConfig, deps: GatewayDep
     for (const server of relays) server.close()
     throw error
   }
+  const following = config.list && followList(config.list, deps.listEveryMs ?? LIST_EVERY_MS, (allow) => {
+    rules.allow = allow
+    const closed = proxy.closeTunnels((host, port) => allowListAnswer(allow, host, port) === 'allowed')
+    logEvent('egress.list', { workspaceId, allowListEntries: allow.length, closed })
+  }, (reason) => logEvent('egress.list_away', { workspaceId, reason }, 'warn'))
   return {
     port: proxy.port!,
     proxy,
     relayPorts: relays.map(server => (server.address() as net.AddressInfo).port),
     browsePort: browse?.port ?? null,
     close: async () => {
+      following?.stop()
       for (const server of relays) server.close()
       await browse?.close()
       await proxy.close()
@@ -275,6 +293,11 @@ if (import.meta.main) {
   const stop = (signal: string) => {
     logEvent('egress.stopping', { signal, workspaceId: config.workspaceId, ...gateway.proxy.stats() })
     void gateway.close().then(() => operator?.shutdown()).finally(() => process.exit(0))
+  }
+  // RDY-6: started as a program of this computer, it ends with whoever started it, however that ended
+  if (process.env.NEXGILE_EGRESS_ENDS_WITH_INPUT === '1') {
+    process.stdin.once('close', () => stop('input'))
+    process.stdin.resume()
   }
   process.on('SIGTERM', () => stop('SIGTERM'))
   process.on('SIGINT', () => stop('SIGINT'))

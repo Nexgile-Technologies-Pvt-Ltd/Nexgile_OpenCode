@@ -32,11 +32,20 @@ export const OrganizationModelsSchema = z
   })
   .refine(({ names, labels }) => names !== undefined || labels !== undefined, 'needs "names" or "labels"')
 
+/**
+ * Where what agents remember may be kept besides the database of the Runtime: the ids of memory services (docs/agents/memory.md), such as `agentcore`.
+ * An empty list: nowhere, and it stays in the network of the company. Without this part, each area decides.
+ */
+export const OrganizationMemorySchema = z.strictObject({
+  services: z.array(z.string().regex(/^[a-z0-9][a-z0-9-]{0,62}$/, 'is not the id of a memory service: small letters, digits and "-", at most 63')).max(50).refine((services) => new Set(services).size === services.length, 'names a service twice'),
+})
+
 /** The parts of the rules, for whoever puts something beside them. */
 export const ORGANIZATION_RULES_FIELDS = {
   content: OrganizationContentSchema.optional(),
   checks: z.record(z.string().regex(/^[a-z0-9][a-z0-9-]{0,62}$/, 'is not the id or the kind of a server: small letters, digits and "-", at most 63'), OrganizationCheckSchema).refine((checks) => Object.keys(checks).length <= CHECKS_MOST, `has more than ${CHECKS_MOST}`).optional(),
   models: OrganizationModelsSchema.optional(),
+  memory: OrganizationMemorySchema.optional(),
 }
 export const OrganizationRulesSchema = z
   .strictObject(ORGANIZATION_RULES_FIELDS)
@@ -50,6 +59,9 @@ export function allowsModel({ names }: NonNullable<OrganizationRules['models']>,
   const [lower, version] = [model.toLowerCase(), 'i']
   return names.some((name) => new RegExp(`^${name.split('*').map((part) => part.replace(/[\\^$.+?()[\]{}|/]/g, String.raw`\$&`)).join('.*')}$`, version).test(lower))
 }
+
+/** Whether what agents remember may be kept in this memory service. */
+export const allowsMemoryService = (memory: OrganizationRules['memory'] | null, service: string): boolean => !memory || memory.services.includes(service)
 
 export interface HeldRules {
   /** What this program knows of them. */

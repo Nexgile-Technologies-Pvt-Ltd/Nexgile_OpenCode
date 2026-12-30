@@ -59,7 +59,7 @@ At each start and once a day, the service lets a program of ours try to get out:
 Code runs in an area only when three things are so. Whatever is missing, a program is refused with the reason, and never runs without a box.
 
 1. The settings of the Runtime name the service ([install it](#install-it)).
-2. The settings of the area turn the part on: `features: [sealed_box]` ([runtime.md](runtime.md#new-parts-of-an-area)).
+2. An administrator [turns the part on on the page **New parts**](new-parts.md#turn-a-part-on-and-off), or the settings of the area do: `features: [sealed_box]` ([runtime.md](runtime.md#new-parts-of-an-area)).
 3. An administrator of the area has allowed it, with a reason: on the page **Sealed box** of the [Console](console.md#sealed-box), or with `PUT /api/v1/areas/<area>/box` with `{ "isOn": true, "reason": "For the sums of the month" }`. A key cannot do it. Nobody has allowed it at the beginning.
 
 Who allowed it, who forbade it again, when and why stands in the record of the area (`code.turned_on`, `code.turned_off`). Forbidding it holds from the next program on; one that is at work comes to its end. The page, and `GET /api/v1/areas/<area>/box`, says to administrators, operators and auditors whether code may run, how strong the walls are, what the trial from the inside found, how many boxes are at work, and how many programs of the area came to a limit today.
@@ -208,6 +208,7 @@ The program finds `prices.csv` in its folder. What it prints comes to the termin
 | `unreachable` | no | More places for the trial at the start, each with `name`, `host` and `port`. Name your database, and what else must never be reached |
 | `browser` | no | Boxes with a browser, in which an agent opens pages of allowed sites: their `image`, and `most`, `warm`, `processors` and `limits` ([web.md](web.md#install-the-browser)). Only with gVisor |
 | `computers` | no | Computers that stay open for an agent, made from the image of `browser`: `most`, `processors` and `limits` ([computer.md](computer.md#install-it)). Only with gVisor |
+| `workbenches` | no | Computers with a shell that stay open for an agent: their `images`, and `most`, `processors` and `limits` ([workbench.md](workbench.md#install-it)). Only with gVisor |
 | `network` | no | How the service reaches the sites that a call names: `proxy`, `noProxy`, `otherProxies` and `certificates`, as in the [settings of the Runtime](runtime.md#settings). A program in a box trusts these certificates too when it may reach a site |
 
 A box takes `memoryMb` and `diskMb` and 192 MB for itself: its folder lies in memory, not on the disk of the machine. Ten boxes with the usual limits need 8 GB when all of them take what they may.
@@ -267,6 +268,6 @@ docker build -f infra/agent-runtime/browser/Dockerfile -t nexgile/agent-browser:
 NEXGILE_IMAGE_TESTS=1 NEXGILE_IMAGE_ONLY=agent-browser bun test ./infra/tests/agent-browser.test.ts ./infra/tests/agent-computer.test.ts
 ```
 
-With `NEXGILE_BOX_CLUSTER=agents` they run in pods of the cluster too.
+With `NEXGILE_BOX_CLUSTER=agents` they run in pods of the cluster too. The box with a shell has a [guide of its own](workbench.md#for-developers).
 
 About half of the attacks on the box for programs run a second time in a container without walls, where they have to work: an attack that can never work shows nothing.

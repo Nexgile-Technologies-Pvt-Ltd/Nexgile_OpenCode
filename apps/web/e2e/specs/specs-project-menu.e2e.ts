@@ -120,6 +120,7 @@ const wrongInMenu = (page: Page, thumb: boolean) =>
       const box = row.getBoundingClientRect()
       if (box.left < own.left || box.right > own.right + 0.5) wrong.push(`${name} stands outside`)
       if (forThumb && box.height < 44) wrong.push(`${name} is ${box.height} high`)
+      if (before && row.matches('li + li > .project-menu-row') && box.top <= before.bottom) wrong.push(`no gap between ${before.name} and ${name}`)
       if (before && box.top < before.bottom - 0.5 && box.top >= list.top && box.bottom <= list.bottom) wrong.push(`${name} lies over ${before.name}`)
       before = { name, bottom: box.bottom }
       const words = row.querySelector<HTMLElement>('.project-menu-name')
@@ -624,10 +625,12 @@ test('at every width, light and dark, with 200 % zoom and large letters nothing 
 
   // 1440 × 900: all that everybody has is in sight without scrolling, also with nothing pinned
   await expect(place(page, 'getStarted')).toBeInViewport({ ratio: 1 })
-  expect((await menu(page).boundingBox())!.width).toBe(170)
   for (const id of ['home', ...EIGHT.map(({ id }) => id), 'tools', 'settings']) await expect(place(page, id)).toBeInViewport({ ratio: 1 })
-  for (const [width, height] of [[1440, 900], [1280, 800], [1100, 800], [768, 1024]] as const) {
+  for (const [width, height, menuWidth] of [[1440, 900, 256], [1280, 800, 240], [1100, 800, 224], [768, 1024, 224]] as const) {
     await page.setViewportSize({ width, height })
+    expect((await menu(page).boundingBox())!.width).toBe(menuWidth)
+    const label = place(page, 'differences').locator('.project-menu-name')
+    expect(await label.evaluate(el => el.clientHeight <= Math.ceil(parseFloat(getComputedStyle(el).lineHeight)))).toBe(true)
     for (const path of ['', '/tools', '/requirements', '/items']) {
       await openShown(page, team, `${url}${path}`, menu(page))
       await expect(page.locator('[data-specs-skeleton]')).toHaveCount(0)

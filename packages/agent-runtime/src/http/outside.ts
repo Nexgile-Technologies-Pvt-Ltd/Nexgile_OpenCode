@@ -25,13 +25,20 @@ export interface Reach {
 
 export type NotOutside = 'not_encrypted' | 'inside' | 'never' | 'unknown'
 
+/**
+ * `https://*.files.example.com`: a system keeps its files at many hosts, and the link in its answer says at which one. The host that the settings file
+ * names stands for those below it: it is what gives the links.
+ */
+const MANY = /^\*\./
+const isNamedIn = (hosts: readonly string[], name: string): boolean => hosts.includes(name) || (MANY.test(name) && hosts.includes(name.replace(MANY, '')))
+
 /** What an address says by itself, or null. `address`: a full one. */
 export function whyNotOutside(address: string, { hosts, isOpen }: Reach): Exclude<NotOutside, 'unknown'> | null {
   const { protocol, host } = new URL(address)
   const name = plainHost(host)
   const place = placeOfName(name)
   if (place === 'never') return 'never'
-  if (isOpen || hosts.includes(name)) return null
+  if (isOpen || isNamedIn(hosts, name)) return null
   if (place === 'inside') return 'inside'
   return protocol === 'https:' ? null : 'not_encrypted'
 }
@@ -42,8 +49,8 @@ export async function whereItLeads(address: string, reach: Reach, ask: LookUp = 
   if (problem !== null) return problem
   const name = plainHost(new URL(address).host)
   if (reach.isOpen) return null
-  const isNamed = reach.hosts.includes(name)
+  const isNamed = isNamedIn(reach.hosts, name)
   const is = judge(name, numbersIn(name) ?? (await ask(name).catch(() => [])), { isNamed, isOverProxy: reach.isOverProxy?.(name) ?? false })
-  // whoever names a host in the settings knows it, also when nobody here does now
-  return is === 'open' || (is === 'unknown' && isNamed) ? null : is
+  // whoever names a host in the settings knows it, also when nobody here does now. And nobody knows one of many hosts by its star
+  return is === 'open' || (is === 'unknown' && (isNamed || MANY.test(name))) ? null : is
 }

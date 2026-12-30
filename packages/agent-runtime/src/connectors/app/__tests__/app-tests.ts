@@ -5,6 +5,7 @@
  * description is tested here without a line of its own. (docs/agents/ready-connections.md)
  */
 import { afterAll, beforeAll, describe, expect, test } from 'bun:test'
+import { isUtf8 } from 'node:buffer'
 import { createHash } from 'node:crypto'
 import http, { type IncomingMessage, type ServerResponse } from 'node:http'
 import type { AddressInfo } from 'node:net'
@@ -17,7 +18,7 @@ import { withOwn } from '@nexgile/agent-spec/apps'
 import { type AppConnector, type AppConnectorOptions, createAppConnector } from '../index.ts'
 import { uuidOf } from '../values.ts'
 import { EVENTS, type StartScene, startTests } from './start-tests.ts'
-import { type Json, type JsonObject, placeOfFile, type SentFile, type ToolCall, type ToolOutcome } from '../../../contracts/index.ts'
+import { type Json, type JsonObject, placeOfFile, type SentFile, type ShownBefore, type ToolCall, type ToolOutcome } from '../../../contracts/index.ts'
 import { bytesOfCame } from '../../../testing/came-along.ts'
 import { selfSignedClient } from '../../../../../../infra/dev/certificates.ts'
 
@@ -35,6 +36,7 @@ export interface Seen {
   path: string
   query: Array<[string, string]>
   headers: Record<string, string>
+  /** `base64:…` for bytes that are no text, as an example writes them. */
   body: string | null
 }
 interface Reply {
@@ -50,6 +52,9 @@ interface Reply {
 export type Play = (seen: Seen, count: number) => Reply
 
 type First = (seen: Seen) => Reply | null
+
+const BYTES = 'base64:'
+const textIn = (bytes: Buffer): string => (isUtf8(bytes) ? bytes.toString('utf8') : `${BYTES}${bytes.toString('base64')}`)
 
 /** One server for a whole file of tests. Every scene has an address of its own in it. */
 class Stage {
@@ -81,13 +86,13 @@ class Stage {
     for await (const part of request) parts.push(part as Buffer)
     const scene = this.scenes.get(name)
     if (!scene) return void response.writeHead(404).end()
-    const body = Buffer.concat(parts).toString('utf8')
+    const body = textIn(Buffer.concat(parts))
     const seen: Seen = { method: request.method!, path: `/${path.join('/')}`, query: [...url.searchParams], headers: request.headers as Record<string, string>, body: body === '' ? null : body }
     const { status = 200, headers = {}, body: given, lost, silent } = scene.first(seen) ?? scene.play(seen, scene.seen.push(seen))
     if (silent) return
     if (lost) return void request.socket.destroy()
     const text = given === undefined ? '' : typeof given === 'string' ? given : JSON.stringify(given)
-    response.writeHead(status, { ...(text !== '' && { 'content-type': 'application/json' }), ...headers }).end(text)
+    response.writeHead(status, { ...(text !== '' && { 'content-type': 'application/json' }), ...headers }).end(text.startsWith(BYTES) ? Buffer.from(text.slice(BYTES.length), 'base64') : text)
   }
 }
 
@@ -185,7 +190,8 @@ export function appTests(app: AppDescription, examples: Examples, code: Pick<App
   /** The call of an example, with what its function has written down before. */
   const callFor = (id: string, action: ActionDescription, example: ActionExample, more: Partial<ToolCall> = {}, known: JsonObject | null = (example.known as JsonObject | undefined) ?? null): ToolCall & { written: JsonObject[] } => {
     const written: JsonObject[] = []
-    const call = callOf(id, action, example.input as JsonObject, { outputSchema: schemaOf(action, example.own), files: filesOf(example.files), ...(example.version !== undefined && { expectVersion: example.version }), ...(action.changes && { memory: { known, write: async (value) => void written.push(value) } }), ...more })
+    // what a person sees before the yes has its own requests, and its own tests: an example begins after the yes
+    const call = callOf(id, action, example.input as JsonObject, { ...(action.shows !== undefined && { agreed: (example.agreed as unknown as ShownBefore | undefined) ?? { parts: [], facts: [] } }), outputSchema: schemaOf(action, example.own), files: filesOf(example.files), ...(example.version !== undefined && { expectVersion: example.version }), ...(action.changes && { memory: { known, write: async (value) => void written.push(value) } }), ...more })
     if (example.limit !== undefined && more.operation === undefined) call.operation = { ...call.operation, limit: example.limit }
     return { ...call, written }
   }
@@ -211,8 +217,8 @@ export function appTests(app: AppDescription, examples: Examples, code: Pick<App
   /** Plays the example, request by request. */
   const playing = (action: ActionDescription, example: ActionExample): Play => (seen, count) => {
     const all = exchangesOf(example)
-    // a function may ask for five records at the same time, and nobody knows which question arrives first
-    const one = action.request || !all[count - 1] || isAsked(seen, all[count - 1]!) ? all[count - 1] : (all.slice(Math.max(0, count - 5), count + 4).find((each) => isAsked(seen, each)) ?? all[count - 1])
+    // a function may ask for five records at the same time, and nobody knows which question arrives first. One that got no answer comes again beside the others
+    const one = action.request || (all[count - 1] && isAsked(seen, all[count - 1]!)) ? all[count - 1] : (all.slice(Math.max(0, count - 5), count + 4).find((each) => isAsked(seen, each)) ?? all[count - 1])
     if (!one) return { status: 400, body: { message: `There is no request ${count} in the example.` } }
     const { request, status, headers, answer } = one
     const wrong = action.request ? strict(app, addresses, action.request.at, seen, request) : strictAnywhere(seen, request)
@@ -277,9 +283,9 @@ export function appTests(app: AppDescription, examples: Examples, code: Pick<App
         // what is written down is for the next try, so an example has to show that one too
         if (one.written) expect(examples.actions[id]!.some(({ known }) => known !== undefined)).toBeTrue()
         // whoever keeps the files of a system gets no word of the sign-in, and everybody else has to
-        for (const { path, headers } of requests(seen)) {
+        for (const { path, headers, body } of requests(seen)) {
           const isStore = (app.stores ?? []).some((at) => path.startsWith(`${baseOf(addresses[at]!, path)}/`))
-          expect({ path, isSignedIn: JSON.stringify(headers).includes(SECRET) || JSON.stringify(headers).includes('Basic ') || (keyInPath !== '' && path.includes(`${keyInPath}/`)) }).toEqual({ path, isSignedIn: !isStore })
+          expect({ path, isSignedIn: JSON.stringify(headers).includes(SECRET) || JSON.stringify(headers).includes('Basic ') || (keyInPath !== '' && path.includes(`${keyInPath}/`)) || (app.soap !== undefined && body?.includes(`>${SECRET}</${app.soap.session[1]}>`) === true) }).toEqual({ path, isSignedIn: !isStore })
         }
       }
     })
@@ -625,6 +631,10 @@ export function appTests(app: AppDescription, examples: Examples, code: Pick<App
         for (const [at, one] of all.entries()) {
           if (at === 0) continue
           const isBegun = all.slice(0, at).some(isChange)
+          if (one.tidies) {
+            for (const reply of [{ status: 401 }, { status: 403 }, { status: 500 }, { lost: true }, { body: '<html>Sign in</html>' }] satisfies Reply[]) expect({ at, reply, output: outputOf(await wrongAt(at, reply))?.output }).toEqual({ at, reply, output: example.output as Json })
+            continue
+          }
           if (!one.takes?.includes(403)) expect({ at, kind: (await wrongAt(at, { status: 403 })).kind }).toEqual({ at, kind: isBegun ? 'not_known' : 'refused' })
           expect({ at, kind: (await wrongAt(at, { lost: true })).kind }).toEqual({ at, kind: isBegun || !action.changes || isChange(one) ? 'not_known' : 'not_sent' })
           if (goesAgain(one)) expect({ at, output: outputOf(await wrongAt(at, { status: 503 }, true))?.output }).toEqual({ at, output: example.output as Json })

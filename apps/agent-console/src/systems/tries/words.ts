@@ -1,0 +1,88 @@
+/** What the list of tries says about each one: with which values it was, and the first thing that came back. */
+import type { DataSchema, Json, ObjectData } from '@nexgile/agent-spec/schema'
+import { takeFilesOut } from '@nexgile/agent-spec/file-places'
+
+/** One value of an input or an answer, with what its form calls it. */
+export interface Told {
+  name: string
+  value: string
+}
+
+/** So many values stand in one line, and so much of each. */
+const MOST = 2
+const LONGEST = 60
+
+/** Of the number of a commit people read the beginning. */
+const COMMIT = /^[0-9a-f]{40}$/
+const short = (text: string): string => {
+  if (COMMIT.test(text)) return text.slice(0, 7)
+  const [line = ''] = text.trim().split('\n')
+  return line.length > LONGEST || line.length < text.trim().length ? `${line.slice(0, LONGEST).replace(/[\ud800-\udbff]$/, '')}…` : line
+}
+
+/** `Repository with its owner, such as acme/shop` is what a field asks for. Beside its value the beginning is enough. */
+const called = (title: string): string => title.split(/[,.:;(]\s?/)[0]!.trim() || title
+
+/** The values in the order of the form, each with its place. What is empty says nothing. */
+function leavesOf(schema: DataSchema, value: unknown, name: string, place = ''): Array<Told & { place: string }> {
+  if (value === null || value === undefined || value === '') return []
+  if (schema.type === 'object') {
+    if (typeof value !== 'object' || Array.isArray(value)) return []
+    return Object.entries(schema.properties).flatMap(([key, one]) => (Object.hasOwn(value, key) ? leavesOf(one, (value as Record<string, unknown>)[key], one.title === undefined ? key : called(one.title), `${place}/${key}`) : []))
+  }
+  if (schema.type === 'array') {
+    if (!Array.isArray(value)) return []
+    // a list of words is one value, and of a list of records each has its own ones
+    if (schema.items.type !== 'object' && schema.items.type !== 'array') return value.length === 0 ? [] : [{ name, value: short(value.map(String).join(', ')), place }]
+    return value.flatMap((one, index) => leavesOf(schema.items, one, name, `${place}/${index}`))
+  }
+  return typeof value === 'object' ? [] : [{ name, value: short(String(value)), place }]
+}
+
+/**
+ * With which values it was tried. After another try of the same action, those that are different, because the others were read there. A value that
+ * is left out this time says nothing, so without another one the first values stand there.
+ */
+export function valuesOf(schema: ObjectData, input: Readonly<Record<string, unknown>>, before: Readonly<Record<string, unknown>> | null): Told[] {
+  const [now, then] = [leavesOf(schema, input, ''), new Map(before === null ? [] : leavesOf(schema, before, '').map(({ place, value }) => [place, value]))]
+  const others = before === null ? [] : now.filter(({ place, value }) => then.get(place) !== value)
+  const first = now.filter(({ place }) => schema.required?.includes(place.split('/')[1]!) ?? false)
+  return (others.length > 0 ? others : first.length > 0 ? first : now).slice(0, MOST).map(({ name, value }) => ({ name, value }))
+}
+
+/**
+ * The first value that came back and that nobody had written in the form: the number of a commit, the key of an issue. Of a list, how many entries it has. Null: the
+ * answer says nothing new.
+ */
+export function headOf(schema: DataSchema, output: unknown, input: Told[]): Told | { count: number } | null {
+  if (Array.isArray(output)) return { count: output.length }
+  const written = new Set(input.map(({ value }) => value))
+  const first = leavesOf(schema, output, '').find(({ value }) => !written.has(value))
+  return first ? { name: first.name, value: first.value } : null
+}
+
+/** Everything that somebody has written in the form. */
+export const allOf = (schema: ObjectData, input: Readonly<Record<string, unknown>>): Told[] => leavesOf(schema, input, '').map(({ name, value }) => ({ name, value }))
+
+/** The fields that an action does not need and for which its example has nothing: they would hide the few that count. */
+export const besideOf = (schema: ObjectData, example: Readonly<Record<string, unknown>> | undefined): string[] =>
+  Object.keys(schema.properties).filter((name) => !(schema.required?.includes(name) ?? false) && (example === undefined || !Object.hasOwn(example, name)))
+
+/** A field for a file holds the name of a made-up one. The files go beside the input, each with its place. */
+export function withFiles(schema: ObjectData, input: Record<string, unknown>, text: string): { input: Record<string, unknown>; files: Array<{ path: Array<string | number>; name: string; text: string }> } {
+  const { value, files } = takeFilesOut(schema, input as Json)
+  return { input: value as Record<string, unknown>, files: files.map(({ path, file }) => ({ path, name: String(file), text })) }
+}
+
+/** The number of a try, from the name of its request: the same request is the same try, whatever became of the first answer. */
+export const numberOf = (name: string): string => `${name.slice(0, 8)}-${name.slice(8, 12)}-4${name.slice(13, 16)}-8${name.slice(17, 20)}-${name.slice(20, 32)}`
+
+const SECOND = 1000
+/** So long until the page asks again how a try stands. Most are over within a second or two, and one that waits for a person is not. */
+export function pauseOf(look: { state: string; startedAt: string } | undefined, now: number): number {
+  if (!look) return SECOND
+  if (look.state === 'waits') return 3 * SECOND
+  if (look.state !== 'works') return 3_600 * SECOND
+  const since = now - Date.parse(look.startedAt)
+  return since < 15 * SECOND ? 0.7 * SECOND : since < 60 * SECOND ? 2 * SECOND : 5 * SECOND
+}

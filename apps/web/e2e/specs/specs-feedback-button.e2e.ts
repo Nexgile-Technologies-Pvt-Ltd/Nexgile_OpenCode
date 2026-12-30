@@ -640,10 +640,17 @@ test('BTN-2: pages with components, frames, 20,000 elements, dark, right to left
 
     await open('/large')
     expect(await page.locator('main *').count()).toBeGreaterThan(20_000)
-    const began = Date.now()
-    await takePicture(page)
-    console.log(`[btn-2] a picture of a page with 20,000 elements: ${Date.now() - began} ms`)
-    expect(Date.now() - began).toBeLessThan(5_000)
+    // measured in the page: the trace of a run on GitHub writes such a page down before and after each press, which takes longer than the picture
+    const took = await windowOf(page).locator('#picture').evaluate(async (press: HTMLButtonElement) => {
+      const root = press.getRootNode() as ShadowRoot
+      const began = performance.now()
+      press.click()
+      while (!root.querySelector('#cover')) await new Promise((next) => setTimeout(next, 10))
+      return performance.now() - began
+    })
+    await expect(windowOf(page).locator('#cover')).toBeVisible()
+    console.log(`[btn-2] a picture of a page with 20,000 elements: ${Math.round(took)} ms`)
+    expect(took).toBeLessThan(5_000)
 
     await open('/dark')
     expect(await windowOf(page).locator('.panel').evaluate((one) => getComputedStyle(one).backgroundColor)).toBe('rgb(28, 34, 33)')

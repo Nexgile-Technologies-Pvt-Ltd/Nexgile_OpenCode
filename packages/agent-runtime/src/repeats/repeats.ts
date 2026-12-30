@@ -10,7 +10,7 @@
  */
 import { checkData, type DataProblem, type ObjectData, withFilesAs } from '@nexgile/agent-spec/schema'
 import { inputOfStep } from '@nexgile/agent-spec/step-shapes'
-import { type BudgetStopTold, OverBudget, toldOf } from '../budgets/index.ts'
+import { type BudgetStopTold, isOwnOf, OverBudget, toldOf } from '../budgets/index.ts'
 import { heldHarms, wordsForHarms } from '../content-checks/harm/held.ts'
 import { type ContentNote, noteEvent, saysSomething } from '../content-checks/note.ts'
 import type { Json, JsonObject, RunScope } from '../contracts/index.ts'
@@ -211,7 +211,7 @@ export class Repeats {
         const may = await budgets!.enter(tx, { runId, pkg, other, workflow: outer.workflow, personId: start.forPerson ?? by, accessKey: null, at, until: deadlineAt }, { isInLine })
         if (may.kind === 'refused') throw new OverBudget(may.stop)
         waits = may.kind === 'waits'
-        if (may.kind === 'waits' && may.stop) return { kind: 'started', runId, isNew: true, waitsFor: toldOf(may.stop, { timeZone: budgetsNow.timeZone, does: 'waits', isTheirs: true }) }
+        if (may.kind === 'waits' && may.stop) return { kind: 'started', runId, isNew: true, waitsFor: toldOf(may.stop, { timeZone: budgetsNow.timeZone, does: 'waits', isTheirs: isOwnOf(may.stop, { personId: by }) }) }
       }
       return { kind: 'started', runId, isNew: true }
     }, 'repeats.start').catch((error: unknown) => {
@@ -223,7 +223,7 @@ export class Repeats {
     if (result instanceof OverBudget) {
       await forget()
       await budgets!.noteRefused(areaId, result.stop)
-      const told = toldOf(result.stop, { timeZone: budgetsNow!.timeZone, does: 'refused', isTheirs: true })
+      const told = toldOf(result.stop, { timeZone: budgetsNow!.timeZone, does: 'refused', isTheirs: isOwnOf(result.stop, { personId: by }) })
       return { ...refused('budget_over', told.message), stop: told }
     }
     if (result.kind === 'refused') {

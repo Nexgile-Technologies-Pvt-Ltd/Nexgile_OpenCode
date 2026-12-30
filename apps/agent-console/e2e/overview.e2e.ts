@@ -28,8 +28,8 @@ test('what is looked for in texts, and what not', async ({ browser, bench }) => 
 
 test('the new parts that are switched on in an area stand on its first page, for everybody in it, and nowhere else', async ({ browser, bench }) => {
   for (const { locale, title, parts, where } of [
-    { locale: 'en-GB', title: 'New parts that are switched on here', parts: ['Chat', 'Sealed box'], where: 'An administrator switches them on and off in the settings of the Runtime, for each area on its own.' },
-    { locale: 'de-DE', title: 'Neue Teile, die hier eingeschaltet sind', parts: ['Chat', 'Abgeschlossene Box'], where: 'Ein Administrator schaltet sie in den Einstellungen der Runtime ein und aus, für jeden Bereich einzeln.' },
+    { locale: 'en-GB', title: 'New parts that are switched on here', parts: ['Chat', 'Sealed box'], where: 'An administrator of the area turns them on and off.' },
+    { locale: 'de-DE', title: 'Neue Teile, die hier eingeschaltet sind', parts: ['Abgeschlossene Box', 'Chat'], where: 'Jemand mit der Rolle „Verwaltung“ schaltet sie in diesem Bereich ein und aus.' },
   ]) {
     const context = await browser.newContext({ locale, viewport: { width: 320, height: 700 } })
     await bench.signInAs(context, 'Ada', { finance: ['approver'], marketing: ['approver'] })

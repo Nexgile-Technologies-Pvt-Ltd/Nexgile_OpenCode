@@ -6,7 +6,7 @@ import { type Around, CompanyIndexLines, type CompanyIndexSettings, IndexAway, t
 
 interface Page {
   hasVectors: boolean
-  stores: Array<{ system: string; address: string; key?: string; user?: string; password?: string }>
+  stores: Array<{ system: string; address: string; key?: string; user?: string; password?: string; project?: string; region?: string; keyFile?: string; dataStores?: string[]; corpora?: { handbook: string; drive: string } }>
   fields: { text: string; title: string; address: string; whoMaySeeIt: string; lastChange: string }
 }
 const NAMES: Record<string, StoreName> = { Qdrant: 'qdrant', 'Azure AI Search': 'azure-ai-search', OpenSearch: 'opensearch' }
@@ -47,6 +47,42 @@ for (const vectors of [VECTORS, null]) {
     })
   })
 }
+
+test('Vertex AI Search', async () => {
+  const started = await startFakeIndexes()
+  const page = (await (await fetch(started.origin)).json()) as Page
+  const { address, project, region, keyFile, dataStores } = page.stores.find((one) => one.system === 'Vertex AI Search')!
+  const secret = await (await fetch(keyFile!)).text()
+  const lines = new CompanyIndexLines({ connectionOf: () => Promise.resolve({ settings: { base: 'help', use: 'read', store: 'vertex-ai-search', url: address, project, region, sign_in: 'key' } as unknown as CompanyIndexSettings, secret }) })
+  const all = await lines.with('vertex-ai-search', around, (one, line, signal) => one.all!(line, 10, signal))
+  expect(all.map(({ index }) => index).sort()).toEqual(dataStores!.toSorted())
+  const look = await lines.with('vertex-ai-search', around, (one, line, signal) => one.look(line, 'handbook', signal))
+  expect(look.documents).toBe(PARTS.length)
+  const place = { index: 'handbook', also: [], look, fields: { text: '(text)', title: '(title)', rights: page.fields.whoMaySeeIt } }
+  const bonus = (who: string[]) => lines.with('vertex-ai-search', around, (one, line, signal) => one.byQuestion!(line, place, { question: 'bonus', most: 5, filter: readBy('roles', [EVERYBODY, ...who], look), signal }))
+  expect((await bonus(['clerk'])).length).toBe(0)
+  expect((await bonus(['finance-head'])).map(({ values }) => values['(title)'])).toEqual(['Bonus of the sales team.pdf'])
+  lines.close()
+  await started.stop()
+})
+
+test('the RAG Engine', async () => {
+  const started = await startFakeIndexes()
+  const page = (await (await fetch(started.origin)).json()) as Page
+  const { address, project, region, keyFile, corpora } = page.stores.find((one) => one.system === 'RAG Engine')!
+  const secret = await (await fetch(keyFile!)).text()
+  const lines = new CompanyIndexLines({ connectionOf: () => Promise.resolve({ settings: { base: 'help', use: 'read', store: 'rag-engine', url: address, project, region, sign_in: 'key' } as unknown as CompanyIndexSettings, secret }) })
+  const all = await lines.with('rag-engine', around, (one, line, signal) => one.all!(line, 10, signal))
+  expect(all.map(({ index }) => index)).toEqual([corpora!.handbook, corpora!.drive])
+  const look = await lines.with('rag-engine', around, (one, line, signal) => one.look(line, corpora!.handbook, signal))
+  expect(look.documents).toBe(PARTS.length)
+  const place = { index: corpora!.handbook, also: [], look, fields: { text: '(text)', title: '(title)', rights: page.fields.whoMaySeeIt } }
+  const first = async (who: string[]) => (await lines.with('rag-engine', around, (one, line, signal) => one.byQuestion!(line, place, { question: 'What is the bonus of the sales team?', most: 5, filter: readBy('roles', [EVERYBODY, ...who], look), signal })))[0]!.values['(title)']
+  expect(await first(['clerk'])).not.toBe('Bonus of the sales team.pdf')
+  expect(await first(['finance-head'])).toBe('Bonus of the sales team.pdf')
+  lines.close()
+  await started.stop()
+})
 
 test('a store can be told to fail, and to go well again', async () => {
   const started = await startFakeIndexes()

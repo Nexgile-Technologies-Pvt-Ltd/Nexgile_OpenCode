@@ -3,11 +3,12 @@
  * scanned, everything that is pushed is signed, and the chart names the images by their digests (infra/agent-runtime/release.ts).
  */
 import { afterAll, describe, expect, test } from 'bun:test'
-import { mkdtempSync, readFileSync, rmSync } from 'node:fs'
+import { spawnSync } from 'node:child_process'
+import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join, resolve } from 'node:path'
 import * as yaml from 'js-yaml'
-import { imageList, writeChart } from '../../infra/agent-runtime/release.ts'
+import { imageList, WORKBENCHES, writeChart } from '../../infra/agent-runtime/release.ts'
 
 const ROOT = resolve(import.meta.dir, '../..')
 const read = (file: string) => readFileSync(join(ROOT, file), 'utf8')
@@ -45,6 +46,7 @@ describe('the workflow', () => {
       ...machines.map((machine) => ({ image: 'agent-box', dockerfile: 'infra/agent-runtime/box/Dockerfile', ...machine })),
       ...machines.map((machine) => ({ image: 'agent-browser', dockerfile: 'infra/agent-runtime/browser/Dockerfile', ...machine })),
       ...machines.map((machine) => ({ image: 'agent-office', dockerfile: 'infra/Dockerfile.agent-runtime', build_args: 'OFFICE=libreoffice', ...machine })),
+      ...WORKBENCHES.flatMap((name) => machines.map((machine) => ({ image: `agent-workbench-${name}`, dockerfile: 'infra/agent-runtime/workbench/Dockerfile', build_args: `TOOLS=${name}`, ...machine }))),
     ])
     expect(String(step(image, 'Build').with!['build-args'])).toContain('${{ matrix.build_args }}')
     // what is built stands under names of its own, so that no image gets the digest of another one
@@ -59,16 +61,17 @@ describe('the workflow', () => {
     const sign = 'Sign the images and attest their SBOMs (keyless)'
     const chart = 'The chart, with the images by their digests'
     expect(names(release).slice(-4)).toEqual(['Each image for both processors', sign, chart, 'Keep the chart, the list of images and the SBOMs'])
-    expect(step(release, sign).run).toMatch(/for name in agent-runtime agent-box agent-browser agent-office; do\s+cosign sign --yes --recursive "\$\(cat "release\/ref-\$name"\)"[\s\S]*cosign attest --yes --type cyclonedx/)
+    expect(step(release, sign).run).toMatch(/for name in agent-runtime agent-box agent-browser agent-office agent-workbench-general agent-workbench-python agent-workbench-node agent-workbench-java; do\s+cosign sign --yes --recursive "\$\(cat "release\/ref-\$name"\)"[\s\S]*cosign attest --yes --type cyclonedx/)
     expect(step(release, chart).run).toContain('cosign sign --yes "$REGISTRY/charts/nexgile-agents@$digest"')
   })
 
   test('tries the ways out of a box in gVisor before an image of one is pushed', () => {
     const order = names(image)
     expect(order.indexOf('gVisor for the sealed box')).toBeLessThan(order.indexOf('Release rules'))
-    expect((step(image, 'gVisor for the sealed box') as { if?: string }).if).toBe("${{ matrix.image == 'agent-box' || matrix.image == 'agent-browser' }}")
+    expect((step(image, 'gVisor for the sealed box') as { if?: string }).if).toBe("${{ matrix.image == 'agent-box' || matrix.image == 'agent-browser' || startsWith(matrix.image, 'agent-workbench-') }}")
     expect(step(image, 'gVisor for the sealed box').run).toBe('sudo sh infra/agent-runtime/box/install-gvisor.sh')
-    expect(step(image, 'Release rules').env).toMatchObject({ NEXGILE_IMAGE_ONLY: '${{ matrix.image }}', NEXGILE_IMAGE_AGENT_BOX: '${{ env.TAG }}', NEXGILE_IMAGE_AGENT_BROWSER: '${{ env.TAG }}', NEXGILE_BOX_GVISOR: "${{ (matrix.image == 'agent-box' || matrix.image == 'agent-browser') && '1' || '' }}" })
+    expect(step(image, 'Release rules').env).toMatchObject({ NEXGILE_IMAGE_ONLY: '${{ matrix.image }}', NEXGILE_IMAGE_AGENT_BOX: '${{ env.TAG }}', NEXGILE_IMAGE_AGENT_BROWSER: '${{ env.TAG }}', NEXGILE_BOX_GVISOR: "${{ (matrix.image == 'agent-box' || matrix.image == 'agent-browser' || startsWith(matrix.image, 'agent-workbench-')) && '1' || '' }}" })
+    for (const name of WORKBENCHES) expect(step(image, 'Release rules').env![`NEXGILE_IMAGE_AGENT_WORKBENCH_${name.toUpperCase()}`]).toBe('${{ env.TAG }}')
   })
 
   test('scans with the same tools and stops at the same findings as the release of the cloud', () => {
@@ -93,23 +96,25 @@ describe('the chart of a release', () => {
   const box = { image: `ghcr.io/acme/agent-box@${digest('d')}`, parts: { 'linux/amd64': digest('e'), 'linux/arm64': digest('f') } }
   const browser = { image: `ghcr.io/acme/agent-browser@${digest('3')}`, parts: { 'linux/amd64': digest('4'), 'linux/arm64': digest('5') } }
   const office = { image: `ghcr.io/acme/agent-office@${digest('0')}`, parts: { 'linux/amd64': digest('1'), 'linux/arm64': digest('2') } }
-  const made = { version: '1.4.0', runtime, box, browser, office }
+  const workbenches = Object.fromEntries(WORKBENCHES.map((name, nth) => [name, { image: `ghcr.io/acme/agent-workbench-${name}@${digest(String(6 + nth))}`, parts: { 'linux/amd64': digest('a'), 'linux/arm64': digest('b') } }])) as Record<(typeof WORKBENCHES)[number], typeof runtime>
+  const made = { version: '1.4.0', runtime, box, browser, office, workbenches }
 
   test('names each image by its digest, and says which images there are', () => {
     const folder = writeChart(made, out)
     const text = (file: string) => readFileSync(join(folder, file), 'utf8')
     expect(yaml.load(text('Chart.yaml'))).toMatchObject({ name: 'nexgile-agents', version: '1.4.0', appVersion: '1.4.0' })
-    const values = yaml.load(text('values.yaml')) as { image: object; boxes: { enabled: boolean; image: object }; browser: { enabled: boolean; image: object }; office: { enabled: boolean; image: object } }
+    const values = yaml.load(text('values.yaml')) as { image: object; boxes: { enabled: boolean; image: object }; browser: { enabled: boolean; image: object }; office: { enabled: boolean; image: object }; workbenches: { enabled: boolean; images: object } }
     expect(values.image).toMatchObject({ repository: 'ghcr.io/acme/agent-runtime', digest: digest('a') })
     expect(values.boxes).toMatchObject({ enabled: false, image: { repository: 'ghcr.io/acme/agent-box', digest: digest('d') } })
     expect(values.browser).toMatchObject({ enabled: false, image: { repository: 'ghcr.io/acme/agent-browser', digest: digest('3') } })
     expect(values.office).toMatchObject({ enabled: false, image: { repository: 'ghcr.io/acme/agent-office', digest: digest('0') } })
-    expect(text('images.txt').split('\n').filter((line) => line && !line.startsWith('#'))).toEqual([runtime.image, box.image, browser.image, office.image])
+    expect(values.workbenches).toMatchObject({ enabled: false, images: Object.fromEntries(WORKBENCHES.map((name, nth) => [name, { repository: `ghcr.io/acme/agent-workbench-${name}`, digest: digest(String(6 + nth)) }])) })
+    expect(text('images.txt').split('\n').filter((line) => line && !line.startsWith('#'))).toEqual([runtime.image, box.image, browser.image, office.image, ...WORKBENCHES.map((name) => workbenches[name].image)])
     for (const part of ['agent-runtime@' + digest('b'), 'agent-runtime@' + digest('c'), 'agent-box@' + digest('e'), 'agent-box@' + digest('f'), 'agent-browser@' + digest('4'), 'agent-browser@' + digest('5'), 'agent-office@' + digest('1'), 'agent-office@' + digest('2')]) expect(text('images.txt')).toContain(`ghcr.io/acme/${part}`)
-    // apart from the eight lines with the images it is the chart that was tested
+    // apart from the sixteen lines with the images it is the chart that was tested
     expect(text('templates/deployment.yaml')).toBe(read('infra/agent-runtime/chart/templates/deployment.yaml'))
     const lines = read('infra/agent-runtime/chart/values.yaml').split('\n')
-    expect(text('values.yaml').split('\n').filter((line, n) => line !== lines[n])).toHaveLength(8)
+    expect(text('values.yaml').split('\n').filter((line, n) => line !== lines[n])).toHaveLength(16)
   })
 
   test('takes no image without a digest, and no word that is no version', () => {
@@ -117,7 +122,28 @@ describe('the chart of a release', () => {
       expect(() => writeChart({ ...made, [which]: { ...made[which], image: 'ghcr.io/acme/agent-runtime:1.4.0' } }, out)).toThrow('by its digest')
       expect(() => writeChart({ ...made, [which]: { ...made[which], parts: { 'linux/arm64': '' } } }, out)).toThrow('linux/arm64')
     }
+    for (const name of WORKBENCHES) expect(() => writeChart({ ...made, workbenches: { ...workbenches, [name]: { ...workbenches[name], image: 'ghcr.io/acme/x:1' } } }, out)).toThrow('by its digest')
     expect(() => writeChart({ ...made, version: 'latest' }, out)).toThrow('no version')
     expect(imageList(made)).not.toContain(':latest')
+  })
+
+  test('is made by the words of the workflow', () => {
+    const words = step(release, 'The chart, with the images by their digests').run!
+    const folder = mkdtempSync(join(tmpdir(), 'agents-release-words-'))
+    try {
+      const all = image.strategy!.matrix.include
+      mkdirSync(join(folder, 'release'))
+      for (const { image: name, arch } of all) {
+        writeFileSync(join(folder, 'release', `digest-${name}-${arch}`), digest(arch === 'amd64' ? 'a' : 'b'))
+        writeFileSync(join(folder, 'release', `ref-${name}`), `ghcr.io/acme/${name}@${digest('c')}`)
+      }
+      const script = words.slice(0, words.indexOf('cp release/chart')).replace('infra/agent-runtime/release.ts', join(ROOT, 'infra/agent-runtime/release.ts'))
+      const { status, stderr } = spawnSync('bash', ['-euc', script], { cwd: folder, encoding: 'utf8', env: { ...process.env, VERSION: '1.4.0' } })
+      expect([status, stderr]).toEqual([0, ''])
+      const list = readFileSync(join(folder, 'release/chart/nexgile-agents/images.txt'), 'utf8')
+      for (const name of new Set(all.map(({ image: one }) => one))) for (const part of [`ghcr.io/acme/${name}@${digest('c')}`, `linux/amd64  ghcr.io/acme/${name}@${digest('a')}`, `linux/arm64  ghcr.io/acme/${name}@${digest('b')}`]) expect(list).toContain(part)
+    } finally {
+      rmSync(folder, { recursive: true, force: true })
+    }
   })
 })

@@ -11,7 +11,7 @@ import { jsonSchemaOf, type JsonSchema } from '../../hints/json-schema.ts'
 import { PACKAGE_PARTS, partOfPath, readPart, type Json, type PartName, type StepPath } from '../../schema/index.ts'
 import { formAt, isComplete, isSettled, isWord, namedAt, newEntry, referencesFor, textOfValue, valueInWay, valueOfText, waysOfEntry, type FormField, type Input } from '../index.ts'
 
-const EXAMPLES = (['refund', 'everything', 'credit', 'claims', 'complaints', 'judges', 'lending', 'talks', 'incoming-letters', 'parts-offer', 'supplier-portal', 'letters', 'offer', 'opening-hours', 'orders', 'bulk-order', 'region', 'sales', 'knowledge', 'servers', 'tasks', 'notes', 'freight', 'parcels', 'helpdesk', 'signed-contract', 'contract-changes', 'credit-check', 'new-offer', 'delays', 'waiting-orders'] as const).map(good)
+const EXAMPLES = (['refund', 'everything', 'credit', 'claims', 'complaints', 'judges', 'judged-desk', 'severe-desk', 'lending', 'talks', 'incoming-letters', 'parts-offer', 'supplier-portal', 'letters', 'offer', 'opening-hours', 'orders', 'bulk-order', 'region', 'sales', 'knowledge', 'servers', 'tasks', 'notes', 'freight', 'parcels', 'helpdesk', 'signed-contract', 'contract-changes', 'credit-check', 'new-offer', 'delays', 'waiting-orders'] as const).map(good)
 const refund = EXAMPLES[0]!
 const FLOW = 'workflows/refund.yaml'
 const ACTION = 'ontology/actions/book-refund.yaml'
@@ -465,6 +465,31 @@ describe('files that are not whole', () => {
       }
     }
   }, 60_000)
+})
+
+describe('a step that keeps a document', () => {
+  const FILE = 'workflows/keep.yaml'
+  const fieldsOf = (step: object) => {
+    const files = new Map([[FILE, new TextEncoder().encode(JSON.stringify({ id: 'keep', title: 'Keep', steps: [{ id: 'a', title: 'A', kind: 'keep-in-knowledge', connection: 'solutions', key: 'a', ...step }] }))]])
+    const { input } = form(files, FILE, ['steps', 0])
+    return input.kind === 'group' ? input.fields : []
+  }
+  const usable = (step: object) => fieldsOf(step).filter(({ isIdle }) => !isIdle).map(({ name }) => name)
+  test('says what counts when nothing is written about the time after it', () => {
+    expect(fieldsOf({ text: 'b' }).filter(({ usual }) => usual !== undefined).map(({ name, usual, value }) => ({ name, usual, value }))).toEqual([{ name: 'then', usual: 'wait', value: undefined }])
+    expect(fieldsOf({ text: 'b', then: 'go_on' }).find(({ name }) => name === 'then')).toMatchObject({ usual: 'wait', value: 'go_on' })
+  })
+  test('has only the fields that belong together', () => {
+    expect(usable({})).toEqual(expect.arrayContaining(['file', 'text', 'look', 'take_out', 'name', 'then']))
+    expect(usable({ text: 'b' })).not.toEqual(expect.arrayContaining(['file']))
+    for (const name of ['file', 'text', 'name', 'fields', 'readers', 'hide', 'then', 'deadline']) expect(usable({ look: true })).not.toContain(name)
+    for (const name of ['file', 'text', 'look', 'name', 'fields', 'readers', 'hide']) expect(usable({ take_out: true })).not.toContain(name)
+    expect(usable({ text: 'b', then: 'go_on' })).not.toContain('deadline')
+    // a key and a title are one line each, and the document has room for more
+    for (const [name, one] of [['key', 'line'], ['name', 'line'], ['text', 'lines']]) expect([name, fieldsOf({ text: 'b' }).find((field) => field.name === name)?.input]).toMatchObject([name, { kind: 'text', form: one }])
+    // what the text takes of the run is still offered
+    expect(fieldsOf({ text: 'b' }).find(({ name }) => name === 'text')?.takes).toMatchObject({ form: 'template' })
+  })
 })
 
 describe('whether a question is answered', () => {

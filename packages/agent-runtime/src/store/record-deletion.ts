@@ -15,6 +15,8 @@ import { forgetTurns, holdConversationOfCase } from './conversations.ts'
 import { isCaseHeld } from './area-files.ts'
 import { deleteCaseTests, forgetCaseTests } from './case-tests.ts'
 import { keepsAllAfterRestore } from './recovery.ts'
+import { eraseDocumentsOfCase } from './knowledge-bases.ts'
+import { forgetStepsInBases } from './knowledge-from-runs.ts'
 import { deleteWrongCases } from './wrong.ts'
 import { forgetScores } from './quality.ts'
 import { forgetReadPages } from './read-pages.ts'
@@ -73,6 +75,7 @@ export async function deleteRunRecords(tx: AreaTx, runIds: readonly string[]): P
   await deleteCaseTests(tx, runIds)
   await deleteWrongCases(tx, runIds)
   await forgetKeptChanges(tx, runIds)
+  await forgetStepsInBases(tx, runIds)
 }
 
 /** What the start of these runs brought for the systems that they call: such a header can name a customer. */
@@ -94,8 +97,11 @@ export async function listRunsDeletedBy(tx: AreaTx, areaEvent: number): Promise<
   )
 }
 
-/** Deletes the key and every value of a case. Its runs; `open` when one of them is not over; `held` when it has to stay for a legal case; null when there is no such case. */
-export async function forgetCase(tx: AreaTx, caseId: string): Promise<{ runs: string[]; wasForgotten: boolean } | 'open' | 'held' | null> {
+/**
+ * Deletes the key and every value of a case. Its runs; `open` when one of them is not over; `held` when it has to stay for a legal case; null when there is no such case.
+ * What it has put into knowledge bases stays, and nothing there leads to the case any more. With `erase` (now) it goes too: `erased` says how much.
+ */
+export async function forgetCase(tx: AreaTx, caseId: string, { erase = null }: { erase?: Date | null } = {}): Promise<{ runs: string[]; wasForgotten: boolean; erased: Array<{ base: string; texts: number }> } | 'open' | 'held' | null> {
   const sql = sqlOf(tx)
   const before = one(await sql<{ was: boolean }>`select data_key_destroyed_at is not null as was from cases where area_id = ${tx.area} and id = ${caseId}`)
   if (!before) return null
@@ -124,7 +130,9 @@ export async function forgetCase(tx: AreaTx, caseId: string): Promise<{ runs: st
   await forgetMemoryOf(tx, caseId, runs)
   await forgetKeptChanges(tx, runs)
   await forgetKeptOfTry(tx, caseId)
-  return { runs, wasForgotten: before.was }
+  const erased = erase === null ? [] : await eraseDocumentsOfCase(tx, caseId, erase)
+  await forgetStepsInBases(tx, runs)
+  return { runs, wasForgotten: before.was, erased }
 }
 
 /**
@@ -153,6 +161,7 @@ export async function forgetRuns(tx: AreaTx, caseId: string, runIds: readonly st
   await forgetScores(tx, runs)
   await forgetCaseTests(tx, runs)
   await forgetMemoryOf(tx, caseId, runs)
+  await forgetStepsInBases(tx, runs)
   return runs
 }
 

@@ -4,6 +4,7 @@
  *
  * In `request`, `${run.key}`, `${run.uuid}`, `${run.uuid4}`, `${run.attempt}`, `${run.version}` and `${run.since}` stand for what the test takes for them.
  * In `renew` and `event` of a start, `${run.address}` is where the events go, and `${run.secret}` is the secret that is only for them.
+ * A body or an answer that is no text, such as a workbook, is `base64:UEsDB…`.
  * In a request and in an answer, `{ base64url: "Hello" }` stands for this text as a system wants it: `SGVsbG8`.
  */
 import { z } from 'zod'
@@ -45,6 +46,8 @@ const EXCHANGE = {
   repeats: z.literal(true).optional(),
   /** Refusals that are an answer to it (`takes`). */
   takes: z.array(z.int().min(300).max(499)).min(1).optional(),
+  /** It only tidies up after the work, such as the end of a session: whatever comes of it, the action is done. */
+  tidies: z.literal(true).optional(),
 }
 const ExchangeSchema = z.strictObject(EXCHANGE)
 export type ExchangeExample = z.infer<typeof ExchangeSchema>
@@ -65,6 +68,8 @@ const ActionExampleSchema = z.strictObject({
   output: JsonSchema,
   /** For a function: what it sends after the first request, and what comes back. */
   then: z.array(ExchangeSchema).min(1).optional(),
+  /** For an action with `shows` that sends what a person has said yes to: exactly that. An example begins after the yes. */
+  agreed: values.optional(),
   /** For a function: what it had written down when it was here with the same key before, and what it writes down now. The last one counts. */
   known: values.optional(),
   written: values.optional(),
@@ -84,6 +89,9 @@ const StartExampleSchema = z.strictObject({
    * what that one gives while nothing is new.
    */
   ask: z.strictObject({ before: z.array(AskedSchema).min(1).optional(), request: SentSchema, answer: wire, then: z.array(ExchangeSchema).min(1).optional(), nothing: wire.optional() }),
+  /** For a function that keeps something from look to look (`ask.remembers`): what it had kept before this question, and what it keeps after it. */
+  remembered: values.optional(),
+  remember: values.optional(),
   /** What is sent so that the system tells what is new (`event.renew`). For a function: its first request, and what it sends after that. */
   renew: z.strictObject({ ...EXCHANGE, then: z.array(ExchangeSchema).min(1).optional() }).optional(),
   /** What the function in `prepare` has made, when a place in `fields` names it. */

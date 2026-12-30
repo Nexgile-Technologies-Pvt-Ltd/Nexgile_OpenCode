@@ -1,0 +1,11 @@
+id: invoice
+title: Invoice
+description: What a customer has bought, and for how much.
+key: [id]
+fields:
+  id: { type: string, title: Number }
+  total: { type: string, format: decimal, currency: EUR }
+state: approved
+source: { kind: person, ref: Cora }
+owner: role:service-lead
+valid: { from: 2026-01-01, until: null }

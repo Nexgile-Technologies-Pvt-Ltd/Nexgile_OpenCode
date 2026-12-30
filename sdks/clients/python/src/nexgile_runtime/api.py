@@ -151,6 +151,9 @@ settings.list GET /api/v1/areas/{area}/settings
 settings.changes GET /api/v1/areas/{area}/settings/changes
 settings.get_change GET /api/v1/areas/{area}/settings/changes/{number}
 settings.proposals GET /api/v1/areas/{area}/settings/proposals
+new_parts.list GET /api/v1/areas/{area}/new-parts
+new_parts.changes GET /api/v1/areas/{area}/new-parts/changes
+new_parts.stops GET /api/v1/areas/{area}/new-parts/{part}/stops
 models.list GET /api/v1/areas/{area}/models
 models.places_to_try GET /api/v1/areas/{area}/models/try
 models.catalogue GET /api/v1/areas/{area}/models/catalogue
@@ -211,11 +214,14 @@ runs.uses GET /api/v1/areas/{area}/runs/uses
 runs.choices GET /api/v1/areas/{area}/runs/choices
 runs.picture GET /api/v1/areas/{area}/runs/{run}/picture
 runs.step_input GET /api/v1/areas/{area}/runs/{run}/step-input
+runs.times GET /api/v1/areas/{area}/runs/{run}/times
+models.times GET /api/v1/areas/{area}/models/times
 runs.decision GET /api/v1/areas/{area}/runs/{run}/decision
 runs.decision_page GET /api/v1/areas/{area}/runs/{run}/decision/page
 outside_rules.get GET /api/v1/areas/{area}/outside
 webhooks.list GET /api/v1/areas/{area}/webhooks
 webhook_calls.list GET /api/v1/areas/{area}/webhook-calls
+libraries.get GET /api/v1/areas/{area}/libraries
 telemetry.content GET /api/v1/areas/{area}/telemetry/content
 worker.next POST /api/v1/worker/next
 worker.alive POST /api/v1/worker/calls/{ticket}/alive
@@ -461,13 +467,28 @@ class StartRequest(_StartRequest):
     input: dict[str, Any]
 
 
+class StartedWaitsForOwn(TypedDict):
+    """Of `runs.start`."""
+
+    what: Literal["tokens", "runs"] | str
+    limit: int
+    left: int
+
+
 class _StartedWaitsFor(TypedDict, total=False):
     package: str
     agent: str
     unit: str | None
+    isClosed: Any
+    isCall: Any
+    isSlow: Any
+    share: Literal["full", "grows"] | str
+    says: str
+    own: StartedWaitsForOwn
+    seconds: int
 
 
-_StartedWaitsForAlways = TypedDict("_StartedWaitsForAlways", {"for": "Literal['unit', 'area', 'package', 'other_packages', 'agent', 'person', 'access_key'] | str", "per": "Literal['day', 'week', 'month'] | str", "until": "str", "isHeld": "bool", "message": "str"})
+_StartedWaitsForAlways = TypedDict("_StartedWaitsForAlways", {"for": "Literal['unit', 'area', 'package', 'other_packages', 'agent', 'person', 'access_key'] | str", "per": "Literal['hour', 'day', 'week', 'month', 'any_60_minutes', 'any_24_hours', 'any_7_days'] | str", "until": "str", "isHeld": "bool", "message": "str"})
 
 
 class StartedWaitsFor(_StartedWaitsForAlways, _StartedWaitsFor):
@@ -958,6 +979,30 @@ class RunInfoNames(_RunInfoNames):
     agents: dict[str, str]
 
 
+class RunInfoKnowledgeDocuments(TypedDict):
+    """Of `runs.get`."""
+
+    name: str
+    title: str | None
+    what: Literal["put", "remove"] | str
+    wasThere: bool
+    why: str | None
+
+
+class RunInfoKnowledge(TypedDict):
+    """Of `runs.get`."""
+
+    step: str
+    at: str
+    base: str
+    baseTitle: str | None
+    state: Literal["reads", "waits", "answers", "refused", "unreadable", "replaced", "gone"] | str
+    version: int | None
+    count: int
+    documents: list[RunInfoKnowledgeDocuments]
+    mayOpen: bool
+
+
 class RunInfoFactsTools(TypedDict):
     """Of `runs.get`."""
 
@@ -978,13 +1023,28 @@ class RunInfoFacts(TypedDict):
     tags: list[str]
 
 
+class RunInfoBudgetOwn(TypedDict):
+    """Of `runs.get`."""
+
+    what: Literal["tokens", "runs"] | str
+    limit: int
+    left: int
+
+
 class _RunInfoBudget(TypedDict, total=False):
     package: str
     agent: str
     unit: str | None
+    isClosed: Any
+    isCall: Any
+    isSlow: Any
+    share: Literal["full", "grows"] | str
+    says: str
+    own: RunInfoBudgetOwn
+    seconds: int
 
 
-_RunInfoBudgetAlways = TypedDict("_RunInfoBudgetAlways", {"for": "Literal['unit', 'area', 'package', 'other_packages', 'agent', 'person', 'access_key'] | str", "per": "Literal['day', 'week', 'month'] | str", "until": "str", "isHeld": "bool", "message": "str"})
+_RunInfoBudgetAlways = TypedDict("_RunInfoBudgetAlways", {"for": "Literal['unit', 'area', 'package', 'other_packages', 'agent', 'person', 'access_key'] | str", "per": "Literal['hour', 'day', 'week', 'month', 'any_60_minutes', 'any_24_hours', 'any_7_days'] | str", "until": "str", "isHeld": "bool", "message": "str"})
 
 
 class RunInfoBudget(_RunInfoBudgetAlways, _RunInfoBudget):
@@ -994,6 +1054,7 @@ class RunInfoBudget(_RunInfoBudgetAlways, _RunInfoBudget):
 class _RunInfo(TypedDict, total=False):
     others: RunInfoOthers
     searches: dict[str, str]
+    knowledge: list[RunInfoKnowledge]
     facts: RunInfoFacts | None
     budget: RunInfoBudget | None
 

@@ -63,7 +63,7 @@ const onlyOne = (gives: JsonObject | undefined): Json => (gives === undefined ? 
 const OTHERWISE = 'otherwise'
 
 /** The model that was asked, and why the ones before it did not answer, for a sentence that goes on after "because". Two with one name say their connections too. */
-function insteadOf({ model, passedOver }: Extract<EventOf<'model.called'>, { v: 2 }>, words: Words): { asked: string | null; reasons: string } {
+function insteadOf({ model }: EventOf<'model.called'>, passedOver: Extract<EventOf<'model.called'>, { v: 2 }>['passedOver'], words: Words): { asked: string | null; reasons: string } {
   const all = [...(model ? [model] : []), ...passedOver]
   const nameOf = ({ connection, model: name }: { connection: string; model: string }): string => (all.filter((one) => one.model === name).length > 1 ? `${name} (${connection})` : name)
   const reasons = words.list(passedOver.map(({ reason, since, ...one }) => {
@@ -339,19 +339,24 @@ export function sentenceOf(view: Pick<RunEventView, 'event' | 'actor' | 'at'> & 
       return say('plain', most === null ? sentence('runs.story.answerScoredPlain', values) : sentence('runs.story.answerScored', { ...values, most: words.number(most) }),
         fact('runs.fact.answer', event.answer), fact('runs.fact.whyScore', event.reason || null), judgesFact(judges, words), fact('runs.fact.round', round))
     }
+    case 'knowledge.kept':
+      return keptSentence(event, words)
     case 'code.kept':
       return say('plain', sentence('runs.story.codeKept', { agent: 'id' in actor ? words.agent(actor.id) : '' }))
     case 'model.called': {
       const model = event.model ? event.model.model : words.t('runs.story.modelRole', { role: words.quoted(event.role) })
-      if (event.v === 2 && event.passedOver.length > 0) {
-        const { asked: other, reasons } = insteadOf(event, words)
+      const { passedOver = [] } = 'passedOver' in event ? event : {}
+      if (passedOver.length > 0) {
+        const { asked: other, reasons } = insteadOf(event, passedOver, words)
         if (event.failure === null) return say('plain', sentence('runs.story.modelInstead', { model: other ?? model, reasons }))
         return say('bad', other !== null ? sentence('runs.story.modelInsteadFailed', { model: other, code: event.failure, reasons }) : sentence('runs.story.modelNobody', { role: words.quoted(event.role), reasons }))
       }
-      if (event.v === 3 && event.failure === null) return say('plain', sentence(`runs.story.modelLevel.${event.level}`, { model }))
+      if ('level' in event && event.level !== undefined && event.failure === null) return say('plain', sentence(`runs.story.modelLevel.${event.level}`, { model }))
       if (event.failure === null) return say('plain', sentence(asked.isOtherModel(event) ? 'runs.story.modelBack' : 'runs.story.modelAnswered', { model }))
       return say('bad', sentence('runs.story.modelFailed', { model, code: event.failure }))
     }
+    case 'model.thought':
+      return say('plain', sentence('runs.story.modelThought'), fact('runs.fact.thought', event.text === null && view.values === 'shown' ? words.t('runs.story.modelThoughtHeld') : event.text), event.isCut ? fact('runs.fact.thoughtCut', words.t('runs.story.modelThoughtCut')) : null)
     case 'model.level': {
       if (event.by === 'again') return say('plain', sentence('runs.story.level.again'))
       const key = keyNamed(`runs.story.levelWhy.${event.why}`)
@@ -552,6 +557,16 @@ function sourceLine({ owner, version, changedAt, until }: { owner: string | null
 const notUsedFact = (notUsed: ReadonlyArray<{ title: string; why: LeftOut }>, words: Words): Fact | null => named(words, 'runs.fact.notUsed', notUsed.map(({ title, why }) => ({ name: title, value: words.t(`runs.leftOut.${why}`) })))
 
 /** The documents behind the answer to a read, with owner and date, and those of which nothing is in it. */
+/** Documents that a step has given to a knowledge base, or taken out of it. A run that handed one in says so: the base may still have to read it, and its owner to look at it. */
+function keptSentence({ step, base, what, count, change, documents, isTry }: EventOf<'knowledge.kept'>, words: Words): Sentence {
+  const values = { step: words.step(step), base: words.quoted(base), count }
+  const key = isTry ? 'runs.story.knowledgeTry' : what === 'put' ? (change === null ? 'runs.story.knowledgeSame' : 'runs.story.knowledgePut') : change === null ? 'runs.story.knowledgeNotThere' : 'runs.story.knowledgeRemoved'
+  const names = documents.map(({ key: id, title, wasThere }) => (what === 'put' && wasThere && change !== null ? words.t('runs.story.nextVersion', { title: title ?? id }) : (title ?? id)))
+  const more = names.length - MOST_TAKEN
+  const fact = named(words, 'runs.fact.documents', (more > 1 ? names.slice(0, MOST_TAKEN) : names).map((value) => ({ name: '', value })))
+  return { text: words.sentence(key, values), tone: change === null ? 'plain' : 'good', facts: fact ? [{ ...fact, ...(more > 1 && { more: words.t('runs.story.taken.more', { count: more }) }) }] : [] }
+}
+
 function documentFacts(documents: Extract<EventOf<'action.done'>, { v: 3 | 4 | 5 }>['documents'], words: Words): Array<Fact | null> {
   return [
     withPages(named(words, 'runs.fact.documents', documents.filter(({ why }) => why === null).map(({ title, version, changedAt, approval }) => ({ name: title, value: sourceLine({ owner: approval?.owner ?? null, version, changedAt, until: approval?.until ?? null }, words) }))), documents.filter(({ why }) => why === null)),
@@ -677,7 +692,7 @@ function foundInMemory({ t }: Words, { found, only_words: why }: EventOf<'memory
 
 const PROPOSED_AS = { waits: 'runs.proposed.waits', kept: 'runs.proposed.kept', known: 'runs.proposed.known', waited: 'runs.proposed.waited', try: 'runs.proposed.try' } as const satisfies Record<Exclude<EventOf<'memory.proposed'>['facts'][number]['as'], 'left_out'>, TextKey>
 
-const LIMITS_OF_A_STEP = ['budget_reached', 'too_many_tokens', 'too_many_calls', 'too_slow', 'overdue']
+const LIMITS_OF_A_STEP = ['budget_over', 'budget_reached', 'too_many_tokens', 'too_many_calls', 'too_slow', 'overdue']
 /** Failures of the model and of its connection have words of their own at the call of the model, right before this event. */
 function whyNotKept({ t }: Words, code: string): string {
   const known = keyNamed(`runs.memory.${code}`)

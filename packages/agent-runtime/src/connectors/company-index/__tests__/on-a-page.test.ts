@@ -7,7 +7,7 @@ import type { FormField } from '../../form-fields.ts'
 import { CompanyIndexSchema, connectionOfBase, indexForms, STORE_NAMES, testOfIndex } from '../index.ts'
 
 /** Something that this field takes. */
-const TYPED: Record<string, string> = { url: 'https://store.example.com', token_url: 'https://store.example.com/token', host: 'db.example.com', region: 'eu-central-1' }
+const TYPED: Record<string, string> = { url: 'https://store.example.com', token_url: 'https://store.example.com/token', host: 'db.example.com', region: 'eu-central-1', project: 'example-knowledge' }
 const typed = ({ name, type, choices, least }: FormField): unknown => choices?.[0] ?? TYPED[name] ?? (type === 'number' ? (least ?? 5) : type === 'yes' ? true : 'made-up')
 
 describe('what a page asks', () => {

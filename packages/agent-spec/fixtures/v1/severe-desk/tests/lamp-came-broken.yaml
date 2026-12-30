@@ -1,0 +1,14 @@
+id: lamp-came-broken
+title: The lamp came broken
+agent: letters
+start:
+  ledgerly:
+    invoices:
+      - { id: INV-1, total: "120.00" }
+input:
+  invoiceId: INV-1
+  question: The lamp came broken. What happens with my money?
+expect:
+  output: ["contains(${output.letter}, \"120\")"]
+  judges:
+    - judge: names-the-sum

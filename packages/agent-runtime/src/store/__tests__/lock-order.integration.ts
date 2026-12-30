@@ -105,7 +105,7 @@ test('the data of a case is deleted at the moment in which somebody finds out th
   await untilOneWaits()
   goOn.resolve()
   expect(await late).toMatchObject({ kind: 'contradiction' })
-  expect(await deleted).toEqual({ runs: [runId], wasForgotten: false })
+  expect(await deleted).toEqual({ runs: [runId], wasForgotten: false, erased: [] })
 }, 20_000)
 
 test('a test in which two transactions waited for each other fails at its end, and says why', async () => {

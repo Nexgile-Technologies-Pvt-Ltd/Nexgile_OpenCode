@@ -6,7 +6,8 @@ import { checkExpressions } from '@nexgile/agent-spec/places'
 import { type AgentPackage, type Step, type Workflow, walkSteps, WorkflowSchema } from '@nexgile/agent-spec/schema'
 import { MadeUpBoxes } from '../../box/testing/index.ts'
 import type { JsonObject } from '../../contracts/index.ts'
-import { type MadeUpPlans, MemoryComputers, MemoryGateway, MemoryWorkflows, planReply, scoreReply, ScriptedModel, SystemSays } from '../../testing/index.ts'
+import { NotKept } from '../../knowledge-bases/from-runs.ts'
+import { type MadeUpPlans, MemoryBases, MemoryComputers, MemoryGateway, MemoryWorkflows, planReply, scoreReply, ScriptedModel, SystemSays } from '../../testing/index.ts'
 import type { Functions } from '../services.ts'
 import { packageWith, workflowFile } from './made-up.ts'
 import { type Random, randomFrom } from '../../testing/random.ts'
@@ -52,6 +53,8 @@ const KEPT = { [ROUNDS]: { schema: { type: 'integer' }, begin: 0, keep: '30d' },
 
 class Maker {
   private count = 0
+  /** Steps that are done once for each item of a list. */
+  private items = 0
   constructor(
     private readonly random: Random,
     private left: number,
@@ -114,6 +117,8 @@ class Maker {
       case 'remember': {
         const doesNotFit = random.below(8) === 0
         if (this.count % 3 === 0) return { kind: 'plan', agent: 'letter-reader', goal: 'Say what both letters want.', with: { invoiceId: id, letter: 'Please.' }, tools: [], at_once: 2, max: 4, rounds: 2, budget: { money: { amount: '9.00', currency: 'EUR' } } }
+        // and some others keep documents in a knowledge base, for which a part of them waits
+        if (this.count % 3 === 1) return this.keeps(id)
         return { kind, ...(doesNotFit ? { name: FEW, set: 5000 } : { name: ROUNDS, add: 1 }) }
       }
       case 'workflow': return { kind, workflow: 'inner' }
@@ -132,7 +137,12 @@ class Maker {
         return { kind, branches: whens.map(when => ({ ...this.branch(inside()), when })), ...(random.below(2) === 0 && { otherwise: { steps: inside() } }) }
       }
       case 'parallel': return { kind, branches: Array.from({ length: 1 + random.below(3) }, () => this.branch(inside())), ...(random.below(3) === 0 && { at_once: 1 }) }
-      case 'each': return { kind, items: `\${input.${random.pick(['none', 'some', 'some', 'many'])}}`, at_once: 1 + random.below(3), max: 5, steps: inside() }
+      case 'each': {
+        this.items++
+        const each = { kind, items: `\${input.${random.pick(['none', 'some', 'some', 'many'])}}`, at_once: 1 + random.below(3), max: 5, steps: inside() }
+        this.items--
+        return each
+      }
       default: {
         // Its result is always there after it, or the round has failed
         const look = { id: `s${++this.count}`, title: 'Look', ...this.kind('read', 3) }
@@ -150,6 +160,14 @@ class Maker {
       case 2: return { kind: 'rank', items: `\${input.${this.count % 2 === 0 ? 'none' : 'many'}}`, by: id, max: 9, ...asks }
       default: return { kind: 'improve', agent: 'letter-reader', with: { invoiceId: id, letter: 'Please.' }, score: { judges: ['right'] }, good_from: '1', at_once: 1 + (this.count % 2), max: 2, budget: asks.budget }
     }
+  }
+
+  /** One document or several, in every way in which a step can bring them. What happens to them follows from the name of the step. */
+  private keeps(id: string): JsonObject {
+    const [isList, look] = [this.items === 0 && this.count % 2 === 0, this.count % 5 === 0]
+    const key: JsonObject = isList ? { items: '${input.many}', key: `${id}-\${item}` } : { key: `${id}${this.items > 0 ? '-${index}' : ''}` }
+    const then: JsonObject = this.count % 4 < 2 ? { then: 'wait', deadline: '2h' } : { then: 'go_on' }
+    return { kind: 'keep-in-knowledge', connection: 'solved', ...key, ...(look ? { look } : { text: `It is ${id}.`, ...then }) }
   }
 
   private branch(steps: JsonObject[]): JsonObject {
@@ -192,7 +210,7 @@ const PLANS: MadeUpPlans = {
 }
 
 /** The systems outside for this workflow. `nameOf` gives a run the name by which its fate is known: `run-flow`, and `run-flow>s5` for one that its step s5 started. */
-export function outsideOf({ seed }: MadeUp, nameOf: (runId: string) => string = nameOfRun, of: FateOf = name => fateOf(seed, name), onBooked: (invoice: string) => void = () => {}): { models: ScriptedModel; computers: MemoryComputers; gateway: MemoryGateway; functions: Functions['call']; boxes: MadeUpBoxes } {
+export function outsideOf({ seed }: MadeUp, nameOf: (runId: string) => string = nameOfRun, of: FateOf = name => fateOf(seed, name), onBooked: (invoice: string) => void = () => {}): { models: ScriptedModel; bases: MemoryBases; computers: MemoryComputers; gateway: MemoryGateway; functions: Functions['call']; boxes: MadeUpBoxes } {
   const act = (runId: string, key: string) => {
     const fate = of(nameOf(runId) + key)
     if (fate !== 'done') throw new SystemSays(fate, fate)
@@ -204,6 +222,13 @@ export function outsideOf({ seed }: MadeUp, nameOf: (runId: string) => string = 
       return (await planReply(request, PLANS)) ?? scoreReply(request, { classOf: (_given, titles) => ({ [titles[0]!]: 50, b: 50 }), pointsOf: entry => entry.length }) ?? '{"amount":"40.00","reason":"late"}'
     }),
     computers: new MemoryComputers(),
+    bases: new MemoryBases({
+      waits: () => true,
+      onAsked: ({ scope, id }) => {
+        const fate = of(nameOf(scope.runId) + id)
+        if (fate !== 'done') throw new NotKept(fate, 'No.', fate === 'not_sent')
+      },
+    }),
     gateway: new MemoryGateway({
       reads: { 'get-invoice': { run: (_input, { scope, requestKey }) => (act(scope.runId, placeOf(requestKey)), { invoiceId: 'R-1', amount: '40.00', status: isPaid(seed, placeOf(requestKey)) ? 'paid' : 'open' }) } },
       actions: { 'book-refund': { key: ['invoiceId'], run: ({ invoiceId }, { scope }) => (act(scope.runId, String(invoiceId)), onBooked(String(invoiceId)), { refundId: 'G-1' }) } },
@@ -224,6 +249,7 @@ export const reactOf = ({ seed }: MadeUp, of: FateOf = name => fateOf(seed, name
     else await workflows.questions.answer({ areaId: 'finance', questionId: question.questionId, person: 'lea', answer: { why: 'So.' } })
     return true
   }
+  if (await workflows.bases?.bring()) return true
   const wait = workflows.waits.find(({ scope, step }) => of(nameOfRun(scope.runId) + placeOf(step)) === 'done')
   if (!wait) return false
   // It is heard once: until the step has gone on, another one of these waits may be told
@@ -297,7 +323,7 @@ export function expected({ seed, workflow }: MadeUp, of: FateOf = name => fateOf
     const outside = (name = RUN + key): End => (of(name, key) === 'done' ? 'finished' : 'failed')
     switch (step.kind) {
       case 'read': case 'code': case 'ask': return outside()
-      case 'action': case 'script': case 'classify': case 'improve': case 'plan': case 'computer': return outside(RUN + step.id)
+      case 'action': case 'script': case 'classify': case 'improve': case 'plan': case 'computer': case 'keep-in-knowledge': return outside(RUN + step.id)
       // nobody is asked about an empty list
       case 'rank': return step.items.includes('none') ? 'finished' : outside(RUN + step.id)
       case 'data': return NO_NUMBER in step.results ? 'failed' : 'finished'

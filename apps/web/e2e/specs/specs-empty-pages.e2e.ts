@@ -15,6 +15,7 @@ import { READ_BEFORE_MS } from '@nexgile/spec-editor/collab/events'
 import { expectNoSeriousViolations } from '../support/axe.ts'
 import { NEEDS_LOCAL_STACK, localStack } from '../support/notifications.ts'
 import { signInNew } from '../support/people.ts'
+import { runnerContainers } from '../support/runners.ts'
 import { en } from '../support/session-checks.ts'
 import { sideways } from '../support/sideways.ts'
 import { holds } from '../support/waits.ts'
@@ -548,6 +549,8 @@ test('"Draft from a requirement" is the question itself: on the one page whose t
   test.setTimeout(240_000)
   const team = await specsTeam(browser, [])
   const project = await shop(team)
+  // the agent answers in a container; without one the question itself is looked at
+  const answers = runnerContainers()
   const answered = page.locator('[data-chat-message="agent"][data-answer-status="done"]').filter({ visible: true })
   const only = await createSpec(team, project.id, { name: 'Pay later', type: 'feature', flow: 'design-first' })
   // without an AI connection the page opens and says what is missing; no empty chat is left behind
@@ -563,7 +566,7 @@ test('"Draft from a requirement" is the question itself: on the one page whose t
     await mainWay(page).dblclick()
     await expect(page, view).toHaveURL(new RegExp(`/s/${only.slug}/design$`))
     await expect(asked(page).last(), view).toContainText(en('specs.firstSteps.ask.design', { title: only.title }), { timeout: 30_000 })
-    await expect(answered, view).toHaveCount(1, { timeout: 60_000 })
+    if (answers) await expect(answered, view).toHaveCount(1, { timeout: 60_000 })
     await expect(asked(page), 'asked once').toHaveCount(1)
     await expect(question(page)).toHaveValue('')
   }
@@ -574,7 +577,7 @@ test('"Draft from a requirement" is the question itself: on the one page whose t
     await openShown(page, team, `${home(team)}${path}`, mainWay(page))
     await mainWay(page).click()
     await expect(asked(page).last(), path).toContainText(en(`specs.help.ask.${words}`), { timeout: 30_000 })
-    await expect(answered.last(), path).toContainText('Here it is.', { timeout: 60_000 })
+    if (answers) await expect(answered.last(), path).toContainText('Here it is.', { timeout: 60_000 })
     await expect(page, path).toHaveURL((url) => url.pathname.endsWith(path))
   }
 })

@@ -6,7 +6,7 @@
 import { SQL } from 'bun'
 import { afterAll, beforeAll, expect, test } from 'bun:test'
 import {
-  addRun, type AreaTx, factsOfRuns, findRuns, listRunChoices, listRuns, moveRun, numbersOfRuns, type RunFinder, sumRunUses, takeCase,
+  addRun, type AreaTx, factsOfRuns, findRuns, listRunChoices, listRuns, MORE_NUMBERS, type MoreNumber, moreNumbersOfRuns, moveRun, numbersOfRuns, RUN_SUMS, type RunFinder, type RunSum, sumRunUses, takeCase,
 } from '../index.ts'
 import { sqlOf } from '../internal.ts'
 import { addTestRelease, createTestStore, type TestStore } from '../testing/index.ts'
@@ -36,12 +36,20 @@ beforeAll(async () => {
     await sql`insert into cases (area_id, id, package, workflow, key, run_id, key_until, created_at) select 'finance', id, 'refunds', workflow, 'INV-' || i, id, at, at from made`
     await sql`insert into runs (area_id, id, case_id, release_id, package, workflow, state, started_by_kind, started_by, input, created_at, started_at, ended_at)
       select 'finance', id, id, ${releaseId}, 'refunds', workflow, state, 'event', 'trigger-1', '{}', at, at, case when state <> 'waiting' then at + ms * interval '1 millisecond' end from made`
-    await sql`insert into run_facts (area_id, run_id, case_id, at, package, workflow, release_id, state, started_by_kind, started_by, error, cost_usd, worked_ms, uses)
-      select 'finance', id, id, at, 'refunds', workflow, ${releaseId}, state, 'event', 'trigger-1', case when state = 'failed' then (array['unavailable', 'invalid_output'])[1 + i % 2] end, (i % 90)::numeric / 1000, ms,
-        array['agent:reader', 'model:claude/large'] || case when i % 4 = 0 then array['tool:list-invoices', 'tool:book-refund'] else array['tool:list-invoices'] end from made`
+    await sql`insert into run_facts (area_id, run_id, case_id, at, package, workflow, release_id, state, started_by_kind, started_by, error, cost_usd, worked_ms, uses, first_word_ms, tokens_in, tokens_out, tokens_cached, person_ms, tool_calls, saved_usd)
+      select 'finance', id, case when i % 3 = 1 then 'talk-' || i / 9 else id end, at, 'refunds', case when i % 3 = 1 then 'chat:clerk' else workflow end, ${releaseId}, state, 'event', 'trigger-1', case when state = 'failed' then (array['unavailable', 'invalid_output'])[1 + i % 2] end, (i % 90)::numeric / 1000, ms,
+        array['agent:reader', 'model:claude/large'] || case when i % 4 = 0 then array['tool:list-invoices', 'tool:book-refund'] else array['tool:list-invoices'] end,
+        case when i % 3 > 0 then 300 + (i * 104729::bigint) % 9000 end, 1000 + i % 7000, i % 900, i % 1000, case when i % 5 = 0 then (i * 7919::bigint) % 90000000 else 0 end, 1 + (i % 4 = 0)::int, (i % 1000)::numeric / 400000 from made`
     await sql`insert into run_uses (area_id, run_id, kind, name, times, errors, took_ms, cost_usd)
       select 'finance', id, kind, name, 1, case when state = 'failed' then 1 else 0 end, ms / 3, case when kind = 'model' then (i % 90)::numeric / 1000 else 0 end
       from made cross join (values ('model', 'claude/large'), ('read', 'list-invoices'), ('action', 'book-refund')) used (kind, name) where kind <> 'action' or i % 4 = 0`
+  })
+  // a third of them are answers in conversations of three. Half were started for one of 2,000 people, and one of 50 was judged
+  await owner.begin(async (sql) => {
+    await sql`set local session_replication_role = replica`
+    await sql`insert into starts (area_id, run_id, trigger_id, for_person, asked_at) select 'finance', run_id, 'form', 'person-' || substring(run_id from 5)::int % 2000, at from run_facts where area_id = 'finance' and substring(run_id from 5)::int % 2 = 0`
+    await sql`insert into quality_runs (area_id, run_id, agent, package, day, version, why, place, state, score, chosen_at, ended_at)
+      select 'finance', run_id, 'reader', 'refunds', at::date, '1.0.0', 'sample', 'x', 'judged', 1 + substring(run_id from 5)::int % 5, at, at from run_facts where area_id = 'finance' and substring(run_id from 5)::int % 50 = 0`
   })
   // every third run has a text in which something was found, and every tenth the yes of a person
   await owner.begin(async (sql) => {
@@ -121,6 +129,22 @@ test('each question gets a plan of its own, also when a connection has heard it 
   } finally {
     await one.drop()
   }
+}, 60_000)
+
+// SEE-3: what a card needs is counted with the first numbers, or beside them. The six that everybody sees first may make them 300 milliseconds later
+const CARDS: Array<[string, readonly RunSum[], readonly MoreNumber[]]> = [
+  ['nothing more', [], []], ['the usual cards', ['tokens'], ['firstWord']], ...RUN_SUMS.map((one): [string, RunSum[], []] => [one, [one], []]), ...MORE_NUMBERS.map((one): [string, [], MoreNumber[]] => [one, [], [one]]), ['all twelve', RUN_SUMS, MORE_NUMBERS],
+]
+let without = 0
+test.each(CARDS)(`the numbers of the cards over ${RUNS} runs: %s`, async (name, sums, more) => {
+  const { half, most } = await timesOf(async () => {
+    const [numbers, others] = await Promise.all([inArea((tx) => numbersOfRuns(tx, {}, days, sums)), more.length === 0 ? null : inArea((tx) => moreNumbersOfRuns(tx, {}, days, more))])
+    expect(numbers.parts).toHaveLength(others?.parts.length ?? 90)
+  }, TIMES)
+  if (name === 'nothing more') without = half
+  console.log(`[speed] ${RUNS} runs, ${name}: ${half.toFixed(0)} ms in the middle, ${most.toFixed(0)} ms at most, ${(half - without).toFixed(0)} ms more than without`)
+  if (name === 'the usual cards') expect(half - without).toBeLessThan(300)
+  expect(half).toBeLessThan(name === 'all twelve' ? 3_000 : 1_200)
 }, 60_000)
 
 test('the numbers of tools and models, and the choices of the filter', async () => {

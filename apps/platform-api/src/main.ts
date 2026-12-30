@@ -279,6 +279,8 @@ import { registerStudioGitPushes } from './studio/git/pushes.ts'
 import { trialEnv, trialMachinesFor } from './studio/hosted/index.ts'
 import { registerStudioGivenJobs } from './studio/given/jobs.ts'
 import { registerStudioTrialJobs, registerTrialDeletionStep } from './studio/hosted/jobs.ts'
+import { domainsEnv, hostedEnv, hostedPlaces } from './studio/hosted/real/index.ts'
+import { registerHostedDeletionStep, registerStudioHostedJobs } from './studio/hosted/real/jobs.ts'
 import { studioGitEnv } from './studio/git/routes.ts'
 import { registerStudioJobs } from './studio/projects/jobs.ts'
 import { closeTextChecks } from './studio/content-rules/text-checks.ts'
@@ -1186,6 +1188,15 @@ export async function startPlatform(config: PlatformConfig, logger: Logger, opti
       const trials = trialEnv(deps, config.trials, machines)
       registerStudioTrialJobs(registry, () => trials)
       registerTrialDeletionStep()
+    }
+    // RDY-6: the Runtimes for real work, each made and followed in its region
+    if (config.hosted) {
+      const { hosted } = config
+      const places = hostedPlaces(config, hosted, logger, deps.now)
+      for (const [code, { machines }] of places) deps.lifecycle.onShutdown(`studio.hosted.${code}`, () => machines.close?.())
+      const [env, domains] = [hostedEnv(deps, hosted, places), domainsEnv(deps, hosted)]
+      registerStudioHostedJobs(registry, () => env, () => domains)
+      registerHostedDeletionStep()
     }
     registerStudioDeletionStep()
     // LIB-4: whoever has a copy of a project that was taken back is told

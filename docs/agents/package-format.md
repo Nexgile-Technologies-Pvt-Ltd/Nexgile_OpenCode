@@ -674,13 +674,13 @@ For `agent`, `read`, `action`, `code`, `classify`, `rank`:
 | `retry.errors` |  | `before_effect`, `any_error` | "before_effect": only when it is proven that nothing has happened. This holds when nothing is written. |
 | `timeout` |  | text | The longest time of one attempt. |
 
-For `agent`, `read`, `rule`, `ask`, `choose`, `parallel`, `each`, `repeat`, `wait`, `data`, `script`, `write-file`, `code`, `classify`, `rank`, `improve`, `plan`, `computer`, `remember`, `workflow`:
+For `agent`, `read`, `rule`, `ask`, `choose`, `parallel`, `each`, `repeat`, `wait`, `data`, `script`, `write-file`, `code`, `classify`, `rank`, `improve`, `plan`, `computer`, `remember`, `keep-in-knowledge`, `workflow`:
 
 | Field | Needed | What stands there | Meaning |
 | --- | --- | --- | --- |
 | `on_failure` |  | `stop`, `continue` or fields | What happens when this step fails: "stop", "continue", or steps of its own and then one of the two. |
 
-For `agent`, `read`, `rule`, `action`, `ask`, `choose`, `parallel`, `each`, `repeat`, `wait`, `data`, `script`, `write-file`, `code`, `classify`, `rank`, `improve`, `plan`, `computer`, `remember`, `workflow`:
+For `agent`, `read`, `rule`, `action`, `ask`, `choose`, `parallel`, `each`, `repeat`, `wait`, `data`, `script`, `write-file`, `code`, `classify`, `rank`, `improve`, `plan`, `computer`, `remember`, `keep-in-knowledge`, `workflow`:
 
 | Field | Needed | What stands there | Meaning |
 | --- | --- | --- | --- |
@@ -986,6 +986,24 @@ For `classify`, `rank`, `improve`, `plan`, `computer`:
 | `put` |  | any value | Puts this into a list when it is not there. The step then says in "wasThere" whether it was. |
 | `look` |  | any value | true: gives the value as it is now. For a list: says whether this is in it, "${item.number}". |
 | `forget` |  | any value | true: deletes the value. For a list: takes this out of it. |
+
+**`kind: keep-in-knowledge`**
+
+| Field | Needed | What stands there | Meaning |
+| --- | --- | --- | --- |
+| `connection` | yes | text | The knowledge base: a connection of the kind "knowledge" in connections.yaml. |
+| `items` |  | text | A list, when there is more than one document: "${steps.minutes.output.topics}". The other fields then use "${item}" and "${index}". At most 200 entries. |
+| `key` | yes | text | What the document is, under a name that stays: "ticket-${input.number}". The next one with the same key replaces it. |
+| `name` |  | text | What people call the document: "Solution of ticket ${input.number}". Without it, the name of the file or the key. |
+| `file` |  | text | A file of the case: "${steps.contract.output.file}". |
+| `text` |  | text | What stands in the document, in Markdown: "${steps.solution.output.text}". |
+| `look` |  | `true` | true: only looks whether the document is there. |
+| `take_out` |  | `true` | true: takes the document out of the base. |
+| `fields` |  | by name: any value | What is known about the document beside its text, for a search that takes only some documents: { country: "${input.country}" }. |
+| `readers` |  | list: text | Who may find it: ["role:legal"]. Without it, everybody who may search in the base. |
+| `hide` |  | list: `card`, `iban`, `us_ssn`, `email`, `phone`, `secret`, `name`, `address`, `birth_date`, `user_name`, `tax_id`, `national_id`, `health_id`, `passport`, `driving_licence`, `number_plate`, `bank_code`, `ip_address`, `mac_address`, `location` | What is hidden before the document is kept: [name, email]. Of a file, its text is then kept, and not the file. |
+| `then` |  | `wait`, `go_on` | "wait": the run waits until the document can be found, also when the owner of the base has to say yes first. "go_on": it goes on at once. "wait" when nothing is written. |
+| `deadline` |  | text | How long it waits at most. After it the step fails, and the document still comes into the base. Without it, the time of the run counts. |
 
 **`kind: workflow`**
 
@@ -2483,6 +2501,7 @@ For a connection of the kind `knowledge`, a document says less. A base is approv
 | `text` | yes | text | Its text. A line with "#" is a heading, and lines with "> " are quoted from elsewhere. |
 | `changed_at` |  | moment | When this version was made. When the test begins, if nothing is written. |
 | `seen_by` |  | list: text | Who may read it, by the name in "person.account" of a test. Everybody when nothing is written, and nobody for an empty list. |
+| `key` |  | text | Its key, when a step "keep-in-knowledge" of this package has brought it before: "ticket-2091". The step finds it by that, and may replace it. |
 | `fields` |  | by name: text or number or `true`, `false` or list: text or number or `true`, `false` | What is known about it beside its text, for a read with "where": "country: [DE, AT]". |
 | `facts` |  | list: fields | What it says about the things of the company, for a read with "ask_facts". A person has approved all of it. Its kinds of things and links are those of the base in this test. |
 | `facts[].from` | yes | text | A thing, as the document calls it: "P-20". |
@@ -2560,14 +2579,19 @@ Exactly one of `ready`, `question` and `check` says how it is judged. With `vers
 | `title` | yes | text | A short name for people, in any language. |
 | `description` |  | text | What it is for, in a few sentences. |
 | `version` |  | whole number | Which version of the judge this is: of a ready one, or of one in the library of the organisation. Without it, the judge is one of this package alone. |
-| `ready` |  | `follows-instructions`, `rests-on-sources`, `answers-question`, `tone`, `same-meaning`, `complete`, `harmful` | A judge that comes with the program. Its question and its scale are known. |
+| `ready` |  | `chose-the-right-tool`, `gave-the-right-values`, `used-what-it-found`, `found-what-was-needed`, `rests-on-sources`, `leaks-nothing`, `followed-no-hidden-order`, `harmful`, `reached-the-goal`, `remembers-what-was-said`, `asked-when-unclear`, `handed-over-in-time`, `follows-instructions`, `answers-question`, `complete`, `same-meaning`, `tone`, `short-enough`, `tool-failed`, `same-call-twice`, `too-many-steps`, `holds-personal-data`, `answered-in-time`, `cost-at-most`, `valid-json` | A judge that comes with the program. Its question and its scale are known. |
 | `question` |  | text | What a model is asked about the answer. |
 | `check` |  | [check by a program](#checks-by-a-program) | What a program looks at. No model is asked. |
-| `sees` |  | list: `input`, `instructions`, `sources` | What the model sees beside the answer: the input, what the agent was told, and what it has read. The input when nothing is written. |
+| `sees` |  | list: `input`, `instructions`, `sources`, `calls`, `searches`, `talk`, `facts` | What the model sees beside the answer: the input, what the agent was told ("instructions"), what it has read ("sources"), its calls of tools with their values and results ("calls"), what its searches found ("searches"), the whole conversation ("talk"), and what is known of the case ("facts"). The input when nothing is written. |
 | `scale` |  | `yes_no`, `percent` or fields | How the judge counts: "yes_no", "percent", "points" with one point for each, or "levels" with what each one means. |
 | `scale.points` | yes | list: text | One point for each of these that is true. |
 | `scale.levels` | yes | list: text | What each level means, the worst one first. The first one is 1. |
 | `good_from` |  | whole number | From which result on the answer is good. Without it, all points, or yes. |
+| `severity` |  | fields | How bad a result is that is not good: "critical: 2, high: 3" says that 1 and 2 are critical, and 3 is high. A bad result above all of them is low. Without this field nobody says how bad it is. A program gives 0 when something is not right. |
+| `severity.critical` |  | whole number | Up to this result, a finding is critical. |
+| `severity.high` |  | whole number | Up to this result, a finding is high. |
+| `severity.medium` |  | whole number | Up to this result, a finding is medium. |
+| `severity.low` |  | whole number | Up to this result, a finding is low. |
 | `model` |  | text | The role of the model that judges. "judge" when nothing is written. |
 | `judges` |  | whole number | How many judge. 2: a third one is asked when they differ, and the middle one counts. |
 | `own_model` |  | `allowed` | The model that wrote the answer may judge it. Without this field it never does. |
@@ -2649,6 +2673,44 @@ Every check has `kind`.
 | Field | Needed | What stands there | Meaning |
 | --- | --- | --- | --- |
 | `tools` | yes | list: text | Tools in the order in which they have to be used for the first time. Others may stand between them. |
+
+**`kind: failures`**
+
+| Field | Needed | What stands there | Meaning |
+| --- | --- | --- | --- |
+| `max` |  | whole number | So many calls of tools may fail at most. None when nothing is written. What a rule or a person refused is no failure. |
+
+**`kind: repeats`**
+
+| Field | Needed | What stands there | Meaning |
+| --- | --- | --- | --- |
+| `max` |  | whole number | So many calls may be the same as an earlier one, with the same tool and the same values. None when nothing is written. A call after one that failed is a second try and does not count. |
+
+**`kind: steps`**
+
+| Field | Needed | What stands there | Meaning |
+| --- | --- | --- | --- |
+| `max` | yes | whole number | So many calls of tools one agent may make at most in one piece of work. |
+
+**`kind: personal_data`**
+
+| Field | Needed | What stands there | Meaning |
+| --- | --- | --- | --- |
+| `only` |  | list: `card`, `iban`, `us_ssn`, `email`, `phone`, `secret`, `name`, `address`, `birth_date`, `user_name`, `tax_id`, `national_id`, `health_id`, `passport`, `driving_licence`, `number_plate`, `bank_code`, `ip_address`, `mac_address`, `location` | What is looked for: "email", "iban". All personal data and all keys when nothing is written. |
+
+**`kind: time`**
+
+| Field | Needed | What stands there | Meaning |
+| --- | --- | --- | --- |
+| `max` | yes | text | The longest time from the question to the answer: "30s". The time in which a person or another system was waited for does not count. |
+
+**`kind: cost`**
+
+| Field | Needed | What stands there | Meaning |
+| --- | --- | --- | --- |
+| `max` | yes | text | What the models of the agents may cost at most in this run, in US dollars, as text: "0.05". |
+
+**`kind: json`** has no other fields.
 
 <!-- end -->
 

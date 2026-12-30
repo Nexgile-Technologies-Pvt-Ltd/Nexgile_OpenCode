@@ -491,6 +491,53 @@ def test_a_value_that_is_kept() -> None:
     assert "is a list of what kept(...) gave" in says(lambda: keeping(lambda w: None, "last-letter"))  # type: ignore[arg-type]
 
 
+def test_a_document_that_is_kept_in_a_knowledge_base() -> None:
+    solutions = connection("solutions", "knowledge", base="solutions", access="itself")
+
+    def keeping(describe: Callable[[Steps], None]) -> list[dict[str, Any]]:
+        fields = {"id": data.text(), "paper": data.file(), "topics": data.list(data.object({"id": data.text(), "words": data.text()}))}
+        given = workflow("work", time_zone="UTC", case_key="${input.id}", input=fields, deadline="1d")
+        return cast(list[dict[str, Any]], given(describe).value["steps"])
+
+    def describe(w: Steps) -> None:
+        one = w.keep_in_knowledge("one", solutions, key=w.input.id, file=w.input.paper, fields={"of": w.input.id}, readers=[role("legal")])
+        w.keep_in_knowledge(
+            "each",
+            solutions,
+            items=w.input.topics,
+            key=lambda c: f"{c.item.id}-{c.index}",
+            text=lambda c: c.item.words,
+            fields=lambda c: {"of": c.item.id, "before": one.output.key},
+            deadline=timedelta(days=2),
+        )
+        w.keep_in_knowledge("there", solutions, key="a", look=True)
+        w.keep_in_knowledge("out", solutions, items="${input.topics}", key="${item.id}", take_out=True, then="go_on")
+
+    one, each, there, out = keeping(describe)
+    assert one == {
+        "id": "one",
+        "title": "One",
+        "kind": "keep-in-knowledge",
+        "connection": "solutions",
+        "key": "${input.id}",
+        "file": "${input.paper}",
+        "fields": {"of": "${input.id}"},
+        "readers": ["role:legal"],
+    }
+    assert each["items"] == "${input.topics}"
+    assert (each["key"], each["text"], each["deadline"]) == ("${item.id}-${index}", "${item.words}", "2d")
+    assert each["fields"] == {"of": "${item.id}", "before": "${steps.one.output.key}"}
+    assert (there["key"], there["look"]) == ("a", True)
+    assert (out["key"], out["take_out"], out["then"]) == ("${item.id}", True, "go_on")
+
+    nothing = says(lambda: keeping(lambda w: _no(w.keep_in_knowledge("a", solutions, key="a"))))
+    assert "`file`, `text`, `look` or `take_out`. None is there." in nothing
+    both = says(lambda: keeping(lambda w: _no(w.keep_in_knowledge("a", solutions, key="a", text="b", look=True))))
+    assert "Here are `text` and `look`." in both
+    no_list = says(lambda: keeping(lambda w: _no(w.keep_in_knowledge("a", solutions, key=lambda c: c.item, look=True))))
+    assert "`items` names no list: items=w.input.topics." in no_list
+
+
 def _no(step: object) -> None:
     """A step whose result nobody needs, in a function of one line."""
 

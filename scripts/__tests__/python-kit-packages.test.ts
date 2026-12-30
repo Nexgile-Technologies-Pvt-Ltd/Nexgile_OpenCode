@@ -51,6 +51,8 @@ test.skipIf(!uv).each([
   ['everything', 'tests/packages/everything.py'],
   // an agent that asks helpers, and a budget for a whole case
   ['credit', 'tests/packages/credit.py'],
+  // documents that a workflow puts into a knowledge base, and takes out again
+  ['closed-tickets', 'tests/packages/closed_tickets.py'],
   // a flow and an agent that another package may use, and the package that uses them
   ['credit-check', 'tests/packages/credit_check.py'],
   ['new-offer', 'tests/packages/new_offer.py'],
@@ -58,6 +60,9 @@ test.skipIf(!uv).each([
   ['helpdesk', 'tests/packages/helpdesk.py'],
   // judges of every kind, and every check by a program
   ['judges', 'tests/packages/judges.py'],
+  ['judged-desk', 'tests/packages/judged_desk.py'],
+  // how bad each result of a judge is
+  ['severe-desk', 'tests/packages/severe_desk.py'],
   // simulated users, what they want, and a test with several messages
   ['talks', 'tests/packages/talks.py'],
   // a test that compares groups of people

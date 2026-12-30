@@ -1,0 +1,17 @@
+id: the-next-one-finds-it
+title: The solution of a closed ticket is found
+workflow: close-ticket
+at: 2027-02-01T09:00:00Z
+input:
+  number: 2091
+  product: Scanner
+  subject: The scanner makes stripes
+  problem: Each page from the scanner has a grey stripe on the left side.
+  solution: Clean the narrow glass beside the large one with a dry cloth.
+expect:
+  result: closed
+  output:
+    - not is_missing(${output.key}) and ${output.key} == "ticket-2091"
+    - not ${output.wasKnown}
+    - not is_missing(${output.found}) and contains(join(pick(${output.found}, "text"), " "), "grey stripe")
+    - not is_missing(${output.found}) and contains(pick(${output.found}, "title"), "Solution of ticket 2091")

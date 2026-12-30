@@ -9,7 +9,7 @@ import { personNeedOf } from '@nexgile/agent-spec/changes'
 import { type CheckedExpression, evaluate, evaluateValue, type ExprValues } from '@nexgile/agent-spec/expr'
 import { type AgentPackage, checkData, type DataProblem, fitData, type ObjectData, withFilesAs } from '@nexgile/agent-spec/schema'
 import { examplesOf } from '@nexgile/agent-spec/trial'
-import { OverBudget, toldOf } from '../budgets/index.ts'
+import { type AskerOfBudget, isOwnOf, OverBudget, toldOf } from '../budgets/index.ts'
 import { harmDesk } from '../content-checks/harm/desk.ts'
 import { wordsForHarms } from '../content-checks/harm/held.ts'
 import { type ContentNote, saysSomething } from '../content-checks/note.ts'
@@ -387,7 +387,8 @@ export class Starts {
         const may = await budgets!.enter(tx, { runId, pkg, other, workflow: row.workflow, personId, accessKey: asked.accessKey, at, until: new Date(at.getTime() + start.deadlineMs) }, { isInLine })
         if (may.kind === 'refused') throw new OverBudget(may.stop)
         waits = may.kind === 'waits'
-        if (may.kind === 'waits' && may.stop) return { kind: 'started', runId, isNew: true, waitsFor: toldOf(may.stop, { timeZone: budgetsNow.timeZone, does: 'waits', isTheirs: asked.by.kind === 'person' }) }
+        if (may.kind === 'waits' && may.stop) return { kind: 'started', runId, isNew: true, waitsFor: toldOf(may.stop, { timeZone: budgetsNow.timeZone, does: 'waits', isTheirs: isOwnOf(may.stop, askerOf(asked)) }) }
+        if (may.kind === 'begins' && may.own && asked.by.kind === 'api') return { kind: 'started', runId, isNew: true, own: may.own }
       }
       return { kind: 'started', runId: taken.runId, isNew: taken.isTaken }
     }, 'starts.begin').catch(async (error: unknown) => {
@@ -400,7 +401,7 @@ export class Starts {
       const { stop } = result
       if (kept && !('inline' in kept)) await store.objects.deleteUnder(`${areaId}/runs/${runId}/`)
       await budgets!.noteRefused(areaId, stop)
-      const told = toldOf(stop, { timeZone: budgetsNow!.timeZone, does: 'refused', isTheirs: asked.by.kind === 'person' })
+      const told = toldOf(stop, { timeZone: budgetsNow!.timeZone, does: 'refused', isTheirs: isOwnOf(stop, askerOf(asked)) })
       return { ...(await this.refuse(asked, row.id, 'budget_over', told.message)), stop: told }
     }
     if (result.kind !== 'started' || !result.isNew) {
@@ -600,6 +601,8 @@ function digestOf(input: unknown, files: ReadonlyMap<string, string>): InputDige
 }
 
 /** Who has to have given the files of a start. A run in the name of a person who sends it through a program is still started by that person. */
+/** Who hears of a budget: a person of their own one, and a program of that of its key. */
+const askerOf = ({ by, accessKey }: Pick<Asked, 'by' | 'accessKey'>): AskerOfBudget => (by.kind === 'person' ? { personId: by.id } : accessKey !== null ? { accessKey } : null)
 const giverOf = ({ by, accessKey }: Pick<Asked, 'by' | 'accessKey'>): FileGiver => (by.kind === 'person' ? { kind: 'person', id: by.id } : accessKey !== null ? { kind: 'api', id: accessKey } : { kind: 'event', id: by.id })
 
 /** Each file once, with the first field that names it. */

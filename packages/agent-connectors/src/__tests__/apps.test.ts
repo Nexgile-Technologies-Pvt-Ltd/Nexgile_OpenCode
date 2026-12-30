@@ -32,9 +32,14 @@ export function outputOf(action: ActionDescription, answer: Json, { settings = {
 const withDecimals = ({ properties }: ObjectData, entry: JsonObject): JsonObject =>
   Object.fromEntries(Object.entries(entry).map(([name, value]) => [name, typeof value === 'number' && (properties[name] as { sent_as?: string } | undefined)?.sent_as === 'number' ? String(value) : value]))
 
+/** Each description is read once: the reading of all of them takes seconds, and no test gets more than five. */
+const READ = new Map(appIds().map((id) => [id, readApp(id)]))
+const appOf = (id: string) => READ.get(id)!
+const EXAMPLES = new Map(appIds().map((id) => [id, readExamples(id)]))
+
 describe.each(appIds())('%s', (id) => {
-  const app = readApp(id)
-  const examples = readExamples(id)
+  const app = appOf(id)
+  const examples = EXAMPLES.get(id)!
   const actions = Object.entries(app.actions)
 
   test('has an example for every action and every start, and for nothing else', () => {
@@ -100,6 +105,7 @@ describe.each(appIds())('%s', (id) => {
         if (request && prepare === undefined) expect(difference(requestOf(app, request, { input: withCodes(start.codes, example.input as JsonObject), run: RUN, settings }, answer.size ? ask(answer.size.as, answer.size.most, answer.size.in) : {}), example.ask.request)).toBeNull()
         if (request) expect(withDecimals(start.output, entryFrom(listIn(example.ask.answer, answer)![0]!, { ...start, fields: withMade(start.fields, example.made ?? {}) }, names) as JsonObject)).toEqual(example.output as never)
         else expect(example.ask.nothing).toBeDefined()
+        expect([example.remembered !== undefined, example.remember !== undefined]).toEqual(Array(2).fill(start.ask.remembers === true))
         const output = example.output as JsonObject
         expect(isChosen(start, example.input as JsonObject, output)).toBeTrue()
         expect([nameOfEntry(start, output), timeOfEntry(start, output)]).toEqual([expect.any(String), expect.any(Date)])
@@ -143,12 +149,13 @@ describe.each(appIds())('%s', (id) => {
   })
 })
 
+// it writes all of them once more, with every example of every system: that takes a second or two, and longer when other tests run beside it
 test('the files that the programs read are those of today', () => {
-  const apps = appIds().map((id) => readApp(id))
-  for (const [name, text] of modulesOf(apps)) expect(readFileSync(join(import.meta.dir, '..', 'catalogue', 'files', name), 'utf8') === text ? name : `${name} is old: run "bun run catalogue" in packages/agent-connectors`).toBe(name)
+  const apps = appIds().map(appOf)
+  for (const [name, text] of modulesOf(apps, (id) => EXAMPLES.get(id)!)) expect(readFileSync(join(import.meta.dir, '..', 'catalogue', 'files', name), 'utf8') === text ? name : `${name} is old: run "bun run catalogue" in packages/agent-connectors`).toBe(name)
   expect(readFileSync(join(APPS, 'app.schema.json'), 'utf8')).toBe(schemaFile())
   expect(versionProblems(JSON.parse(readFileSync(join(APPS, 'versions.json'), 'utf8')) as Record<string, string>, Object.assign({}, ...apps.map(versionsOf)) as Record<string, string>)).toEqual([])
-})
+}, 30_000)
 
 test('the guide of a system has the table of its rights, and it is of today', () => {
   const guide = guideOf(readApp('microsoft-365'))!
@@ -161,7 +168,7 @@ test('the guide of a system has the table of its rights, and it is of today', ()
 })
 
 test('the page about ready connections counts the systems, their actions and their starts, and it is of today', () => {
-  const apps = appIds().map((id) => readApp(id))
+  const apps = appIds().map(appOf)
   const list = listOfSystems(apps)
   expect(readFileSync(list.path, 'utf8') === list.text ? 'of today' : 'old: run "bun run catalogue" in packages/agent-connectors').toBe('of today')
   // counted once more in another way: from the names of all versions that a release may use

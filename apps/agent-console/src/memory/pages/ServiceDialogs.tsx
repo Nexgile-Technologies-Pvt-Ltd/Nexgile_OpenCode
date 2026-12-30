@@ -1,6 +1,6 @@
-/** What an administrator does with a memory service of another company: connects one, gives its key, brings the memory back, and gives up waiting for it. */
+/** What an administrator does with a memory service of another company: connects one, gives its key, stops a move, brings the memory back, and gives up waiting for it. */
 import { type ReactNode, useRef, useState } from 'react'
-import { ApiError } from '../../api/client.ts'
+import { ApiError, type Client } from '../../api/client.ts'
 import type { TextKey } from '../../i18n/index.ts'
 import { Refused } from '../../settings/pages/Refused.tsx'
 import { type Shown, useConsole, useTexts } from '../../state/console.tsx'
@@ -11,7 +11,7 @@ import { type Failure, ReasonDialog } from '../../ui/ReasonDialog.tsx'
 import { Segments } from '../../ui/Segments.tsx'
 import { Tick } from '../../ui/Tick.tsx'
 import { useFocusAfterDrawing } from '../../ui/use-focus.ts'
-import { type DraftField, draftFor, type Kept, KEY_WAYS, keyOf, missingIn, type Offer, PROBLEMS, type ServiceDraft, TRY_TAKES, type WhereKept } from '../service.ts'
+import { type DraftField, draftFor, fieldsOf, isOptional, type Kept, KEY_WAYS, missingIn, needsAddress, type Offer, PROBLEMS, type ServiceDraft, type SignInWay, TRY_TAKES, usedOf, whereOf, type WhereKept } from '../service.ts'
 
 export interface ServiceDialogProps {
   area: string
@@ -22,6 +22,8 @@ export interface ServiceDialogProps {
 type OfNow = ServiceDialogProps & { now: WhereKept }
 type OfService = ServiceDialogProps & { service: Kept }
 
+/** Whoever waits longer than that for a new entry is told so. */
+const SLOW_MS = 5_000
 const NOTHING_WRONG: ReadonlyMap<DraftField, TextKey> = new Map()
 /** The first one that is wrong. */
 const WRONG = '[aria-invalid="true"]:is(input, select)'
@@ -40,42 +42,45 @@ function NotTaken({ failure, isTrial = false }: { failure: Failure; isTrial?: bo
           {visible(message)}
         </p>
       ))}
+      {error.fields.some(({ field }) => field === 'talks') && <p className="mt-1">{t('memoryService.talks.problem')}</p>}
       {isTrial && <p className="mt-1">{t('memoryService.problem.nothing')}</p>}
     </Notice>
   )
 }
 
-export function ConnectService({ area, known, toCard, now: { offers, entries } }: OfNow) {
+export function ConnectService({ area, known, toCard, now, offer }: OfNow & { offer: Offer }) {
   const { t } = useTexts()
   const { client } = useConsole()
   const box = useRef<HTMLDivElement>(null)
   const focusOn = useFocusAfterDrawing()
-  const [draft, setDraft] = useState<ServiceDraft>(() => draftFor(offers[0]!))
+  const [draft, setDraft] = useState<ServiceDraft>(() => draftFor(offer))
   const [wrong, setWrong] = useState(NOTHING_WRONG)
-  const waits = useRef(false)
-  const offer: Offer = offers.find(({ id }) => id === draft.service) ?? offers[0]!
+  const done = useRef<{ waits: boolean; isSlow: boolean }>({ waits: false, isSlow: false })
   const title = visible(offer.title)
-  const set = (next: Partial<ServiceDraft>, healed: DraftField): void => {
+  const from = usedOf(now)
+  const set = (next: Partial<ServiceDraft>, ...healed: DraftField[]): void => {
     setDraft({ ...draft, ...next })
-    setWrong(new Map([...wrong].filter(([field]) => field !== healed)))
+    setWrong(new Map([...wrong].filter(([field]) => !healed.includes(field))))
   }
   const say = (field: DraftField): string | null => {
     const key = wrong.get(field)
     return key ? t(key) : null
   }
   const isReady = (): boolean => {
-    const missing = missingIn(draft)
+    const missing = missingIn(offer, draft)
     setWrong(missing)
     if (missing.size > 0) focusOn(() => box.current?.querySelector<HTMLElement>(WRONG))
     return missing.size === 0
   }
   const own = draft.keys[draft.way]
   const setKey = (text: string): void => set({ keys: { ...draft.keys, [draft.way]: text } }, 'key')
+  const plain = { spellCheck: false, autoComplete: 'off', autoCapitalize: 'none', dir: 'ltr' } as const
   return (
     <ReasonDialog
       label={t('memoryService.connect')}
+      named={`${t('memoryService.connect')}: ${title}`}
       confirmLook="main"
-      title={t('memoryService.connect.title')}
+      title={t('memoryService.connect.title', { service: title })}
       confirm={t('memoryService.connect.now')}
       reasonLabel={t('changes.reason')}
       isForm
@@ -83,73 +88,101 @@ export function ConnectService({ area, known, toCard, now: { offers, entries } }
         // what somebody has filled in before stays, except the key and the yes
         setDraft({ ...draft, keys: { ...draft.keys, value: '' }, isAgreed: false })
         setWrong(NOTHING_WRONG)
-        waits.current = false
+        done.current = { waits: false, isSlow: false }
       }}
       onClose={() => setDraft((last) => ({ ...last, keys: { ...last.keys, value: '' } }))}
       isReady={isReady}
       send={async (reason) => {
-        const body = { address: draft.address.trim(), key: keyOf(draft), textsLeaveTheNetwork: true as const, replaces: offer.change, reason }
-        const { state } = await client('memory.connect_service', { params: { area, service: offer.id }, body }, { timeoutMs: TRY_TAKES })
-        waits.current = state === 'waits'
+        const body = { ...whereOf(offer, draft), textsLeaveTheNetwork: true as const, replaces: offer.change, reason }
+        const { state, foundAfterMs } = await client('memory.connect_service', { params: { area, service: offer.id }, body }, { timeoutMs: TRY_TAKES })
+        done.current = { waits: state === 'waits', isSlow: state === 'connected' && (foundAfterMs === null || foundAfterMs > SLOW_MS) }
       }}
       failed={(failure) => <NotTaken failure={failure} isTrial />}
       refresh={() => void known.refresh()}
       at={known.at}
-      said={() => t(waits.current ? 'changes.said.waits' : 'memoryService.connect.said')}
+      said={() => (done.current.waits ? t('changes.said.waits') : [t('memoryService.connect.said'), done.current.isSlow && t('memoryService.connect.slow')].filter(Boolean).join(' '))}
       onDone={() => void known.refresh()}
       goesAway={toCard}
     >
       <div ref={box} className="space-y-4">
-        <p className="text-label">{t('memoryService.connect.what', { count: entries })}</p>
+        <p className="text-label">{t('memoryService.connect.what', { count: now.entries })}</p>
+        {from && <p className="text-label">{t('memoryService.connect.from', { from: visible(from.title) })}</p>}
         <p className="text-label text-secondary">{t('memoryService.connect.tried')}</p>
-        {offers.length > 1 ? (
-          <Field field="service" label={t('memoryService.which')} error={null}>
+        {needsAddress(offer) && (
+          <Field field="address" label={t('memoryService.address')} hint={offer.address === null ? t('memoryService.address.own', { example: offer.addressExample }) : t('memoryService.address.hint')} error={say('address')}>
+            {(shared) => <input {...shared} {...plain} value={draft.address} maxLength={2000} inputMode="url" aria-required onChange={(event) => set({ address: event.target.value }, 'address')} />}
+          </Field>
+        )}
+        {offer.signIn.length > 1 && (
+          <Field field="signIn" label={t('memoryService.signIn')} hint={draft.signIn === 'key' ? undefined : t('memoryService.signIn.hint')} error={null}>
             {(shared) => (
-              <select {...shared} value={offer.id} onChange={(event) => setDraft({ ...draftFor(offers.find(({ id }) => id === event.target.value)!), way: draft.way })}>
-                {offers.map((one) => (
-                  <option key={one.id} value={one.id}>
-                    {visible(one.title)}
+              <select {...shared} value={draft.signIn} onChange={(event) => set({ signIn: event.target.value as SignInWay }, 'key', 'tenant', 'client')}>
+                {offer.signIn.map((way) => (
+                  <option key={way} value={way}>
+                    {t(`memoryService.signIn.${way}`)}
                   </option>
                 ))}
               </select>
             )}
           </Field>
-        ) : (
-          <p className="text-label font-medium wrap-anywhere">
-            {t('memoryService.which')}: {title}
-          </p>
         )}
-        <Field field="address" label={t('memoryService.address')} hint={t('memoryService.address.hint')} error={say('address')}>
-          {(shared) => <input {...shared} value={draft.address} maxLength={2000} inputMode="url" aria-required spellCheck={false} autoComplete="off" autoCapitalize="none" dir="ltr" onChange={(event) => set({ address: event.target.value }, 'address')} />}
-        </Field>
-        <div className="space-y-2">
-          <p aria-hidden className="text-label font-medium">
-            {t('memoryService.keyWay')}
-          </p>
-          <Segments label={t('memoryService.keyWay')} field="keyWay" options={KEY_WAYS.map((way) => ({ id: way, name: t(`memoryService.keyWay.${way}`) }))} chosen={draft.way} onChoose={(way) => set({ way, keys: { ...draft.keys, value: '' } }, 'key')} />
-        </div>
-        {draft.way === 'value' ? (
-          <KeyField value={own} set={setKey} error={say('key')} keyAt={offer.keyAt} />
-        ) : (
-          <Field key={draft.way} field="key" label={t('memoryService.place')} hint={t(draft.way === 'vault' ? 'memoryService.place.vault' : 'memoryService.place.name')} error={say('key')}>
-            {(shared) => <input {...shared} value={own} maxLength={1000} aria-required spellCheck={false} autoComplete="off" autoCapitalize="none" dir="ltr" onChange={(event) => setKey(event.target.value)} />}
+        {fieldsOf(offer, draft.signIn).map((field) => {
+          const { name, example, choices } = field
+          const list = `${offer.id}-${name}`
+          return (
+            <div key={name}>
+              <Field field={name} label={t(`memoryService.field.${name}`)} hint={t(isOptional(field, draft.signIn) ? 'memoryService.field.optional' : 'memoryService.field.hint', { example })} error={say(name)}>
+                {(shared) => <input {...shared} {...plain} value={draft.place[name] ?? ''} maxLength={500} aria-required={!isOptional(field, draft.signIn)} {...(choices.length > 0 && { list })} onChange={(event) => set({ place: { ...draft.place, [name]: event.target.value } }, name)} />}
+              </Field>
+              {choices.length > 0 && (
+                <datalist id={list}>
+                  {choices.map((one) => (
+                    <option key={one} value={one} />
+                  ))}
+                </datalist>
+              )}
+            </div>
+          )
+        })}
+        {draft.signIn === 'key' && (
+          <>
+            <div className="space-y-2">
+              <p aria-hidden className="text-label font-medium">
+                {t('memoryService.keyWay')}
+              </p>
+              <Segments label={t('memoryService.keyWay')} field="keyWay" options={KEY_WAYS.map((way) => ({ id: way, name: t(`memoryService.keyWay.${way}`) }))} chosen={draft.way} onChoose={(way) => set({ way, keys: { ...draft.keys, value: '' } }, 'key')} />
+            </div>
+            {draft.way === 'value' ? (
+              <KeyField value={own} set={setKey} error={say('key')} offer={offer} />
+            ) : (
+              <Field key={draft.way} field="key" label={t('memoryService.place')} hint={t(draft.way === 'vault' ? 'memoryService.place.vault' : 'memoryService.place.name')} error={say('key')}>
+                {(shared) => <input {...shared} {...plain} value={own} maxLength={1000} aria-required onChange={(event) => setKey(event.target.value)} />}
+              </Field>
+            )}
+          </>
+        )}
+        {!needsAddress(offer) && (
+          <Field field="address" label={t('memoryService.address.other')} hint={t('memoryService.address.region', { example: offer.addressExample })} error={null}>
+            {(shared) => <input {...shared} {...plain} value={draft.address} maxLength={2000} inputMode="url" onChange={(event) => set({ address: event.target.value }, 'address')} />}
           </Field>
         )}
-        <Tick field="agreed" label={t('memoryService.yes', { service: title })} error={say('agreed')} isOn={draft.isAgreed} set={(isAgreed) => set({ isAgreed }, 'agreed')} />
+        {offer.talks && <Tick field="talks" label={t('memoryService.talks.connect', { service: visible(offer.talks.title) })} hint={t('memoryService.talks.what')} error={null} isOn={draft.talks} set={(talks) => set({ talks, isAgreed: false }, 'agreed')} />}
+        <Tick field="agreed" label={t(draft.talks && offer.talks ? 'memoryService.yes.talks' : 'memoryService.yes', { service: title })} error={say('agreed')} isOn={draft.isAgreed} set={(isAgreed) => set({ isAgreed }, 'agreed')} />
       </div>
     </ReasonDialog>
   )
 }
 
-function KeyField({ value, set, error, keyAt }: { value: string; set(text: string): void; error: string | null; keyAt: string | null }) {
+function KeyField({ value, set, error, offer }: { value: string; set(text: string): void; error: string | null; offer: Pick<Offer, 'keyAt' | 'keyForm'> | undefined }) {
   const { t } = useTexts()
+  const form = offer?.keyForm
   return (
     <div>
-      <Field field="key" label={t('memoryService.key')} hint={t('memoryService.key.hint')} error={error}>
+      <Field field="key" label={t('memoryService.key')} hint={[form && t(`memoryService.key.${form}`), t('memoryService.key.hint')].filter(Boolean).join(' ')} error={error}>
         {(shared) => <input {...shared} type="password" autoComplete="new-password" spellCheck={false} maxLength={20_000} aria-required value={value} onChange={(event) => set(event.target.value)} />}
       </Field>
-      {keyAt !== null && (
-        <a href={keyAt} target="_blank" rel="noopener noreferrer" className="mt-1 inline-flex min-h-6 items-center text-label underline underline-offset-2 pointer-coarse:min-h-11">
+      {offer && (
+        <a href={offer.keyAt} target="_blank" rel="noopener noreferrer" className="mt-1 inline-flex min-h-6 items-center text-label underline underline-offset-2 pointer-coarse:min-h-11">
           {t('memoryService.key.where')}
         </a>
       )}
@@ -189,7 +222,7 @@ export function GiveKey({ area, known, now: { offers }, service }: OfNow & OfSer
         if (lacks) focusOn(() => box.current?.querySelector<HTMLElement>(WRONG))
         return !lacks
       }}
-      send={() => client('memory.give_service_key', { params: { area }, body: { value: value.trim() } }, { timeoutMs: TRY_TAKES })}
+      send={() => client('memory.give_service_key', { params: { area }, body: { value: value.trim(), service: service.id } }, { timeoutMs: TRY_TAKES })}
       failed={(failure) => <NotTaken failure={failure} />}
       refresh={() => void known.refresh()}
       at={known.at}
@@ -206,39 +239,119 @@ export function GiveKey({ area, known, now: { offers }, service }: OfNow & OfSer
             setMissing(false)
           }}
           error={isMissing ? t('memoryService.key.missing') : null}
-          keyAt={offers.find(({ id }) => id === service.id)?.keyAt ?? null}
+          offer={offers.find(({ id }) => id === service.id)}
         />
       </div>
     </ReasonDialog>
   )
 }
 
-export function BringBack({ area, known, toCard, now: { offers }, service }: OfNow & OfService) {
+/** The conversations of the area begin to stand there too, or stand in the Runtime alone again. */
+export function KeepTalks({ area, known, toCard, service, offer, isOn }: OfService & { offer: Offer; isOn: boolean }) {
   const { t } = useTexts()
   const { client } = useConsole()
   const waits = useRef(false)
-  const name = visible(service.title)
+  const [isAgreed, setAgreed] = useState(false)
+  const [isMissing, setMissing] = useState(false)
+  const box = useRef<HTMLDivElement>(null)
+  const focusOn = useFocusAfterDrawing()
+  const name = visible(offer.talks?.title ?? service.title)
+  const words = isOn ? 'memoryService.talks.on' : 'memoryService.talks.off'
   return (
     <ReasonDialog
-      label={t('memoryService.back')}
+      label={t(words)}
       confirmLook="main"
-      title={t('memoryService.back.title')}
-      confirm={t('memoryService.back')}
-      leave={t('memoryService.back.leave')}
+      title={t(`${words}.title`, { service: name })}
+      confirm={t(isOn ? 'memoryService.talks.on.now' : 'memoryService.talks.off')}
       reasonLabel={t('changes.reason')}
-      onOpen={() => (waits.current = false)}
+      onOpen={() => {
+        waits.current = false
+        setAgreed(false)
+        setMissing(false)
+      }}
+      isReady={() => {
+        const lacks = isOn && !isAgreed
+        setMissing(lacks)
+        if (lacks) focusOn(() => box.current?.querySelector<HTMLElement>(WRONG))
+        return !lacks
+      }}
       send={async (reason) => {
-        const { state } = await client('settings.back', { params: { area, name: `memoryServices.${service.id}` }, body: { to: 0, replaces: offers.find(({ id }) => id === service.id)?.change ?? null, reason } })
+        const { state } = await client('memory.service_talks', { params: { area, service: service.id }, body: { isOn, replaces: offer.change, reason } }, { timeoutMs: TRY_TAKES })
         waits.current = state === 'waits'
       }}
-      failed={(failure) => <Refused failure={failure} />}
+      failed={(failure) => <NotTaken failure={failure} />}
       refresh={() => void known.refresh()}
       at={known.at}
-      said={() => t(waits.current ? 'changes.said.waits' : 'memoryService.back.said')}
+      said={() => (waits.current ? t('changes.said.waits') : t(`${words}.said`))}
       onDone={() => void known.refresh()}
       goesAway={toCard}
     >
-      <p className="text-label wrap-anywhere">{t('memoryService.back.what', { service: name })}</p>
+      <div ref={box} className="space-y-4">
+        <p className="text-label">{t(isOn ? 'memoryService.talks.what' : 'memoryService.talks.off.what', { service: name })}</p>
+        {isOn && <p className="text-label text-secondary">{t('memoryService.talks.on.tried')}</p>}
+        {isOn && (
+          <Tick
+            field="agreed"
+            label={t('memoryService.talks.yes', { service: name })}
+            error={isMissing ? t('memoryService.yes.missing') : null}
+            isOn={isAgreed}
+            set={(agreed) => {
+              setAgreed(agreed)
+              setMissing(false)
+            }}
+          />
+        )}
+      </div>
+    </ReasonDialog>
+  )
+}
+
+/** Whether the area has nothing to do with this service any more, except that it deletes. */
+async function hasGone(client: Client, area: string, id: string): Promise<boolean> {
+  const { service, others } = await client('memory.service', { params: { area } })
+  return ![service, ...others].some((one) => one?.id === id && one.state !== 'leaving')
+}
+
+/**
+ * Agents read from the database of the Runtime again, or go on with the service of before (`isStop`: the move ends in the middle). With several, all of
+ * them are left, the one that the entries still go to first: so nothing new begins on the way.
+ */
+export function BringBack({ area, known, toCard, now: { offers }, services, stays = null }: OfNow & { services: readonly Kept[]; /** The service that agents go on with. */ stays?: Kept | null }) {
+  const { t } = useTexts()
+  const { client } = useConsole()
+  const waits = useRef(false)
+  const isStop = services.length === 1 && services[0]!.state === 'moving'
+  const name = services.map(({ title }) => visible(title)).join(', ')
+  const words = isStop ? 'memoryService.stop' : services.length > 1 ? 'memoryService.allBack' : 'memoryService.back'
+  return (
+    <ReasonDialog
+      label={t(words)}
+      confirmLook="main"
+      title={t(`${words}.title`, { service: name })}
+      confirm={t(words)}
+      leave={t(isStop ? 'memoryService.stop.leave' : 'memoryService.back.leave')}
+      reasonLabel={t('changes.reason')}
+      onOpen={() => (waits.current = false)}
+      send={async (reason) => {
+        for (const { id } of [...services].sort((one) => (one.state === 'moving' ? -1 : 1))) {
+          const body = { to: 0, replaces: offers.find((one) => one.id === id)?.change ?? null, reason, ...(!isStop && { knows: ['has_moved'] }) }
+          try {
+            const { state } = await client('settings.back', { params: { area, name: `memoryServices.${id}` }, body })
+            waits.current ||= state === 'waits'
+          } catch (error) {
+            // everything had moved a moment ago, and with that the one of before has gone by itself
+            if (services.length === 1 || !(await hasGone(client, area, id))) throw error
+          }
+        }
+      }}
+      failed={(failure) => (isStop && failure.error?.reason === 'to_confirm' ? <Notice kind="bad">{t('memoryService.stop.late', { service: name })}</Notice> : <Refused failure={failure} />)}
+      refresh={() => void known.refresh()}
+      at={known.at}
+      said={() => (waits.current ? t('changes.said.waits') : stays ? t('memoryService.stop.said', { service: visible(stays.title) }) : t('memoryService.back.said'))}
+      onDone={() => void known.refresh()}
+      goesAway={toCard}
+    >
+      <p className="text-label wrap-anywhere">{stays ? t('memoryService.stop.what', { service: name, stays: visible(stays.title) }) : t('memoryService.back.what', { service: name })}</p>
     </ReasonDialog>
   )
 }
@@ -255,7 +368,7 @@ export function GiveUp({ area, known, toCard, service }: OfService): ReactNode {
       confirm={t('memoryService.giveUp')}
       reasonLabel={t('changes.reason')}
       send={(reason) =>
-        client('memory.give_up_service', { params: { area }, body: { reason } }).catch((error: unknown) => {
+        client('memory.give_up_service', { params: { area }, body: { service: service.id, reason } }).catch((error: unknown) => {
           // the service has deleted everything after all, or somebody else was faster: that is what was wanted
           if (error instanceof ApiError && error.reason === 'not_leaving') return
           throw error
@@ -269,6 +382,7 @@ export function GiveUp({ area, known, toCard, service }: OfService): ReactNode {
       goesAway={toCard}
     >
       <p className="text-label">{t('memoryService.giveUp.what')}</p>
+      {service.talks && <p className="text-label">{t('memoryService.giveUp.talks')}</p>}
     </ReasonDialog>
   )
 }

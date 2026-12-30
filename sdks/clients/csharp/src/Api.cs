@@ -157,6 +157,9 @@ internal static class Api
         settings.changes GET /api/v1/areas/{area}/settings/changes
         settings.get_change GET /api/v1/areas/{area}/settings/changes/{number}
         settings.proposals GET /api/v1/areas/{area}/settings/proposals
+        new_parts.list GET /api/v1/areas/{area}/new-parts
+        new_parts.changes GET /api/v1/areas/{area}/new-parts/changes
+        new_parts.stops GET /api/v1/areas/{area}/new-parts/{part}/stops
         models.list GET /api/v1/areas/{area}/models
         models.places_to_try GET /api/v1/areas/{area}/models/try
         models.catalogue GET /api/v1/areas/{area}/models/catalogue
@@ -217,11 +220,14 @@ internal static class Api
         runs.choices GET /api/v1/areas/{area}/runs/choices
         runs.picture GET /api/v1/areas/{area}/runs/{run}/picture
         runs.step_input GET /api/v1/areas/{area}/runs/{run}/step-input
+        runs.times GET /api/v1/areas/{area}/runs/{run}/times
+        models.times GET /api/v1/areas/{area}/models/times
         runs.decision GET /api/v1/areas/{area}/runs/{run}/decision
         runs.decision_page GET /api/v1/areas/{area}/runs/{run}/decision/page
         outside_rules.get GET /api/v1/areas/{area}/outside
         webhooks.list GET /api/v1/areas/{area}/webhooks
         webhook_calls.list GET /api/v1/areas/{area}/webhook-calls
+        libraries.get GET /api/v1/areas/{area}/libraries
         telemetry.content GET /api/v1/areas/{area}/telemetry/content
         worker.next POST /api/v1/worker/next
         worker.alive POST /api/v1/worker/calls/{ticket}/alive
@@ -459,6 +465,15 @@ public sealed record StartRequest
 }
 
 /// <summary>Of <c>runs.start</c>.</summary>
+public sealed record StartedWaitsForOwn
+{
+    /// <summary>tokens, runs</summary>
+    [JsonPropertyName("what")] public string What { get; init; } = null!;
+    [JsonPropertyName("limit")] public long Limit { get; init; }
+    [JsonPropertyName("left")] public long Left { get; init; }
+}
+
+/// <summary>Of <c>runs.start</c>.</summary>
 public sealed record StartedWaitsFor
 {
     /// <summary>unit, area, package, other_packages, agent, person, access_key</summary>
@@ -466,10 +481,18 @@ public sealed record StartedWaitsFor
     [JsonPropertyName("package")] public string? Package { get; init; }
     [JsonPropertyName("agent")] public string? Agent { get; init; }
     [JsonPropertyName("unit")] public string? Unit { get; init; }
-    /// <summary>day, week, month</summary>
+    /// <summary>hour, day, week, month, any_60_minutes, any_24_hours, any_7_days</summary>
     [JsonPropertyName("per")] public string Per { get; init; } = null!;
     [JsonPropertyName("until")] public DateTimeOffset Until { get; init; }
     [JsonPropertyName("isHeld")] public bool IsHeld { get; init; }
+    [JsonPropertyName("isClosed")] public JsonElement? IsClosed { get; init; }
+    [JsonPropertyName("isCall")] public JsonElement? IsCall { get; init; }
+    [JsonPropertyName("isSlow")] public JsonElement? IsSlow { get; init; }
+    /// <summary>full, grows</summary>
+    [JsonPropertyName("share")] public string? Share { get; init; }
+    [JsonPropertyName("says")] public string? Says { get; init; }
+    [JsonPropertyName("own")] public StartedWaitsForOwn? Own { get; init; }
+    [JsonPropertyName("seconds")] public long? Seconds { get; init; }
     [JsonPropertyName("message")] public string Message { get; init; } = null!;
 }
 
@@ -954,6 +977,32 @@ public sealed record RunInfoNames
 }
 
 /// <summary>Of <c>runs.get</c>.</summary>
+public sealed record RunInfoKnowledgeDocuments
+{
+    [JsonPropertyName("name")] public string Name { get; init; } = null!;
+    [JsonPropertyName("title")] public string? Title { get; init; }
+    /// <summary>put, remove</summary>
+    [JsonPropertyName("what")] public string What { get; init; } = null!;
+    [JsonPropertyName("wasThere")] public bool WasThere { get; init; }
+    [JsonPropertyName("why")] public string? Why { get; init; }
+}
+
+/// <summary>Of <c>runs.get</c>.</summary>
+public sealed record RunInfoKnowledge
+{
+    [JsonPropertyName("step")] public string Step { get; init; } = null!;
+    [JsonPropertyName("at")] public DateTimeOffset At { get; init; }
+    [JsonPropertyName("base")] public string Base { get; init; } = null!;
+    [JsonPropertyName("baseTitle")] public string? BaseTitle { get; init; }
+    /// <summary>reads, waits, answers, refused, unreadable, replaced, gone</summary>
+    [JsonPropertyName("state")] public string State { get; init; } = null!;
+    [JsonPropertyName("version")] public long? Version { get; init; }
+    [JsonPropertyName("count")] public long Count { get; init; }
+    [JsonPropertyName("documents")] public IReadOnlyList<RunInfoKnowledgeDocuments> Documents { get; init; } = null!;
+    [JsonPropertyName("mayOpen")] public bool MayOpen { get; init; }
+}
+
+/// <summary>Of <c>runs.get</c>.</summary>
 public sealed record RunInfoFactsTools
 {
     [JsonPropertyName("id")] public string Id { get; init; } = null!;
@@ -974,6 +1023,15 @@ public sealed record RunInfoFacts
 }
 
 /// <summary>Of <c>runs.get</c>.</summary>
+public sealed record RunInfoBudgetOwn
+{
+    /// <summary>tokens, runs</summary>
+    [JsonPropertyName("what")] public string What { get; init; } = null!;
+    [JsonPropertyName("limit")] public long Limit { get; init; }
+    [JsonPropertyName("left")] public long Left { get; init; }
+}
+
+/// <summary>Of <c>runs.get</c>.</summary>
 public sealed record RunInfoBudget
 {
     /// <summary>unit, area, package, other_packages, agent, person, access_key</summary>
@@ -981,10 +1039,18 @@ public sealed record RunInfoBudget
     [JsonPropertyName("package")] public string? Package { get; init; }
     [JsonPropertyName("agent")] public string? Agent { get; init; }
     [JsonPropertyName("unit")] public string? Unit { get; init; }
-    /// <summary>day, week, month</summary>
+    /// <summary>hour, day, week, month, any_60_minutes, any_24_hours, any_7_days</summary>
     [JsonPropertyName("per")] public string Per { get; init; } = null!;
     [JsonPropertyName("until")] public DateTimeOffset Until { get; init; }
     [JsonPropertyName("isHeld")] public bool IsHeld { get; init; }
+    [JsonPropertyName("isClosed")] public JsonElement? IsClosed { get; init; }
+    [JsonPropertyName("isCall")] public JsonElement? IsCall { get; init; }
+    [JsonPropertyName("isSlow")] public JsonElement? IsSlow { get; init; }
+    /// <summary>full, grows</summary>
+    [JsonPropertyName("share")] public string? Share { get; init; }
+    [JsonPropertyName("says")] public string? Says { get; init; }
+    [JsonPropertyName("own")] public RunInfoBudgetOwn? Own { get; init; }
+    [JsonPropertyName("seconds")] public long? Seconds { get; init; }
     [JsonPropertyName("message")] public string Message { get; init; } = null!;
 }
 
@@ -1024,6 +1090,7 @@ public sealed record RunInfo
     [JsonPropertyName("hasDecisionRecord")] public bool HasDecisionRecord { get; init; }
     [JsonPropertyName("names")] public RunInfoNames Names { get; init; } = null!;
     [JsonPropertyName("searches")] public IReadOnlyDictionary<string, string>? Searches { get; init; }
+    [JsonPropertyName("knowledge")] public IReadOnlyList<RunInfoKnowledge>? Knowledge { get; init; }
     [JsonPropertyName("facts")] public RunInfoFacts? Facts { get; init; }
     [JsonPropertyName("budget")] public RunInfoBudget? Budget { get; init; }
 }

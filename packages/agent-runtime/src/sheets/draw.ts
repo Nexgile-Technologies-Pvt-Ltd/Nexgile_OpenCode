@@ -2,7 +2,7 @@
 import { renderMermaidSVG } from 'beautiful-mermaid'
 import { Parser } from 'htmlparser2'
 // these three files know nothing of the package they lie in, and the image of the Runtime gets them alone (infra/Dockerfile.agent-runtime)
-import { looksLikeMermaidSource, normalizeMermaidSource, unreadMermaidStatement, withoutMermaidFontImports } from '../../../shared/src/utils/mermaid-source.ts'
+import { looksLikeMermaidSource, normalizeMermaidSource, unreadMermaidStatement, withoutMermaidFontImports } from '@nexgile/diagram-source'
 
 export type DrawnDiagram = { drawn: string } | { problem: string }
 

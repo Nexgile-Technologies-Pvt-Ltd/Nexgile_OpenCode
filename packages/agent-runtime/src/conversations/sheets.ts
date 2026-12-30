@@ -27,6 +27,8 @@ export interface SheetsOptions {
   draw?: DrawsDiagrams
 }
 type ChosenSheets = NonNullable<ChatBefore['sheets']>
+/** The rules of the area for what a person writes. */
+type Checks = (value: Json) => Promise<{ value: Json } | { refusal: TalkRefused }>
 
 /** Files that a browser shows as a picture, and no program among them: SVG can hold one. */
 const PICTURES = /^image\/(?:png|jpeg|webp|gif)$/
@@ -142,6 +144,41 @@ export class Sheets {
     return Promise.all([...of].map(async ([sheet, all]) => ({ sheet, versions: all.length, ...(await this.viewOf(areaId, key, all.at(-1)!, shown)) })))
   }
 
+  /** For whoever tries a draft: the versions that this answer has made, and those that the person has made by hand between it and the answer before. */
+  async ofTurn(areaId: string, conversation: Pick<ConversationRow, 'id' | 'caseId'>, turn: number, shown: Shown): Promise<Array<SheetVersionView & { sheet: number }>> {
+    const { rows, key } = await this.rowsOf(areaId, conversation)
+    const own = rows.filter((row) => row.turn === turn || (row.by === 'person' && row.turn === turn - 1))
+    return Promise.all(own.map(async (row) => ({ ...(await this.viewOf(areaId, key, row, shown)), sheet: row.number })))
+  }
+
+  /** What stands in this version. Null: nobody can read it any more. */
+  async contentOf(areaId: string, { id, caseId }: Pick<ConversationRow, 'id' | 'caseId'>, sheet: number, version: number, shown: Shown): Promise<SheetContent | null> {
+    const { store, keys, texts } = this.options
+    const { row, key } = await store.inArea(areaId, async (tx) => ({ row: await getSheet(tx, id, sheet, version), key: await readCaseKey(keys, tx, { areaId, caseId }) }), 'conversations.sheet')
+    const content = row && (await texts.openSheet({ areaId, runId: row.runId }, key, row.body))
+    return content && shownSheet(content, shown)
+  }
+
+  /**
+   * The person changes sheets while they try a draft: the changes come with their next message, each made from the version that the one before has made. When that message was
+   * refused after its changes were kept, they come once more, and what is there already is not kept twice.
+   */
+  async changeBefore(areaId: string, conversation: ConversationRow, changes: ReadonlyArray<{ sheet: number; change: SheetChange }>, check: Checks): Promise<Array<{ sheet: number; asked: number; version: number }> | TalkRefused> {
+    const made: Array<{ sheet: number; asked: number; version: number }> = []
+    for (const { sheet, change } of changes) {
+      const { rows } = await this.rowsOf(areaId, conversation, sheet)
+      const newer = rows.filter(({ version }) => version > change.newest)
+      // nobody was told of a version that came with a message that was refused
+      const isOfRefused = newer.every(({ by, turn, version }) => by === 'person' && turn === conversation.turns && !made.some((one) => one.sheet === sheet && one.version === version))
+      const newest = isOfRefused ? (rows.at(-1)?.version ?? change.newest) : change.newest
+      const from = made.findLast((one) => one.sheet === sheet && one.asked === change.from)?.version ?? change.from
+      const saved = await this.change(areaId, conversation, sheet, { ...change, from, newest, key: `try ${JSON.stringify([conversation.turns, sheet, change])}` }, check)
+      if ('kind' in saved) return saved
+      made.push({ sheet, asked: change.newest + 1, version: saved.version })
+    }
+    return made
+  }
+
   /** One version, or the newest one. Null: there is no such one. */
   async read(areaId: string, conversation: ConversationRow, sheet: number, version: number | undefined, shown: Shown): Promise<WholeSheetView | null> {
     const { rows, key } = await this.rowsOf(areaId, conversation, sheet)
@@ -174,10 +211,9 @@ export class Sheets {
   }
 
   /**
-   * Keeps what a person has changed as the next version. `check`: the rules of the area for what a person writes. Without a change, an older version
-   * becomes the newest one again.
+   * Keeps what a person has changed as the next version. Without a change, an older version becomes the newest one again.
    */
-  async change(areaId: string, conversation: ConversationRow, sheet: number, { from, newest, title, text, cells, key: name }: SheetChange, check: (value: Json) => Promise<{ value: Json } | { refusal: TalkRefused }>): Promise<SheetSaved | TalkRefused> {
+  async change(areaId: string, conversation: ConversationRow, sheet: number, { from, newest, title, text, cells, key: name }: SheetChange, check: Checks): Promise<SheetSaved | TalkRefused> {
     const { store, keys, clock, draw = drawDiagram } = this.options
     const { id, caseId, personId, package: pkg, agent } = conversation
     const { row, key, last } = await store.inArea(areaId, async (tx) => ({ row: await getSheet(tx, id, sheet, from), key: await readCaseKey(keys, tx, { areaId, caseId }), last: await getTurn(tx, id, { number: conversation.turns }) }), 'conversations.sheet')

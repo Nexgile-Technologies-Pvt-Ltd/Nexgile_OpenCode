@@ -3,7 +3,7 @@
  * four groups, the tools the person pinned, and at the end All tools, Settings and Get started.
  *
  * - Who has which place is said in `project-places.ts`, for this menu and for the tabs of before.
- * - It stands beside every page of the project and stays when the page changes (`SpecsPageBoundary`), 170 pixels wide or, folded, 52
+ * - It stands beside every page of the project and stays when the page changes (`SpecsPageBoundary`), 224–256 pixels wide or, folded, 52
  *   with the names as tips. The person folds it (`menu-choices.ts`), and it folds by itself while the agent's panel is open in a window
  *   under 1280 pixels: that is not kept, and pressing the button opens it all the same.
  * - On a phone it is a line with a button at the top of the page, which opens the same menu as a drawer.

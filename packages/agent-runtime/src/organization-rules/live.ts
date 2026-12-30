@@ -7,6 +7,7 @@
  * signed it is not trusted any more. Only `end`, a command on the server, takes it away.
  */
 import { readRulesFile, type RulesRefusal, verifyRules } from '@nexgile/agent-spec/content-rules'
+import { howToTurnOn } from '@nexgile/agent-spec/parts'
 import type { TrustedKey } from '@nexgile/agent-spec/release'
 import type { AreaChecks } from '../company-checks/index.ts'
 import type { ContentPolicy } from '../content-checks/index.ts'
@@ -82,7 +83,7 @@ const WHY: Record<NotHeld['why'], string> = {
   no_server: 'The settings file has no server with this id or of this kind under "checks".',
   no_places: 'The version does not say which texts go to this service of a cloud. Name the places in Studio.',
   no_judge: 'This area has no model that says what a text is about ("models.judge").',
-  no_part: 'The part "answer_sources" is off in this area. Write it under "features" of the area in the settings file.',
+  no_part: `The part "answer_sources" is off in this area. ${howToTurnOn(['answer_sources'])}`,
 }
 
 const NOTHING: Omit<RulesNow, 'takes' | 'isLocked' | 'offered'> = { held: null, taken: null, choice: null }

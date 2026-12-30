@@ -92,13 +92,20 @@ interface Size {
 interface Windows {
   /** The first is the one that axe reads. */
   sizes: readonly Size[]
-  look: 'phone' | 'computer' | 'zoomed' | 'writing'
+  /** `widths`: only whether it fits. */
+  look: 'phone' | 'computer' | 'widths' | 'zoomed' | 'writing'
   /** For a person who asked the system for less motion. */
   isCalm?: true
 }
 const onPhone = (...widths: number[]): Windows => ({ sizes: widths.map((width) => ({ width, height: 844 })), look: 'phone' })
 const onComputer = (...widths: number[]): Windows => ({ sizes: widths.map((width) => ({ width, height: 900 })), look: 'computer' })
-const WHOLE: readonly Windows[] = [onPhone(390, 320), onComputer(1280, 768, 1024, 1440, 2560)]
+/** Each is a test of its own: with Safari's engine every new width takes a second or two on GitHub's machines, and there are some 140 pages. */
+const WHOLE = {
+  'is made for a thumb on a phone': onPhone(390, 320),
+  'is sound on a computer, on paper and with a contrast theme': onComputer(1280),
+  // opened in a wide window: in a narrow one the list of Knowledge lies over its page until somebody closes it
+  'fits a window of every width': { ...onComputer(1280, 768, 1024, 1440, 2560), look: 'widths' },
+} as const satisfies Record<string, Windows>
 /** For who sees less of the same pages. */
 const SHORT: readonly Windows[] = [onPhone(390), onComputer(1280)]
 const CALM: readonly Windows[] = [{ ...onPhone(390, 320), isCalm: true }, { ...onComputer(1280), isCalm: true }]
@@ -196,6 +203,7 @@ async function walk(context: BrowserContext, base: string, pages: Pages, { sizes
   const waits = (one: { status(): number; url(): string }) => one.status() === 429 && one.url().endsWith('/me/notifications/stream')
   page.on('response', (one) => { if (one.status() >= 400 && !waits(one)) refused.push(`${one.status()} ${one.request().method()} ${new URL(one.url()).pathname}`) })
   const moved = isCalm ? await watchMotion(page) : async () => []
+  const isSafari = context.browser()?.browserType().name() === 'webkit'
   let isOpen = false
   await pages.forEach(async (path) => {
     const say = ({ width, letters }: Size, what: string, all: readonly string[]) => {
@@ -226,10 +234,11 @@ async function walk(context: BrowserContext, base: string, pages: Pages, { sizes
         await resize(page, size)
         say(size, 'wider than the window', await sideways(page))
         if (look === 'phone') say(size, 'too small for a thumb', await missedByThumb(page))
-        if (look === 'computer') say(size, 'one over the other', await liesOver(page))
+        if (look === 'computer' || look === 'widths') say(size, 'one over the other', await liesOver(page))
         if (size.room) say(size, 'has little room', await littleRoom(page, size.room))
       }
       say(first, 'moves', await moved())
+      if (look === 'widths') return
       if (look === 'zoomed') {
         // on a phone's width the list of the documents stands in the place of the text
         const low = sizes.find((size) => size.height < 300)!
@@ -244,7 +253,8 @@ async function walk(context: BrowserContext, base: string, pages: Pages, { sizes
       if (look === 'computer') say(first, 'on paper', await lostOnPaper(page))
       await resize(page, first)
       if (look === 'computer') say(first, 'one name for several', await sameNames(page))
-      if (look === 'computer') say(first, 'with a contrast theme', await lostInHighContrast(page))
+      // Safari has no contrast theme: its engine answers the question of the style sheet in a test, and changes no colour
+      if (look === 'computer' && !isSafari) say(first, 'with a contrast theme', await lostInHighContrast(page))
       for (const colorScheme of ['light', 'dark'] as const) {
         await page.emulateMedia({ colorScheme })
         await page.waitForFunction((isDark) => document.documentElement.classList.contains('dark') === isDark, colorScheme === 'dark')
@@ -280,13 +290,21 @@ async function walkAs(browser: Browser, shop: BigProject, who: string, of: Page,
   return found
 }
 
-test.afterEach(closeGuests)
+/** The history of the project is not empty. */
+const nameVersion = ({ team, documents }: BigProject) =>
+  clientOf(team).call('specs.versions.create', { params: { orgId: team.orgId, documentId: documents.requirements! }, body: { name: 'For the review' } })
 
-test('every page of a project fits every window, is made for a thumb on a phone, and is sound for axe in light and dark', async ({ browser, specsTeam }) => {
-  test.setTimeout(900_000)
-  const shop = await buildBigProject(browser, specsTeam)
-  expect((await walkAs(browser, shop, 'the Owner', shop.team.owner.page, WHOLE, ['/settings/general', ...thingsOf(shop)])).problems).toEqual([])
-})
+test.afterEach(closeGuests)
+// each has a project of its own and takes minutes
+test.describe.configure({ mode: 'parallel' })
+
+for (const [what, windows] of Object.entries(WHOLE)) {
+  test(`every page of a project ${what}`, async ({ browser, specsTeam }) => {
+    test.setTimeout(900_000)
+    const shop = await buildBigProject(browser, specsTeam)
+    expect((await walkAs(browser, shop, 'the Owner', shop.team.owner.page, [windows], ['/settings/general', ...thingsOf(shop)])).problems).toEqual([])
+  })
+}
 
 test('made larger by 200 and 400 percent, and with letters twice as large, every page fits the window and has room in it', async ({ browser, specsTeam }) => {
   test.setTimeout(900_000)
@@ -300,12 +318,27 @@ test('a minute goes by, or somebody comes back from another tab: on every page w
   expect((await walkAs(browser, shop, 'the Owner, who writes', shop.team.owner.page, WRITING, ['/settings/general', '/feedback/connect?open=form', ...thingsOf(shop)])).problems).toEqual([])
 })
 
-test('an Editor, a Viewer and a guest: what they see leads to pages that are there, nothing is refused, and the pages fit', async ({ browser, specsTeam }) => {
+for (const windows of CALM) {
+  test(`an Editor with less motion, on a ${windows.look}: what they see leads to pages that are there, nothing is refused, nothing slides, and the pages fit`, async ({ browser, specsTeam }) => {
+    test.setTimeout(900_000)
+    const shop = await buildBigProject(browser, specsTeam)
+    await nameVersion(shop)
+    expect((await walkAs(browser, shop, 'an Editor with less motion', shop.editor.page, [windows], thingsOf(shop))).problems).toEqual([])
+  })
+}
+
+test('a Viewer: what they see leads to pages that are there, nothing is refused, and the pages fit', async ({ browser, specsTeam }) => {
   test.setTimeout(900_000)
   const shop = await buildBigProject(browser, specsTeam, { members: [{ email: VIEWER, orgRole: 'viewer', role: 'viewer' }] })
+  await nameVersion(shop)
+  expect((await walkAs(browser, shop, 'a Viewer', shop.team.people[VIEWER]!.page, SHORT, ['', '/tools'])).problems).toEqual([])
+})
+
+test('a guest: what they see leads to pages that are there, nothing is refused, the pages fit, and nothing leads to what is not for guests', async ({ browser, specsTeam }) => {
+  test.setTimeout(900_000)
+  const shop = await buildBigProject(browser, specsTeam)
+  await nameVersion(shop)
   const { team, project } = shop
-  // the history of the project is not empty
-  await clientOf(team).call('specs.versions.create', { params: { orgId: team.orgId, documentId: shop.documents.requirements! }, body: { name: 'For the review' } })
   const email = newAddress('guest')
   const invited = await clientOf(team).call('specs.guests.invite', { params: { orgId: team.orgId, projectId: project.id }, body: { email, wholeProject: true, role: 'editor', endsOn: new Date(Date.now() + 10 * 86_400_000).toISOString().slice(0, 10) } })
   if (invited.result !== 'invited') throw new Error('was a guest already')
@@ -316,12 +349,8 @@ test('an Editor, a Viewer and a guest: what they see leads to pages that are the
   await guest.page.locator('[data-guest-open]').click()
   await expect(guest.page.locator('[data-guest-open]')).toHaveCount(0)
 
-  const found: Record<string, string[]> = {}
-  found.editor = (await walkAs(browser, shop, 'an Editor with less motion', shop.editor.page, CALM, thingsOf(shop))).problems
-  found.viewer = (await walkAs(browser, shop, 'a Viewer', team.people[VIEWER]!.page, SHORT, ['', '/tools'])).problems
   const ofGuest = await walkAs(browser, shop, 'a guest', guest.page, SHORT, [''])
-  found.guest = ofGuest.problems
-  expect(found).toEqual({ editor: [], viewer: [], guest: [] })
+  expect(ofGuest.problems).toEqual([])
   // the guest came to the work and may begin a change, and to nothing about the people, the settings and the rest of the tools
   for (const path of ['/requirements', '/items', '/tests', '/knowledge', '/new']) expect([...ofGuest.seen]).toContain(path)
   expect([...ofGuest.seen].filter((path) => /^\/(tools|settings|automations|skills|history|security|results|changes|releases)/.test(path))).toEqual([])

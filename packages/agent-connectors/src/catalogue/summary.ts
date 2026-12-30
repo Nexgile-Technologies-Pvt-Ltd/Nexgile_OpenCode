@@ -16,6 +16,8 @@ export interface StartSummary {
   about?: Words
   words: SearchWords
 }
+/** What the list shows of a system before somebody looks for a task or opens one. */
+export type SystemSummary = Omit<AppSummary, 'actions' | 'starts'>
 export interface AppSummary {
   id: string
   name: string
@@ -35,5 +37,7 @@ export const summaryOf = (app: AppDescription): AppSummary => ({
   actions: Object.entries(app.actions).map(([id, { title, words, about, changes }]) => ({ id, title, words, ...(about && { about }), changes })),
   starts: Object.entries(app.starts ?? {}).map(([id, { title, words, about }]) => ({ id, title, words, ...(about && { about }) })),
 })
+
+export const systemOf = ({ actions: _, starts: __, ...system }: AppSummary): SystemSummary => system
 
 export type { Repeat }

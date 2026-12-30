@@ -1,0 +1,7 @@
+# What a case has learned comes into a knowledge base, where the next case finds it: docs/agents/knowledge-bases.md
+format: nexgile.agents/v1
+name: closed-tickets
+version: "1.0.0"
+title: Close a ticket and keep the solution
+description: Closes a ticket of the help desk, and keeps what has helped where the next ticket finds it.
+owner: role:support-lead

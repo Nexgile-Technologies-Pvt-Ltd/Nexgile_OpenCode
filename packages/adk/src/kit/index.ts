@@ -20,6 +20,7 @@ export type { AnyExpr, BooleanExpr, Condition, DateExpr, DateWriting, DayUnit, D
 export type { ContentDataKind, ContentHarmKind, ContentPlace, ContentRule, ContentRulesSpec } from './content-rules.ts'
 export { judge } from './judges.ts'
 export type { JudgeCheckSpec, Judged, JudgeEntry, JudgeScaleSpec, JudgeSpec } from './judges.ts'
+export type { DocumentToKeep, KeepEach, KeepOne, KeptDocument } from './kept-documents.ts'
 export { kept } from './kept.ts'
 export type { Kept, KeptList, KeptListSpec, KeptValue, KeptValueSpec, KeptWay } from './kept.ts'
 export { aboutFile, action, askTables, example, link, number, object, read, rule } from './map.ts'

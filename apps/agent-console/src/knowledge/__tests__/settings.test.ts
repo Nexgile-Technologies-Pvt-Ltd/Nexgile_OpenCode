@@ -6,7 +6,7 @@ import { letInPath, newBasePath } from '../address.ts'
 import { askedBase, changedIn, differentIn, firstWritten, idOf, rolesIn, settingsOf, type Written, wrongIn, writtenOf } from '../settings.ts'
 import type { Base } from '../words.ts'
 
-const BASE = { title: 'Travel rules', about: '', owner: 'hr', editors: ['clerk', 'editors'], searchers: ['employee'], agents: ['*'], needsApproval: false, forTests: false, keepDays: 365 } as unknown as Base
+const BASE = { title: 'Travel rules', about: '', owner: 'hr', editors: ['clerk', 'editors'], searchers: ['employee'], agents: ['*'], writers: [], needsApproval: false, forTests: false, keepDays: 365 } as unknown as Base
 
 describe('a new knowledge base', () => {
   test('gets a technical name from its title, or none', () => {
@@ -66,6 +66,14 @@ describe('a changed one', () => {
     expect(changedIn(BASE, { ...written, needsApproval: true, searchers: [] })).toEqual({ searchers: [], needsApproval: true })
     expect(changedIn(BASE, { ...written, isForAll: false })).toEqual({ agents: [] })
     expect(differentIn(BASE, { ...BASE, owner: 'legal', keepDays: 30 })).toEqual(['owner', 'keepDays'])
+  })
+
+  test('names each package that brings documents, and a package that searches is none of them', () => {
+    expect(firstWritten(['hr']).writers).toEqual([])
+    expect(changedIn(BASE, { ...writtenOf(BASE), writers: ['closed-tickets'] })).toEqual({ writers: ['closed-tickets'] })
+    expect(changedIn({ ...BASE, writers: ['closed-tickets', 'refunds'] }, { ...writtenOf(BASE), writers: ['refunds', 'closed-tickets'] })).toBeNull()
+    expect(changedIn({ ...BASE, writers: ['closed-tickets'] }, writtenOf(BASE))).toEqual({ writers: [] })
+    expect(changedIn(BASE, { ...writtenOf(BASE), isForAll: false, packages: ['refunds'] })).toEqual({ agents: ['refunds'] })
   })
 })
 

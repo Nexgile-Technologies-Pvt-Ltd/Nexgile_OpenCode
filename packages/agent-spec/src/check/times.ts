@@ -3,7 +3,7 @@
  * the case was taken, and every step begins after it. So the run is over first: the stand-in is never asked, and what should happen without
  * an answer never does. A test with a quick answer passes all the same.
  */
-import { durationMs, filePath, listsInside, stepsBefore, type AgentStep, type AskStep, type ComputerStep, type PlanStep, type Step, type StepPath, type WaitStep, type Workflow } from '../schema/index.ts'
+import { durationMs, filePath, listsInside, stepsBefore, type AgentStep, type AskStep, type ComputerStep, type KeepStep, type PlanStep, type Step, type StepPath, type WaitStep, type Workflow } from '../schema/index.ts'
 import type { Add } from './finding.ts'
 import type { Known } from './known.ts'
 import type { BrokenOrder } from './order.ts'
@@ -78,6 +78,7 @@ class Times {
     if (begin >= this.whole) return begin
     let end = begin
     if (step.kind === 'wait') end = this.wait(step, path, begin)
+    else if (step.kind === 'keep-in-knowledge') this.kept(step, path, begin)
     else if (step.kind === 'ask') this.ask(step, path, begin)
     else if (step.kind === 'action') this.approval(step.action, `The step "${step.id}"`, [...path, 'action'], begin, saysMore(step))
     else if (step.kind === 'agent') this.agent(step, path, begin)
@@ -98,6 +99,12 @@ class Times {
       this.say([...path, 'deadline'], `The step "${step.id}" waits ${step.deadline} for its event${this.from(begin)}`, 'What "on_failure" says for a case without the event is never done.', 'Write a shorter "deadline" {here}')
     }
     return begin
+  }
+
+  /** The owner of a knowledge base can take their time. */
+  private kept(step: KeepStep, path: StepPath, begin: number): void {
+    if (step.deadline === undefined || !saysMore(step) || begin + (durationMs(step.deadline) ?? 0) < this.whole) return
+    this.say([...path, 'deadline'], `The step "${step.id}" waits ${step.deadline} until its document can be found${this.from(begin)}`, 'What "on_failure" says for a document that nobody has approved is never done.', 'Write a shorter "deadline" {here}')
   }
 
   private ask(step: AskStep, path: StepPath, begin: number): void {

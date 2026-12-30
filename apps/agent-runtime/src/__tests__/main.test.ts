@@ -42,7 +42,7 @@ describe('the program', () => {
       // days: both, in their order, in the calendar, and not together with one run or one case
       ...[['2026-12-01'], ['2026-12-31', '2026-12-01'], ['2026-11-01', '2026-11-31'], ['1 Dec', '31 Dec']].map(([from = '', to]) => ['export', '--area', 'finance', '--out', 'x', '--from', from, ...(to === undefined ? [] : ['--to', to])]),
       ['export', '--area', 'finance', '--out', 'x', '--to', '2026-12-31'], ...['--run', '--case'].map((one) => ['export', '--area', 'finance', '--out', 'x', '--from', '2026-12-01', '--to', '2026-12-31', one, 'r']),
-      ['find', 'Ada Example'], ['find', '--text', ''], ['find', '--case', 'c'], ['export', '--area', 'finance', '--out', 'x', '--run', 'r', '--case', 'c'],
+      ['find', 'Ada Example'], ['find', '--text', ''], ['find', '--case', 'c'], ['forget', '--area', 'finance', '--case', 'c', '--reason', 'r', '--documents', 'maybe'], ['find', '--text', 'a', '--documents', 'keep'], ['export', '--area', 'finance', '--out', 'x', '--run', 'r', '--case', 'c'],
       // the files belong to one case, and their names are personal data
       ['export', '--area', 'finance', '--out', 'x', '--with-personal-data', '--files', 'f'], ['export', '--area', 'finance', '--out', 'x', '--case', 'c', '--files', 'f']]
     for (const args of wrong) expect([args, await run(['record', ...args])]).toEqual([args, { code: 2, out: [], err: [RECORD_USAGE] }])

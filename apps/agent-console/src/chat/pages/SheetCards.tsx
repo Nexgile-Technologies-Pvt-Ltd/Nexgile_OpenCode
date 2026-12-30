@@ -1,5 +1,5 @@
 /** What an answer has put beside the conversation: a card for each sheet, which opens it. */
-import { SheetCard } from '@nexgile/ui/sheets/card'
+import { SheetCard } from '@nexgile/agent-picture/sheets/card'
 import { useMemo } from 'react'
 import type { Answer } from '../../api/client.ts'
 import { useTexts } from '../../state/console.tsx'

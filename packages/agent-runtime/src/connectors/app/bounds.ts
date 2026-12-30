@@ -1,4 +1,4 @@
-/** Holds an action to what the settings of the area allow: only these projects, only addresses of these domains. */
+/** Holds an action to what the settings of the area allow: only these projects, only addresses of these domains, only what lies in these folders. */
 import type { ActionDescription } from '@nexgile/agent-connectors/schema'
 import type { Json, JsonObject } from '../../contracts/index.ts'
 
@@ -13,6 +13,16 @@ function textsIn(value: Json): string[] {
 
 /** The texts that have to be an address. In a group of fields, such as `{ name, mail }`, those with an "@". */
 const addressesIn = (value: Json): string[] => (Array.isArray(value) ? value.flatMap(addressesIn) : typeof value === 'object' && value !== null ? textsIn(value).filter((text) => text.includes('@')) : textsIn(value))
+
+/** `Invoices/2026/List.xlsx` as the systems compare it: large and small letters are the same. Null: it has a step that leads out of its folder again. */
+function stepsOf(path: string): string[] | null {
+  const steps = path.normalize('NFC').toLowerCase().split('/').map((step) => step.trim()).filter((step) => step !== '')
+  return steps.some((step) => /^\.+$/.test(step)) ? null : steps
+}
+function liesIn(path: string, folder: string): boolean {
+  const [steps, above] = [stepsOf(path), stepsOf(folder)]
+  return steps !== null && above !== null && above.length <= steps.length && above.every((step, at) => step === steps[at])
+}
 
 /** Why this input may not go, for a person and for an agent, or null. It names the field and not the value. */
 export function boundProblem({ bounds = {} }: Pick<ActionDescription, 'bounds'>, only: Readonly<Record<string, readonly string[]>>, input: JsonObject, connection: string): string | null {
@@ -31,6 +41,12 @@ export function boundProblem({ bounds = {} }: Pick<ActionDescription, 'bounds'>,
         if (domain === undefined) return `"${field}" has to hold one plain mail address in each place, because the settings of the connection "${connection}" allow only some domains.`
         if (!domains.has(domain)) return `The settings of the connection "${connection}" allow "${field}" only with addresses of ${listed([...domains])}.`
       }
+      continue
+    }
+    if (of === 'paths') {
+      const values = isEmpty ? ['/'] : textsIn(value)
+      // a number says nothing about where something lies, so it goes only when it is listed itself
+      if (values.some((path) => !allowed.some((one) => one.trim() === path.trim() || liesIn(path, one)))) return `The settings of the connection "${connection}" allow "${field}" only for some folders and files, and this is none of them. Name it by its path, such as "Invoices/2026/List.xlsx", and ask an administrator when it should be one.`
       continue
     }
     // without a value the system takes one of its own, and nobody has allowed that one

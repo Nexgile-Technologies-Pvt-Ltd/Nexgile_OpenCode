@@ -4,7 +4,7 @@
  */
 import { PROOFS, PROOFS_OF_RUNS } from '@nexgile/agent-spec/content-rules'
 import { startOfDay, endOfDay, windowOf, dayAfter, dayOf } from '@nexgile/agent-runtime/ledger'
-import { type AreaTx, LONGEST_TAG, oldestRunAt, type RunFinder } from '@nexgile/agent-runtime/store'
+import { type AreaTx, LONGEST_TAG, oldestRunAt, RUN_HAS, type RunFinder } from '@nexgile/agent-runtime/store'
 import { z } from 'zod'
 import type { Caller } from '../http/caller.ts'
 import { HttpError } from '../http/errors.ts'
@@ -70,12 +70,18 @@ export const FINDER = {
   costCentre: Tag.optional(),
   /** What stands in its record: a text in which something was found, what a person approved or answered, what a rule decided, a stop, or a fault. */
   proof: z.enum(PROOFS_OF_RUNS).optional(),
+  /**
+   * What one of the numbers above the runs is counted from: a time that is over, a first word, tokens, a cost, a conversation, a person who started it
+   * or in whose name it works, the score of a judge, a wait for a person, a call of a tool, or something that a cache saved. Whoever has only a role
+   * that a package names sees no scores, so none of their runs has one.
+   */
+  has: z.enum(RUN_HAS).optional(),
 } as const
 const Finder = z.object(FINDER)
 export type FinderQuery = z.output<typeof Finder>
 
 /** The fields that the list did not have before. */
-export const asksMore = (query: FinderQuery): boolean => (['last', 'from', 'to', 'agent', 'release', 'who', 'startedBy', 'model', 'tool', 'longerThanMs', 'dearerThanUsd', 'error', 'tag', 'costCentre', 'proof'] as const).some((field) => query[field] !== undefined)
+export const asksMore = (query: FinderQuery): boolean => (['last', 'from', 'to', 'agent', 'release', 'who', 'startedBy', 'model', 'tool', 'longerThanMs', 'dearerThanUsd', 'error', 'tag', 'costCentre', 'proof', 'has'] as const).some((field) => query[field] !== undefined)
 
 const isDay = (text: string): boolean => text.length === 10
 const dayStart = (day: string, timeZone: string): Date => {
@@ -100,11 +106,11 @@ export function timesOf({ last, from, to }: Pick<FinderQuery, 'last' | 'from' | 
 }
 
 /** The runs that a filter asks for, of those that the caller may see. */
-export function finderOf({ search, endedWithinHours, last, from, to, package: name, workflow, agent, release, state, who, startedBy, model, tool, longerThanMs, dearerThanUsd, error, tag, costCentre, proof }: FinderQuery, { caller, area, timeZone, now }: { caller: Caller; area: string; timeZone: string; now: Date }): RunFinder {
-  // of a tag they would learn that somebody has put it on their run
-  const isHidden = tag !== undefined && !seesAllRuns(caller, area)
+export function finderOf({ search, endedWithinHours, last, from, to, package: name, workflow, agent, release, state, who, startedBy, model, tool, longerThanMs, dearerThanUsd, error, tag, costCentre, proof, has }: FinderQuery, { caller, area, timeZone, now }: { caller: Caller; area: string; timeZone: string; now: Date }): RunFinder {
+  // of a tag they would learn that somebody has put it on their run, and of a score that a judge looked at it
+  const isHidden = (tag !== undefined || has === 'score') && !seesAllRuns(caller, area)
   return {
-    ...timesOf({ last, from, to }, timeZone, now), text: search, endedAfter: endedWithinHours === undefined ? undefined : new Date(now.getTime() - endedWithinHours * HOUR_MS), package: name, workflow, agent, releaseId: release, states: isHidden ? [] : state, who, startedBy, model, tool, longerThanMs, dearerThanUsd, error, tag: isHidden ? undefined : tag, costCentre: costCentre === NO_CENTRE ? null : costCentre, events: proof && PROOFS[proof], ...runsOf(caller, area),
+    ...timesOf({ last, from, to }, timeZone, now), text: search, endedAfter: endedWithinHours === undefined ? undefined : new Date(now.getTime() - endedWithinHours * HOUR_MS), package: name, workflow, agent, releaseId: release, states: isHidden ? [] : state, who, startedBy, model, tool, longerThanMs, dearerThanUsd, error, tag: isHidden ? undefined : tag, costCentre: costCentre === NO_CENTRE ? null : costCentre, events: proof && PROOFS[proof], has, ...runsOf(caller, area),
   }
 }
 

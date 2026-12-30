@@ -15,6 +15,7 @@ import { defineRoute } from '../define.ts'
 import { Id, Timestamp } from './common.ts'
 import { StudioPerson, StudioUnitRef } from './studio-projects.ts'
 import { studioPeople } from './studio-rights.ts'
+import { StudioUnitLimitNow, StudioUnitLimitOf, StudioUnitLimits } from './studio-unit-limits.ts'
 import { STUDIO_UNIT_COMPANY } from './studio-units.ts'
 
 export const STUDIO_UNIT_RULE_LIMITS = {
@@ -59,9 +60,11 @@ export const StudioUnitRuleSet = z.strictObject({
   /** A release is approved by somebody with a place in this unit or below it. Not for the whole organisation, of which everybody is. */
   approverOfUnit: z.boolean(),
   content: z.array(StudioUnitContent).max(L.content),
+  /** What all Runtimes of the place may use together in an hour, a day and so on (studio-unit-limits.ts). `monthUsd` stands beside them. */
+  limits: StudioUnitLimits,
 })
 export type StudioUnitRuleSet = z.infer<typeof StudioUnitRuleSet>
-export const STUDIO_UNIT_RULE_FIELDS = ['models', 'connections', 'monthUsd', 'approverOfUnit', 'content'] as const satisfies ReadonlyArray<keyof StudioUnitRuleSet>
+export const STUDIO_UNIT_RULE_FIELDS = ['models', 'connections', 'monthUsd', 'approverOfUnit', 'content', 'limits'] as const satisfies ReadonlyArray<keyof StudioUnitRuleSet>
 export type StudioUnitRuleField = (typeof STUDIO_UNIT_RULE_FIELDS)[number]
 
 /** Everything that holds in a place, with what comes from above it. */
@@ -74,6 +77,8 @@ export const StudioUnitHolds = z.strictObject({
   /** The unit of which somebody has to approve. Null: anybody who may, and did not write the version. */
   approverOf: StudioUnitRef.nullable(),
   content: z.array(StudioUnitContent).max(L.content * 10),
+  /** Every limit of the line, from the top down. Each one holds by itself. */
+  limits: z.array(StudioUnitLimitOf).max(200),
 })
 export type StudioUnitHolds = z.infer<typeof StudioUnitHolds>
 
@@ -114,12 +119,18 @@ export const StudioUnitRules = z.strictObject({
    */
   approvers: z.strictObject({ now: z.number().int().min(0), ofUnit: z.number().int().min(0) }),
   /** Runtimes of this place and below it, and how many of them take rules from Studio. */
-  runtimes: z.strictObject({ all: z.number().int().min(0), take: z.number().int().min(0) }),
+  /** `divides`: how many of them go by a share of the limits. A Runtime from before them holds none of these limits. */
+  runtimes: z.strictObject({ all: z.number().int().min(0), take: z.number().int().min(0), divides: z.number().int().min(0) }),
+  /** Where each limit of `here` stands now. */
+  limitsNow: z.array(StudioUnitLimitNow).max(200),
 })
 export type StudioUnitRules = z.infer<typeof StudioUnitRules>
 
-/** `was`: the number of the set that the person saw. 409 `changed_meanwhile` when it is another one now. `reason`: why, for whoever asks later. */
-export const StudioUnitRulesWrite = z.strictObject({ rules: StudioUnitRuleSet, was: z.number().int().min(0), reason: z.string().trim().max(L.reason).optional() })
+/**
+ * `was`: the number of the set that the person saw. 409 `changed_meanwhile` when it is another one now. `reason`: why, for whoever asks later. Without
+ * `limits`, as from a program that does not know them, those of the set stay as they are.
+ */
+export const StudioUnitRulesWrite = z.strictObject({ rules: StudioUnitRuleSet.extend({ limits: StudioUnitLimits.optional() }), was: z.number().int().min(0), reason: z.string().trim().max(L.reason).optional() })
 export type StudioUnitRulesWrite = z.input<typeof StudioUnitRulesWrite>
 
 const PATH = '/api/v1/orgs/:orgId/studio/units/:place/rules' as const

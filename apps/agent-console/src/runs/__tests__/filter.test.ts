@@ -17,7 +17,7 @@ test('without a word of a filter it is the last seven days, and with one of them
 test('the address holds the whole filter, and the same address is the same filter', () => {
   const all: Filter = {
     last: '30d', package: 'bookings', workflow: 'pay', agent: 'refund-booker', tool: 'get-invoice', search: 'Ärger & Söhne 🧾 #1', state: 'failed,overdue', release: 'r1', who: 'p1', startedBy: 'person',
-    model: 'own/made-up:1', longerThanMs: '10000', dearerThanUsd: '0.05', error: 'unavailable', tag: 'to look at, 50% off', costCentre: '4711 & more', endedWithinHours: '168', proof: 'texts',
+    model: 'own/made-up:1', longerThanMs: '10000', dearerThanUsd: '0.05', error: 'unavailable', tag: 'to look at, 50% off', costCentre: '4711 & more', endedWithinHours: '168', proof: 'texts', has: 'wait',
   }
   expect(FIELDS.filter((field) => all[field] === undefined)).toEqual(['from', 'to'])
   expect(read(addressOf(all, { isList: true, view: 'v1', before: 'x' }))).toEqual(all)

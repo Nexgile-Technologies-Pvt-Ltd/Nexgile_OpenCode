@@ -1,6 +1,6 @@
 /** What the page knows of the sheets of a conversation from its messages, and that the pane has all its words in both languages. */
 import { describe, expect, test } from 'bun:test'
-import { SHEET_SENTENCES } from '@nexgile/ui/sheets'
+import { SHEET_SENTENCES } from '@nexgile/agent-picture/sheets'
 import de from '../../i18n/locales/de.json'
 import en from '../../i18n/locales/en.json'
 import { allMade, namedIn, sheetsOf, toldOf } from '../sheets.ts'

@@ -14,7 +14,7 @@ import { addressOfEvents } from '../event-secrets.ts'
 import { MAX_BODY } from '../http/body.ts'
 import { MOST_OF_AN_EVENT, mostOfAnEvent } from '../http/event-size.ts'
 import { actorOf, type Caller, keyCaller } from '../http/caller.ts'
-import { HttpError, type HttpErrorCode, overBudget } from '../http/errors.ts'
+import { HttpError, type HttpErrorCode, limitHeaders, overBudget } from '../http/errors.ts'
 import { BudgetStop, Id, Time } from '../http/fields.ts'
 import { boundaryOf, type FormPart, partsOfForm } from '../http/multipart.ts'
 import { route, type RouteContext } from '../http/routes.ts'
@@ -167,8 +167,8 @@ async function startRun({ runtime, request, caller, area, params }: StartContext
     ...(openTo && { openTo }), seesOnlyOwn: !seesAllRuns(caller, area), ...(filesBeside && filesBeside.length > 0 && { filesBeside }), ...(called && { alsoWrite: called.write }),
   })
   if (result.kind === 'refused') throw refusedStart(result.reason === 'not_open' && !seesAllRuns(caller, area) ? noSuchWorkflow(params.workflow) : result)
-  const { runId, isNew, waitsFor } = result
-  return Response.json(Started.parse({ runId, isNew, waitsFor, ...(called && { callsWebhook: isNew || (await called.isOf(runId)) }) }), { status: isNew ? 201 : 200 })
+  const { runId, isNew, waitsFor, own } = result
+  return Response.json(Started.parse({ runId, isNew, waitsFor, ...(called && { callsWebhook: isNew || (await called.isOf(runId)) }) }), { status: isNew ? 201 : 200, ...(own && { headers: limitHeaders(own) }) })
 }
 
 /** The address that a start names, looked at before anything begins. */
@@ -364,6 +364,7 @@ export const startRoutes = [
     errors: ['conflict'],
     async handle({ runtime, area, caller, params }) {
       const openTo = openFor(caller, area)
+      await runtime.areaSettings.look()
       const found = await runtime.starts.form(area, params.start, openTo ?? undefined)
       if ('reason' in found) throw refusedStart(found.reason === 'not_open' && !seesAllRuns(caller, area) ? noSuchStart() : found)
       return { ...found, input: { ...found.input }, isInYourName: openTo !== null, examples: hasFeature(runtime.settings, area, 'hosted') ? found.examples : [], files: runtime.files.isOn(area) ? { most: USUAL_MOST_OF_A_FILE, lookedBy: runtime.files.lookedBy(area) } : null }

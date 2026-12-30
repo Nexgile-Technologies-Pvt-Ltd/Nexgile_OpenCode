@@ -24,7 +24,8 @@ With `--telemetry` the Runtime also sends its traces, numbers and log to a Grafa
 | Made-up warehouses, with `--features=connections` | http://127.0.0.1:4160/_dev | `infra/dev/fake-warehouses.ts`: a Snowflake, a Databricks, a BigQuery and a Redshift on the five ports after it, and a DynamoDB on 4171, each with the same small shop. The page says what to type into the form of a database ([databases.md](databases.md)). With `--features=connections,settings` an administrator of `finance` connects them |
 | Made-up website, with `--features=knowledge` | http://127.0.0.1:4166 | `infra/dev/fake-website.ts`: a help site with guides, circles, odd addresses and a part behind a sign-in, which a knowledge base reads ([websites as a source](knowledge-bases.md#websites-as-a-source)). http://127.0.0.1:4166/_dev lists what to change on it, or how to switch it off |
 | Made-up document systems, with `--features=knowledge` | http://127.0.0.1:4172/_dev | `infra/dev/fake-document-company.ts`: a SharePoint, a Google Drive, a Confluence and a Notion with the documents of an IT service, which a knowledge base reads ([document-systems.md](document-systems.md)). The area `finance` has a connection to each, and the test people have an account there ([below](#the-made-up-document-systems)) |
-| Made-up indexes, with `--features=knowledge,outside_index` | http://127.0.0.1:4167/_dev | `infra/dev/fake-indexes.ts`: a Qdrant, an Azure AI Search and an OpenSearch on the three ports after it, each with the handbook of a help desk that a company has cut into parts already. The page says what to type into **Where the index is kept** of a knowledge base ([company-index.md](company-index.md#connect-one-on-a-page)). With `--features=knowledge,outside_index,settings` an administrator of `finance` connects them |
+| Made-up memory services, with `--features=memory` | http://127.0.0.1:4173/_dev | `infra/dev/fake-memories.ts`: a Bedrock AgentCore, an Azure AI Foundry, a Vertex AI Memory Bank with its Sessions, and a Mem0, where an area can keep what its agents remember ([memory.md](memory.md#a-memory-service-of-another-company)). The page says what to type into **Where memories lie**. With `--features=memory,settings` an administrator of `finance` connects them ([below](#the-made-up-memory-services)) |
+| Made-up indexes, with `--features=knowledge,outside_index` | http://127.0.0.1:4180/_dev | `infra/dev/fake-indexes.ts`: a Qdrant, an Azure AI Search, an OpenSearch, a Vertex AI Search and a RAG Engine on the five ports after it, each with the handbook of a help desk that a company has cut into parts already. The page says what to type into **Where the index of a knowledge base lies** ([company-index.md](company-index.md#connect-one-on-a-page)). With `--features=knowledge,outside_index,settings` an administrator of `finance` connects them |
 | Console | http://127.0.0.1:5182 | `apps/agent-console` in Vite's development mode: sign in here ([console.md](console.md)). It passes `/api`, `/sign-in` and `/sign-out` on to the Runtime |
 | Sealed boxes | http://127.0.0.1:4155 | With `--boxes` only: `apps/agent-runtime/src/main.ts boxes serve`, which has Docker make a box for each program. An administrator of the area allows code on the page **Sealed box** |
 | PostgreSQL | 127.0.0.1:5443 | A cluster of its own in `infra/.data/agents-pg`, with the Runtime's database `agent_runtime` and the made-up database `stockly` ([below](#stockly-a-made-up-database)) |
@@ -102,7 +103,7 @@ bun run agents:dev --studio --features=chat,channels,knowledge,files,connections
 ```
 
 1. In Studio (http://localhost:5180), sign in as Olivia Owner, open **Studio**, **Runtimes** and press **Connect a Runtime**. It shows a code.
-2. In the Console (http://localhost:5182), sign in as the same person and enter the code on [the page **Studio**](connect-studio.md#the-page-studio). `bun run agents:dev pair <code>` does the same without a page, as `studio pair` does [on a server](connect-studio.md#pair-a-runtime). A few seconds later the page in Studio says that it is connected.
+2. In the Console (http://127.0.0.1:5182), sign in as the same person and enter the code on [the page **Studio**](connect-studio.md#the-page-studio). `bun run agents:dev pair <code>` does the same without a page, as `studio pair` does [on a server](connect-studio.md#pair-a-runtime). A few seconds later the page in Studio says that it is connected.
 3. Drafts are tried and tested in the area **Finance**, which is for tests, as **Support** is. A release for tests goes there with one press.
 4. With `--studio` there is a third area, **IT service**, for the real work, with the same people: it takes only a release that was tested, that a second person has approved and that is signed with a key that counts here: on the page **Studio**, one administrator asks for the key with which the organisation signs, and the other one agrees (Olivia Owner and Adam Admin). Its chat programs are connected on the page **Channels**.
 5. With `channels` and `knowledge` both on, such a bot reaches the made-up Teams, Slack and Telegram under their real names, as the [document systems](#the-made-up-document-systems) are reached. What the page **Channels** asks for (App ID, tenant, secret, tokens) stands at http://127.0.0.1:4154/_dev, under the sign-ins of each service. Then tell the made-up program where the bot is, as somebody does it on the pages of the real one, and write to it as in [the next section](#the-same-help-desk-in-teams-slack-and-telegram):
@@ -396,6 +397,22 @@ curl -H 'content-type: application/json' http://127.0.0.1:4172/_dev/file -d '{ "
 
 `"grants": null` gives them back, `"rename"`, `"moveTo"`, `"remove"` and `"content"` do what they say, and `/_dev/fail` makes a system fail. `GET /_dev/requests` shows what was asked and which other hosts somebody wanted. After a new start everything is there as in the beginning, with the same ids.
 
+## The made-up memory services
+
+`bun run agents:dev --features=memory,settings` starts `infra/dev/fake-memories.ts` on port 4173: a Bedrock AgentCore, an Azure AI Foundry, a Vertex AI Memory Bank and a Mem0. They refuse what the documentation of the real ones refuses. The Runtime reaches them under their real names, such as `bedrock-agentcore.eu-central-1.amazonaws.com`, through this program as a proxy and with the certificate of an authority of its own in `infra/.data/agents-memories`. So nothing goes to the real ones as long as this feature is on: every other address of Amazon's and Google's clouds and of Azure AI Foundry is refused too. Leave `memory` out to try something in a real one of them. With `chat` beside it, conversations go to Vertex AI Sessions too, when an administrator wants that ([conversations.md](conversations.md#kept-at-vertex-ai-sessions-too)).
+
+- **http://127.0.0.1:4173/_dev** says what to type into the form of each one, its made-up key among it, and lists the commands. Only the region `eu-central-1` of Amazon and `europe-west4` of Google have the service: with another one the page says that nobody answers there.
+- **http://127.0.0.1:4173/_dev/kept** shows what stands there, as somebody sees it in the pages of the cloud: every entry with its place, and every conversation. Look here after a deletion.
+- **A command changes something over there.** This one corrects an entry at the service, which the Runtime then notices:
+
+```sh
+curl -H 'content-type: application/json' http://127.0.0.1:4173/_dev/change -d '{ "service": "agentcore", "id": "mem-…", "text": "Prefers an e-mail in the afternoon" }'
+```
+
+`/_dev/delete` deletes one, and `/_dev/say` is another agent that adds a message to a conversation. `/_dev/does` makes a service behave otherwise: `{ "service": "vertex", "isAway": true }`, `"answersAfterMs": 5000`, `"showsLateMs": 60000`, `"isFull": true`, `"joins": true`. With `service` alone it does again what it should.
+
+After a new start everything is there as it was. `bun run agents:dev reset --yes` deletes it.
+
 ## Stockly, a made-up database
 
 Stockly is the database of a made-up company that keeps tools in four warehouses, as a customer's own database looks after twenty years: tables with keys and comments, tables that point to others without saying so, names that nobody explains, rights for each row, and data that is wrong on purpose. It is the database `stockly` in the cluster of the command. Nothing in it is a real company, person or account.
@@ -481,15 +498,16 @@ const reader = stocklyUrl('postgres://postgres@127.0.0.1:5433/my_stockly', 'read
 | 4158 | `NEXGILE_DEV_MADE_UP_WEB_PORT` |
 | 4160 | `NEXGILE_DEV_WAREHOUSES_PORT` |
 | 4166 | `NEXGILE_DEV_WEBSITE_PORT` |
-| 4167 | `NEXGILE_DEV_INDEXES_PORT` |
 | 4172 | `NEXGILE_DEV_DOCUMENT_COMPANY_PORT` |
+| 4173 | `NEXGILE_DEV_MEMORIES_PORT` |
+| 4180 | `NEXGILE_DEV_INDEXES_PORT` |
 | 5182 | `NEXGILE_DEV_AGENT_CONSOLE_PORT` |
 | 5443 | `NEXGILE_DEV_AGENTS_PG_PORT` |
 
 The shell comes first, then `infra/.env.local`, then the port of the table. When a port is taken, the command says which one and prints the settings for a second clone, ready to copy:
 
 ```sh
-NEXGILE_DEV_AGENT_RUNTIME_PORT=4250 NEXGILE_DEV_BUSINESS_PORT=4251 NEXGILE_DEV_BUSINESS_TLS_PORT=4257 NEXGILE_DEV_AGENTS_LLM_PORT=4252 NEXGILE_DEV_AGENTS_SIGN_IN_PORT=4253 NEXGILE_DEV_APPS_PORT=4254 NEXGILE_DEV_AGENTS_BOXES_PORT=4255 NEXGILE_DEV_AGENTS_MCP_PORT=4256 NEXGILE_DEV_MADE_UP_WEB_PORT=4258 NEXGILE_DEV_WAREHOUSES_PORT=4260 NEXGILE_DEV_WEBSITE_PORT=4266 NEXGILE_DEV_INDEXES_PORT=4267 NEXGILE_DEV_DOCUMENT_COMPANY_PORT=4272 NEXGILE_DEV_AGENT_CONSOLE_PORT=5282 NEXGILE_DEV_AGENTS_PG_PORT=5543 bun run agents:dev --detach
+NEXGILE_DEV_AGENT_RUNTIME_PORT=4250 NEXGILE_DEV_BUSINESS_PORT=4251 NEXGILE_DEV_BUSINESS_TLS_PORT=4257 NEXGILE_DEV_AGENTS_LLM_PORT=4252 NEXGILE_DEV_AGENTS_SIGN_IN_PORT=4253 NEXGILE_DEV_APPS_PORT=4254 NEXGILE_DEV_AGENTS_BOXES_PORT=4255 NEXGILE_DEV_AGENTS_MCP_PORT=4256 NEXGILE_DEV_MADE_UP_WEB_PORT=4258 NEXGILE_DEV_WAREHOUSES_PORT=4260 NEXGILE_DEV_WEBSITE_PORT=4266 NEXGILE_DEV_DOCUMENT_COMPANY_PORT=4272 NEXGILE_DEV_MEMORIES_PORT=4273 NEXGILE_DEV_INDEXES_PORT=4280 NEXGILE_DEV_AGENT_CONSOLE_PORT=5282 NEXGILE_DEV_AGENTS_PG_PORT=5543 bun run agents:dev --detach
 ```
 
 `stop` and `status` know the ports of the start that they belong to: they need the variables only for a new start. Each clone stops only what it started itself.

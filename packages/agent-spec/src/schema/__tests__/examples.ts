@@ -168,6 +168,13 @@ export const everyStep: Step[] = [
   { kind: 'remember', id: 'known', title: 'Was it here before?', name: 'seen', put: '${input.invoiceId}' },
   { kind: 'remember', id: 'look-up', title: 'What is it now?', name: 'count', look: true },
   { kind: 'remember', id: 'begin-again', title: 'Forget it', name: 'seen', forget: '${input.invoiceId}' },
+  {
+    kind: 'keep-in-knowledge', id: 'keep-solution', title: 'Keep the solution', connection: 'solutions', key: 'ticket-${input.invoiceId}', name: 'Solution of ${input.invoiceId}', text: '# What helped\n\n${steps.invoice.output.status}',
+    fields: { country: '${input.country}', tags: ['refund', '${input.invoiceId}'] }, readers: ['role:finance-lead'], hide: ['name', 'email'], then: 'wait', deadline: '3d', on_failure: 'continue',
+  },
+  { kind: 'keep-in-knowledge', id: 'keep-files', title: 'Keep the files', connection: 'solutions', items: '${input.files}', key: 'file-${index}', file: '${item}', then: 'go_on' },
+  { kind: 'keep-in-knowledge', id: 'is-kept', title: 'Is it there?', connection: 'solutions', key: 'ticket-${input.invoiceId}', look: true },
+  { kind: 'keep-in-knowledge', id: 'not-any-more', title: 'Take it out', connection: 'solutions', key: 'ticket-${input.invoiceId}', take_out: true },
   { kind: 'workflow', id: 'tell', title: 'Tell the customer', workflow: 'tell-customer', with: { text: 'Done' }, on_failure: 'continue' },
   { kind: 'end', id: 'done', title: 'Done', result: 'booked' },
 ]

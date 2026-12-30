@@ -199,6 +199,33 @@ describe('placing findings', () => {
     })
   })
 
+  test('new lines that are only suggested below a line: it ends before them, and after words that are suggested for the line itself', () => {
+    const LAST = 'WHEN the user signs in THEN THE system SHALL show the dashboard within 2 seconds'
+    const { state } = checked(DOC)
+    let end = -1
+    state.doc.descendants((node, pos) => {
+      if (node.isTextblock && node.textContent === LAST) end = pos + 1 + LAST.length
+    })
+    const endWith = (...suggested: string[]) => {
+      const tr = state.tr
+      let at = end
+      for (const [i, text] of suggested.entries()) {
+        proposeSuggestion(tr, { kind: 'insert', id: `00000000-0000-4000-8000-0000000000f${i}`, from: at, to: at, text })
+        at += text.length
+      }
+      const serialized = serializeSpecDocWithLines(tr.doc)
+      const line = serialized.markdown.split('\n').findIndex((one) => one.includes(LAST)) + 1
+      const [placed] = placeLines([line], { doc: tr.doc, ...serialized })
+      return textAt(tr.doc, placed!.from, placed!.to)
+    }
+    const [more, next] = [', also on a phone', '\nWHEN they sign out THEN THE system SHALL say so']
+    expect(endWith()).toBe(LAST)
+    expect(endWith(next)).toBe(LAST)
+    expect(endWith(more)).toBe(LAST + more)
+    expect(endWith(more, next)).toBe(LAST + more)
+    expect(endWith(`${more}${next}`, next)).toBe(LAST + more)
+  })
+
   test('Unicode and right-to-left text: the placeholder after them is found', () => {
     const md = DOC.replace('4. IF <unwanted condition>', '4. IF «مرحبا» 你好 <unwanted condition>')
     const { placed, state } = checked(md)

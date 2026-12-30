@@ -32,7 +32,7 @@ export class OneWait {
     if (this.gaveUp && turn <= this.gaveUp.upTo) throw this.gaveUp.why
     const since = performance.now()
     try {
-      const started = await begin(Math.max(0, this.limitMs - this.waitedMs))
+      const started = await begin(Math.max(0, Math.ceil(this.limitMs - this.waitedMs)))
       this.waitedMs = 0
       this.gaveUp = null
       return started

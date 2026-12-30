@@ -10,13 +10,23 @@
  */
 import { createHash } from 'node:crypto'
 import { Turns } from '../clock/index.ts'
-import type { Clock } from '../contracts/index.ts'
+import type { Clock, Json } from '../contracts/index.ts'
 import { type AreaTx, documentsNotThere, documentsThatFit, type FieldsWhere, type NearPart, type OwnIndexRow, type PartKey, type Reader, readVectors, readyOwnIndex, type Store, vectorsOfParts } from '../store/index.ts'
 import type { SearchLog } from './indexer.ts'
-import { IndexAway, type OwnIndex, StoreProblem } from './stores/index.ts'
+import { partsIn } from './own-marks.ts'
+import { IndexAway, type OwnFiles, type OwnIndex, StoreProblem } from './stores/index.ts'
+import { VectorProblem } from './vectors.ts'
 
 /** What is done with an index of our own, whichever store it is in. */
 export type OwnWork<T> = <Line>(own: OwnIndex<Line>, line: Line, signal: AbortSignal) => Promise<T>
+
+/** The same, where the store keeps whole files and cuts them itself. */
+export type FilesWork<T> = <Line>(own: OwnFiles<Line>, line: Line, signal: AbortSignal) => Promise<T>
+interface AskedOwn {
+  timeoutMs: number
+  signal?: AbortSignal
+  mayWrite?: true
+}
 
 /** Where a base may keep its vectors. */
 export interface OwnIndexPlace {
@@ -28,10 +38,14 @@ export interface OwnIndexPlace {
   whose: string
   /** Another one after a change of the address. */
   place: string
+  /** An administrator has said that the texts of the documents may lie there, too. */
+  texts: boolean
   /** How this store lets a name be. */
   names: OwnIndex<never>['names']
   /** Rejects with an `IndexAway` or a `StoreProblem`. Without `mayWrite`, nothing is changed over there, whatever `work` asks for. */
-  run<T>(around: { timeoutMs: number; signal?: AbortSignal; mayWrite?: true }, work: OwnWork<T>): Promise<T>
+  run<T>(around: AskedOwn, work: OwnWork<T>): Promise<T>
+  /** Only of a store that keeps whole files. Then `run` has nothing to do there. */
+  files?<T>(around: AskedOwn, work: FilesWork<T>): Promise<T>
 }
 export interface OwnIndexPlaces {
   /** Null: the vectors of this base are only here. */
@@ -49,12 +63,17 @@ export interface OwnSearchParts {
   log: SearchLog
   /** The store gave no answer that can be used: somebody has to look after it. */
   onProblem?(areaId: string, base: string, message: string): void
+  /** What of a question may go to a system outside, by the rules of the area. Null: nothing. Only an index with texts is asked with it. */
+  mayLeave(areaId: string, value: Json, release?: string): Promise<Json | null>
   /** Tests: less patience. */
   withinMs?: number
 }
 
 export interface Nearest {
   base: string
+  question: string
+  /** The release whose run asks. */
+  forRelease?: string
   shelf: string
   edition: number
   model: string
@@ -63,6 +82,8 @@ export interface Nearest {
   reader?: Reader
   where?: FieldsWhere
 }
+
+type What = Omit<Nearest, 'base' | 'question' | 'forRelease'>
 
 /** Our own database answers after that. It has the vectors, too. */
 const WITHIN_MS = 2_500
@@ -85,20 +106,25 @@ export class OwnIndexSearch {
   constructor(private readonly parts: OwnSearchParts) {}
 
   /** Null: this question has to be answered here. */
-  async nearest(areaId: string, { base, ...what }: Nearest, signal?: AbortSignal): Promise<NearPart[] | null> {
+  async nearest(areaId: string, { base, question, forRelease, ...what }: Nearest, signal?: AbortSignal): Promise<NearPart[] | null> {
     const { store, clock, places, isHeld, log, onProblem, withinMs = WITHIN_MS } = this.parts
     const place = places.of(areaId, base)
     if (!place) return null
     const key = `${areaId} ${place.place}`
     if ((this.alone.get(key) ?? 0) > clock.now().getTime() || (await isHeld(areaId, place.connection))) return null
-    const plan = await store.inArea(areaId, (tx) => this.plan(tx, base, place.place, what, signal), 'search.own_index')
+    const plan = await store.inArea(areaId, (tx) => this.plan(tx, base, place, what, signal), 'search.own_index')
     if (plan === null || 'near' in plan) return plan && plan.near
+    // the vector says nothing to a person, and the question itself does
+    const words = plan.row.texts ? await this.wordsFor(areaId, question, forRelease) : ''
+    if (words === null) return null
     for (const times of ASKED) {
       const most = what.most * times
       const readers = what.reader ? what.reader.map((one) => readerDigest(plan.row.id, one)) : null
+      const around = { timeoutMs: withinMs, ...(signal && { signal }) }
       let found: NearPart[]
       try {
-        found = await place.run({ timeoutMs: withinMs, ...(signal && { signal }) }, (own, line, ends) => own.near(line, plan.row.name, { vector: longAs(what.vector, plan.row.size), most, version: what.edition, readers, documents: plan.documents, signal: ends }))
+        if (place.files) found = partsIn(await place.files(around, (own, line, ends) => own.near(line, plan.row.there!, { question: words, most, signal: ends }))).map((one) => ({ ...one, likeness: 0 }))
+        else found = await place.run(around, (own, line, ends) => own.near(line, plan.row.name, { vector: longAs(what.vector, plan.row.size), ...(words !== '' && { question: words }), most, version: what.edition, readers, documents: plan.documents, signal: ends }))
       } catch (error) {
         signal?.throwIfAborted()
         if (!(error instanceof IndexAway || error instanceof StoreProblem)) throw error
@@ -116,16 +142,28 @@ export class OwnIndexSearch {
     return null
   }
 
+  /** The question as it may leave. Null: it may not, or nobody can look at it now. */
+  private async wordsFor(areaId: string, question: string, release?: string): Promise<string | null> {
+    try {
+      const may = await this.parts.mayLeave(areaId, question, release)
+      return typeof may === 'string' ? may : null
+    } catch (error) {
+      if (error instanceof VectorProblem) return null
+      throw error
+    }
+  }
+
   /** What the store is asked, or what was found without it. Null: nothing of this base is there, or too little of it. */
-  private async plan(tx: AreaTx, base: string, place: string, { shelf, edition, model, vector, most, reader = null, where = [] }: Omit<Nearest, 'base'>, signal?: AbortSignal): Promise<{ near: NearPart[] } | { row: OwnIndexRow; documents: string[] | null; compared: NearPart[] } | null> {
-    const row = await readyOwnIndex(tx, { base, shelf, place, model })
+  private async plan(tx: AreaTx, base: string, { place, texts, files }: OwnIndexPlace, { shelf, edition, model, vector, most, reader = null, where = [] }: What, signal?: AbortSignal): Promise<{ near: NearPart[] } | { row: OwnIndexRow; documents: string[] | null; compared: NearPart[] } | null> {
+    const row = await readyOwnIndex(tx, { base, shelf, place, model, texts })
     if (!row) return null
     let documents: string[] | null = null
-    if (where.length > 0) {
-      // the store knows nothing of the fields of a document, so it hears which ones fit
+    // the store knows nothing of the fields of a document, so it hears which ones fit. One that keeps whole files knows nothing of readers either, and hears nothing
+    if (where.length > 0 || (files !== undefined && reader !== null)) {
       const fits = await documentsThatFit(tx, { shelf, edition, reader, where }, DOCUMENTS_HERE + 1)
       if (fits.length <= DOCUMENTS_HERE) {
-        if (sum(fits) <= COMPARED_HERE) return { near: await compared(tx, fits.map(({ id }) => id), model, vector, most, signal) }
+        const isAll = where.length === 0 && (await documentsThatFit(tx, { shelf, edition }, fits.length + 1)).length === fits.length
+        if (!isAll && sum(fits) <= COMPARED_HERE) return { near: await compared(tx, fits.map(({ id }) => id), model, vector, most, signal) }
         documents = fits.map(({ id }) => id)
       }
     }
@@ -137,7 +175,7 @@ export class OwnIndexSearch {
   }
 
   /** What is left of it by our own database, with the likeness of our own vectors. Null: there can be others that are nearer. */
-  private async held(tx: AreaTx, found: readonly NearPart[], comparedHere: readonly NearPart[], { shelf, edition, model, vector, most, reader = null, where = [] }: Omit<Nearest, 'base'>): Promise<NearPart[] | null> {
+  private async held(tx: AreaTx, found: readonly NearPart[], comparedHere: readonly NearPart[], { shelf, edition, model, vector, most, reader = null, where = [] }: What): Promise<NearPart[] | null> {
     // somebody else can have put something into it
     const ours = found.filter(({ document, number }) => UUID.test(document) && Number.isInteger(number) && number > 0 && number < 2 ** 31)
     const ids = [...new Set(ours.map(({ document }) => document))]

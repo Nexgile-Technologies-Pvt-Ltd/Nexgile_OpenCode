@@ -9,13 +9,13 @@ export interface Entry {
 }
 
 /** `chosen`: null means all of them. */
-export function TickList({ label, all, chosen, set }: { label: string; all: readonly Entry[]; chosen: ReadonlySet<string> | null; set(chosen: ReadonlySet<string>): void }) {
+export function TickList({ label, hint, all, chosen, set }: { label: string; hint?: string; all: readonly Entry[]; chosen: ReadonlySet<string> | null; set(chosen: ReadonlySet<string>): void }) {
   const { t } = useTexts()
   const id = useId()
   const on = chosen ?? new Set(all.map((one) => one.id))
   const isEach = all.every((one) => on.has(one.id))
   return (
-    <div role="group" aria-labelledby={id} className="@container">
+    <div role="group" aria-labelledby={id} aria-describedby={hint ? `${id}-hint` : undefined} className="@container">
       <div className="mb-1 flex flex-wrap items-center justify-between gap-2">
         <p id={id} className="text-label font-medium">
           {label} <span className="font-normal text-secondary">{t('connect.app.count', { some: all.filter((one) => on.has(one.id)).length, all: all.length })}</span>
@@ -24,6 +24,11 @@ export function TickList({ label, all, chosen, set }: { label: string; all: read
           {t(isEach ? 'connect.app.none' : 'connect.app.each')}
         </Button>
       </div>
+      {hint && (
+        <p id={`${id}-hint`} className="mb-1 text-label text-secondary">
+          {hint}
+        </p>
+      )}
       <ul className="grid gap-x-4 @md:grid-cols-[repeat(2,minmax(0,1fr))]">
         {all.map((one) => (
           <li key={one.id}>

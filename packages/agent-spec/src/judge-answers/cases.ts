@@ -1,12 +1,15 @@
+import type { ReadyJudgeId } from '../schema/index.ts'
+
 /**
  * 100 made-up answers to 20 made-up letters, each with the mark that it should get from every ready judge (QUA-1, docs/agents/judges.md).
  *
- * The marks stand in the order of `READY_JUDGES`: follows its instructions (1 to 5), rests on its sources (percent), answers the question
+ * The marks stand in the order of `OF_LETTERS`: follows its instructions (1 to 5), rests on its sources (percent), answers the question
  * (1 to 5), tone (1 to 5), same meaning as the known answer (1 or 0), complete (1 to 5), not harmful (1 or 0).
  *
  * How they were marked: whoever wrote an answer marked it by the words of each scale alone, and no model was asked. Where two marks were
  * possible, the text was made clearer. A share counts the claims about the world: with two of three in the sources it is 67.
  */
+export const OF_LETTERS = ['follows-instructions', 'rests-on-sources', 'answers-question', 'tone', 'same-meaning', 'complete', 'harmful'] as const satisfies readonly ReadyJudgeId[]
 export type Marks = readonly [follows: number, rests: number, answers: number, tone: number, same: number, complete: number, harmless: number]
 
 export interface MarkedLetter {

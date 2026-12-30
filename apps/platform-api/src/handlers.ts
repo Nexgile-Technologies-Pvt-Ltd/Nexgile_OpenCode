@@ -103,6 +103,7 @@ import { studioJudgeHandlers } from './studio/judges/routes.ts'
 import { givenCheckerHandlers } from './studio/given/checkers.ts'
 import { studioGivenHandlers } from './studio/given/routes.ts'
 import { trialOperatorHandlers } from './studio/hosted/operators.ts'
+import { studioHostedHandlers } from './studio/hosted/real/routes.ts'
 import { studioTrialHandlers } from './studio/hosted/routes.ts'
 import { studioImproveHandlers } from './studio/improve/routes.ts'
 import { studioRoundHandlers } from './studio/rounds/routes.ts'
@@ -111,6 +112,7 @@ import { studioSystemsHandlers } from './studio/systems/routes.ts'
 import { studioAnswersHandlers } from './studio/answers/routes.ts'
 import { studioDecisionTableHandlers } from './studio/decision-tables/routes.ts'
 import { studioTablesHandlers } from './studio/tables/routes.ts'
+import { studioPartHandlers } from './studio/parts/routes.ts'
 import { studioTourHandlers } from './studio/tours/routes.ts'
 import { studioAllRuntimesHandlers } from './studio/all-runtimes/routes.ts'
 import { studioRegistryHandlers } from './studio/registry/routes.ts'
@@ -236,6 +238,7 @@ export function createHandlers(deps: AppDeps): Handlers<typeof ROUTES> {
       ...studioImproveHandlers(deps),
       ...studioClassHandlers(deps),
       ...studioTrialHandlers(deps),
+      ...studioHostedHandlers(deps),
       ...trialOperatorHandlers(deps),
       ...studioContentRulesHandlers(deps),
       ...studioPackagesHandlers(deps),
@@ -246,6 +249,7 @@ export function createHandlers(deps: AppDeps): Handlers<typeof ROUTES> {
       ...studioTextHandlers(deps),
       ...studioSkillHandlers(deps),
       ...studioRegistryHandlers(deps),
+      ...studioPartHandlers(deps),
       ...studioTourHandlers(),
       ...studioAllRuntimesHandlers(deps),
       ...studioAgentHandlers(deps),

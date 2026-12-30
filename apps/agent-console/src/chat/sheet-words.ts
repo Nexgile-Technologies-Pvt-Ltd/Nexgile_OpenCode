@@ -1,5 +1,5 @@
-/** The words of `@nexgile/ui/sheets` in the language of the person. */
-import type { SheetSentence, SheetWords } from '@nexgile/ui/sheets'
+/** The words of `@nexgile/agent-picture/sheets` in the language of the person. */
+import type { SheetSentence, SheetWords } from '@nexgile/agent-picture/sheets'
 import type { Texts } from '../i18n/index.ts'
 import { tagOf } from '../runs/lengths.ts'
 import { visible } from '../ui/outside.ts'

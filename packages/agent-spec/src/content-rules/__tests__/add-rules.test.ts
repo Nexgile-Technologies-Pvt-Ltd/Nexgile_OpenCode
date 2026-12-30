@@ -71,9 +71,9 @@ describe('what somebody has written stays', () => {
     expect(joined.content!.own).toEqual([own('Projects', 'note'), own('Numbers')])
     expect(joined.content!.topics!.map(({ name, then }) => [name, then])).toEqual([['Law', undefined], ['Medicine', undefined]])
   })
-  test('the lists that let more through, the servers and the models are its own; the other one brings none of them', () => {
-    const mine: OrganizationRules = { content: { readable: ['Acme'], shownToPeople: ['iban'] }, checks: { letters: {} }, models: { names: ['claude-*'] } }
-    expect(addRules(mine, { content: { readable: ['Globex'], shownToPeople: ['card'] }, checks: { others: {} }, models: { labels: ['eu'] } })).toEqual(mine)
+  test('the lists that let more through, the servers, the models and the memory services are its own; the other one brings none of them', () => {
+    const mine: OrganizationRules = { content: { readable: ['Acme'], shownToPeople: ['iban'] }, checks: { letters: {} }, models: { names: ['claude-*'] }, memory: { services: [] } }
+    expect(addRules(mine, { content: { readable: ['Globex'], shownToPeople: ['card'] }, checks: { others: {} }, models: { labels: ['eu'] }, memory: { services: ['mem0'] } })).toEqual(mine)
     expect(addRules({}, { content: { readable: ['Globex'] }, checks: { others: {} } })).toEqual({})
   })
   test('nothing added is nothing changed, and twice is once', () => {

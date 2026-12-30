@@ -64,6 +64,7 @@ describe('the events of a run', () => {
       case 'memory.proposed':
       case 'sentences.checked':
       case 'kept.found':
+      case 'knowledge.kept':
       case 'run.repeated':
       case 'steps.taken':
       case 'answers.pinned':
@@ -71,6 +72,7 @@ describe('the events of a run', () => {
       case 'code.asked':
       case 'code.ended':
       case 'model.called':
+      case 'model.thought':
       case 'model.level':
       case 'action.asked':
       case 'action.done':
@@ -147,7 +149,7 @@ describe('the events of a run', () => {
   })
 
   test('each has a version', () => {
-    expect(Object.keys(RUN_EVENTS)).toHaveLength(70)
+    expect(Object.keys(RUN_EVENTS)).toHaveLength(72)
     for (const versions of Object.values(RUN_EVENTS)) expect(versions.at(-1)).toBe(versions.length as 1)
   })
 })

@@ -38,7 +38,8 @@ export interface HighestUse {
   tokens: number
 }
 
-export type LimitCode = 'budget_reached' | 'too_many_tokens' | 'too_many_calls' | 'too_slow' | 'price_unknown'
+/** `budget_over`: a budget of the area has no room (docs/agents/budgets.md). The others are limits of the step itself. */
+export type LimitCode = 'budget_over' | 'budget_reached' | 'too_many_tokens' | 'too_many_calls' | 'too_slow' | 'price_unknown'
 
 export interface LimitHit {
   code: LimitCode

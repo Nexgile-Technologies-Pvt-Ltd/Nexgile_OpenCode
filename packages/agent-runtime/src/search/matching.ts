@@ -16,7 +16,7 @@ type Sample = { values: Readonly<Record<string, Json>> }
 
 /** The names that such a field usually has, the likeliest first, in small letters and without anything between their words. */
 const NAMES: Record<Exclude<OurField, 'vector'>, readonly string[]> = {
-  text: ['content', 'text', 'pagecontent', 'chunk', 'chunktext', 'chunkcontent', 'body', 'passage', 'paragraph', 'documenttext', 'contents', 'document', 'description', 'answer', 'inhalt'],
+  text: ['content', 'text', 'pagecontent', 'chunk', 'chunktext', 'chunkcontent', 'body', 'passage', 'paragraph', 'documenttext', 'contents', 'document', 'description', 'answer', 'inhalt', 'row'],
   title: ['title', 'documenttitle', 'doctitle', 'headline', 'heading', 'subject', 'name', 'documentname', 'filename', 'titel', 'sourcefile'],
   address: ['url', 'uri', 'link', 'sourceurl', 'documenturl', 'weburl', 'sourceuri', 'href', 'address', 'permalink', 'source', 'sourcepage', 'filepath', 'path', 'metadatastoragepath'],
   rights: ['groups', 'allowedgroups', 'groupids', 'readers', 'readgroups', 'acl', 'accessgroups', 'permissions', 'allowedusers', 'users', 'userids', 'emails', 'roles', 'allowedroles', 'visibleto', 'principals', 'gruppen'],

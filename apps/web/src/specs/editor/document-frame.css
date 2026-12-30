@@ -176,7 +176,7 @@
 /* Four words and what is open behind them. Where they have no room, only the open tab has its word, and the others are pictures with
    the word as a hint: a word that is cut off says nothing. At the first width there is room for the words and two marks, close together. */
 .frame-panel > .frame-head { container: panel-head / inline-size; }
-.frame-panel .frame-tabs:not([data-marked='0'], [data-marked='1']) > button { padding-inline: .25rem; }
+.frame-panel .frame-tabs:not([data-marked='0'], [data-marked='1']) > button { padding-inline: .1875rem; }
 @container panel-head (width < 21.5rem) {
   .frame-panel .frame-tabs > button[aria-selected=false] {
     padding-inline: .5rem;
@@ -595,7 +595,7 @@
 
   /* A finger needs 44 pixels, and has no pointer that would show how much of them is the word */
   @media (pointer: coarse) {
-    & li > :is(a, span) { height: 2.75rem; }
+    & li > :is(a, span) { min-width: 2.75rem; height: 2.75rem; justify-content: center; }
   }
 }
 

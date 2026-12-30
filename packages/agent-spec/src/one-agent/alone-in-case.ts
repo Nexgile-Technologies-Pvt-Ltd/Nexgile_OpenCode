@@ -147,6 +147,7 @@ class Work {
         if (!this.ends.has(step.result)) this.ends.set(step.result, { ...(step.state && { state: step.state }), ...(step.message !== undefined && { message: step.message }) })
         return
       case 'remember': throw new Impossible('keeps', `The step "${step.id}" uses what the workflow keeps for its next run, and an agent has no tool for that.`)
+      case 'keep-in-knowledge': throw new Impossible('keeps', `The step "${step.id}" ${step.look ? 'looks for a document in' : step.take_out ? 'takes a document out of' : 'puts a document into'} a knowledge base, and an agent has no tool for that.`)
       case 'classify':
       case 'rank':
       case 'improve': throw new Impossible('scores', `The step "${step.id}" gives a score, and what one agent says about itself is none.`)

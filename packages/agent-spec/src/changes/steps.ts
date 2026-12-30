@@ -6,7 +6,7 @@ import { agentsOfTeam, ownHelpersOf, promptReadsOf } from '../schema/agents.ts'
 import type { AgentPackage } from '../schema/package.ts'
 import type { PackageTest } from '../schema/tests.ts'
 import type { Json } from '../schema/values.ts'
-import { agentOfStep, listsInside, ownWorkflowOf, stepsBefore, walkSteps, workflowsOf, type Step, type Workflow } from '../schema/workflows.ts'
+import { agentOfStep, changesBase, listsInside, ownWorkflowOf, stepsBefore, walkSteps, workflowsOf, type Step, type Workflow } from '../schema/workflows.ts'
 import { byId, compareFields, note, pairNamed, thing, type At, type Sink } from './compare.ts'
 import { holdingSteps, reachOf, type Reach } from './reach.ts'
 import type { Weight } from './risk.ts'
@@ -71,7 +71,7 @@ function weightOf(steps: readonly Step[], { agents, holding }: Sides, except?: R
   for (const step of steps) {
     let own: Weight = 'none'
     if (!except?.has(step.id)) {
-      if (step.kind === 'action' || step.kind === 'workflow' || (agentOfStep(step) !== null && agents.some((side) => mayAct(side, agentOfStep(step)!)))) own = 'does'
+      if (step.kind === 'action' || step.kind === 'workflow' || (step.kind === 'keep-in-knowledge' && changesBase(step)) || (agentOfStep(step) !== null && agents.some((side) => mayAct(side, agentOfStep(step)!)))) own = 'does'
       else if (step.kind === 'ask' || step.kind === 'rule' || holding.has(step.id)) own = 'guards'
     }
     const inside = listsInside(step)

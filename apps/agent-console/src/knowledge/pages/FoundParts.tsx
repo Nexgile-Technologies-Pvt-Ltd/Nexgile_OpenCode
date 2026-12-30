@@ -14,7 +14,7 @@ import { documentPath } from '../address.ts'
 import { nameOfIndex } from '../name-of-index.ts'
 import { type Answered, BY_TONES, countBy, type Found, isInOwnOrder, lacksOf, msText, scoreText, type Sent, whyText } from '../testing.ts'
 import { type OneBase, quotedList, standsOutside } from '../words.ts'
-import { placeText } from './DocumentText.tsx'
+import { placeText } from '../place-text.ts'
 import { NotAsked } from './NotAsked.tsx'
 import { Refused } from './Refused.tsx'
 

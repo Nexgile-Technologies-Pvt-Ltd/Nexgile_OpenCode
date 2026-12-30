@@ -1,13 +1,14 @@
 /** What the page about the content rules says, without React (SAF-1). */
 import type { TFunction } from 'i18next'
 import { CONTENT_PLACES, type ContentPlace, type ContentRule, type ContentShape, HARM_LEVELS, harmChoiceOf, type HarmLevels, type OrderMark, ORDER_MARKS } from '@nexgile/agent-spec/content'
+import { KNOWN_MEMORY_SERVICES } from '@nexgile/agent-spec/content-rules'
 import { written } from '@nexgile/agent-spec/signs'
 import { StudioContentRulesConflict, type StudioContentRulesChange, type StudioContentRulesPage, type StudioContentRulesRefusal, type StudioContentRulesRuntime, type StudioContentRulesVersion } from '@nexgile/platform-client'
 import { activeLanguage, dateTimeFormat, formatDate, formatDateTime, formatList, formatNumber, formatPercent } from '../../format'
 import { codeOf, detailsOf, reasonOf } from '../../shell/errors'
 import { lockedOf, studioProblem, type StudioProblem } from '../studio-errors'
 import { whoWords, type Who } from '../who'
-import { type Cloud, isCloud, isOwnKind, type OneCheck, type OwnKind } from './rules'
+import { type Cloud, isCloud, isOwnKind, type MemoryChoice, type OneCheck, type OwnKind } from './rules'
 
 export const nameOr = (t: TFunction, person: Who | null): string => whoWords(t, person, t('studio.releases.somebody'))
 export const kindWord = (t: TFunction, kind: string): string => t(`studio.unit.contentKind.${kind}`, { defaultValue: kind })
@@ -47,6 +48,9 @@ export function checkWords(t: TFunction, id: string, { places, away, found }: On
 export const leastWord = (t: TFunction, least: string): string => (Number(least) === 1 ? t('studio.contentRules.sources.whole') : Number.isFinite(Number(least)) ? t('studio.contentRules.sources.atLeast', { least: formatPercent(Number(least) * 100) }) : least)
 export const belowWord = (t: TFunction, below: string): string => t(`studio.contentRules.sources.then.${below}`, { defaultValue: below })
 
+export const memoryServiceName = (id: string): string => KNOWN_MEMORY_SERVICES[id] ?? written(id)
+export const memoryWord = (t: TFunction, choice: MemoryChoice): string => (choice === 'areas' ? t('studio.contentRules.areasDecide') : t(`studio.contentRules.memory.${choice}`))
+
 // ── ready sets for laws ──────────────────────────────────────────────────────
 
 /** A set or a rule that this page does not know has its id. */
@@ -65,12 +69,14 @@ const isMark = (what: string): what is OrderMark => MARKS.includes(what)
 function valueWord(t: TFunction, { part, what }: StudioContentRulesChange, value: string | null): string {
   if (value === null && part.startsWith('set')) return t(part === 'set' ? 'studio.contentRules.sets.off' : part === 'set_lawyer' ? 'studio.contentRules.sets.lawyer.no' : 'studio.contentRules.sets.noAnswer')
   if (value === null && (part === 'sources' || part === 'sources_below')) return t('studio.contentRules.sources.agents')
-  if (value === null) return t(part === 'kind' || part === 'mark' || part === 'outside' || (part === 'harm' && what !== undefined) || part === 'harm_away' ? 'studio.contentRules.areasDecide' : 'studio.contentRules.difference.nothing')
+  if (value === null) return t(part === 'kind' || part === 'mark' || part === 'outside' || part === 'memory' || (part === 'harm' && what !== undefined) || part === 'harm_away' ? 'studio.contentRules.areasDecide' : 'studio.contentRules.difference.nothing')
   switch (part) {
     case 'harm': return what === undefined ? t(value === 'on' ? 'studio.contentRules.difference.looks' : 'studio.contentRules.difference.nothing') : t(`studio.contentRules.harm.rule.${value}`, { defaultValue: value })
     case 'harm_away': return t(`studio.contentRules.harm.away.${value}`, { defaultValue: value })
     case 'mark': return t(`studio.contentRules.marks.then.${value}`, { defaultValue: value })
     case 'outside': return t(`studio.contentRules.outside.${value}`, { defaultValue: value })
+    case 'memory': return value === 'nowhere' || value === 'some' ? memoryWord(t, value) : value
+    case 'memory_service': return t('studio.contentRules.difference.allowed')
     case 'sources': return leastWord(t, value)
     case 'sources_below': return belowWord(t, value)
     case 'topic': return t(`studio.contentRules.topics.then.${value}`, { defaultValue: value })
@@ -105,6 +111,7 @@ function subjectOf(t: TFunction, { part, what = '', level }: StudioContentRulesC
     case 'check': return t('studio.contentRules.difference.check', { name: checkName(t, what) })
     case 'model': return t('studio.contentRules.difference.model', { name: written(what) })
     case 'label': return t('studio.contentRules.difference.label', { name: written(what) })
+    case 'memory_service': return t('studio.contentRules.difference.memoryService', { name: memoryServiceName(what) })
     case 'set': return t('studio.contentRules.difference.set', { name: setTitle(t, what) })
     case 'set_edition': return t('studio.contentRules.difference.setEdition', { name: setTitle(t, what) })
     case 'set_lawyer': return t('studio.contentRules.difference.setLawyer', { name: setTitle(t, what) })
@@ -171,6 +178,7 @@ export function summaryOf(t: TFunction, changes: readonly StudioContentRulesChan
   }
   if (has('set_lawyer')) words.push(t('studio.contentRules.summary.setLawyer'))
   if (has('sources', 'sources_below')) words.push(t('studio.contentRules.summary.sources'))
+  if (has('memory', 'memory_service')) words.push(t('studio.contentRules.summary.memory'))
   for (const part of ['readable', 'mark', 'shown', 'outside', 'label'] as const) if (has(part)) words.push(t(`studio.contentRules.summary.${part}`))
   const rest = Math.max(0, words.length - NAMED) + (moreChanges > 0 ? 1 : 0)
   return formatList(rest > 0 ? [...words.slice(0, NAMED), t('studio.contentRules.summary.more')] : words)
@@ -193,7 +201,7 @@ export function reachWords(t: TFunction, { reach, lastSeenAt, problem }: StudioC
 }
 
 const WHYS = ['not_known', 'no_server', 'no_places', 'no_judge', 'no_part'] as const
-const PARTS: Readonly<Record<string, string>> = { 'content.topics': 'studio.contentRules.topics.title', 'content.sources': 'studio.contentRules.sources.title' }
+const PARTS: Readonly<Record<string, string>> = { 'content.topics': 'studio.contentRules.topics.title', 'content.sources': 'studio.contentRules.sources.title', memory: 'studio.contentRules.memory.title' }
 export function notHeldWords(t: TFunction, { what, why }: StudioContentRulesRuntime['notHeld'][number]): string {
   const check = /^checks\.(.+)$/.exec(what)?.[1]
   const name = check === undefined ? (PARTS[what] ? t(PARTS[what]) : written(what)) : checkName(t, check)

@@ -14,7 +14,7 @@
  * `en.json`; payloads are `z.strictObject`s of ids, codes and short display values whose keys never name a token, a
  * secret, a password or content; a type sent to an address (`allowExternalRecipient`) is mandatory email only.
  */
-import { AI_CONNECTION_STOP_REASONS, CHANGE_REQUEST_DECISIONS, CHANGE_REQUEST_KEY_PATTERN, CLOSING_DATE_KINDS, GUEST_GRANT_ROLES, GUEST_PROJECT_ROLES, GUEST_ROLES, KNOWLEDGE_CONNECTION_KINDS, MEETING_CONNECTION_KINDS, OPEN_POINT_KEY_PATTERN, PAGE_ALERT_KINDS, PARITY_LEVELS, PROJECT_REQUEST_KEY_PATTERN, RECOVERY_PAUSES, SETUP_HANDOVER_STEPS, SOURCE_VALIDITY_STEPS, SPECS_SHARE_ROLES, SpecsRoleSchema, STUDIO_LOCK_PARTS, STUDIO_NOT_RIGHT, STUDIO_PROJECT_RIGHTS, THEME_ANSWER_LIMITS, THEME_KEY_PATTERN, WORK_ITEM_KEY_PATTERN, WORK_ITEM_LIMITS, WORK_ITEM_QUERY_LIMITS } from '@nexgile/platform-client'
+import { AI_CONNECTION_STOP_REASONS, CHANGE_REQUEST_DECISIONS, CHANGE_REQUEST_KEY_PATTERN, CLOSING_DATE_KINDS, GUEST_GRANT_ROLES, GUEST_PROJECT_ROLES, GUEST_ROLES, KNOWLEDGE_CONNECTION_KINDS, MEETING_CONNECTION_KINDS, OPEN_POINT_KEY_PATTERN, PAGE_ALERT_KINDS, PARITY_LEVELS, PROJECT_REQUEST_KEY_PATTERN, RECOVERY_PAUSES, SETUP_HANDOVER_STEPS, SOURCE_VALIDITY_STEPS, SPECS_SHARE_ROLES, SpecsRoleSchema, STUDIO_HOSTED_PROBLEMS, STUDIO_HOSTED_STOPS, STUDIO_GAPS_GROUPS, STUDIO_LOCK_PARTS, STUDIO_NOT_RIGHT, STUDIO_PROJECT_RIGHTS, THEME_ANSWER_LIMITS, THEME_KEY_PATTERN, WORK_ITEM_KEY_PATTERN, WORK_ITEM_LIMITS, WORK_ITEM_QUERY_LIMITS } from '@nexgile/platform-client'
 import { PACKAGE_LIMITS } from '@nexgile/agent-spec/schema'
 import { z } from 'zod'
 import type { Action } from '../authz/actions.ts'
@@ -1817,11 +1817,32 @@ export const NOTIFICATION_TYPES = {
     payload: z.strictObject({ unitId: Id, name: Display, personName: Display.nullable() }),
     defaults: { inApp: true, email: true },
   },
+  // RDY-1 (#2127): Nexgile opened a new part of Studio for which somebody had asked: to them, or to the Owners and Admins when they are gone, once.
+  'studio.part.opened': {
+    category: 'agents',
+    owner: 'RDY-1',
+    payload: z.strictObject({ part: z.enum(STUDIO_GAPS_GROUPS), name: Display }),
+    defaults: { inApp: true, email: true },
+  },
   // HST-1 (#2085): the trial of the organisation ends in three days, and everything in it is deleted: to whoever asked for it, and to the Owners and Admins, once.
   'studio.trial.ends': {
     category: 'agents',
     owner: 'HST-1',
     payload: z.strictObject({ trialId: Id, endsAt: z.iso.datetime({ offset: true }) }),
+    defaults: { inApp: true, email: true },
+  },
+  // RDY-6 (#2132): something about the hosted Runtime of the organisation waits for a person: to the Owners and Admins, and to whoever ordered it, once each time.
+  'studio.hosted.needs_you': {
+    category: 'agents',
+    owner: 'RDY-6',
+    payload: z.strictObject({ hostedId: Id, why: z.enum([...STUDIO_HOSTED_PROBLEMS, ...STUDIO_HOSTED_STOPS, 'certificate']) }),
+    defaults: { inApp: true, email: true },
+  },
+  // RDY-6 (#2132): the export of the hosted Runtime can be downloaded, until everything is deleted: to the same people, once.
+  'studio.hosted.export_ready': {
+    category: 'agents',
+    owner: 'RDY-6',
+    payload: z.strictObject({ hostedId: Id, deletesAt: z.iso.datetime({ offset: true }) }),
     defaults: { inApp: true, email: true },
   },
   // LIB-4 (#2079): what somebody at Nexgile did with a project that the organisation gives to others: to whoever sent it, and when it was taken down also to the Owners and Admins. The reason is read on

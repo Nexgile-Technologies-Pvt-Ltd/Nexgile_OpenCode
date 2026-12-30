@@ -1,74 +1,128 @@
 /**
  * Where the memory of the area is kept: in the database of the Runtime, or in a service of another company. With such a service texts leave the network,
- * so the card says so for as long as it is used, with who said yes to it, when and why. An administrator connects it here, and brings the memory back.
+ * so this says so for as long as it is used, with who said yes to it, when and why. On the list of the memory it is short, and on the page "Where
+ * memories lie" (`WherePage.tsx`) an administrator changes it too.
  */
 import { type ReactNode, useId } from 'react'
 import { type AreaOfMe, isHere, maySee } from '../../pages/index.ts'
 import { Dot } from '../../runs/pages/StateMark.tsx'
 import { personName } from '../../settings/words.ts'
 import { areaPath } from '../../state/address.ts'
-import { useAnswer, useTexts } from '../../state/console.tsx'
+import { type Shown, useAnswer, useTexts } from '../../state/console.tsx'
 import { LinkButton } from '../../ui/Link.tsx'
 import { Notice } from '../../ui/Notice.tsx'
 import { visible } from '../../ui/outside.ts'
 import { KnownPart } from '../../ui/Page.tsx'
 import { Pill } from '../../ui/Pill.tsx'
 import { dateIn, momentIn } from '../../ui/time.ts'
-import { everyMs, isServiceUsed, type Kept, mayGiveUp, type WhereKept as Known } from '../service.ts'
+import { everyMs, isServiceUsed, type Kept, mayGiveUp, type Offer, servicesOf, usedOf, type WhereKept as Known } from '../service.ts'
 import { CARD, SOON_MS } from './AroundMemory.tsx'
-import { BringBack, ConnectService, GiveKey, GiveUp } from './ServiceDialogs.tsx'
+import { BringBack, GiveKey, GiveUp, KeepTalks } from './ServiceDialogs.tsx'
 
+export const useWhereKept = (area: string): Shown<Known> => useAnswer('memory.service', { params: { area } }, { every: (last) => everyMs(last, SOON_MS, 30_000) })
+
+/** Beside the list of what agents remember. */
 export function WhereKept({ area }: { area: AreaOfMe }) {
   const { t } = useTexts()
   const id = useId()
-  const known = useAnswer('memory.service', { params: { area: area.id } }, { every: (last) => everyMs(last?.service, SOON_MS, 30_000) })
-  const { data } = known
-  const isAdministrator = maySee({ needs: 'memory.connect_service' }, area.roles)
-  const dialog = { area: area.id, known, toCard: () => document.getElementById(id) }
+  const known = useWhereKept(area.id)
   return (
     <section aria-labelledby={id} className={CARD}>
       <h2 id={id} tabIndex={-1} className="text-label-lg font-semibold">
         {t('memoryService.title')}
       </h2>
       <KnownPart known={known} isSecond>
-        {data && (
+        {known.data && (
           <>
-            <ul className="mt-2 space-y-2 text-label">
-              <Place isUsed={!data.service || !isServiceUsed(data.service)} name={t('memoryService.here')} />
-              <Place
-                isUsed={data.service !== null && isServiceUsed(data.service)}
-                name={data.service ? visible(data.service.title) : t('memoryService.other')}
-                beside={data.service ? <OnTheWay service={data.service} /> : isAdministrator && data.canChange && data.waits === null && data.offers.length > 0 ? <ConnectService {...dialog} now={data} /> : null}
-              />
-            </ul>
-            {data.waits && (
-              <div className="mt-3 flex flex-wrap items-center justify-between gap-2">
-                <p className="min-w-0 text-label wrap-anywhere">{t('memoryService.waits', { who: personName({ t }, data.waits.by) })}</p>
-                {isHere({ feature: 'settings' }, area) && maySee({ needs: 'settings.proposals' }, area.roles) && <LinkButton to={areaPath(area.id, 'changes')}>{t('memoryService.waits.look')}</LinkButton>}
-              </div>
-            )}
-            {data.service ? (
-              <OfService area={area.id} now={data} service={data.service}>
-                {isAdministrator && (
-                  <>
-                    {data.service.key !== 'elsewhere' && data.service.state !== 'leaving' && <GiveKey {...dialog} now={data} service={data.service} />}
-                    {data.service.key === 'missing' && data.service.state === 'leaving' && <GiveKey {...dialog} now={data} service={data.service} />}
-                    {data.service.state !== 'leaving' && data.canChange && data.waits === null && <BringBack {...dialog} now={data} service={data.service} />}
-                    {mayGiveUp(data.service, known.at ?? 0) && <GiveUp {...dialog} service={data.service} />}
-                  </>
-                )}
-              </OfService>
-            ) : (
-              <>
-                <p className="mt-3 text-label text-secondary">{t('memoryService.leaves')}</p>
-                {isAdministrator && !data.canChange && <p className="mt-2 text-label text-secondary">{t('memoryService.onlyFile')}</p>}
-                <LastOne now={data} />
-              </>
-            )}
+            <HowItStands area={area} now={known.data} />
+            <p className="mt-3">
+              <LinkButton to={areaPath(area.id, 'memory', 'where')}>{t('memoryService.page')}</LinkButton>
+            </p>
           </>
         )}
       </KnownPart>
     </section>
+  )
+}
+
+/** The same on the page about it, with what an administrator may do. `id`: of its heading. */
+export function HowItIsNow({ area, known, id }: { area: AreaOfMe; known: Shown<Known>; id: string }) {
+  const { t } = useTexts()
+  const { data } = known
+  const isAdministrator = maySee({ needs: 'memory.connect_service' }, area.roles)
+  const dialog = { area: area.id, known, toCard: () => document.getElementById(id) }
+  const mayMove = isAdministrator && data !== undefined && data.canChange && data.waits === null
+  /** Whether their button switches them on. Null: there is none. */
+  const talksOf = ({ id, state, isBroken, key, talks }: Kept): { offer: Offer; isOn: boolean } | null => {
+    const offer = data?.offers.find((one) => one.id === id)
+    if (!offer || !mayMove || state === 'leaving' || isBroken || key === 'missing') return null
+    return talks?.state === 'on' ? { offer, isOn: false } : offer.talks && offer.whyNot === null ? { offer, isOn: true } : null
+  }
+  const open = data ? servicesOf(data).filter(({ state }) => state !== 'leaving') : []
+  return (
+    <section aria-labelledby={id} className={CARD}>
+      <h2 id={id} tabIndex={-1} className="text-label-lg font-semibold">
+        {t('memoryService.now')}
+      </h2>
+      {data && (
+        <HowItStands
+          area={area}
+          now={data}
+          buttonsOf={(service) =>
+            isAdministrator && (
+              <>
+                {/* of a setting that does not hold nobody can say how it signs in, and no key would help */}
+                {!service.isBroken && service.key !== 'elsewhere' && service.key !== 'none' && (service.state !== 'leaving' || service.key === 'missing') && <GiveKey {...dialog} now={data} service={service} />}
+                {/* each is a button of its own, and it goes when that is so */}
+                {talksOf(service) && <KeepTalks key={String(talksOf(service)!.isOn)} {...dialog} service={service} {...talksOf(service)!} />}
+                {mayMove && service.state === 'moving' && <BringBack {...dialog} now={data} services={[service]} stays={usedOf(data)} />}
+                {mayMove && service.state === 'used' && open.length === 1 && <BringBack {...dialog} now={data} services={[service]} />}
+                {mayGiveUp(service, known.at ?? 0) && <GiveUp {...dialog} service={service} />}
+              </>
+            )
+          }
+        >
+          {mayMove && open.length > 1 && <BringBack {...dialog} now={data} services={open} />}
+        </HowItStands>
+      )}
+    </section>
+  )
+}
+
+function HowItStands({ area, now, buttonsOf, children }: { area: AreaOfMe; now: Known; buttonsOf?(service: Kept): ReactNode; children?: ReactNode }) {
+  const { t } = useTexts()
+  const services = servicesOf(now)
+  const isAdministrator = maySee({ needs: 'memory.connect_service' }, area.roles)
+  return (
+    <>
+      <ul className="mt-2 space-y-2 text-label">
+        <Place isUsed={usedOf(now) === null} name={t('memoryService.here')} />
+        {services.map((service) => (
+          <Place key={service.id} isUsed={isServiceUsed(service)} name={visible(service.title)} beside={<OnTheWay service={service} />} />
+        ))}
+        {services.length === 0 && <Place isUsed={false} name={t('memoryService.other')} />}
+      </ul>
+      {now.waits && (
+        <div className="mt-3 flex flex-wrap items-center justify-between gap-2">
+          <p className="min-w-0 text-label wrap-anywhere">{t('memoryService.waits', { who: personName({ t }, now.waits.by) })}</p>
+          {isHere({ feature: 'settings' }, area) && maySee({ needs: 'settings.proposals' }, area.roles) && <LinkButton to={areaPath(area.id, 'changes')}>{t('memoryService.waits.look')}</LinkButton>}
+        </div>
+      )}
+      {/* what happens now comes first */}
+      {services.toSorted((one, other) => Number(other.state === 'moving') - Number(one.state === 'moving')).map((service) => (
+        <OfService key={service.id} area={area} now={now} service={service} isNamed={services.length > 1}>
+          {buttonsOf?.(service)}
+        </OfService>
+      ))}
+      {services.length === 0 && (
+        <>
+          <p className="mt-3 text-label text-secondary">{t('memoryService.leaves')}</p>
+          {isAdministrator && !now.canChange && <p className="mt-2 text-label text-secondary">{t('memoryService.onlyFile')}</p>}
+          <LastOne now={now} />
+        </>
+      )}
+      <div className="mt-3 flex flex-wrap gap-2 empty:hidden">{children}</div>
+    </>
   )
 }
 
@@ -86,45 +140,50 @@ function Place({ isUsed, name, beside }: { isUsed: boolean; name: string; beside
 }
 
 /** Null: it is not on its way anywhere, because the setting does not hold. */
-function OnTheWay({ service: { state, isBroken } }: { service: Kept }) {
+export function OnTheWay({ service: { state, isBroken } }: { service: Kept }) {
   const { t } = useTexts()
   if (state === 'leaving') return <Pill tone="info">{t('memoryService.deleting')}</Pill>
   return isBroken ? null : <Pill tone="info">{t('memoryService.onTheWay')}</Pill>
 }
 
-function OfService({ area, now: { entries, timeZone }, service, children }: { area: string; now: Known; service: Kept; children: ReactNode }) {
+/** `isNamed`: there are several of them, so each says which one it is. */
+function OfService({ area, now, service, isNamed, children }: { area: AreaOfMe; now: Known; service: Kept; isNamed: boolean; children: ReactNode }) {
   const texts = useTexts()
   const { t, language } = texts
   const { state, counts, change, away, key, isBroken } = service
   const name = visible(service.title)
-  const moment = (at: string): string => momentIn(language, Date.parse(at), timeZone)
-  const number = (count: number): string => count.toLocaleString(language)
+  const moment = (at: string): string => momentIn(language, Date.parse(at), now.timeZone)
   const isLeaving = state === 'leaving'
+  const forbiddenBy = now.offers.find(({ id }) => id === service.id)?.forbiddenBy
+  /** The one that agents read from instead of it. Null: they read from the database of the Runtime. */
+  const other = state === 'used' ? null : usedOf(now)
   /** Who said yes, or brought it back, with their own words. */
-  const said = change && {
-    who: personName(texts, change.by),
-    at: moment(change.at),
-    reason: visible(change.reason),
-  }
+  const said = change && { who: personName(texts, change.by), at: moment(change.at), reason: visible(change.reason) }
   return (
-    <div className="mt-3 space-y-2 text-label">
+    <div className={`mt-3 space-y-2 text-label ${isNamed ? 'border-t border-subtle pt-3' : ''}`}>
+      {isNamed && <h3 className="font-semibold wrap-anywhere">{name}</h3>}
       {isBroken ? (
-        <Notice kind="bad">{t('memoryService.notHolding', { service: name })}</Notice>
+        <Notice kind="bad">{t(forbiddenBy ? `memoryService.notHolding.${forbiddenBy}` : 'memoryService.notHolding', { service: name })}</Notice>
       ) : (
         <>
           {!isLeaving && <p className="wrap-anywhere">{t('memoryService.leave.now', { service: name })}</p>}
-          {said && <p className="wrap-anywhere text-secondary">{isLeaving ? t('memoryService.broughtBack', said) : change.approvedBy ? t('memoryService.saidYes.two', { ...said, second: personName(texts, change.approvedBy) }) : t('memoryService.saidYes', said)}</p>}
-          {isLeaving && <p>{t('memoryService.leaving', { count: counts.deleting, service: name })}</p>}
-          {state === 'moving' && <p>{t('memoryService.moving', { there: number(counts.there), all: number(entries) })}</p>}
+          {said && (
+            <p className="wrap-anywhere text-secondary">
+              {isLeaving ? t(other ? 'memoryService.left' : 'memoryService.broughtBack', said) : change.approvedBy ? t('memoryService.saidYes.two', { ...said, second: personName(texts, change.approvedBy) }) : t('memoryService.saidYes', said)}
+            </p>
+          )}
+          {isLeaving && <p>{other ? t('memoryService.leaving.other', { count: counts.deleting, service: name, other: visible(other.title) }) : t('memoryService.leaving', { count: counts.deleting, service: name })}</p>}
+          {state === 'moving' && <Moves name={name} from={other && visible(other.title)} there={counts.there} all={now.entries} />}
           {state === 'used' && (
             <p>
               {t('memoryService.there', { count: counts.there })} {counts.waiting > 0 && t('memoryService.waiting', { count: counts.waiting })}
             </p>
           )}
           {!isLeaving && counts.kept > 0 && <p>{t('memoryService.kept', { count: counts.kept })}</p>}
+          {service.talks && <TalksThere talks={service.talks} name={visible(now.offers.find(({ id }) => id === service.id)?.talks?.title ?? service.title)} moment={moment} />}
         </>
       )}
-      {key === 'missing' ? (
+      {isBroken ? null : key === 'missing' ? (
         <Notice kind="bad">{t('memoryService.noKey')}</Notice>
       ) : (
         away && (
@@ -137,13 +196,63 @@ function OfService({ area, now: { entries, timeZone }, service, children }: { ar
           </Notice>
         )
       )}
-      {!isLeaving && counts.changed > 0 && (
+      {state === 'used' && counts.changed > 0 && (
         <div className="flex flex-wrap items-center justify-between gap-2">
           <p className="min-w-0 flex-1 basis-40 font-medium">{t('memoryService.changed', { count: counts.changed })}</p>
-          <LinkButton to={areaPath(area, 'memory', 'service')}>{t('memoryService.changed.look')}</LinkButton>
+          {maySee({ needs: 'memory.service_differences' }, area.roles) && <LinkButton to={areaPath(area.id, 'memory', 'service')}>{t('memoryService.changed.look')}</LinkButton>}
         </div>
       )}
       <div className="flex flex-wrap gap-2 empty:hidden">{children}</div>
+    </div>
+  )
+}
+
+/** The conversations of the area that stand there too. */
+function TalksThere({ talks: { state, counts, away }, name, moment }: { talks: NonNullable<Kept['talks']>; name: string; moment(at: string): string }) {
+  const { t } = useTexts()
+  return (
+    <>
+      {state === 'on' ? (
+        <p className="wrap-anywhere">
+          {t('memoryService.talks.there', { count: counts.there, service: name })} {counts.waiting > 0 && t('memoryService.talks.waiting', { count: counts.waiting })}
+        </p>
+      ) : (
+        <p className="wrap-anywhere">{t('memoryService.talks.leaving', { count: counts.deleting, service: name })}</p>
+      )}
+      {away && (
+        <Notice kind="bad">
+          <p>{t('memoryService.talks.away', { service: name, at: moment(away.since) })}</p>
+          {/* the Runtime says it, and it speaks English */}
+          <p lang="en" className="mt-1 wrap-anywhere text-secondary">
+            {visible(away.why)}
+          </p>
+        </Notice>
+      )}
+    </>
+  )
+}
+
+/** How far the entries are on their way. `from`: the service that agents read from until then. Null: they read from the database of the Runtime. */
+function Moves({ name, from, there, all }: { name: string; from: string | null; there: number; all: number }) {
+  const { t, language } = useTexts()
+  const number = (count: number): string => count.toLocaleString(language)
+  const done = Math.min(there, all)
+  const text = t('memoryService.moves', { count: all, there: number(done), all: number(all) })
+  return (
+    <div className="rounded-lg border border-subtle px-3 py-2">
+      <p className="font-semibold">{t('memoryService.move', { count: all })}</p>
+      <p className="mt-1 flex flex-wrap items-center gap-2">
+        <Pill>{from ?? t('memoryService.here')}</Pill>
+        <span aria-hidden>→</span>
+        <span className="sr-only">{t('memoryService.move.to')}</span>
+        <Pill>{name}</Pill>
+      </p>
+      <div role="progressbar" aria-label={t('memoryService.move', { count: all })} aria-valuemin={0} aria-valuemax={Math.max(all, 1)} aria-valuenow={done} aria-valuetext={text} className="my-2 h-1.5 overflow-hidden rounded-full bg-fill-selected">
+        <div className="h-full rounded-full bg-accent" style={{ width: `${all === 0 ? 100 : (100 * done) / all}%` }} />
+      </div>
+      <p>
+        {text} {from === null ? t('memoryService.moves.here') : t('memoryService.moves.from', { from })}
+      </p>
     </div>
   )
 }

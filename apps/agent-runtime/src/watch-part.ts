@@ -53,8 +53,8 @@ export function watchPart({ settings, identities, accessKeys, secretEnds, pages,
   const lookAtSources = (area: string): Promise<unknown> => sources.round(area, stopped.signal).catch((err: unknown) => log.warn('sources_not_looked_at', { area, ...errorWords(err) }))
 
   /** Only where Studio hears of it, and where the work is real. */
-  const asked = new Set(settings.areas.filter(({ id, forTests }) => settings.studio && !forTests && hasFeature(settings, id, 'signs')).map(({ id }) => id))
-  const askAgents = async (area: string): Promise<unknown> => asked.has(area) && signs.round(area, stopped.signal).catch((err: unknown) => stopped.signal.aborted || log.warn('agents_not_asked', { area, ...errorWords(err) }))
+  const isAsked = (area: string): boolean => Boolean(settings.studio) && hasFeature(settings, area, 'signs') && !settings.areas.some(({ id, forTests }) => id === area && forTests)
+  const askAgents = async (area: string): Promise<unknown> => isAsked(area) && signs.round(area, stopped.signal).catch((err: unknown) => stopped.signal.aborted || log.warn('agents_not_asked', { area, ...errorWords(err) }))
 
   // in an area for tests too: there a release shows that it works with each model
   const testModels = (area: string): Promise<unknown> => modelTests.round(area, stopped.signal).catch((err: unknown) => stopped.signal.aborted || log.warn('models_not_tested', { area, ...errorWords(err) }))

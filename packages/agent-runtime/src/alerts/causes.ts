@@ -94,12 +94,14 @@ export async function causesOf(tx: AreaTx, when: AlertWhen, now: Date, { timeZon
     }
     case 'budget':
       return known(
-        budgets.filter(({ id }) => when.budget === undefined || id === when.budget).flatMap(({ id, budget, all, each, window }) => {
+        budgets.filter(({ id }) => when.budget === undefined || id === when.budget).flatMap(({ id, budget, all, each, window, rolls, asksCalls }) => {
           // of a budget for each person, whoever has used the most. Nobody reads here who that is
-          const percents = (all ? [all] : (each?.those ?? [])).map(({ used, limit }) => (Number(limit) > 0 ? (100 * Number(used)) / Number(limit) : 0))
-          const percent = Math.max(0, ...percents)
-          const over = percents.filter((one) => one >= when.percent - 1e-9).length
-          return over === 0 ? [] : [{ about: { budget: id }, found: { percent: Math.floor(percent + 1e-9), until: window.end.toISOString(), atEnd: budget.atEnd, ...(each && { subjects: over }) }, since: null }]
+          const those = (all ? [all] : (each?.those ?? [])).map(({ used, limit, roomAt }) => ({ percent: Number(limit) > 0 ? (100 * Number(used)) / Number(limit) : 0, roomAt }))
+          const most = those.reduce((most, one) => (one.percent > most.percent ? one : most), { percent: 0, roomAt: null as Date | null })
+          const over = those.filter(({ percent }) => percent >= when.percent - 1e-9).length
+          // what rolls has no end: there is room when enough of it has left
+          const until = rolls ? most.roomAt : window.end
+          return over === 0 ? [] : [{ about: { budget: id }, found: { percent: Math.floor(most.percent + 1e-9), ...(until && { until: until.toISOString() }), atEnd: budget.atEnd, ...(asksCalls && { asksCalls }), ...(each && { subjects: over }) }, since: null }]
         }),
       )
     case 'score': {

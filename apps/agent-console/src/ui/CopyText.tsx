@@ -1,5 +1,5 @@
 /** A text to take along, such as an address that belongs into another program, with the button that copies it. */
-import { useRef, useState } from 'react'
+import { type ReactNode, useRef, useState } from 'react'
 import type { TextKey } from '../i18n/index.ts'
 import { useTexts } from '../state/console.tsx'
 import { Button } from './Button.tsx'
@@ -15,9 +15,11 @@ export interface CopyTextProps {
   /** The browser did not let the page do it: the text is marked, and the person copies it. */
   notCopied: TextKey
   look?: 'main' | 'usual'
+  /** What stands beside the button, such as where the text comes from. */
+  beside?: ReactNode
 }
 
-export function CopyText({ text, name, label, copied, notCopied, look }: CopyTextProps) {
+export function CopyText({ text, name, label, copied, notCopied, look, beside }: CopyTextProps) {
   const { t } = useTexts()
   const box = useRef<HTMLElement>(null)
   const [said, setSaid] = useState<{ text: TextKey } | null>(null)
@@ -40,6 +42,7 @@ export function CopyText({ text, name, label, copied, notCopied, look }: CopyTex
         <Button look={look} onClick={() => void copy()}>
           {label}
         </Button>
+        {beside}
         <Said when={said} className="text-label">
           {said && t(said.text)}
         </Said>

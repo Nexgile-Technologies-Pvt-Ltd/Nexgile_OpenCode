@@ -3,7 +3,7 @@
  * a call. (docs/agents/xml.md, https://www.w3.org/TR/2000/NOTE-SOAP-20000508/, https://www.w3.org/TR/soap12-part1/)
  */
 import type { Soap } from '@nexgile/agent-spec/schema'
-import { childrenOf, type TemplateElement, type XmlElement } from '@nexgile/agent-spec/xml'
+import { asXml, childrenOf, elementOf, type TemplateElement, type XmlElement } from '@nexgile/agent-spec/xml'
 import { CallFailure } from '../failure.ts'
 
 const SPACES: Readonly<Record<Soap['version'], string>> = { '1.1': 'http://schemas.xmlsoap.org/soap/envelope/', '1.2': 'http://www.w3.org/2003/05/soap-envelope' }
@@ -16,10 +16,18 @@ export interface SoapMessage {
   /** What stands inside of "Header" and of "Body", with every value written. */
   header: string
   body: string
+  /** The token of the sign-in goes into this field of this element of the header, and not into a header of HTTP. */
+  session?: { space: string; at: readonly [string, string] }
 }
 
 export const envelopeOf = ({ version, header, body }: SoapMessage): string =>
   `${XML_HEAD}<soap:Envelope xmlns:soap="${SPACES[version]}">${header === '' ? '' : `<soap:Header>${header}</soap:Header>`}<soap:Body>${body}</soap:Body></soap:Envelope>`
+
+/** The whole message with the token in it, for a system that calls it a session. */
+export function withSession({ session, ...message }: SoapMessage, token: string): string {
+  const { space, at: [element, field] } = session!
+  return envelopeOf({ ...message, header: `${elementOf(element, { [field]: token }, ` xmlns="${asXml(space)}"`)}${message.header}` })
+}
 
 /** The heads that say what is sent. In 1.1 the action has a head of its own, which has to be there also when there is none. */
 export const soapHeaders = ({ version, action }: Pick<Soap, 'version' | 'action'>): Record<string, string> =>

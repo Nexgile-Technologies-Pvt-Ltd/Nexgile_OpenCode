@@ -28,6 +28,16 @@ export function dbFlagSource(db: Db): FlagRulesSource {
       const rows = await db.system('flags', (tx) => tx.named('flags.without_ai')<{ org_id: string }>`select org_id from org_ai_policies where not uses_ai`, { name: 'flags.without_ai' })
       return new Set(rows.map((r) => r.org_id))
     },
+    async choices() {
+      const rows = await db.system('flags', (tx) => tx.named('flags.choices')<{ part: string; org_id: string; is_on: boolean }>`select part, org_id, is_on from org_studio_parts where is_on is not null`, { name: 'flags.choices' })
+      const choices = new Map<string, Map<string, boolean>>()
+      for (const { part, org_id, is_on } of rows) {
+        const key = `studio.gaps.${part}`
+        const of = choices.get(key) ?? new Map<string, boolean>()
+        choices.set(key, of.set(org_id, is_on))
+      }
+      return choices
+    },
     async listen(onChange) {
       const sub = await db.listen(FLAGS_CHANNEL, () => onChange(), { onListen: () => onChange() })
       return () => sub.unlisten()
@@ -113,6 +123,8 @@ export interface FlagChangeOptions {
   /** Why (`--reason`): required. */
   reason: string
   now?: () => Date
+  /** What is written with the change, in its transaction. */
+  also?: (tx: Tx, before: FlagRules | null, after: FlagRules) => Promise<void>
 }
 
 export interface FlagChangeResult {
@@ -182,11 +194,13 @@ export async function changeFlag(db: Db, key: string, update: (before: FlagRules
             deny_orgs: after.denyOrgs?.length ?? 0,
             allow_orgs: after.allowOrgs?.length ?? 0,
             allow_users: after.allowUsers?.length ?? 0,
+            ...(after.open && { open_everybody: after.open.everybody === true || after.open.environments !== undefined, open_orgs: after.open.orgs?.length ?? 0 }),
             reason: reason.slice(0, 200),
           },
         },
         tx,
       )
+      await o.also?.(tx, before, after)
       // Sent on commit: every instance reads the rules again now.
       await tx.named('flags.notify')`select pg_notify(${FLAGS_CHANNEL}, ${key})`
       return { changed: true, before, after, changeId }

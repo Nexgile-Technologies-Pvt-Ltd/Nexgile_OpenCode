@@ -11,6 +11,8 @@ export interface Written {
   /** All packages of the area, or those of `packages`. */
   isForAll: boolean
   packages: readonly string[]
+  /** Packages whose workflows bring documents. There is no "all" for them: each one is named. */
+  writers: readonly string[]
   needsApproval: boolean
   forTests: boolean
   keepDays: string
@@ -37,7 +39,7 @@ export function idOf(title: string): string {
 export function firstWritten(own: readonly string[]): Written {
   const RUNTIME = ['administrator', 'approver', 'auditor', 'builder', 'operator']
   const named = own.filter((role) => !RUNTIME.includes(role))
-  return { title: '', about: '', owner: named.length === 1 ? named[0]! : '', editors: [], searchers: [], isForAll: true, packages: [], needsApproval: false, forTests: false, keepDays: '365' }
+  return { title: '', about: '', owner: named.length === 1 ? named[0]! : '', editors: [], searchers: [], isForAll: true, packages: [], writers: [], needsApproval: false, forTests: false, keepDays: '365' }
 }
 
 /** Roles in an address, from a page that knows who may not search yet: `employee,it-on-call`. */
@@ -50,9 +52,9 @@ export function askedBase(query: URLSearchParams): { id: string; title: string; 
   return { id, title: words[0]!.toUpperCase() + words.slice(1), searchers: rolesIn(query.get('let')) }
 }
 
-export function writtenOf({ title, about, owner, editors, searchers, agents, needsApproval, forTests, keepDays }: Base): Written {
+export function writtenOf({ title, about, owner, editors, searchers, agents, writers, needsApproval, forTests, keepDays }: Base): Written {
   const isForAll = agents.includes(EVERY_AGENT)
-  return { title, about, owner, editors, searchers, isForAll, packages: isForAll ? [] : agents, needsApproval, forTests, keepDays: String(keepDays) }
+  return { title, about, owner, editors, searchers, isForAll, packages: isForAll ? [] : agents, writers, needsApproval, forTests, keepDays: String(keepDays) }
 }
 
 /** Whole days, as the Runtime takes them. */
@@ -68,13 +70,13 @@ export function wrongIn({ title, owner, keepDays }: Written, id?: string): Wrong
   }
 }
 
-type Settings = Pick<Base, 'title' | 'about' | 'owner' | 'editors' | 'searchers' | 'agents' | 'needsApproval' | 'forTests' | 'keepDays'>
-export const settingsOf = ({ title, about, isForAll, packages, editors, searchers, keepDays, ...rest }: Written): Settings => ({
-  ...rest, title: title.trim(), about: about.trim(), editors: [...editors], searchers: [...searchers], agents: isForAll ? [EVERY_AGENT] : [...packages], keepDays: daysOf(keepDays) ?? 365,
+type Settings = Pick<Base, 'title' | 'about' | 'owner' | 'editors' | 'searchers' | 'agents' | 'writers' | 'needsApproval' | 'forTests' | 'keepDays'>
+export const settingsOf = ({ title, about, isForAll, packages, writers, editors, searchers, keepDays, ...rest }: Written): Settings => ({
+  ...rest, title: title.trim(), about: about.trim(), editors: [...editors], searchers: [...searchers], agents: isForAll ? [EVERY_AGENT] : [...packages], writers: [...writers], keepDays: daysOf(keepDays) ?? 365,
 })
 
 const isSame = (one: unknown, other: unknown): boolean => (Array.isArray(one) && Array.isArray(other) ? JSON.stringify(one.toSorted()) === JSON.stringify(other.toSorted()) : one === other)
-const NAMES = ['title', 'about', 'owner', 'editors', 'searchers', 'agents', 'needsApproval', 'forTests', 'keepDays'] as const satisfies ReadonlyArray<keyof Settings>
+const NAMES = ['title', 'about', 'owner', 'editors', 'searchers', 'agents', 'writers', 'needsApproval', 'forTests', 'keepDays'] as const satisfies ReadonlyArray<keyof Settings>
 export type SettingName = (typeof NAMES)[number]
 /** Which of the settings are other ones in the second. */
 export const differentIn = (one: Settings, other: Settings): SettingName[] => NAMES.filter((name) => !isSame(one[name], other[name]))

@@ -16,7 +16,7 @@ const PLACES = { first: '', easy: ' for easy requests', hard: ' for hard request
 type Place = keyof typeof PLACES
 
 /** The models that answer agents after this change. Those that only step in are not among them: without a good test, and calling a tool is part of it, none does. */
-function answering({ thinking, temperature, topP, agentsMaySet, levels, next: _next, slowAfter: _slowAfter, ...first }: ModelChoice): Array<{ place: Place; chosen: ModelChoice }> {
+function answering({ thinking, temperature, topP, agentsMaySet, levels, next: _next, slowAfter: _slowAfter, keepsThinking: _keepsThinking, ...first }: ModelChoice): Array<{ place: Place; chosen: ModelChoice }> {
   const values = { thinking, temperature, topP, agentsMaySet }
   const more = levels?.on ? (['easy', 'hard'] as const).flatMap((place) => (levels[place] ? [{ place, chosen: { ...levels[place], ...values } }] : [])) : []
   return [{ place: 'first', chosen: { ...first, ...values } }, ...more]

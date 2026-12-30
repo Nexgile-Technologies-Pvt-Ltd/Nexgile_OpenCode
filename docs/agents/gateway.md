@@ -23,7 +23,7 @@ The code is `packages/agent-runtime/src/gateway`, and the ledger is `packages/ag
 | 6. Writer | In this case, another agent changes this object, or the agent that asked a helper has not handed the right over to it ([teams](teams.md#one-writer)) | `not_the_writer` |
 | 6. Questions of the system | A person did not want to answer what the system [asked back](mcp.md#a-server-that-asks-back), or nobody did in time. While the question is open, the result is `needs_access` | `not_answered` |
 | 7. Key | It was done before: the first result comes back, and nothing else happens. The same key with another input is refused. [After a restore](restore.md) the business system is asked too, and what it does not show waits for an operator with the result `needs_access` | `key_reused` |
-| 8. Approval | The package wants one, or a check of the content does, or the action rests on [documents](knowledge.md#before-something-is-done) that nobody has held to approved ones: the result is `waiting`. With the approval, the request begins at check 1 again | `approval_refused` |
+| 8. Approval | The package wants one, or a check of the content does, or [the system itself](approvals.md#what-a-system-asks-for-by-itself), such as for a post that everybody can see, or the action rests on [documents](knowledge.md#before-something-is-done) that nobody has held to approved ones: the result is `waiting`. With the approval, the request begins at check 1 again | `approval_refused` |
 | 9. Data | [What the decision rests on](observations.md) is read again and has changed, or cannot be read any more. Of documents, the version and the [approval](knowledge.md#before-something-is-done) are asked for | `data_changed` |
 | 9. Data | The read, or the connection it goes through, is stopped, so nobody can look | `stopped` |
 | 10. Limit | The amount is not left. The key and the amounts are taken in one transaction | `over_limit` |
@@ -146,6 +146,8 @@ A limit counts a sum in one currency, or the number of actions, for each hour, d
 ## Approvals
 
 [Approvals](approvals.md) are bound to one action with one input, one release, one case, the amount and what was seen. With another input the approval is refused, and the request without it asks for a new one. Two steps of a run that ask for exactly the same thing wait for one answer: a yes is for both, and it happens once. The amounts are taken first and the approval is used after it, so a limit that is used up does not use up a yes. A stop in the last moment does not use it up either: the approval is given back before the key is. Whoever said yes hears when nothing was done with it, and [why](approvals.md#emails).
+
+When a ready connection can say [what would come of it](ready-connections.md#what-the-person-sees-before-the-yes), this is a part of what was seen. The system is asked before a person is, and once more after the yes. Another answer needs another yes.
 
 Who started the run, and for whom it happens, cannot approve it, unless the action allows it with `own`. This holds in a [conversation](conversations.md#approvals-and-questions) too: whoever talks with the agent is the one for whom it happens. When a check of the content wants a person and the package names nobody, the operators are asked, for 24 hours and at most 48. The same holds for every change of a run in which something looked like an order hidden in a text.
 

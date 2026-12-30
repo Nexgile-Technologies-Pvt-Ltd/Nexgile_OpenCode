@@ -18,6 +18,7 @@ import { ASK_STATES, failureWords } from '../words'
 import { AnswerText } from './AnswerText'
 import { numbersOf } from './chat-words'
 import { ratingOf } from './rating'
+import { SheetCards, type SheetsOfColumn } from './SheetCards'
 import { answerIn, isOpenTry, namedOrLast, type SeenAnswer } from './talk'
 import { WasItRight } from './WasItRight'
 
@@ -38,9 +39,10 @@ export interface AnswerViewProps {
   onAgain: (() => void) | null
   onSource(source: TrySource): void
   onAsked(tryId: string): void
+  sheets: SheetsOfColumn
 }
 
-export const AnswerView = memo(function AnswerView({ client, params, model, one, error, isLast, mayEdit, question, isFirst, onAgain, onSource, onAsked }: AnswerViewProps) {
+export const AnswerView = memo(function AnswerView({ client, params, model, one, error, isLast, mayEdit, question, isFirst, onAgain, onSource, onAsked, sheets }: AnswerViewProps) {
   const { t } = useTranslation()
   const { try: tried, seen } = one
   const tryId = tried.id
@@ -63,7 +65,7 @@ export const AnswerView = memo(function AnswerView({ client, params, model, one,
   const [memory, code] = [steps.flatMap((step) => step.memory ?? []), steps.flatMap((step) => step.code ?? [])]
   /** An answer that was written again is held against the sources again. */
   const held = steps.findLast((step) => step.sentences)?.sentences
-  const has = answer.text !== '' || open.length > 0
+  const has = answer.text !== '' || open.length > 0 || answer.sheets.length > 0
   const tables = answer.by === 'area' ? [] : namedOrLast(answer, isWritten, (tool) => tableIn(model, tool))
   return (
     <div className="flex min-w-0 flex-col gap-2" data-answer={tryId} data-answer-state={tried.state}>
@@ -74,6 +76,7 @@ export const AnswerView = memo(function AnswerView({ client, params, model, one,
         </details>
       ))}
       {answer.text !== '' && <AnswerText text={answer.text} sources={answer.sources} isWritten={isWritten && open.length === 0} onSource={onSource} />}
+      {answer.sheets.length > 0 && <SheetCards made={answer.sheets} sheets={sheets} />}
       {held && held.claims > 0 && !isWritten && <Held sentences={held} />}
       {tables.map(({ tool, found }) => (
         <div key={tool.key} className="flex min-w-0 flex-col gap-2">

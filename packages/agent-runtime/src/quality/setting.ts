@@ -1,5 +1,5 @@
 /** What the settings say about the scores of an agent (QUA-2, #2042): who judges its work, how much of it, for how much money, and from which score on somebody is warned. */
-import { readyJudge } from '@nexgile/agent-spec/judges'
+import { isReadyCheck, readyJudge } from '@nexgile/agent-spec/judges'
 import { IdSchema, READY_JUDGES } from '@nexgile/agent-spec/schema'
 import { z } from 'zod'
 import { isAmount } from '../ledger/amount.ts'
@@ -25,7 +25,7 @@ const judgeSchema = z
     if (one.version === undefined) return wrong('is missing. An update of the program then changes no score', 'version')
     const how = readyJudge(one.ready!, one.version)
     if (!how) return wrong(`is not a version of "${one.ready}" that this program knows`, 'version')
-    if (how.needsKnown) wrong('compares with an answer that is known to be right, and of a real case nobody knows one', 'ready')
+    if (!isReadyCheck(how) && how.needsKnown) wrong('compares with an answer that is known to be right, and of a real case nobody knows one', 'ready')
   })
 
 export const qualitySchema = z

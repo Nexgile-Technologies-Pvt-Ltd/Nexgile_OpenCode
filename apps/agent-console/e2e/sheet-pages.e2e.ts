@@ -180,8 +180,12 @@ test('a page cannot look like a part of the Console, and its address alone gives
   const place = page.locator('iframe')
   await expect(place).toBeVisible()
   // what the Console says about it stands around it, and is what somebody meets there
-  const box = (await place.boundingBox())!
-  for (const [x, y] of [[box.x - 6, box.y + 20], [box.x + box.width + 6, box.y + 20], [box.x + 20, box.y - 6], [box.x + 20, box.y + box.height + 6]] as const) expect(await page.evaluate(([left, top]) => document.elementFromPoint(left, top)?.tagName, [x, y] as const)).not.toBe('IFRAME')
+  const around = () =>
+    place.evaluate((frame) => {
+      const { left, right, top, bottom } = frame.getBoundingClientRect()
+      return [[left - 6, top + 20], [right + 6, top + 20], [left + 20, top - 6], [left + 20, bottom + 6]].map(([x, y]) => document.elementFromPoint(x!, y!)?.tagName).includes('IFRAME')
+    })
+  await expect.poll(around).toBe(false)
   await expect(sheet.getByRole('heading', { name: 'Over everything' })).toBeInViewport()
   await expect(place).toHaveAccessibleName('Over everything')
   // whoever types the address has the words of a model under the name of the Console. It comes as a file instead

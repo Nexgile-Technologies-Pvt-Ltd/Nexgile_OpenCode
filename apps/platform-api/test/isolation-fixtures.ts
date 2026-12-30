@@ -29,6 +29,7 @@ import { checkSourceTarget, insertSources, sharedSource } from '../src/specs/req
 import { registerSuggestion, type SuggestionsEnv } from '../src/specs/suggestions.ts'
 import { createCategory } from '../src/specs/design-docs/categories.ts'
 import { createContract } from '../src/specs/contracts/store.ts'
+import { newSecrets, sealSecrets } from '../src/studio/hosted/real/keys.ts'
 import { syncProjectRules } from '../src/specs/feature-rules.ts'
 import { moveFeature } from '../src/specs/feature-tree.ts'
 import { writeAreaMember } from '../src/specs/areas/store.ts'
@@ -1454,6 +1455,19 @@ function termFixture(make: (termId: string, p: Awaited<ReturnType<typeof aSpecPr
       const id = await aTerm(ctx, p.projectId)
       const input = make(id, p, ctx)
       return { input, ids: [...p.ids, id, 'A secret meaning'], mixed: underB(ctx, input) }
+    },
+  }
+}
+
+/** A fixture of a route about the new parts of Studio in A's organisation (RDY-1). */
+function studioPartFixture({ part, body }: { part?: string; body?: unknown }): IsolationFixture {
+  return {
+    setup: async (ctx) => {
+      const [orgId, userId, reason, wish] = [ctx.orgA.id, ctx.members.A.owner.userId, 'a-secret-reason', 'a-secret-wish']
+      await ctx.world.t.admin`insert into org_studio_parts (org_id, part, is_on, number, reason, turned_by, turned_at) values (${orgId}, 'cnx', false, 1, ${reason}, ${userId}, now()) on conflict do nothing`
+      await ctx.world.t.admin`insert into org_studio_parts (org_id, part, asked_for, asked_by, asked_at) values (${orgId}, 'hst', ${wish}, ${userId}, now()) on conflict do nothing`
+      const input = { params: { ...(part && { part }) }, ...(body !== undefined && { body }) }
+      return { input: { ...input, params: { orgId, ...input.params } }, ids: [reason, wish] }
     },
   }
 }
@@ -4683,6 +4697,33 @@ function studioTrialFixture(request: { state?: 'ready' | 'sleeping'; body?: (tri
   }
 }
 
+/** RDY-6: the hosted Runtime of A with its secrets, an address that it may reach and an own name, which B must neither see nor change, end or carry away. */
+function studioHostedFixture(request: { state?: 'ready' | 'leaving' | 'none'; body?: (hostedId: string) => unknown } = {}): IsolationFixture {
+  return {
+    setup: async (ctx) => {
+      const [id, runtimeId] = [Bun.randomUUIDv7(), Bun.randomUUIDv7()]
+      const [host, client, note] = [`a-secret-host-${++n}.acme.test`, `a-secret-client-${n}`, `a-secret-note-${n}`]
+      const db = ctx.world.t.admin
+      const { deps } = ctx.world
+      await db`delete from studio_hosted where org_id = ${A(ctx)}`
+      const input = { params: { orgId: A(ctx) }, ...(request.body && { body: request.body(id) }) }
+      if (request.state === 'none') return { input, ids: [] }
+      const secrets = await ctx.world.t.db.withOrg(ctx.orgA.id, (tx) =>
+        sealSecrets({ encryptForOrg: (t, c, plain) => deps.keys.encryptForOrg(t, c, plain), decryptForOrg: (t, c, value) => deps.keys.decryptForOrg(t, c, value), ownKeys: () => { throw new Error('no own key') } }, tx, id, { kind: 'ours' }, { ...newSecrets(new Date()), signIn: 'a-secret-of-the-sign-in', settings: { ERP_KEY: 'a-secret-of-the-erp' } }))
+      await db`insert into studio_runtimes (id, org_id, name) values (${runtimeId}, ${A(ctx)}, ${`a-secret-studio-runtime-${n}`})`
+      await db`
+        insert into studio_hosted (id, org_id, label, region, state, size, image, created_at, key_at, state_at, next_at, secrets_encrypted, settings, secret_names, sign_in, runtime_id, ready_at, leave_asked_at, export_id, export_at, export_bytes, export_files, export_sha256, delete_at)
+        values (${id}, ${A(ctx)}, ${String(n).padStart(20, 'h')}, 'eu', ${request.state ?? 'ready'}, 'small', 'an-image', now(), now(), now(), now() + interval '1 day', ${secrets}, ${`# ${note}\nareas: {}\n`}, '["ERP_KEY"]'::jsonb,
+          ${{ issuer: `https://${host}`, clientId: client, groupsClaim: 'groups', hosts: [host] }}::jsonb, ${runtimeId}, now(),
+          ${request.state === 'leaving' ? new Date() : null}, ${request.state === 'leaving' ? Bun.randomUUIDv7() : null}, ${request.state === 'leaving' ? new Date() : null}, ${request.state === 'leaving' ? 5 : null}, ${request.state === 'leaving' ? 1 : null}, ${request.state === 'leaving' ? 'a'.repeat(64) : null}, ${request.state === 'leaving' ? new Date(Date.now() + 86_400_000) : null})`
+      await db`insert into studio_hosted_addresses (org_id, hosted_id, address, note, added_at) values (${A(ctx)}, ${id}, ${`erp.${host}`}, ${note}, now())`
+      await db`insert into studio_hosted_domains (org_id, hosted_id, name, created_at, next_at) values (${A(ctx)}, ${id}, ${`agents.${host}`}, now(), now() + interval '1 day')`
+      return { input, ids: [id, runtimeId, host, client, note] }
+    },
+  }
+}
+const HOSTED_SETTINGS = 'areas:\n  service:\n    name: Service\n    timeZone: Europe/Berlin\n    features: [runs]\n    roles:\n      administrator: { groups: [admins] }\n'
+
 /** OBS-5: a fixture of the page over all Runtimes: one of A, with an area that did something. */
 function studioAllRuntimesFixture(): IsolationFixture {
   return {
@@ -7597,6 +7638,11 @@ export const ISOLATION_FIXTURES: Record<RouteId, IsolationFixture> = {
   },
   'studio.registry.settings': { setup: async (ctx) => ({ input: { params: { orgId: A(ctx) }, body: { ownersNeeded: false } }, ids: [] }) },
   // LIB-5: what somebody has seen of the tours is theirs, in every organisation
+  // RDY-1: the new parts of the organisation, one of which somebody turned and one that they ask for
+  'studio.parts.list': studioPartFixture({}),
+  'studio.parts.stops': studioPartFixture({ part: 'cnx' }),
+  'studio.parts.turn': studioPartFixture({ part: 'cnx', body: { isOn: true, reason: 'Turned by B', number: 1 } }),
+  'studio.parts.ask': studioPartFixture({ part: 'hst', body: { for: 'Asked for by B' } }),
   'studio.tours.list': {
     setup: async (ctx) => {
       const step = `a_secret_step_${String(++n).replace(/\d/g, (digit) => 'abcdefghij'[Number(digit)]!)}`
@@ -7882,6 +7928,24 @@ export const ISOLATION_FIXTURES: Record<RouteId, IsolationFixture> = {
   'studio.trial.enter': studioTrialFixture(),
   'studio.trial.release': studioReleaseFixture({ ofRelease: true }),
   'studio.trial.send': studioReleaseFixture({ ofRelease: true, body: {} }),
+  'studio.hosted.get': studioHostedFixture(),
+  'studio.hosted.order': studioHostedFixture({ state: 'none', body: () => ({ region: 'eu', size: 'small', key: { kind: 'ours' }, area: { name: 'Service', timeZone: 'Europe/Berlin' }, administrators: { groups: ['admins'], people: [] } }) }),
+  'studio.hosted.resize': studioHostedFixture({ body: () => ({ was: 0, size: 'medium' }) }),
+  'studio.hosted.setKey': studioHostedFixture({ body: () => ({ was: 0, key: { kind: 'ours' } }) }),
+  'studio.hosted.renewKey': studioHostedFixture({ body: () => ({ was: 0 }) }),
+  'studio.hosted.setSignIn': studioHostedFixture({ body: () => ({ was: 0, issuer: 'https://login.other.test', clientId: 'other', clientSecret: 'other' }) }),
+  'studio.hosted.allow': studioHostedFixture({ body: () => ({ address: 'other.acme.test', note: '' }) }),
+  'studio.hosted.disallow': studioHostedFixture({ body: () => ({ address: 'other.acme.test' }) }),
+  'studio.hosted.setDomain': studioHostedFixture({ body: () => ({ was: 0, domain: null }) }),
+  'studio.hosted.lookAtDomain': studioHostedFixture({ body: () => ({}) }),
+  'studio.hosted.useDomain': studioHostedFixture({ body: () => ({ was: 0, use: false }) }),
+  'studio.hosted.settings': studioHostedFixture(),
+  'studio.hosted.setSettings': studioHostedFixture({ body: () => ({ was: 0, text: HOSTED_SETTINGS, secrets: {} }) }),
+  'studio.hosted.leave': studioHostedFixture({ body: () => ({ was: 0 }) }),
+  'studio.hosted.stay': studioHostedFixture({ state: 'leaving', body: () => ({ was: 0 }) }),
+  'studio.hosted.end': studioHostedFixture({ state: 'leaving', body: (hostedId) => ({ hostedId }) }),
+  'studio.hosted.export': studioHostedFixture({ state: 'leaving' }),
+  'studio.hosted.exportKeys': studioHostedFixture({ state: 'leaving' }),
   'me.tryPlace.find': {
     // the project of A has a package of this name, and the Runtime is one of A
     setup: async (ctx) => {

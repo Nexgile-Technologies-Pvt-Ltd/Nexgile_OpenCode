@@ -20,6 +20,7 @@ import { N } from '@nexgile/spec-editor'
 import type { SerializedLines } from '@nexgile/spec-editor/codec'
 import { suggestionPartKind } from '@nexgile/spec-editor/suggestions'
 import type { SpecCheckFinding } from '@nexgile/spec-model/checks'
+import { topBlocks, type TopBlocks } from '../editor/top-blocks'
 
 export interface PlacedFinding extends SpecCheckFinding {
   /** Positions in the document of the run; null when no block holds the line. */
@@ -218,11 +219,29 @@ export function placeFindings(findings: readonly SpecCheckFinding[], input: Plac
 
 /**
  * The textblocks of 1-based `lines` (TST-1.3: the acceptance criteria the checks' traceability names), placed as a
- * finding about the whole line is; null where no block holds the line.
+ * finding about the whole line is; null where no block holds the line. What stands at the end of one, as the count of its tests, stands
+ * before the lines that are only suggested below it.
  */
 export function placeLines(lines: readonly number[], input: PlacementInput): Array<{ from: number; to: number } | null> {
   const findings = lines.map((line): SpecCheckFinding => ({ code: 'line', source: 'grammar', severity: 'info', file: 'requirements', line, message: '' }))
-  return placeFindings(findings, input).map((p) => (p.from === null || p.to === null ? null : { from: p.from, to: p.to }))
+  const blocks = topBlocks(input.doc)
+  return placeFindings(findings, input).map((p) => (p.from === null || p.to === null ? null : { from: p.from, to: beforeNewLines(blocks, p.to) }))
+}
+
+/** The end of a textblock, without the new lines that somebody suggests below its own: they are criteria of their own once they are accepted. */
+function beforeNewLines(blocks: TopBlocks, end: number): number {
+  const { at, offset } = blocks.resolve(end)
+  if (!at.parent.isTextblock || end !== at.end() + offset) return end
+  let to = end
+  let start = end
+  for (let i = at.parent.childCount - 1; i >= 0; i--) {
+    const child = at.parent.child(i)
+    if (!isOnlySuggested(child)) break
+    start -= child.nodeSize
+    const line = child.text?.indexOf('\n') ?? -1
+    if (line !== -1) to = start + line
+  }
+  return to
 }
 
 /** Document positions of the characters `at` to `at + length` of a textblock's written text (inline atoms count one). */

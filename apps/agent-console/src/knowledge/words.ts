@@ -32,13 +32,13 @@ export function stateOf({ t }: T, base: Base, adding: Adding | null = null): { t
   return { tone: TONES[state], text: state === 'reads' ? (waiting === 0 ? t('bases.state.readsNow') : t('bases.state.reads', { count: waiting })) : state === 'unreadable' ? t('bases.state.unreadable', { count: unreadable }) : t(`bases.state.${state}`, { version: latest }) }
 }
 
-/** `Refunds, Goodwill`: each package once, however many of its agents search. */
+/** `Refunds, Goodwill`: each package once, however many of its agents search. One that only brings documents is none of them. */
 export function agentsOf({ language }: T, { users }: Pick<Base, 'users'>): string {
-  return new Intl.ListFormat(language, { type: 'unit' }).format(new Set(users.map(({ title }) => visible(title))))
+  return new Intl.ListFormat(language, { type: 'unit' }).format(new Set(users.filter(({ brings }) => !brings).map(({ title }) => visible(title))))
 }
 
-const FROM: Readonly<Record<string, TextKey>> = { website: 'bases.from.website', uploads: 'bases.from.uploads' }
-/** `SharePoint, website`: where the documents of a base come from. */
+const FROM: Readonly<Record<string, TextKey>> = { website: 'bases.from.website', uploads: 'bases.from.uploads', workflows: 'bases.from.workflows' }
+/** `SharePoint, website, workflows`: where the documents of a base come from. */
 export function fromText({ t, language }: T, { from }: Pick<Base, 'from'>): string {
   if (from.length === 0) return t('bases.from.nothing')
   return upper(language, new Intl.ListFormat(language, { type: 'unit' }).format(from.map((one) => (Object.hasOwn(FROM, one) ? t(FROM[one]!) : systemCalled(one).title))))
@@ -78,8 +78,11 @@ export const VERSION_TONES: Record<Version['state'], PillTone> = { answers: 'goo
 /** `“IT Service / Guides” and “Laptops”` */
 export const quotedList = ({ t, language }: T, names: readonly string[]): string => new Intl.ListFormat(language === 'en' ? 'en-GB' : 'de-DE', { type: 'conjunction' }).format(names.map((name) => t('bases.quoted', { name: visible(name) })))
 
-/** Who made something: a person, an access key, or a source that is read by itself. */
-export const makerName = ({ t }: T, { kind, id, name }: Base['madeBy']): string => (kind === 'access_key' ? t('bases.by.key', { name: visible(id) }) : kind === 'system' && !name ? t('bases.by.itself') : visible(name ?? id))
+/** As a maker, a step of a workflow is `workflow:<package>/<its name>`. */
+const WORKFLOW = /^workflow:(?:[^/]*\/)?/
+/** Who made something: a person, an access key, a source that is read by itself, or a workflow. */
+export const makerName = ({ t }: T, { kind, id, name }: Base['madeBy']): string =>
+  kind === 'access_key' ? t('bases.by.key', { name: visible(id) }) : kind === 'system' && WORKFLOW.test(id) ? t('bases.by.workflow', { name: visible(name ?? id.replace(WORKFLOW, '')) }) : (kind === 'system' && !name ? t('bases.by.itself') : visible(name ?? id))
 
 /** `finance-head`, or the name of a person: who may read a document. */
 export function readerName({ t }: T, reader: string, people: ReadonlyArray<{ id: string; name: string | null }> = []): string {
@@ -90,9 +93,9 @@ export function readerName({ t }: T, reader: string, people: ReadonlyArray<{ id:
 
 /** One line of the table "who may do what". `roles` is empty for whoever is meant by the words alone. */
 export interface Allowed {
-  who: 'owner' | 'editors' | 'searchers' | 'administrator' | 'watchers' | 'agents' | 'everyAgent' | 'others'
+  who: 'owner' | 'editors' | 'searchers' | 'administrator' | 'watchers' | 'agents' | 'everyAgent' | 'writers' | 'others'
   roles: readonly string[]
-  /** What they may do, as the Runtime answers it under `may` for somebody who has nothing but one of these roles. Null: an agent, or somebody for whom the base is not there. */
+  /** What they may do, as the Runtime answers it under `may` for somebody who has nothing but one of these roles. Null: an agent, a workflow, or somebody for whom the base is not there. */
   may: Base['may'] | null
 }
 
@@ -104,7 +107,7 @@ export const WATCHERS = ['builder', 'operator', 'auditor'] as const
  * What each one may do with a base. The Runtime decides it with each request (`packages/agent-runtime/src/knowledge-bases/rights.ts`), and the page only says it:
  * `e2e/knowledge-bases.e2e.ts` asks every route with every role and compares.
  */
-export function allowedIn({ owner, editors, searchers, agents }: Pick<Base, 'owner' | 'editors' | 'searchers' | 'agents'>): Allowed[] {
+export function allowedIn({ owner, editors, searchers, agents, writers }: Pick<Base, 'owner' | 'editors' | 'searchers' | 'agents' | 'writers'>): Allowed[] {
   // a role that stands in two lists may what the first one says, and that is all of the second one. An administrator may more than both
   const isOwn = (role: string): boolean => role !== owner && role !== 'administrator'
   const change = editors.filter(isOwn)
@@ -116,6 +119,7 @@ export function allowedIn({ owner, editors, searchers, agents }: Pick<Base, 'own
     change.length > 0 && { who: 'editors', roles: change, may: { ...NOTHING, search: true, change: true } },
     search.length > 0 && { who: 'searchers', roles: search, may: { ...NOTHING, search: true } },
     agents.length > 0 && { who: isEvery ? 'everyAgent' : 'agents', roles: isEvery ? [] : agents, may: null },
+    writers.length > 0 && { who: 'writers', roles: writers, may: null },
     owner !== 'administrator' && { who: 'administrator', roles: ['administrator'], may: { search: [...editors, ...searchers].includes('administrator'), change: true, set: true, give: true, approve: false } },
     watchers.length > 0 && { who: 'watchers', roles: watchers, may: NOTHING },
     { who: 'others', roles: [], may: null },

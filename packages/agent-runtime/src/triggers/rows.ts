@@ -174,8 +174,8 @@ export async function followArea(tx: AreaTx, place: Pick<TriggerRow, 'id' | 'pac
   return true
 }
 
-/** The same for the address of an event: the door goes by it from now on. */
-export async function followAreaAddress(tx: AreaTx, place: Pick<TriggerRow, 'id' | 'package' | 'workflow'>, part: EventAddress | null, now: Date): Promise<boolean> {
+/** The same for the address of an event: the door goes by it from now on. `keepsSecrets`: nobody took it away, the area only has no addresses for a while. */
+export async function followAreaAddress(tx: AreaTx, place: Pick<TriggerRow, 'id' | 'package' | 'workflow'>, part: EventAddress | null, now: Date, { keepsSecrets = false }: { keepsSecrets?: boolean } = {}): Promise<boolean> {
   const [before] = await holdEventAddresses(tx, place)
   if (Bun.deepEquals(before?.byArea ?? null, part, true)) return false
   // runs and what arrived name one that the area has taken away, so its row stays
@@ -184,7 +184,7 @@ export async function followAreaAddress(tx: AreaTx, place: Pick<TriggerRow, 'id'
   if (!part) {
     await deleteTrouble(tx, { code: ADDRESS_GONE, about: { trigger: place.id } })
     // whoever makes an address of this name again does not get the old secret with it
-    if (isOwn(place)) await deleteEventSecrets(tx, place.id)
+    if (isOwn(place) && !keepsSecrets) await deleteEventSecrets(tx, place.id)
   }
   return true
 }

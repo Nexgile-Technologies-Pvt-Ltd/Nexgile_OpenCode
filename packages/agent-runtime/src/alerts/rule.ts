@@ -74,7 +74,10 @@ export const TIMED_KINDS: ReadonlySet<AlertKind> = new Set(['connection_away', '
 
 /** One line of an address of an email. Whether it exists, only its mail server knows. */
 const EMAIL = /^[^\s@<>"',;:\\]{1,64}@[^\s@<>"',;:\\]{1,190}$/
+const peopleSchema = z.array(z.string().trim().max(254).regex(EMAIL, 'is no address of an email')).max(MOST_PEOPLE)
 const names = (most: number) => z.array(z.string().trim().min(1).max(200)).max(most)
+/** Whom a setting that is no alert itself tells by email: everybody with one of these roles in the area, and these people. */
+export const tellSchema = z.strictObject({ roles: names(20).optional(), people: peopleSchema.optional() }).refine(({ roles = [], people = [] }) => roles.length + people.length > 0, 'names nobody')
 /** This way is taken only when the one before it does not work. */
 const onlyIfFailed = z.boolean().optional()
 
@@ -83,7 +86,7 @@ const waySchema = z.discriminatedUnion('by', [
     by: z.literal('email'),
     /** Everybody with one of these roles in the area. */
     roles: names(20).optional(),
-    people: z.array(z.string().trim().max(254).regex(EMAIL, 'is no address of an email')).max(MOST_PEOPLE).optional(),
+    people: peopleSchema.optional(),
     /** Whoever answers for the agent that it is about. */
     owner: z.boolean().optional(),
     /** The people who may decide about the approval that waits. */

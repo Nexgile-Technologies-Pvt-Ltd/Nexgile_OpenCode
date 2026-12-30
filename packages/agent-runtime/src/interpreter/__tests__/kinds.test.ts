@@ -2,8 +2,9 @@
 import { describe, expect, test } from 'bun:test'
 import { MadeUpBoxes } from '../../box/testing/index.ts'
 import { type ActionGateway, type RunEvent, workerSignal } from '../../contracts/index.ts'
-import { MemoryComputers, MemoryGateway, MemoryWorkflows, type MemoryWorkflowsOptions, planReply, scoreReply, ScriptedModel, SystemSays } from '../../testing/index.ts'
+import { MemoryBases, MemoryComputers, MemoryGateway, MemoryWorkflows, type MemoryWorkflowsOptions, planReply, scoreReply, ScriptedModel, SystemSays } from '../../testing/index.ts'
 import type { StopPlace } from '../../testing/index.ts'
+import { NotKept } from '../../knowledge-bases/from-runs.ts'
 import { packageWith, workflowFile } from './made-up.ts'
 
 type React = (workflows: MemoryWorkflows) => Promise<boolean>
@@ -253,6 +254,31 @@ const KINDS: Record<string, Kind> = {
     beside: 'kept: { seen: { entries: { type: string, maxLength: 20 }, keep: 30d } }',
     output: { wasThere: false },
     fails: { steps: '- { id: it, title: It, kind: remember, name: seen, put: "${input.invoiceId}, ${input.day} and ${input.day}" }', code: 'kept_shape' },
+  },
+  'keep-in-knowledge': {
+    steps: '- { id: it, title: It, kind: keep-in-knowledge, connection: solved, key: "invoice-${input.invoiceId}", name: "Invoice ${input.invoiceId}", text: "It was paid on ${input.day}.", fields: { day: "${input.day}" }, deadline: 2h }',
+    options: () => ({ bases: new MemoryBases({ waits: () => true }) }),
+    react: async ({ bases }) => bases!.bring(),
+    output: { key: 'invoice-R-1', wasThere: false, version: 1, address: 'memory:/solutions/invoice-R-1@1' },
+    fails: { react: async ({ bases }) => bases!.bring('refused'), code: 'refused_by_owner' },
+  },
+  'keep-in-knowledge for each entry of a list': {
+    steps: '- { id: it, title: It, kind: keep-in-knowledge, connection: solved, items: "unique(${input.list})", key: "${item}", text: "This is number ${index}.", then: go_on }',
+    options: () => ({ bases: new MemoryBases({ waits: () => true }) }),
+    output: { documents: [{ key: 'R-3', wasThere: false }, { key: 'R-1', wasThere: false }] },
+    fails: { options: () => ({ bases: new MemoryBases({ onAsked: () => { throw new NotKept('base_not_open', 'It is not open.') } }) }), code: 'base_not_open' },
+  },
+  'keep-in-knowledge that takes one out': {
+    steps: '- { id: it, title: It, kind: keep-in-knowledge, connection: solved, key: "${input.invoiceId}", take_out: true }',
+    options: () => ({ bases: new MemoryBases() }),
+    output: { key: 'R-1', wasThere: false, version: 1 },
+    fails: { options: () => ({ bases: new MemoryBases({ waits: () => true }) }), code: 'not_in_time', steps: '- { id: it, title: It, kind: keep-in-knowledge, connection: solved, key: "${input.invoiceId}", take_out: true, deadline: 1m }' },
+  },
+  'keep-in-knowledge that only looks': {
+    steps: '- { id: it, title: It, kind: keep-in-knowledge, connection: solved, key: "${input.invoiceId}", look: true }',
+    options: () => ({ bases: new MemoryBases() }),
+    output: { key: 'R-1', isThere: false },
+    fails: { options: () => ({}), code: 'no_knowledge' },
   },
   workflow: {
     steps: '- { id: it, title: It, kind: workflow, workflow: other, with: { invoiceId: "${input.invoiceId}" } }',

@@ -25,7 +25,7 @@ import {
   addQuestion,
   addQuestionFile,
   addRun,
-  addEventArrival, addEventMessage, addStart,
+  addEventArrival, addEventMessage, addStart, addStepInBase,
   addSheetVersion,
   addSummary,
   addTurn,
@@ -268,6 +268,7 @@ async function fullRun(): Promise<RunScope> {
       else await changeKept(tx, kept, { does: 'set', value, before: kept.value, after: value, by: { runId, requestKey: 'set/1' }, at, until })
     }
     await changeRunTags(tx, runId, { add: [`call ${ADA}`], remove: [], by: 'sam', at })
+    await addStepInBase(tx, { runId, step: 'keep', caseId, workId: runId, base: 'solutions', change: 1, needs: null, package: 'refunds', workflow: 'refund', documents: [{ name: `ticket of ${ADA}`, title: `Letter of ${ADA}`, what: 'put', wasThere: false }], waits: false }, at)
   })
   await talk(scope, 1, `${ADA} asks`, `${ADA} was told`)
   await end(scope)
@@ -308,6 +309,7 @@ const TABLES: Record<string, string> = {
   agent_memory_proposals: 'x.run_id = $run',
   kept_changes: 'x.run_id = $run',
   kept_entries: 'x.run_id = $run',
+  knowledge_from_runs: 'x.run_id = $run',
   run_news: 'x.run_id = $run',
   run_releases: 'x.run_id = $run',
   run_news_unnumbered: 'x.run_id = $run',
@@ -315,6 +317,7 @@ const TABLES: Record<string, string> = {
   webhook_calls: 'x.run_id = $run',
   run_facts: 'x.run_id = $run',
   run_uses: 'x.run_id = $run',
+  model_calls: 'x.run_id = $run',
   run_tags: 'x.run_id = $run',
   usage_runs: 'x.run_id = $run',
   approvals: 'x.run_id = $run',
@@ -340,6 +343,8 @@ const TABLES: Record<string, string> = {
   budgets: 'x.run_id = $run',
   budget_calls: 'x.run_id = $run',
   budget_runs: 'x.run_id = $run',
+  budget_turns: 'x.run_id = $run',
+  budget_rests: 'x.run_id = $run',
   quality_runs: 'x.run_id = $run',
   quality_scores: 'x.run_id = $run',
   run_marks: 'x.run_id = $run',
@@ -404,6 +409,7 @@ const NOT_PERSONAL: Record<string, string> = {
   'runs.output_rests': 'numbers of observations, whose own rows are emptied',
   'run_facts.*': 'what the row of the run has, and names of the package and of models',
   'run_uses.*': 'names of the package and of models, and how often, how long and for how much',
+  'model_calls.*': 'names of a role and of models, with how long they took and how many words and tokens they wrote',
   'usage_runs.*': 'names of agents and of models, with the month and the day that count the run',
   'runs.asked_by': 'the places in packages that asked for it: names of steps, of agents and of the releases above it',
   'runs.parent_step': 'the name of a step or of a call of an agent, of the package, and which item or round',
@@ -495,6 +501,8 @@ const NOT_PERSONAL: Record<string, string> = {
   'budgets.*': 'how much of a budget was used',
   'budget_calls.*': 'as budgets',
   'budget_runs.*': 'names of the package, who started the run, which is what the record is for, and how much it may use',
+  'budget_turns.*': 'as budgets, of a call that is on its way',
+  'budget_rests.*': 'names of a step and of a budget, and how much of it was used: it goes a day after its time',
   'run_news.*': 'that a run has an event of this type, and when. What stands in it is read from the record',
   'run_news_unnumbered.*': 'as run_news, with the digest that the event has in the record and how it ended',
   'run_releases.*': 'which releases of other packages the run uses, and in our words why there is none',
@@ -528,7 +536,7 @@ describe('the personal data of a case', () => {
     expect(rows.kept_changes).toEqual([])
     expect(rows.kept_entries).toHaveLength(1)
     expect([...(await w.sql`select value from kept_values where name = 'last'`)] as unknown[]).toEqual([{ value: ADA }])
-    expect(rows.run_tags).toEqual([])
+    expect([rows.run_tags, rows.knowledge_from_runs]).toEqual([[], []])
     // what the other system sent goes. That something came, and what became of it, stays for its 30 days
     expect([rows.event_messages, rows.event_arrivals!.map((row) => JSON.parse(row))]).toEqual([[], [expect.objectContaining({ event_id: null, message_id: null, event: 'order.returned', outcome: 'started' })]])
     expect([rows.a2a_talks, rows.a2a_waits, rows.connection_waits]).toEqual([[], [], []])
@@ -576,7 +584,7 @@ describe('the personal data of a case', () => {
     /** What a search for a person looks for (../find.ts): a word that only this column has. */
     const words = new Map<string, string>()
     // the rows of these go as a whole
-    const marked = columns.filter(({ table, column }) => table in TABLES && !isKept(table, column) && !['event_messages', 'hidden_values', 'question_files', 'files', 'a2a_talks', 'a2a_tasks', 'a2a_call_backs', 'a2a_waits', 'connection_waits', 'read_pages', 'worker_calls', 'computers', 'file_links', 'agent_memory_entries', 'agent_memory_proposals', 'kept_changes', 'run_tags', 'conversations', 'conversation_turns', 'quality_runs', 'quality_scores', 'run_marks', 'answers_not_right', 'conversation_summaries', 'conversation_sheets', 'case_tests'].includes(table))
+    const marked = columns.filter(({ table, column }) => table in TABLES && !isKept(table, column) && !['event_messages', 'hidden_values', 'question_files', 'files', 'a2a_talks', 'a2a_tasks', 'a2a_call_backs', 'a2a_waits', 'connection_waits', 'read_pages', 'worker_calls', 'computers', 'file_links', 'agent_memory_entries', 'agent_memory_proposals', 'kept_changes', 'run_tags', 'knowledge_from_runs', 'conversations', 'conversation_turns', 'quality_runs', 'quality_scores', 'run_marks', 'answers_not_right', 'conversation_summaries', 'conversation_sheets', 'case_tests'].includes(table))
     for (const { table, column } of marked) words.set(`${table}.${column}`, `q${words.size}q`)
     /** A value lies in the row, or its digest and size do. */
     const markAll = (where: RunScope, asDigests: boolean) =>

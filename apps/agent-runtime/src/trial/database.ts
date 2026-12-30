@@ -70,8 +70,8 @@ export interface Server {
   stop(): Promise<void>
 }
 
-/** Starts the PostgreSQL of this machine in `folder`, and makes its cluster the first time. `bin`: where its programs are. */
-export async function startServer({ folder, bin, password, port = PORT }: { folder: string; bin: string; password: string; port?: number }): Promise<Server> {
+/** Starts the PostgreSQL of this machine in `folder`, and makes its cluster the first time. `bin`: where its programs are. `tuning`: what it takes of a larger machine. */
+export async function startServer({ folder, bin, password, port = PORT, admin = 'trial_admin', tuning = {} }: { folder: string; bin: string; password: string; port?: number; admin?: string; tuning?: Readonly<Record<string, string | number>> }): Promise<Server> {
   const data = join(folder, 'pg')
   const quiet = { stdin: 'ignore', stdout: 'ignore', stderr: 'inherit', env: { PATH: process.env.PATH ?? '', LANG: 'C.UTF-8', TZ: 'UTC' } } as const
   if (!existsSync(data)) {
@@ -81,7 +81,7 @@ export async function startServer({ folder, bin, password, port = PORT }: { fold
     await rm(made, { recursive: true, force: true })
     await mkdir(folder, { recursive: true })
     await writeFile(secret, password, { mode: 0o600 })
-    const failed = await Bun.spawn([join(bin, 'initdb'), '-D', made, '-U', 'trial_admin', '--encoding=UTF8', '--locale=C.UTF-8', '--auth=scram-sha-256', `--pwfile=${secret}`, '--data-checksums'], quiet).exited
+    const failed = await Bun.spawn([join(bin, 'initdb'), '-D', made, '-U', admin, '--encoding=UTF8', '--locale=C.UTF-8', '--auth=scram-sha-256', `--pwfile=${secret}`, '--data-checksums'], quiet).exited
     await rm(secret, { force: true })
     if (failed) throw new Error(`initdb ended with ${failed}`)
     await rename(made, data)
@@ -89,9 +89,9 @@ export async function startServer({ folder, bin, password, port = PORT }: { fold
   // only one machine ever has this volume, so a file of the last one says nothing about a program here
   await rm(join(data, 'postmaster.pid'), { force: true })
   // a statement that fails is not written to the log: one of them sets a password
-  const settings = { listen_addresses: '127.0.0.1', port, unix_socket_directories: '', max_connections: 60, shared_buffers: '128MB', logging_collector: 'off', log_min_error_statement: 'panic', log_checkpoints: 'off' }
+  const settings = { listen_addresses: '127.0.0.1', port, unix_socket_directories: '', max_connections: 60, shared_buffers: '128MB', logging_collector: 'off', log_min_error_statement: 'panic', log_checkpoints: 'off', ...tuning }
   const server = Bun.spawn([join(bin, 'postgres'), '-D', data, ...Object.entries(settings).flatMap(([name, value]) => ['-c', `${name}=${value}`])], quiet)
-  const adminUrl = `postgres://trial_admin:${password}@127.0.0.1:${port}/postgres`
+  const adminUrl = `postgres://${admin}:${password}@127.0.0.1:${port}/postgres`
   const until = performance.now() + ANSWERS_MS
   for (;;) {
     if (server.exitCode !== null) throw new Error(`PostgreSQL ended with ${server.exitCode} while it started`)

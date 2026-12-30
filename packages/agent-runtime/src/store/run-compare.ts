@@ -54,7 +54,7 @@ export async function groupsOfRuns(tx: AreaTx, finder: RunFinder, by: RunGroupBy
   return rows.map(({ package: of, name: called, runs, errors, cost, worked, times, firstAt, lastAt }) => {
     const timesOf = new Map<number, number>()
     for (const [ms, n] of JSON.parse(times ?? '[]') as Array<[number, number]>) timesOf.set(ms, (timesOf.get(ms) ?? 0) + n)
-    const { timed, half, p95 } = numbersFrom({ runs: 0, errors: 0, costUsd: '0', timesOf })
+    const { timed, half, p95 } = numbersFrom({ runs: 0, errors: 0, costUsd: '0', priced: 0, timesOf })
     return { package: of, name: called, runs: Number(runs), errors: Number(errors), costUsd: cost, timed, workedMs: Number(worked), half, p95, firstAt, lastAt }
   })
 }

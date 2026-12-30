@@ -4,13 +4,15 @@
  */
 import { chatAgentOf } from '@nexgile/agent-spec/chats'
 import { type AgentPackage, agentOfStep, walkSteps } from '@nexgile/agent-spec/schema'
-import { textOfSummary } from '../agent-step/index.ts'
+import { type SeenMessage, titleOfCall } from '@nexgile/agent-spec/judges'
+import { textOfSummary, withoutSigns } from '../agent-step/index.ts'
 import { type CaseFiles, filesOf } from '../agent-step/input-files.ts'
-import type { ContentChecks, Json, JsonObject, RunEvent } from '../contracts/index.ts'
+import type { ContentChecks, Json, JsonObject } from '../contracts/index.ts'
 import type { StoredChatTurns } from '../conversations/index.ts'
 import { TalkTexts } from '../conversations/texts.ts'
-import { answerIn, evidenceOf, filesOpened, type SeenStep, textsOf, withoutAttempt } from '../evals/evidence.ts'
+import { answerIn, evidenceOf, filesOpened, type SeenRun, type SeenStep, textsOf, withoutAttempt } from '../evals/evidence.ts'
 import type { Evidence, GivenFiles } from '../evals/index.ts'
+import { eventsOf, factsOf, lineOfStep, tookOf } from '../evals/work.ts'
 import type { ChatTurn } from '../interpreter/index.ts'
 import { readCaseKey, type RuntimeKeys, type StoredRunRecord } from '../record/index.ts'
 import { getRun, getSummary, getTurnOfRun, isRunDeleted, type Kept, listSteps, type RunToJudgeRow, type Store } from '../store/index.ts'
@@ -58,9 +60,8 @@ export async function workOfAgent(pkg: AgentPackage, { runId, caseId, workflow, 
     const answer = answerIn(kind, loaded)
     return { key, agent: answer && (agents.get(step) ?? step), isDone: state === 'done', input: await load(input), output: answer ? answer.answer : loaded }
   }))
-  const events: RunEvent[] = []
-  for await (const { event } of record.each({ areaId, runId })) if (event.type !== 'newer') events.push(event)
-  const all = evidenceOf([{ steps, events }])
+  const { events, lines } = await eventsOf(record.each({ areaId, runId }))
+  const all = evidenceOf([{ id: runId, lines, steps, events }])
   // it can have worked several times, for each letter of a list for example: the last one stands for them
   const work = all.agents.findLast((one) => one.agent === agent)
   if (!work) return null
@@ -68,8 +69,11 @@ export async function workOfAgent(pkg: AgentPackage, { runId, caseId, workflow, 
     const at = withoutAttempt(step)
     return at === work.step || at.startsWith(`${work.step}/`)
   }
-  const own = evidenceOf([{ steps: steps.filter((step) => isOfIt(step.key)), events: events.filter((event) => !('step' in event) || typeof event.step !== 'string' || isOfIt(event.step)) }])
-  const evidence: Evidence = { ...own, steps: all.steps, agents: [work], files: await filesOpened(own, [{ caseId, events }], areaId, options.files, signal) }
+  const ofIt: SeenRun = { id: runId, lines, steps: steps.filter((step) => isOfIt(step.key)), events: events.filter((event) => !('step' in event) || typeof event.step !== 'string' || isOfIt(event.step)) }
+  const { tookMs: ofRun, ...own } = evidenceOf([ofIt], pkg)
+  // in a workflow, the time of this agent alone
+  const tookMs = turn ? ofRun : tookOf(ofIt, work.step)
+  const evidence: Evidence = { ...own, ...(tookMs !== undefined && { tookMs }), ...(all.ended && { ended: all.ended }), steps: all.steps, agents: [work], files: await filesOpened(own, [{ caseId, events }], areaId, options.files, signal) }
 
   if (turn) {
     const place = { areaId, runId }
@@ -89,13 +93,21 @@ export async function workOfAgent(pkg: AgentPackage, { runId, caseId, workflow, 
     const earlier = (message.shown ?? []).flatMap(({ passages, sources }): Json[] => passages.map(({ source, place, quote }) => ({ source: sources[source]!.title, ...(place !== '' && { place }), text: quote })))
     const input = inputWith(message.history)
     const given = { ...inputWith(message.history.filter(({ by }) => by === 'person')), ...(earlier.length > 0 && { read_for_earlier_answers: earlier }) }
-    return { agent: { shown: { input, given, output: answer.text }, output: await reveal(answer.text) }, workflow: null, evidence: { ...evidence, agents: [{ ...work, input, output: answer.text }] }, files: await textsOf(words.files, scope, options.files, signal) }
+    // the agent has heard the last messages word for word, and whoever asks what it still knows looks at all of them
+    const all = heard && heard.from > 1 ? { last: ref.turn - 1, older: 'left_out' as const } : null
+    const whole = all && (await options.chats.words(scope, ref, await options.chats.before(scope, ref, all), { history: all, key: 'quality' }))
+    const said = (whole ?? words).message.history
+    const did = [...new Set((own.calls ?? []).map(titleOfCall))]
+    const talk: SeenMessage[] = [...said.map(({ by, text }) => ({ by, text: withoutSigns(text) })), { by: 'person', text: message.text }, { by: 'agent', text: withoutSigns(answer.text), ...(did.length > 0 && { did }), ...lineOfStep(ofIt, work.step) }]
+    const calls = (own.calls ?? []).map((call) => ({ ...call, message: said.length + 1 }))
+    return { agent: { shown: { input, given, output: answer.text }, output: await reveal(answer.text) }, workflow: null, evidence: { ...evidence, talk, calls, agents: [{ ...work, input, output: answer.text }] }, files: await textsOf(words.files, scope, options.files, signal) }
   }
   const shown = { input: await load(run.input), output: await load(run.output) }
   return {
     agent: { shown: { input: work.input, output: work.output }, output: await reveal(work.output) },
     workflow: { shown, output: await reveal(shown.output) },
-    evidence,
+    // an agent in the middle gets a part of the case, and the rest is known all the same
+    evidence: { ...evidence, facts: factsOf(shown.input, []) },
     files: await textsOf(filesOf(Object.hasOwn(pkg.agents, agent) ? pkg.agents[agent]!.input : undefined, work.input), scope, options.files, signal),
   }
 }

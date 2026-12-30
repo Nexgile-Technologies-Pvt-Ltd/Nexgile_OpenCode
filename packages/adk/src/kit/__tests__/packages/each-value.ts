@@ -8,7 +8,7 @@ import { CONTENT_HARMS, CONTENT_SHAPES } from '@nexgile/agent-spec/content-rules
 import { action, agent, agentPackage, askTables, date, dateTime, document, email, example, fields, file, fromPerson, judge, kept, link, list, money, number, object, optional, otherAgent, read, role, rule, sql, testCase, text, time, wish, workflow } from '@nexgile/adk'
 import type { ColumnSpec, Language, RuleSpec, Shape } from '@nexgile/adk'
 import { LANGUAGE_NAMES } from '@nexgile/agent-spec/expr'
-import { COLUMN_TYPES, JUDGE_LANGUAGES, READY_JUDGES } from '@nexgile/agent-spec/schema'
+import { COLUMN_TYPES, JUDGE_LANGUAGES, JUDGE_PERSONAL, READY_JUDGES } from '@nexgile/agent-spec/schema'
 
 const LEAD = role('store-lead')
 const OWNED = { owner: LEAD, valid: { from: '2027-01-01', until: null } } as const
@@ -241,6 +241,7 @@ export const judged = testCase('judged', {
       ...(['all', 'any', 'none'] as const).map((how) => ({ check: { kind: 'contains', words: ['true'], how } as const })),
       ...(['characters', 'words'] as const).map((of) => ({ check: { kind: 'length', of, max: 9 } as const })),
       ...JUDGE_LANGUAGES.map((language) => ({ check: { kind: 'language', language } as const })),
+      { check: { kind: 'personal_data', only: JUDGE_PERSONAL } },
     ],
   },
 })

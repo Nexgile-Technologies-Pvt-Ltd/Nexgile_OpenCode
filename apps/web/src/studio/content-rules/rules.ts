@@ -6,7 +6,7 @@ import {
   type AwayRule, CONTENT_HARMS, CONTENT_PLACES, CONTENT_SHAPES, type ContentPlace, type ContentRule, type ContentShape, type FoundRule, HARM_AT_FIRST, HARM_LEVELS, harmIn, type HarmLevels, type HarmRule, type HarmSetting, isSameHarm,
   looksForAnyHarm, NO_HARM_PLACES, PERSONAL_SHAPES, writtenSays,
 } from '@nexgile/agent-spec/content'
-import { findLawSet, isSameWritten, type LawSetId, type SetAnswer, type SetInUse, type SetLawyer, type ShownOwnRule, type ShownRules, type SourcesRule, sourcesRuleOf, switchedOff, switchedOn, type WrittenRules } from '@nexgile/agent-spec/content-rules'
+import { allowsMemoryService, findLawSet, isSameWritten, KNOWN_MEMORY_SERVICES, type LawSetId, type SetAnswer, type SetInUse, type SetLawyer, type ShownOwnRule, type ShownRules, type SourcesRule, sourcesRuleOf, switchedOff, switchedOn, type WrittenRules } from '@nexgile/agent-spec/content-rules'
 import type { StudioContentRulesAt } from '@nexgile/platform-client'
 
 /** The own rules of the organisation, and beside them the ready sets that are on (SAF-8). */
@@ -172,6 +172,27 @@ export const differenceOf = (was: readonly string[], is: readonly string[]): { a
 /** Models: a list that is empty allows each name, so it is left out. */
 export const withModels = (change: { names: { added: string[]; gone: string[] }; labels: { added: string[]; gone: string[] } }): Change => (rules) =>
   said({ ...rules, models: said({ names: withWords(rules.models?.names, change.names), labels: withWords(rules.models?.labels, change.labels) }) })
+
+// ── where agents remember ────────────────────────────────────────────────────
+
+/** `areas`: nothing is said. `nowhere`: only in the database of the Runtime. */
+export type MemoryChoice = 'areas' | 'nowhere' | 'some'
+export const memoryChoiceOf = ({ memory }: Rules): MemoryChoice => (!memory ? 'areas' : memory.services.length === 0 ? 'nowhere' : 'some')
+/** Those that this page knows, and those that somebody has written elsewhere. */
+export const memoryServicesOf = ({ memory }: Rules): Array<{ id: string; isAllowed: boolean }> =>
+  [...new Set([...Object.keys(KNOWN_MEMORY_SERVICES), ...(memory?.services ?? [])])].map((id) => ({ id, isAllowed: allowsMemoryService(memory, id) }))
+
+/** `some` begins with all that there are, and the person takes away what is not wanted. */
+export const withMemory = (choice: MemoryChoice): Change => (rules) => {
+  const { memory: _, ...others } = rules
+  if (choice === memoryChoiceOf(rules)) return rules
+  return choice === 'areas' ? others : { ...others, memory: { services: choice === 'nowhere' ? [] : Object.keys(KNOWN_MEMORY_SERVICES) } }
+}
+/** Without the last one it is nowhere. Where somebody else has left it to the areas meanwhile, taking one away allows the others. */
+export const withMemoryService = (id: string, isAllowed: boolean): Change => (rules) => {
+  const services = memoryServicesOf(rules).filter((one) => (one.id === id ? isAllowed : one.isAllowed)).map((one) => one.id)
+  return { ...rules, memory: { services } }
+}
 
 // ── ready sets for laws ──────────────────────────────────────────────────────
 

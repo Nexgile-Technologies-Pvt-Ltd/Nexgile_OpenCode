@@ -1,6 +1,7 @@
 import { join } from 'node:path'
 import { ownConnections, toBase, type ToBase } from '@nexgile/agent-spec/documents'
 import { readPackage, writePackage } from '@nexgile/agent-spec/files'
+import { howToTurnOn } from '@nexgile/agent-spec/parts'
 import { filePath, idProblem, type AgentPackage } from '@nexgile/agent-spec/schema'
 import { type Base, basesOf, bring, isOpenTo, makeBase, saidOtherwise, setBase } from '../bases.ts'
 import type { Command, Result } from '../command.ts'
@@ -83,7 +84,7 @@ export const documentsMove: Command = {
     const runtime = await connect(call, around)
     const { name: area } = runtime.area
     const bases = await basesOf(runtime)
-    if (bases === null) throw refused('feature_off', `${area} has no knowledge bases. Whoever runs the Runtime switches them on in its settings: "features: [knowledge]".`)
+    if (bases === null) throw refused('feature_off', `${area} has no knowledge bases. ${howToTurnOn(['knowledge'])}`)
     const { manifest, connections } = pkg
     const there = bases.find((one) => one.id === id)
     let base: Base

@@ -6,6 +6,7 @@
  * if the release has passed its tests with it. A role with a list of models does not wait so long: the next one steps in
  * (`in-turn.ts`). A longer wait is not done here: the step that asked is durable and can wait for hours, this process cannot.
  */
+import { howToTurnOn } from '@nexgile/agent-spec/parts'
 import type { ReportValues } from '@nexgile/agent-spec/test-report'
 import type { AssistantMessage } from '@earendil-works/pi-ai'
 import { normalizeContext } from '@earendil-works/pi-ai/utils/transcript'
@@ -23,7 +24,8 @@ import { type AboutCall, aboutCall, askInTurn, type AwayOfList, reasonOf, refusa
 import { KeyProblem, vendorCall, type VendorCall } from './kinds.ts'
 import { fromPi, sentPictures, toPi } from './messages.ts'
 import { listedModel, type ListedModel } from './price-list.ts'
-import { costOf, highestCostOf, type ModelPrices } from './prices.ts'
+import { CallWatch, RequestWatch } from './measure.ts'
+import { costOf, highestCostOf, type ModelPrices, savedOf, thinkingCostOf } from './prices.ts'
 import { leadsElsewhere } from './repair.ts'
 import { withoutPictures, withoutQuestion } from './repeated.ts'
 import { SecretMissing, type SecretSource } from '../secrets/local.ts'
@@ -88,6 +90,8 @@ export interface ModelClientParts {
   azure?: AzureTokens
   /** Whether the area has the part `models`, with which some ways to a model came. Without it, every area has it. */
   hasNewWays?(areaId: string): boolean
+  /** Whether each call of this area says how long it took and what the model thought (SEE-1). Without it: no. */
+  measures?(areaId: string): boolean
   /** An administrator has saved this connection on a page, where its address was looked at. So it leads there alone, and to no other one that a server names. */
   staysAtItsAddress?(areaId: string, connection: string): boolean
   /** Between 0 and 1. Only a test gives another one. */
@@ -138,9 +142,9 @@ interface Asking {
 }
 
 /** The model of a level, with the values of the role. Nothing steps in for it: when it does not answer, whoever asked goes back to the role itself. */
-export function ofLevel({ thinking, temperature, topP, agentsMaySet, levels }: ModelChoice, level: NonNullable<ModelRequest['level']>): ModelChoice | null {
+export function ofLevel({ thinking, temperature, topP, keepsThinking, agentsMaySet, levels }: ModelChoice, level: NonNullable<ModelRequest['level']>): ModelChoice | null {
   const one = level === 'decides' ? (levels?.decides ?? levels?.easy) : levels?.[level]
-  return one ? { ...one, thinking, temperature, topP, agentsMaySet } : null
+  return one ? { ...one, thinking, temperature, topP, keepsThinking, agentsMaySet } : null
 }
 const withoutLevel = ({ level: _, ...request }: ModelRequest): ModelRequest => request
 
@@ -235,9 +239,11 @@ export function createModelClient(parts: ModelClientParts): ModelClient {
   }
 
   async function call(request: ModelRequest, signal?: AbortSignal, reader?: ModelWatch): Promise<ModelAnswer> {
+    const watch = parts.measures?.(request.areaId) ? new CallWatch(parts.clock.now()) : null
     const answer = await answerTo(request, signal, reader)
+    const measured = watch?.ends(answer.measured, answer.tries)
     const normalUsd = request.level === undefined ? undefined : await normalCostOf(request, answer)
-    return { ...answer, ...(normalUsd !== undefined && { normalUsd }), ...(shown.has(request) && { hadPictures: true as const }) }
+    return { ...answer, ...(measured && { measured }), ...(normalUsd !== undefined && { normalUsd }), ...(shown.has(request) && { hadPictures: true as const }) }
   }
 
   /** What the model of the role takes for the tokens that the one of a level has used. */
@@ -275,10 +281,10 @@ export function createModelClient(parts: ModelClientParts): ModelClient {
 
   /** The models that step in for `main`, in their order. The values of the role are theirs too. */
   async function nextOf(request: ModelRequest, main: Chosen): Promise<NextChosen[]> {
-    const { next = [], thinking, temperature, topP, agentsMaySet } = main.choice
+    const { next = [], thinking, temperature, topP, keepsThinking, agentsMaySet } = main.choice
     if (next.length === 0) return []
     const { connections } = await parts.settings(request)
-    const all = await Promise.all(next.map(async ({ when, ...one }) => ({ chosen: await whole(connections, { ...one, thinking, temperature, topP, agentsMaySet }, request), when })))
+    const all = await Promise.all(next.map(async ({ when, ...one }) => ({ chosen: await whole(connections, { ...one, thinking, temperature, topP, keepsThinking, agentsMaySet }, request), when })))
     // a run goes on with the models that it began with, and an administrator can have taken a connection away since
     return all.flatMap(({ chosen, when }) => (chosen ? [{ ...chosen, when }] : []))
   }
@@ -417,8 +423,24 @@ export function createModelClient(parts: ModelClientParts): ModelClient {
     }
   }
 
-  /** One request to one vendor. */
-  async function once(request: ModelRequest, chosen: Chosen, values: ModelValues, tries: ModelTry[], about: AboutCall, { signal, reader, slowAfter, isBlind, withChances }: Asking): Promise<ModelAnswer> {
+  /** One request to one vendor, and how long it took. */
+  async function once(request: ModelRequest, chosen: Chosen, values: ModelValues, tries: ModelTry[], about: AboutCall, asking: Asking): Promise<ModelAnswer> {
+    if (!parts.measures?.(request.areaId)) return send(request, chosen, values, tries, about, asking, null)
+    const watch = new RequestWatch(parts.clock.now())
+    const before = tries.length
+    const answer = await send(request, chosen, values, tries, about, asking, watch)
+    const { usage } = answer
+    const measured = watch.ends({
+      text: answer.kind === 'answer' ? answer.message.text : '',
+      thinkingUsd: tokens => (chosen.prices && usage ? thinkingCostOf(chosen.prices, usage, tokens) : null),
+      // what was written into a cache costs more, also when the vendor does not say what came out of it
+      savedUsd: isTold => (chosen.prices && usage && (isTold || usage.cacheRead > 0 || usage.cacheWrite > 0) ? savedOf(chosen.prices, usage) : null),
+      tries: tries.slice(before),
+    })
+    return { ...answer, measured, ...(chosen.choice.keepsThinking && answer.kind === 'answer' && { keepsThinking: true as const }) }
+  }
+
+  async function send(request: ModelRequest, chosen: Chosen, values: ModelValues, tries: ModelTry[], about: AboutCall, { signal, reader, slowAfter, isBlind, withChances }: Asking, watch: RequestWatch | null): Promise<ModelAnswer> {
     const ended = new AbortController()
     const both = AbortSignal.any([ended.signal, ...(signal ? [signal] : []), ...(reader ? [reader.enough] : [])])
     const seen: { status: number | null; retryAfterMs: number | null; networkError: string | null; tooLarge: string | null } = { status: null, retryAfterMs: null, networkError: null, tooLarge: null }
@@ -435,7 +457,7 @@ export function createModelClient(parts: ModelClientParts): ModelClient {
     const record = (failure: ModelFailure | null) => tries.push({ connection: chosen.connectionId, model: chosen.choice.model, failure })
 
     const way = parts.hasNewWays?.(request.areaId) === false ? newWay(chosen.connection, chosen.choice.model) : null
-    if (way !== null) return fail('not_set_up', `It ${way}, a new part of the models that is off in this area. The settings file switches it on: "features: [models]".`)
+    if (way !== null) return fail('not_set_up', `It ${way}, a new part of the models that is off in this area. ${howToTurnOn(['models'])}`)
 
     let vendor: VendorCall
     try {
@@ -489,8 +511,15 @@ export function createModelClient(parts: ModelClientParts): ModelClient {
     try {
       const context = normalizeContext(toPi(request, { ...placeOf(chosen), api: vendor.model.api, provider: vendor.model.provider, sees: !isBlind }))
       if (!isBlind) shown.add(request)
+      const options = chances?.options ?? vendor.options
       const stream = vendor.stream(context, {
-        ...(chances?.options ?? vendor.options),
+        ...options,
+        // the last thing before the request goes out. The library of a vendor is loaded with its first call, and that is no time of the model
+        ...(watch && { onPayload: async (payload, model) => {
+          const changed = await options.onPayload?.(payload, model)
+          watch.sends()
+          return changed
+        } }),
         // Amazon Bedrock has no word for it, and Pi would leave the tools out, which it refuses when the messages speak of them
         ...(request.mayCall === false && request.tools.length > 0 && vendor.model.api !== 'bedrock-converse-stream' && { toolChoice: 'none' as const }),
         maxTokens: Math.max(request.maxOutputTokens, Math.min(request.maxOutputTokens + vendor.roomToThink, vendor.model.maxTokens)),
@@ -505,18 +534,23 @@ export function createModelClient(parts: ModelClientParts): ModelClient {
           const facts = vendor.factsOf(piece)
           if (facts.usage !== 'none') counted.usage = facts.usage
           counted.version ??= facts.version
+          watch?.piece(facts)
         },
       })
       let hasText = false
-      if (reader) {
+      if (reader || watch) {
         for await (const piece of stream) {
           if (piece.type !== 'text_delta' || typeof piece.delta !== 'string' || piece.delta === '') continue
+          watch?.word(piece.delta)
+          if (!reader) continue
           hasText = true
           about.isHeard = true
           reader.text(piece.delta)
         }
       }
       answer = await stream.result()
+      watch?.stops(answer.rawStopReason)
+      if (watch && watch.besideOutput > 0) answer = { ...answer, usage: { ...answer.usage, output: answer.usage.output + watch.besideOutput } }
       // a server that writes no pieces sends all of it at the end
       if (reader && !hasText && answer.stopReason !== 'aborted' && answer.stopReason !== 'error') for (const part of answer.content) if (part.type === 'text' && typeof part.text === 'string') reader.text(part.text)
     } finally {

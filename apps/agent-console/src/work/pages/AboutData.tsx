@@ -21,8 +21,9 @@ export function AboutData({ area, look, keepMs }: { area: Pick<AreaOfMe, 'name'>
         t('work.about.who', { name: visible(look.name ?? area.name) }),
         t('work.about.models'),
         keepMs === null ? t('work.about.keep.each') : t('work.about.keep', { count: daysOf(keepMs) }),
+        look.alsoAt !== null && t('work.about.alsoAt', { service: visible(look.alsoAt) }),
         look.textsFor.length === 0 ? t('work.about.alone') : t('work.about.readers', { roles: readers }),
-      ].join(' ')}
+      ].filter(Boolean).join(' ')}
     </p>
   )
 }

@@ -12,77 +12,20 @@
 import { BadInput } from '../../calls/fill.ts'
 import type { Json, JsonObject } from '../../json.ts'
 import type { AppFunction, FunctionParts } from '../index.ts'
-import { type Asks, each, jsonIn, refusalIn, sent } from '../asking.ts'
-import { columnFinder, columnName, columnNumber, columnsIn, givenIn, type Kind, numberShown, type ShownAs } from '../cells.ts'
+import { each, refusalIn, sent } from '../asking.ts'
+import { columnFinder, columnName, columnsIn, givenIn, type Kind, numberShown } from '../cells.ts'
 import { zoneIn } from '../clock.ts'
 import { isText } from '../common.ts'
-import { listed } from './common.ts'
-import { below, type Place, placeIn } from './files.ts'
+import { below } from './files.ts'
+import { type Area, areaOfSheet, areaOfTable, type Book, bookIn, cellsIn, cellsOf, columnsOfTable, LEAP, MOST_BYTES, MOST_CELLS, MOST_SIGNS, sheetNamed, sheetsOf, shownAs, tableNamed, tablesOf, type Value } from './workbook.ts'
 
-type Value = string | number | boolean
-interface Table { name: string; showTotals?: boolean; showHeaders?: boolean }
-/** Rows and columns from 0, both ends with it. */
-interface Area { sheet: string; top: number; left: number; bottom: number; right: number }
+export { areaOf, shownAs } from './workbook.ts'
 
-const MB = 1024 * 1024
-/** "The maximum … payload size limit of 5 MB": https://learn.microsoft.com/en-us/graph/workbook-best-practice */
-const MOST_BYTES = 5 * MB
-/** So many cells fit well into one answer. */
-const MOST_CELLS = 20_000
 const MOST_LOOKS = 10
-/** https://support.microsoft.com/en-us/office/excel-specifications-and-limits-1672b34d-7043-467e-8e27-269d656771c3 */
-const MOST_SIGNS = 32_767
-
-/** The workbook, and one question to it. */
-interface Book extends Asks { place: Place }
-function bookIn(parts: FunctionParts): Book {
-  const { input } = parts
-  return { ask: parts.ask, place: placeIn(input, input.file) }
-}
-async function asked<Answer>({ ask, place }: Book, path: string, values: JsonObject, select: string): Promise<Answer> {
-  return jsonIn(await ask({ method: 'GET', path: below(place, `/workbook${path}`), query: { $select: select } }, { ...place.values, ...values }, { asFile: 4 * MOST_BYTES })) as Answer
-}
-const tablesOf = async (book: Book): Promise<Table[]> => (await listed<Table>(book, below(book.place, '/workbook/tables'), 1_000, { values: book.place.values, query: { $select: 'name,showHeaders,showTotals' }, page: null })).all
-const sheetsOf = async (book: Book): Promise<string[]> =>
-  (await listed<{ name: string; visibility?: string }>(book, below(book.place, '/workbook/worksheets'), 1_000, { values: book.place.values, query: { $select: 'name,visibility' }, page: null })).all.map(({ name }) => name)
-
-/** `'My sheet'!A1:D10` */
-export function areaOf(address: string): Area {
-  const [, quoted, plain, one = '', first = '', two = one, last = first] = /^(?:'((?:[^']|'')+)'|([^'!]+))!\$?([A-Z]{1,3})\$?(\d+)(?::\$?([A-Z]{1,3})\$?(\d+))?$/.exec(address) ?? []
-  const [left, right] = [columnNumber(one), columnNumber(two)]
-  if (left === null || right === null) throw new TypeError('Excel gave no place in a sheet.')
-  return { sheet: quoted?.replaceAll("''", "'") ?? plain!, top: Number(first) - 1, left, bottom: Number(last) - 1, right }
-}
-const cellsOf = ({ top, left, bottom, right }: Area): string => `${columnName(left)}${top + 1}:${columnName(right)}${bottom + 1}`
-
-const areaOfTable = async (book: Book, table: string): Promise<Area> => areaOf((await asked<{ address: string }>(book, '/tables/{table}/range', { table }, 'address')).address)
-const areaOfSheet = async (book: Book, sheet: string): Promise<Area> => areaOf((await asked<{ address: string }>(book, '/worksheets/{sheet}/usedRange(valuesOnly=true)', { sheet }, 'address')).address)
-interface Cells { values: Value[][]; numberFormat: string[][]; formulas?: Value[][] }
-const cellsIn = (book: Book, area: Area, select = 'values,numberFormat'): Promise<Cells> => asked<Cells>(book, "/worksheets/{sheet}/range(address='{cells}')", { sheet: area.sheet, cells: cellsOf(area) }, select)
-
-const sameName = (one: string, other: string): boolean => one.toLowerCase() === other.trim().toLowerCase()
-const named = (names: readonly string[]): string => names.slice(0, 20).map((name) => `"${name}"`).join(', ')
-function tableNamed(all: readonly Table[], name: Json | undefined): Table {
-  if (all.length === 0) throw new BadInput('This workbook has no table. In Excel, "Insert" and then "Table" makes one out of a list.')
-  const found = isText(name) ? all.find((one) => sameName(one.name, name)) : all[0]
-  if (!found) throw new BadInput(`This workbook has no table "${String(name).slice(0, 100)}". It has ${named(all.map((one) => one.name))}.`)
-  return found
-}
 
 // ── Reading ───────────────────────────────────────────────────────────────────────────
 
 const SPAN = /\[(h+|m+|s+)\]/i
-/** What a number shows by its format, such as `dd.mm.yyyy hh:mm`: https://support.microsoft.com/en-us/office/number-format-codes-5026bbd6-04bc-48cd-bf33-80f18b4eae68 */
-export function shownAs(format: string): ShownAs {
-  // words in it and what stands in brackets say nothing about the kind of number
-  const code = format.replace(/"[^"]*"|\\.|[_*]./g, '').replace(/\[[^\]]*\]/g, '').split(';')[0]!.toLowerCase()
-  if (SPAN.test(format)) return 'time'
-  if (/general|[#?]|e\+/.test(code)) return 'number'
-  const [hasTime, hasDay] = [/[hs]/.test(code), /[yd]/.test(code) || (code.includes('m') && !/[hs]/.test(code))]
-  return hasTime && hasDay ? 'moment' : hasTime ? 'time' : hasDay ? 'date' : 'number'
-}
-/** Excel counts a 29 February 1900 that never was, so the days before it are one too few. */
-const LEAP = 60
 /** The same text in every language of the workbook: `1234.5`, `2027-03-30`, `true`. */
 export function textOf(value: Value | null | undefined, format = 'General'): string {
   if (typeof value === 'number') {
@@ -96,13 +39,12 @@ export function textOf(value: Value | null | undefined, format = 'General'): str
 }
 
 const listTables: AppFunction = async (parts) => {
-  const book = bookIn(parts)
+  const book = await bookIn(parts)
   const tables = await each((await tablesOf(book)).slice(0, parts.limit + 1), async ({ name }) => {
     const area = await areaOfTable(book, name)
-    const { value } = await asked<{ value: Array<{ name: string }> }>(book, '/tables/{table}/columns', { table: name }, 'name')
-    return { table: name, area, columns: value.map((column) => column.name) }
+    return { table: name, area, columns: await columnsOfTable(book, name) }
   }, 4)
-  const sheets = await each((await sheetsOf(book)).slice(0, parts.limit + 1), async (sheet) => ({ sheet, area: tables.some(({ area }) => area.sheet === sheet) ? null : await areaOfSheet(book, sheet) }), 4)
+  const sheets = await each((await sheetsOf(book)).slice(0, parts.limit + 1), async ({ name: sheet }) => ({ sheet, area: tables.some(({ area }) => area.sheet === sheet) ? null : await areaOfSheet(book, sheet) }), 4)
   return {
     tables: [
       ...tables.map(({ table, area, columns }) => ({ table, sheet: area.sheet, columns, firstRow: area.top + 1, lastRow: area.bottom + 1 })),
@@ -120,14 +62,12 @@ async function areaIn(book: Book, input: JsonObject): Promise<Area> {
     if (tables.length > 0 || isText(input.table)) return areaOfTable(book, tableNamed(tables, input.table).name)
   }
   const sheets = await sheetsOf(book)
-  const sheet = isText(input.sheet) ? sheets.find((one) => sameName(one, input.sheet as string)) : sheets[0]
-  if (sheet === undefined) throw new BadInput(`This workbook has no sheet "${String(input.sheet).slice(0, 100)}". It has ${named(sheets)}.`)
-  return areaOfSheet(book, sheet)
+  return areaOfSheet(book, (isText(input.sheet) || sheets.length === 0 ? sheetNamed(sheets, input.sheet) : sheets[0]!).name)
 }
 
 const readRows: AppFunction = async (parts) => {
   const { input, limit } = parts
-  const book = bookIn(parts)
+  const book = await bookIn(parts)
   const area = await areaIn(book, input)
   const [left, right] = columnsIn(input.columns, area.right - area.left + 1, area.left)
   const rows: JsonObject[] = []
@@ -158,12 +98,12 @@ const isDay = (cell: Cell | null): boolean => cell?.kind === 'date' || cell?.kin
 
 const addRows: AppFunction = async (parts) => {
   const { input, known, writeDown } = parts
-  const book = bookIn(parts)
+  const book = await bookIn(parts, true)
   const table = tableNamed(await tablesOf(book), input.table)
-  const [area, { value: columns }] = await Promise.all([areaOfTable(book, table.name), asked<{ value: Array<{ name: string }> }>(book, '/tables/{table}/columns', { table: table.name }, 'name')])
+  const [area, columns] = await Promise.all([areaOfTable(book, table.name), columnsOfTable(book, table.name)])
   const width = area.right - area.left + 1
   const data: Area = { ...area, top: area.top + (table.showHeaders === false ? 0 : 1), bottom: area.bottom - (table.showTotals === true ? 1 : 0) }
-  const { wanted, isEmpty } = await rowsIn(parts, book, { ...data, top: Math.max(data.top, data.bottom - 1) }, columnFinder(columns.map(({ name }) => name), { width, from: area.left, what: `The table "${table.name}"`, where: 'It' }))
+  const { wanted, isEmpty } = await rowsIn(parts, book, { ...data, top: Math.max(data.top, data.bottom - 1) }, columnFinder(columns, { width, from: area.left, what: `The table "${table.name}"`, where: 'It' }))
   const count = isEmpty ? 0 : data.bottom - data.top + 1
   const answer = { rows: wanted.length, table: table.name, sheet: area.sheet }
   const before = known === null ? count : Number(known.rows)

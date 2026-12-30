@@ -1,15 +1,17 @@
 /**
- * Counts what the runs did that are older than the tables with the facts of the runs (OBS-1), the newest first, in each area that finds its
- * runs by everything. The database counts every other run by itself. So this comes to an end once, and then never has work again.
+ * Counts what the runs did that are older than the tables with the facts of the runs (OBS-1), or than a number that came later (SEE-3), the newest
+ * first, in each area that finds its runs by everything. The database counts every other run by itself. So this comes to an end once, and then never
+ * has work again.
  *
  * Several programs may do it at the same time, and one that is killed loses nothing: a run that is counted already stays as it is, and the
  * place where the others go on is written down after each page.
  */
 import { pause } from '@nexgile/agent-runtime/clock'
 import type { Clock } from '@nexgile/agent-runtime/contracts'
-import { countOldRuns, listRunsToCount, noteCounted, type Store } from '@nexgile/agent-runtime/store'
+import { type AreaTx, countOldRuns, listRunsToCount, listRunsToSum, noteCounted, noteSummed, type Store, sumOldRuns } from '@nexgile/agent-runtime/store'
 import { hasFeature } from './features.ts'
 import { errorWords, type Log } from './log.ts'
+import { type HearsOfParts, workWhereOn } from './new-parts/where-on.ts'
 import type { Part } from './parts.ts'
 import type { Settings } from './settings.ts'
 
@@ -20,27 +22,38 @@ const BETWEEN_MS = 50
 /** After a failure, such as a database that is away. */
 const AGAIN_MS = 60_000
 
-export function countingPart({ settings, store, clock, log }: { settings: Settings; store: Store; clock: Clock; log: Log }): Part {
-  const stopped = new AbortController()
-  const { signal } = stopped
-  let loops: Promise<unknown> = Promise.resolve()
+/** What is counted: the next runs of a page, the work with them, and the place up to which it is done. */
+interface Round {
+  next(tx: AreaTx, most: number): Promise<string[]>
+  count(tx: AreaTx, runIds: readonly string[], options?: { wait?: boolean }): Promise<string[]>
+  note(tx: AreaTx, last: string | null): Promise<void>
+}
+/** The later numbers first: the runs that lack only these are newer than those that lack everything. */
+const ROUNDS: readonly Round[] = [
+  { next: listRunsToSum, count: sumOldRuns, note: noteSummed },
+  { next: listRunsToCount, count: countOldRuns, note: noteCounted },
+]
 
+export function countingPart({ settings, areaSettings, store, clock, log }: { settings: Pick<Settings, 'areas'>; areaSettings: HearsOfParts; store: Store; clock: Clock; log: Log }): Part {
   /** Null: there are no older runs any more. */
-  const page = async (area: string): Promise<number | null> => {
-    const ids = await store.inArea(area, (tx) => listRunsToCount(tx, PAGE), 'counting')
-    const held = ids.length === 0 ? [] : await store.inArea(area, (tx) => countOldRuns(tx, ids), 'counting')
-    for (const id of held) await store.inArea(area, (tx) => countOldRuns(tx, [id], { wait: true }), 'counting')
-    await store.inArea(area, (tx) => noteCounted(tx, ids.at(-1) ?? null), 'counting')
+  const page = async (area: string, round: Round): Promise<number | null> => {
+    const ids = await store.inArea(area, (tx) => round.next(tx, PAGE), 'counting')
+    const held = ids.length === 0 ? [] : await store.inArea(area, (tx) => round.count(tx, ids), 'counting')
+    for (const id of held) await store.inArea(area, (tx) => round.count(tx, [id], { wait: true }), 'counting')
+    await store.inArea(area, (tx) => round.note(tx, ids.at(-1) ?? null), 'counting')
     return ids.length === 0 ? null : ids.length
   }
 
-  const count = async (area: string): Promise<void> => {
+  const count = async (area: string, signal: AbortSignal): Promise<void> => {
     let runs = 0
+    const rounds = [...ROUNDS]
     while (!signal.aborted) {
       let wait = BETWEEN_MS
       try {
-        const counted = await page(area)
+        const counted = await page(area, rounds[0]!)
         if (counted === null) {
+          rounds.shift()
+          if (rounds.length > 0) continue
           if (runs > 0) log.info('old_runs_counted', { area, runs })
           return
         }
@@ -53,14 +66,6 @@ export function countingPart({ settings, store, clock, log }: { settings: Settin
     }
   }
 
-  return {
-    name: 'counting',
-    start: async () => {
-      loops = Promise.all(settings.areas.filter(({ id }) => hasFeature(settings, id, 'runs')).map(({ id }) => count(id)))
-    },
-    stop: async () => {
-      stopped.abort()
-      await loops
-    },
-  }
+  const work = workWhereOn({ areas: settings.areas, isOn: (area) => hasFeature(settings, area, 'runs'), areaSettings, work: count })
+  return { name: 'counting', start: async () => work.start(), stop: () => work.stop() }
 }

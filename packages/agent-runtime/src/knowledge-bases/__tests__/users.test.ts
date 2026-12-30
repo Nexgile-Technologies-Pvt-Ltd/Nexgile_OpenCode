@@ -3,10 +3,10 @@ import { expect, test } from 'bun:test'
 import { join } from 'node:path'
 import { readPackage } from '@nexgile/agent-spec/files'
 import type { AgentPackage } from '@nexgile/agent-spec/schema'
-import { askersIn, type BaseAsker, cannotSearch } from '../users.ts'
+import { askersIn, type BaseAsker, broughtTo, cannotSearch, usersIn } from '../users.ts'
 
-const read = async (name: string): Promise<AgentPackage> => {
-  const folder = join(import.meta.dir, '../../../../agent-spec/ready', name)
+const read = async (name: string, from = 'ready'): Promise<AgentPackage> => {
+  const folder = join(import.meta.dir, '../../../../agent-spec', from, name)
   const paths = await Array.fromAsync(new Bun.Glob('**/*').scan({ cwd: folder }))
   const found = readPackage(new Map(await Promise.all(paths.map(async (path) => [path, await Bun.file(join(folder, path)).bytes()] as const))))
   if (!found.ok) throw new Error(JSON.stringify(found.problems))
@@ -50,6 +50,24 @@ test('a workflow counts when people start it, and not when only a clock or an op
   expect(withFlow([byHand, { id: 'again', kind: 'manual', open_to: ['role:employee'] }], [{ id: 'a', kind: 'agent', agent: 'help-desk' }])).toEqual([asker])
   expect(withFlow([byHand], [{ id: 'a', kind: 'read', read: 'get-ticket' }])).toBeUndefined()
   expect(withFlow([{ id: 'by-hand', kind: 'manual' }, { id: 'night', kind: 'schedule' }], [{ id: 'a', kind: 'read', read: 'search-guides' }])).toBeUndefined()
+})
+
+test('a workflow that brings documents stands beside those that search, and needs the right to search only when it searches', async () => {
+  const tickets = await read('closed-tickets', 'fixtures/v1')
+  const close = { package: 'closed-tickets', kind: 'workflow', id: 'close-ticket', title: 'Close a ticket' } as const
+  const tidy = { ...close, id: 'tidy-up', title: 'Take old solutions out' }
+  expect([...usersIn([tickets])]).toEqual([['solutions', [close, { ...close, brings: true }, { ...tidy, brings: true }]]])
+  expect(broughtTo(tickets)).toEqual({ brings: new Set(['solutions']), only: new Set() })
+  // it still looks whether the document is there, for which the right to bring one is enough
+  const onlyBrings = changed(tickets, ({ workflows }) => (workflows['close-ticket'].steps = workflows['close-ticket'].steps.filter((step: { kind: string }) => step.kind !== 'read')))
+  expect([...usersIn([onlyBrings])]).toEqual([['solutions', [{ ...close, brings: true }, { ...tidy, brings: true }]]])
+  expect(broughtTo(onlyBrings)).toEqual({ brings: new Set(['solutions']), only: new Set(['solutions']) })
+  const onlyLooks = changed(onlyBrings, ({ workflows }) => {
+    delete workflows['tidy-up']
+    workflows['close-ticket'].steps = workflows['close-ticket'].steps.filter((step: { look?: true }) => step.look)
+  })
+  expect([...usersIn([onlyLooks])]).toEqual([['solutions', [close]]])
+  expect(broughtTo(onlyLooks)).toEqual({ brings: new Set(), only: new Set() })
 })
 
 test('whoever owns a base, brings documents or searches there finds something, and an administrator does not', () => {

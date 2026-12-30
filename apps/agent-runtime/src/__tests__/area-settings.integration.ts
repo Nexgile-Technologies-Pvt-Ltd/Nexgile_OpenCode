@@ -362,6 +362,7 @@ const SAMPLES: Record<SettingOfPages, { key?: string; value: unknown }> = {
   models: { key: 'judge', value: { connection: 'house', model: 'small' } },
   observationDays: { value: 30 },
   pageOwners: { value: ['finance-lead'] },
+  parts: { key: 'outside_index', value: true },
   quality: { key: 'clerk', value: { package: 'help-desk', agent: 'clerk', judges: [{ ready: 'tone', version: 1 }], percent: 5, atMost: 20, money: '1.00' } },
   runQuestions: { value: { model: 'main', money: '0.50' } },
   schedules: { key: 'nights_returns__k3f9a2xy', value: { title: 'Each night', at: ['0 2 * * *'], timeZone: 'Europe/Berlin', input: { order: { time: 'day' } } } }, // gitleaks:allow: a test value, not a secret (OPS-05)
@@ -376,7 +377,8 @@ describe('each setting of a page', () => {
     w = await worldOf((text) =>
       // named here, so that no test asks the internet whether a name is there
       lines('connectionHosts: [shop.example.com, more.example.com]')(text)
-        .replace('features: [settings]', `features: [${AREA_FEATURES.join(', ')}]`)
+        // one is left to the page: what the file names stays as it is
+        .replace('features: [settings]', `features: [${AREA_FEATURES.filter((name) => name !== 'outside_index').join(', ')}]`)
         .replace('  sales:\n', '  trials:\n    name: Trials\n    timeZone: Europe/Berlin\n    forTests: true\n    roles:\n      administrator: { people: [owner@acme.test] }\n  sales:\n')
         .concat('checks:\n  prices: { kind: opa, url: https://opa.example.com, path: nexgile/prices/allow }\n'), ALL_PARTS)
     await activate(w.program, { ...nightly(), ...workflow({ id: 'letters', triggers: '- { id: shop, kind: event, proof: signature }' }) }, 'finance', 'nights')

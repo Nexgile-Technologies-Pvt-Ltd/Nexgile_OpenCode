@@ -1,0 +1,341 @@
+/** The page "New parts" (RDY-1, #2127): an administrator turns a part of the area on and off, and everybody has it at once, or it is gone at once, and nothing is lost. */
+import type { BrowserContext, Page } from '@playwright/test'
+import { expectAccessible } from './support/axe.ts'
+import { type Bench, expect, test } from './support/bench.ts'
+import { fits } from './support/fits.ts'
+import { phone } from './support/phone.ts'
+import { answerOf, talking } from './support/talk.ts'
+import { walkTo } from './support/walk.ts'
+
+const ADMIN = ['administrator']
+const WHY = 'Why? It goes into the record.'
+
+const main = (page: Page) => page.getByRole('main')
+const dialog = (page: Page) => page.getByRole('dialog')
+const row = (page: Page, name: string) => main(page).getByRole('row').filter({ has: page.getByRole('link', { name, exact: true }) })
+const history = (page: Page) => main(page).getByRole('region', { name: /^Who turned/ })
+/** Whoever does not see the page hears it. */
+const hears = (page: Page, words: string) => expect(page.getByRole('status').first()).toContainText(words)
+
+async function open(bench: Bench, context: BrowserContext, area: string, { name = 'Adam Admin', roles = ADMIN, path = 'new-parts' }: { name?: string; roles?: string[]; path?: string } = {}) {
+  const { id } = await bench.signInAs(context, name, { [area]: roles })
+  const page = await context.newPage()
+  await page.goto(`${bench.address}/areas/${area}/${path}`)
+  return { page, id }
+}
+const turnOn = async (page: Page, name: string, reason = 'We try it') => {
+  await row(page, name).getByRole('button', { name: `Turn on … ${name}` }).click()
+  await dialog(page).getByLabel(WHY).fill(reason)
+  await dialog(page).getByRole('button', { name: 'Turn it on' }).click()
+  await expect(dialog(page)).toHaveCount(0)
+}
+const switchOf = (page: Page, name: string) => main(page).getByRole('switch', { name: new RegExp(`: ${name}$`) })
+const turnOff = async (page: Page, name: string, reason = 'Enough for now') => {
+  await switchOf(page, name).click()
+  await dialog(page).getByLabel(WHY).fill(reason)
+  await dialog(page).getByRole('button', { name: 'Turn it off' }).click()
+  await expect(dialog(page)).toHaveCount(0)
+}
+
+test('an administrator turns the chat on, an employee has an answer ten seconds later, and off again it waits with everything in it', async ({ context, browser, bench }) => {
+  const area = 'switchyard'
+  await bench.tell('helpDesk', { area })
+  const { page } = await open(bench, context, area, { path: 'overview' })
+  const pages = page.getByRole('navigation', { name: 'Pages' })
+  await expect(pages.getByRole('link', { name: 'Page for employees' })).toHaveCount(0)
+  await pages.getByRole('link', { name: 'New parts' }).click()
+  await expect(page.getByRole('heading', { level: 1, name: 'New parts' })).toBeFocused()
+  await expect(main(page)).toContainText('0 of 31 on')
+  await expect(history(page)).toContainText('Nobody has turned anything yet.')
+  await expectAccessible(page)
+
+  // an employee cannot talk with an agent yet, and the page says so as if there were none
+  const theirs = await browser.newContext()
+  await bench.signInAs(theirs, 'Mia', { [area]: ['employee'] })
+  const conversations = `${bench.address}/api/v1/areas/${area}/conversations`
+  const ask = () => theirs.request.post(conversations, { headers: { origin: new URL(bench.address).origin }, data: { package: 'helpdesk', agent: 'refunds', text: 'When do you open?' } })
+  expect((await ask()).status()).toBe(404)
+
+  // with the keyboard alone
+  await row(page, 'Chat').getByRole('button', { name: 'Turn on … Chat' }).focus()
+  await page.keyboard.press('Enter')
+  await expect(dialog(page)).toContainText('Turn on “Chat”?')
+  await expect(dialog(page)).toContainText('What people write goes to the model of the agent')
+  await expect(dialog(page).getByLabel(WHY)).toBeFocused()
+  await expectAccessible(page)
+  await page.keyboard.press('Tab')
+  await page.keyboard.press('Enter')
+  await expect(dialog(page)).toContainText('Write a reason first.')
+  await expect(dialog(page).getByLabel(WHY)).toBeFocused()
+  await dialog(page).getByLabel(WHY).fill('The help desk <b>tries</b> it 🗓️')
+  await page.keyboard.press('Tab')
+  const pressed = Date.now()
+  await page.keyboard.press('Enter')
+  await hears(page, '“Chat” is on.')
+  await expect(switchOf(page, 'Chat')).toBeChecked()
+  // the row stays, and so does the keyboard
+  await expect(row(page, 'Chat').getByRole('link', { name: 'Chat' })).toBeFocused()
+  await expect(main(page)).toContainText('1 of 31 on')
+  await expect(pages.getByRole('link', { name: 'Page for employees' })).toBeVisible()
+  await expect(history(page).getByRole('listitem').first()).toContainText(/Chat: on.*Adam Admin, .*Reason: The help desk <b>tries<\/b> it 🗓️/s)
+
+  const { conversation, get } = await talking(bench, theirs, 'When do you open?', { area })
+  await expect.poll(async () => (await answerOf({ get, conversation }, 1))?.state, { timeout: 10_000 }).toBe('answered')
+  expect(Date.now() - pressed).toBeLessThan(10_000)
+
+  // before it goes off, the page says what waits
+  await switchOf(page, 'Chat').focus()
+  await page.keyboard.press('Space')
+  await expect(dialog(page)).toContainText('1 conversation is open')
+  await expect(dialog(page)).toContainText('All of it waits, and goes on when the part is on again. Nothing is deleted.')
+  await expectAccessible(page)
+  await page.keyboard.press('Escape')
+  await expect(switchOf(page, 'Chat')).toBeChecked()
+  await expect(switchOf(page, 'Chat')).toBeFocused()
+  await turnOff(page, 'Chat')
+  await hears(page, '“Chat” is off.')
+  await expect(row(page, 'Chat').getByRole('button', { name: 'Turn on … Chat' })).toBeVisible()
+  await expect(pages.getByRole('link', { name: 'Page for employees' })).toHaveCount(0)
+  expect((await ask()).status()).toBe(404)
+  expect((await theirs.request.get(`${conversations}/${conversation}/messages`)).status()).toBe(404)
+
+  await turnOn(page, 'Chat', 'They miss it')
+  expect((await get(`conversations/${conversation}/messages`)).messages).toHaveLength(2)
+  // the page of the part has all of it: who, when, why, and how it was tried
+  await row(page, 'Chat').getByRole('link', { name: 'Chat' }).click()
+  await expect(page.getByRole('heading', { level: 1, name: 'Chat' })).toBeFocused()
+  await expect(main(page)).toContainText('With 20 whole conversations with real models of a vendor.')
+  await expect(history(page).getByRole('listitem')).toHaveCount(3)
+  await expect(main(page).getByRole('link', { name: 'Open the guide' })).toHaveAttribute('href', /docs\/agents\/conversations\.md$/)
+  await expectAccessible(page)
+  await theirs.close()
+})
+
+test('a part goes on with the parts under it, says what is missing, and what the settings file says stays with the file', async ({ context, bench }) => {
+  const { page } = await open(bench, context, 'siding')
+  // the file names it
+  await expect(row(page, 'Files')).toContainText('On, by the settings file')
+  await expect(row(page, 'Files')).toContainText('Only the settings file turns it off.')
+  await expect(row(page, 'The web')).toContainText('The settings file lets no page turn it.')
+  for (const name of ['Files', 'The web']) {
+    await expect(row(page, name).getByRole('button')).toHaveCount(0)
+    await expect(row(page, name).getByRole('switch')).toHaveCount(0)
+  }
+  // also for whoever asks without the page
+  for (const part of ['files', 'web']) {
+    const answer = await page.request.post(`${bench.address}/api/v1/areas/siding/new-parts`, { headers: { origin: new URL(bench.address).origin }, data: { parts: [{ part, on: part === 'web', replaces: null }], reason: 'x' } })
+    expect([part, answer.status(), (await answer.json()).error.reason]).toEqual([part, 403, 'locked'])
+  }
+  // the area has no model: the button does nothing, and says why, and where that is set up
+  const asked = row(page, 'Questions about runs')
+  await expect(asked).toContainText('Needs “Finding runs”')
+  await expect(asked).toContainText('Needs a model for “main”, to understand a question and to put the answer into words.')
+  await expect(asked.getByRole('link', { name: 'How to set it up' })).toHaveAttribute('href', /models\.md$/)
+  const button = asked.getByRole('button', { name: 'Turn on … Questions about runs' })
+  await expect(button).toHaveAttribute('aria-disabled', 'true')
+  await expect(button).toHaveAccessibleDescription(/^Needs a model for “main”/)
+  await button.click({ force: true })
+  await expect(dialog(page)).toHaveCount(0)
+  const answer = await page.request.post(`${bench.address}/api/v1/areas/siding/new-parts`, { headers: { origin: new URL(bench.address).origin }, data: { parts: ['runs', 'run_questions'].map((part) => ({ part, on: true, replaces: null })), reason: 'x' } })
+  expect([answer.status(), JSON.stringify((await answer.json()).error.fields)]).toEqual([400, expect.stringContaining('needs a model for this work')])
+  // with the page "Models" there is a place for it in the Console
+  await turnOn(page, 'Several models for each role')
+  await expect(asked.getByRole('link', { name: 'Set it up' })).toHaveAttribute('href', /areas\/siding\/models$/)
+
+  await expect(row(page, 'Outside index')).toContainText('Needs “Knowledge bases”')
+  await row(page, 'Outside index').getByRole('button').click()
+  await expect(dialog(page)).toContainText('It stands on “Knowledge bases”, which goes on with it.')
+  await expect(dialog(page)).toContainText('Data can leave your network:')
+  await dialog(page).getByLabel(WHY).fill('x'.repeat(2000))
+  await dialog(page).getByRole('button', { name: 'Turn it on' }).click()
+  await expect(switchOf(page, 'Outside index')).toBeChecked()
+  await expect(switchOf(page, 'Knowledge bases')).toBeChecked()
+  await expect(page.getByRole('navigation', { name: 'Pages' }).getByRole('link', { name: 'Knowledge bases' })).toBeVisible()
+
+  // and what stands on a part goes off with it, stays turned on, and is back with it
+  await switchOf(page, 'Knowledge bases').click()
+  await expect(dialog(page)).toContainText('1 other part stands on it and goes off too: “Outside index”')
+  await dialog(page).getByLabel(WHY).fill('For a moment')
+  await dialog(page).getByRole('button', { name: 'Turn it off' }).click()
+  await expect(row(page, 'Outside index')).toContainText('Goes on with “Knowledge bases”')
+  await expect(page.getByRole('navigation', { name: 'Pages' }).getByRole('link', { name: 'Knowledge bases' })).toHaveCount(0)
+  await turnOn(page, 'Knowledge bases')
+  await expect(switchOf(page, 'Outside index')).toBeChecked()
+})
+
+test('the list is searched and filtered, the address remembers it, and it is made for the keyboard', async ({ context, bench }) => {
+  const { page } = await open(bench, context, 'siding')
+  const rows = main(page).getByRole('row')
+  await expect(rows).toHaveCount(32)
+  const search = main(page).getByRole('searchbox', { name: 'Find a part' })
+  await search.fill('TEAMS slack')
+  await expect(rows).toHaveCount(2)
+  await expect(row(page, 'Channels')).toBeVisible()
+  await hears(page, '1 part')
+  await expect(page).toHaveURL(/search=TEAMS\+slack/)
+  await search.fill('nothing like this %_\'"<x>')
+  await expect(main(page)).toContainText('No part fits. Search for another word, or show all.')
+  await expectAccessible(page)
+  await search.fill('')
+  await main(page).getByRole('radio', { name: /^Something is missing/ }).check({ force: true })
+  await expect(row(page, 'Questions about runs')).toBeVisible()
+  await expect(row(page, 'Chat')).toHaveCount(0)
+  await expect(page).toHaveURL(/show=missing/)
+  await row(page, 'Questions about runs').getByRole('link', { name: 'Questions about runs' }).click()
+  await expect(page.getByRole('heading', { level: 1, name: 'Questions about runs' })).toBeVisible()
+  await page.goBack()
+  await expect(main(page).getByRole('radio', { name: /^Something is missing/ })).toBeChecked()
+  await expect(row(page, 'Questions about runs').getByRole('link', { name: 'Questions about runs' })).toBeFocused()
+  await main(page).getByRole('radio', { name: /^All/ }).check({ force: true })
+  await expect(rows).toHaveCount(32)
+  await search.focus()
+  await walkTo(page, row(page, 'Limits').getByRole('button'))
+  await page.keyboard.press('Enter')
+  await expect(dialog(page)).toContainText('Turn on “Limits”?')
+  await page.keyboard.press('Escape')
+  await expect(row(page, 'Limits').getByRole('button')).toBeFocused()
+  // an address that somebody has typed
+  await page.goto(`${bench.address}/areas/siding/new-parts/no-such-part?before=abc`)
+  await expect(main(page)).toContainText('There is no part with this name.')
+  await expect(main(page).getByRole('link', { name: 'All new parts' })).toBeVisible()
+})
+
+test('who has no right to turn a part sees the page without buttons or not at all', async ({ browser, bench }) => {
+  const area = 'siding'
+  const auditor = await browser.newContext()
+  const { page } = await open(bench, auditor, area, { name: 'Vera', roles: ['auditor'] })
+  await expect(row(page, 'Chat')).toContainText('Off')
+  await expect(main(page).getByRole('switch')).toHaveCount(0)
+  await expect(main(page).getByRole('button', { name: /Turn/ })).toHaveCount(0)
+  await expectAccessible(page)
+  const post = (context: BrowserContext, at = area) => context.request.post(`${bench.address}/api/v1/areas/${at}/new-parts`, { headers: { origin: new URL(bench.address).origin }, data: { parts: [{ part: 'chat', on: true, replaces: null }], reason: 'x' } })
+  expect((await post(auditor)).status()).toBe(403)
+  await auditor.close()
+  for (const role of ['operator', 'approver', 'builder', 'employee']) {
+    const context = await browser.newContext()
+    const { page: theirs } = await open(bench, context, area, { name: 'Otto', roles: [role] })
+    await expect(theirs.getByRole('main')).not.toContainText('Turning off deletes nothing')
+    await expect(theirs.getByRole('link', { name: 'New parts', exact: true })).toHaveCount(0)
+    expect([role, (await post(context)).status(), (await context.request.get(`${bench.address}/api/v1/areas/${area}/new-parts`)).status()]).toEqual([role, 403, 403])
+    // another area is not there for them, and nothing of it is said
+    expect((await post(context, 'junction')).status()).toBe(404)
+    await context.close()
+  }
+})
+
+test('where two people have to agree, one asks for it and another one says yes, also before something stops', async ({ context, browser, bench }) => {
+  const area = 'junction'
+  const { page } = await open(bench, context, area)
+  const others = await browser.newContext()
+  const { page: theirs } = await open(bench, others, area, { name: 'Max Müller' })
+  await turnOn(page, 'Chat', 'For the help desk')
+  await hears(page, 'It waits for a second administrator. Nothing has changed yet.')
+  await expect(row(page, 'Chat')).toContainText('Waits for a second administrator')
+  await expect(row(page, 'Chat').getByRole('button')).toHaveCount(0)
+  const waits = (one: Page) => main(one).getByRole('region', { name: 'Waits for a second administrator' })
+  await expect(waits(page)).toContainText(/Turn on “Chat”.*You asked for it on/s)
+  await expect(waits(page).getByRole('button', { name: /^Agree/ })).toHaveCount(0)
+  await expectAccessible(page)
+  await theirs.reload()
+  await expect(waits(theirs)).toContainText(/Adam Admin asked for it on .*Reason: For the help desk/s)
+  await waits(theirs).getByRole('button', { name: 'Agree: Turn on “Chat”' }).click()
+  await expect(dialog(theirs)).toContainText('Your name stands beside that of Adam Admin in the record.')
+  await dialog(theirs).getByRole('button', { name: 'Agree now' }).click()
+  await hears(theirs, 'You agreed. It holds within five seconds.')
+  await expect(switchOf(theirs, 'Chat')).toBeChecked()
+  await expect(history(theirs).getByRole('listitem').first()).toContainText('Max Müller agreed.')
+
+  const { get, conversation } = await talking(bench, await browser.newContext(), 'When do you open?', { area })
+  // what works with the part is still for as long as the dialog is open: else the page rightly asks to read it once more
+  await expect.poll(async () => (await get(`conversations/${conversation}/messages`)).messages.length).toBe(2)
+  await turnOff(theirs, 'Chat', 'Too early')
+  await page.reload()
+  await waits(page).getByRole('button', { name: 'Agree: Turn off “Chat”' }).click()
+  await expect(dialog(page)).toContainText('1 conversation is open')
+  await expectAccessible(page)
+  await page.keyboard.press('Escape')
+  await waits(page).getByRole('button', { name: 'Refuse: Turn off “Chat”' }).click()
+  await dialog(page).getByLabel(WHY).fill('They work with it')
+  await dialog(page).getByRole('button', { name: 'Refuse now' }).click()
+  await hears(page, 'It is refused. Everything stays as it is.')
+  await expect(waits(page)).toHaveCount(0)
+  await expect(switchOf(page, 'Chat')).toBeChecked()
+  await others.close()
+})
+
+test('two turn the same part at the same moment, and more works with it than somebody has read: both hear what holds now', async ({ context, browser, bench }) => {
+  const area = 'signalbox'
+  const { page } = await open(bench, context, area)
+  const others = await browser.newContext()
+  const { page: theirs } = await open(bench, others, area, { name: 'Max Müller' })
+  for (const [one, reason] of [[page, 'Mine'], [theirs, 'Theirs']] as const) {
+    await row(one, 'Limits').getByRole('button').click()
+    await dialog(one).getByLabel(WHY).fill(reason)
+  }
+  await dialog(page).getByRole('button', { name: 'Turn it on' }).click()
+  await expect(switchOf(page, 'Limits')).toBeChecked()
+  await dialog(theirs).getByRole('button', { name: 'Turn it on' }).click()
+  // it is what both of them wanted: the page takes the button away and says how it is
+  await expect(dialog(theirs)).toHaveCount(0)
+  await expect(switchOf(theirs, 'Limits')).toBeChecked()
+  await expect(history(theirs).getByRole('listitem')).toHaveCount(1)
+  await expect(history(theirs)).toContainText('Mine')
+
+  // somebody begins a conversation while another one reads that nothing works with it
+  await turnOn(page, 'Chat')
+  await switchOf(page, 'Chat').click()
+  await expect(dialog(page)).toContainText('Nothing works with it at the moment.')
+  await dialog(page).getByLabel(WHY).fill('Nobody needs it')
+  const { get, conversation } = await talking(bench, await browser.newContext(), 'When do you open?', { area })
+  // what works with the part is still for as long as the dialog is open: else the page rightly asks to read it once more
+  await expect.poll(async () => (await get(`conversations/${conversation}/messages`)).messages.length).toBe(2)
+  await dialog(page).getByRole('button', { name: 'Turn it off' }).click()
+  await expect(dialog(page).getByRole('alert').last()).toContainText('More works with it now than before.')
+  await expect(dialog(page)).toContainText('1 conversation is open')
+  await expect(dialog(page).getByLabel(WHY)).toHaveValue('Nobody needs it')
+  await dialog(page).getByRole('button', { name: 'Turn it off' }).click()
+  await expect(row(page, 'Chat').getByRole('button', { name: 'Turn on … Chat' })).toBeVisible()
+  await others.close()
+})
+
+test('on a telephone, in German, in the dark and with a thousand changes everything has its place and comes quickly', async ({ browser, browserName, bench }) => {
+  const area = 'roundhouse'
+  const context = await browser.newContext({ ...phone(browserName), locale: 'de-DE', colorScheme: 'dark' })
+  const { page, id } = await open(bench, context, area, { name: 'Adam '.repeat(39).trim() })
+  await bench.tell('turnedOften', { area, by: id, part: 'chat', count: 1000 })
+  await page.reload()
+  await expect(page.getByRole('heading', { level: 1, name: 'Neue Teile' })).toBeVisible()
+  const changes = main(page).getByRole('region', { name: 'Wer Teile ein- und ausgeschaltet hat' })
+  await expect(changes.getByRole('listitem')).toHaveCount(25)
+  await expect(changes.getByRole('listitem').first()).toContainText('Chat: aus')
+  await expect(changes.getByRole('listitem').first()).toContainText('Grund: Turn number 1000')
+  for (const width of [390, 320]) {
+    await page.setViewportSize({ width, height: 800 })
+    await fits(page)
+    await expectAccessible(page)
+  }
+  await main(page).getByRole('button', { name: 'Einschalten … Kanäle' }).click()
+  await expect(dialog(page)).toContainText('Es baut auf „Chat“ auf, und das geht mit an.')
+  await fits(page)
+  await expectAccessible(page)
+  await page.keyboard.press('Escape')
+  await changes.getByRole('button', { name: 'Ältere' }).click()
+  await expect(changes.getByRole('listitem').first()).toContainText('Grund: Turn number 975')
+  await expect(changes.getByRole('heading')).toBeFocused()
+  await changes.getByRole('button', { name: 'Die neuesten' }).click()
+  await expect(changes.getByRole('listitem').first()).toContainText('Grund: Turn number 1000')
+
+  // 19 of 20 openings of the page are there within a second
+  const took: number[] = []
+  for (let i = 0; i < 20; i++) {
+    await page.goto(`${bench.address}/areas/${area}/overview`)
+    const from = Date.now()
+    await page.goto(`${bench.address}/areas/${area}/new-parts`)
+    await changes.getByRole('listitem').first().waitFor()
+    took.push(Date.now() - from)
+  }
+  const p95 = took.sort((one, other) => one - other)[18]!
+  console.log(`new parts with 1,000 changes: ${p95} ms for 19 of 20 openings`)
+  expect(p95).toBeLessThan(1000)
+  await context.close()
+})

@@ -183,11 +183,78 @@ code:
 | Finds repositories and people | "Metadata": read. Every token has it |
 | Reads issues and comments | "Issues": read |
 | Makes and changes issues, writes comments | "Issues": read and write |
-| Reads files, or writes them | "Contents": read, or read and write |
+| Reads files, branches and commits, or writes them | "Contents": read, or read and write |
 | Reads pull requests, their changes and reviews | "Pull requests": read, and "Issues": read |
+| Makes and changes pull requests, comments at their lines | "Pull requests": read and write, "Contents": read, and "Issues": read and write for labels and people |
 | Sees whether the checks pass | also "Checks" and "Commit statuses": read |
+| Reads releases and their files | "Contents": read |
+| Writes release notes, makes a draft of a release, adds files to it and publishes it | "Contents": read and write |
+| Reads the runs of workflows, their logs and the files that they have made | "Actions": read |
+| Starts a workflow, runs one again, stops one | "Actions": read and write |
+| Searches in the code and for commits | "Contents": read |
+| Makes labels and milestones, locks an issue | "Issues": read and write |
+| Makes a repository, changes its description, its website and its topics | "Administration": read and write. A token needs "All repositories" for a new one |
+| Reads discussions, or begins one, writes in it and closes it | "Discussions": read, or read and write |
+| Reads projects, or puts issues into them and changes their fields | "Projects" of the organisation: read, or read and write. A fine-grained token reaches the projects of an organisation only, not those of a person |
 
 GitHub does not tell the Runtime which rights a token has. A missing one shows when an action needs it, and the step then says which one it is.
+
+### Your own GitHub Enterprise Server
+
+The same connection works with a server that your company runs itself. Name its host, and everything goes there and nothing to github.com:
+
+```yaml
+settings:
+  app: github
+  sign_in: key                                           # or the app that is installed, or each person, as above
+  fields:
+    host: github.example.com                             # the name alone, without "https://" and without a path
+    storage: storage.example.com:9000                    # only when agents read logs and files of workflow runs
+```
+
+- **Make the token or the app on the server**: the page of the connection leads to the right place there. One from github.com does not work on it.
+- **`storage`** is the place that you have set up on the server for GitHub Actions, such as a bucket or an account for blobs. A log and a file of a run lie there, and the server only gives a link to it. The Runtime follows such a link only to the host that stands here, and sends no sign-in with it. Without `storage`, everything but logs and files of runs works.
+- **A server inside of your network** has to be named by whoever runs the Runtime before a page can save the connection: `connectionHosts: [github.example.com, storage.example.com]` of the area ([connections.md](connections.md#what-a-page-may-not-do)). When its certificate comes from an authority of your own, the Runtime has to know that one: `NODE_EXTRA_CA_CERTS` ([runtime.md](runtime.md)).
+- **Packages do not change.** Actions, inputs and outputs are the same, so a package that works with github.com works with the server.
+
+A server knows what its version knows. Nobody has to say which one it is: the Runtime asks, and when the server does not know a part of a question, it asks once more without this part. What cannot be left out is refused, with the words of the server and before anything is written.
+
+| | github.com | Server 3.22 and later | 3.21 | 3.19 and 3.20 |
+| --- | --- | --- | --- | --- |
+| Status of an issue | yes | no server has it. Reading gives none, and a step that sets one is refused | as beside it | as beside it |
+| Fields that the organisation has added to its issues | yes | yes | no: reading leaves them out, a step that sets one is refused | no |
+| Start "An issue was changed" with these fields | yes | yes. Which options of a list were added or removed from 3.23 on | without them | without them |
+| `query` for the entries of a project | yes | yes | yes | from 3.20 on. 3.19 refuses it |
+| Everything else in the list of actions | yes | yes | yes | yes |
+
+This was held against what GitHub has published for the versions 3.19 to 3.23, and tried with a made-up server that plays 3.19, 3.21, 3.22 and 3.23. It was not tried with a real one. An older version is no longer looked after by GitHub, and nobody has looked at it here. A company whose address ends in `ghe.com` ("data residency") is neither the one nor the other: this connection does not take it.
+
+### Where agents may write
+
+A program that can write into a repository could write into its main branch, or into a file that GitHub runs by itself. The rights of a token do not tell these apart, so the connection does:
+
+- **Branches.** Agents write only into branches whose name begins with `agent/`. The main branch, and every branch of a person, is refused.
+- **Workflows.** Files in `.github/workflows` are closed, in every branch, because GitHub runs them with secrets of the repository.
+- **Secrets.** A file that holds something that looks like a key or a token is not written, and the step names its line.
+- **To merge a pull request and to approve one** stays with people. There is no action for it, and no setting that opens it. The reason: a text that somebody else has written, such as an issue or a file, can lead an agent astray. Then the worst that it can do is a proposal that a person turns down. Changing who may do what, the secrets of a repository and the protection of a branch are missing for the same reason.
+- **A workflow starts only after a person has said yes.** It runs a program with the secrets of the repository, and what it does stands in its file: it may merge, publish or send something out. The same holds for running all of a workflow again. To run again only what has failed needs no yes, because somebody has started it with these very lines before. To let a run go on that waits for the approval of a person is a thing for people, and there is no action for it.
+- **A release goes out only after a person has said yes.** An agent makes a draft, which only those see who may write there. The person sees the text, each file with its size and its sum, the tag and the commit. Whatever somebody changes after that is seen by the next question. A published release stays as it is: an agent does not change it, delete it, or put another file into it.
+- **Orders to other programs.** In many repositories a program merges when a comment says `/merge` or a label says "automerge". A text with a line like this is refused, and so is such a label at a pull request. If a program of yours listens to other words, let it take them from people only.
+- **What a repository is stays with people.** An agent makes a private repository by itself, and a public one only after a person has said yes. There is no action that gives a repository another name, another main branch or other rights, that shows a private one to everybody, or that archives or deletes one.
+
+The step is refused before GitHub is asked. Two fields of the connection open more:
+
+```yaml
+settings:
+  app: github
+  fields:
+    branches: agent/ docs/ next                            # what ends with "/" or "*" is the beginning of a name
+    workflows: .github/workflows/docs.yml                  # each file by its whole name
+```
+
+`branches` stands in place of `agent/`, so name that one too when it should go on. The main branch is open only when its whole name stands there: `*` and `ma*` do not open it. For a workflow file GitHub also wants a right of its own, "Workflows": read and write.
+
+A package from before 30 December 2026 uses version 1 of "Write a file" and "Delete a file", which may write into the main branch. It goes on as before while `branches` is empty, except that workflow files are closed for it as well. As soon as something stands in `branches`, it holds for these packages too.
 
 ### What to know
 
@@ -198,9 +265,22 @@ GitHub does not tell the Runtime which rights a token has. A missing one shows w
 - **Mentions** are `[Mia](mention:<name>)`, with the name with which somebody signs in, and `[the team](mention:<organisation>/<team>)`. GitHub gives them back as `@mia`.
 - **GitHub keeps no mark of ours.** Before a new issue or comment the Runtime writes down what the newest one is. When the answer gets lost, it looks for one that is newer, by its own account, with the same words. Everything else that it changes is found by what is there afterwards.
 - **A comment counts as a change of its issue** at GitHub. So a change that rests on an older read is refused when somebody has only commented.
-- **Files.** Each write is a commit in the branch that the step names, or in the main one. When the branch takes changes by pull request only, GitHub refuses it. A read gives the text of a file, and the file itself up to 50 MB.
-- **Pull requests are to read.** To merge or to approve stays with people.
-- **Starts** ask every five minutes: a new issue, a changed one, one that was closed or opened again, a new comment, a new pull request. When GitHub should tell at once, open "Settings", "Webhooks" of the repository, enter the address that the Console shows, choose **`application/json`** as "Content type", the same secret as in `events` with at least 24 characters, and "Issues", "Issue comments" and "Pull requests" as events. A new value of a status alone starts nothing: GitHub writes it into no history, so nobody could ask for one that was missed.
+- **Files.** Each write is a commit in the branch that the step names. When the branch takes changes by pull request only, GitHub refuses it. A read gives the text of a file, and the file itself up to 50 MB.
+- **A commit with several files** takes up to 100 of them, new ones, changed ones and those that go away, and the branch gets all of them or none. When somebody else has written into the branch in the meantime, the step is refused and says so, and nothing is laid over the work of others.
+- **A repository that got another name** is still found by its old one. The answer of the step then names the new one. When the old name leads to another owner, the step is refused.
+- **Pull requests.** An agent makes one, also as a draft, changes it, asks for a review, comments at single lines, answers there, and takes in what has come into its target since. "Read the reviews of a pull request" gives the number of each comment, and says whether somebody has settled the talk. A review of an agent is always a comment. For a second pull request between the same two branches, the step says which one is open already.
+- **A comment stands at a line that the pull request shows**: a changed one, or one of the three around it. For another line the step is refused, and names those that can be taken.
+- **Releases.** GitHub writes the notes "from the merged work" since the last release, and changes nothing by it. The draft holds to a commit, so what comes into the main branch later is not in it. GitHub makes the tag when the release is published. A tag that is there already belongs to its commit, and one with the name of a branch is refused. A file may have up to 50 MB, and a release takes the name of each file once.
+- **Runs of workflows.** "Read a workflow run" gives its jobs, the step at which each has failed, and the end of the log of the first jobs that have failed: up to 64 KB each, with the lines as they stand there. A log and a file of a run lie at another address of GitHub, which gets no sign-in of yours. GitHub keeps them for 90 days when nobody has said something else; after that the step says that they are gone.
+- **To start a workflow**, its file needs `on: workflow_dispatch`, and the main branch has to have it. GitHub refuses an input that is missing or that the file does not know, and the step says which one. It gives the number of the run, with which the next step can ask how it went. GitHub starts it with the file that stands in the branch that the step names.
+- **The search in the code** looks through the main branch only, through files of up to 384 KB, and gives the lines around the words. It can be asked 10 times in a minute. It knows a new file after some minutes, and no file of a repository in which nobody has searched or worked for a year. "Find files" and "Read a file" see everything at once.
+- **Milestones** have a day and not a time. GitHub allows a title once in each repository, whether it is open or closed. "Change or close a milestone" leaves the issues in it as they are.
+- **A locked issue** takes comments only from those who may write in the repository. The account of an agent can have this role, so an agent can still comment there when it has it.
+- **Discussions** have to be switched on in the settings of the repository. An answer to an answer stands beside it: GitHub has only two levels. Which comment is *the* answer, a person marks.
+- **Projects** belong to an organisation or a person and not to a repository: `project: acme/3`, or the address of the project. "Read a project" gives its fields and their choices. A step changes text, numbers, days, single choices and iterations. Title, people, labels and milestone belong to the issue: change them there, and the project shows them. With `was`, a field is changed only while this value still stands in it. To take something out of a project loses what stood in its fields there, so a person has to say yes first.
+- **Starts** ask every five minutes: a new issue, a changed one, one that was closed or opened again, a new comment, a new pull request, a review, new commits in a branch, a workflow run that failed, a release that was published. What the account of the connection has done itself starts nothing, so that an agent does not begin work because of its own. `alsoOwn: true` opens this, for example for the tests of the agent's own branch. A new value of a status alone starts nothing: GitHub writes it into no history, so nobody could ask for one that was missed.
+- **A review starts work** also when somebody only answers a remark at a line. `onlyOwn: true` keeps to the pull requests that the account of the connection has made. A run that is repeated and fails again counts as a new failure.
+- **When GitHub should tell at once**, open "Settings", "Webhooks" of the repository, enter the address that the Console shows, choose **`application/json`** as "Content type", the same secret as in `events` with at least 24 characters, and as events those of your starts: "Issues", "Issue comments", "Pull requests", "Pull request reviews", "Pushes", "Workflow runs", "Releases".
 
 ### When something is refused
 
@@ -209,10 +289,19 @@ GitHub does not tell the Runtime which rights a token has. A missing one shows w
 | The sign-in is needed | The token is over, or somebody has taken it away. For an app: another key, or a clock that goes wrong | Make a new one and enter it on the page of the connection |
 | It needs the right "Make and change issues" | The token or the app does not have it. GitHub says "Not Found" for a file or an issue that the account may see and not change | Add the right. For an app, an owner of the organisation has to accept it on the page of the installation |
 | The account may not set "labels" in … | It may only read this repository | Give it the role "Triage" there, or leave the field out |
+| The settings let an agent write only to these branches: … | The branch is not one of those that this connection opens | Let the package work in a branch below `agent/`. Or name the branch in `branches` of the connection |
+| "text" holds the line "/merge" … | A program that listens there could merge because of it | Nothing. A person merges |
+| "main" and "agent/…" have changed the same lines | GitHub cannot put them together by itself | Let the agent write what shall stand there into its branch, or do it yourself |
+| … is published, and others may have read or installed it already | An agent changes only the draft of a release | Change it at GitHub yourself, or let the agent make a new one |
+| Workflow does not have 'workflow_dispatch' trigger | Its file does not say that somebody may start it | Add `on: workflow_dispatch` to the file, in the main branch |
+| … has no discussions | They are switched off in this repository | Switch them on: "Settings", "Features" of the repository |
+| There is no project "acme/3", or the account may not see it | The number is another one, it is private, or the token has no right for projects | "Find projects" gives those that the account sees. A project has a list of people of its own under "Settings", "Manage access" |
+| "…" belongs to the issue or the pull request | This column of the project shows something of the issue | Change the issue |
+| … belongs to the workflows that GitHub runs by itself | Such a file gets the secrets of the repository | Let a person change it. Or name the file in `workflows` of the connection |
 | The system does not have this | There is no such repository, issue or file, or the token was not given this repository | Look at the repositories of the token or of the installation |
 | Somebody has changed this issue since it was read | A colleague was faster, or has commented | Nothing. The step can read it again and decide anew |
 | The app is not installed there any more | Somebody has removed the installation, or its number is wrong | Install it again, and write down the new number |
-| It takes no more calls for now | 30 searches or 80 changes in a minute, or the calls of an hour are used up | Nothing. The Runtime waits until GitHub takes calls again |
+| It takes no more calls for now | 30 searches, 10 searches in the code or 80 changes in a minute, or the calls of an hour are used up | Nothing. The Runtime waits until GitHub takes calls again |
 
 ## Linear
 

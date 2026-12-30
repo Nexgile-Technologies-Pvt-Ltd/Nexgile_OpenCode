@@ -4,10 +4,56 @@
 
 type Query implements Node {
   node(id: ID!): Node
+  search(after: String, first: Int, query: String!, type: SearchType!): SearchResultItemConnection!
   repository(name: String!, owner: String!): Repository
   repositoryOwner(login: String!): RepositoryOwner
   viewer: User!
   id: ID!
+}
+
+type Mutation {
+  addDiscussionComment(input: AddDiscussionCommentInput!): AddDiscussionCommentPayload
+  addProjectV2ItemById(input: AddProjectV2ItemByIdInput!): AddProjectV2ItemByIdPayload
+  clearProjectV2ItemFieldValue(input: ClearProjectV2ItemFieldValueInput!): ClearProjectV2ItemFieldValuePayload
+  closeDiscussion(input: CloseDiscussionInput!): CloseDiscussionPayload
+  createDiscussion(input: CreateDiscussionInput!): CreateDiscussionPayload
+  deleteIssueFieldValue(input: DeleteIssueFieldValueInput!): DeleteIssueFieldValuePayload
+  deleteDiscussionComment(input: DeleteDiscussionCommentInput!): DeleteDiscussionCommentPayload
+  deleteProjectV2Item(input: DeleteProjectV2ItemInput!): DeleteProjectV2ItemPayload
+  reopenDiscussion(input: ReopenDiscussionInput!): ReopenDiscussionPayload
+  updateProjectV2ItemFieldValue(input: UpdateProjectV2ItemFieldValueInput!): UpdateProjectV2ItemFieldValuePayload
+  convertPullRequestToDraft(input: ConvertPullRequestToDraftInput!): ConvertPullRequestToDraftPayload
+  markPullRequestReadyForReview(input: MarkPullRequestReadyForReviewInput!): MarkPullRequestReadyForReviewPayload
+}
+
+input DeleteIssueFieldValueInput {
+  clientMutationId: String
+  fieldId: ID!
+  issueId: ID!
+}
+
+type DeleteIssueFieldValuePayload {
+  clientMutationId: String
+}
+
+input ConvertPullRequestToDraftInput {
+  clientMutationId: String
+  pullRequestId: ID!
+}
+
+type ConvertPullRequestToDraftPayload {
+  clientMutationId: String
+  pullRequest: PullRequest
+}
+
+input MarkPullRequestReadyForReviewInput {
+  clientMutationId: String
+  pullRequestId: ID!
+}
+
+type MarkPullRequestReadyForReviewPayload {
+  clientMutationId: String
+  pullRequest: PullRequest
 }
 
 interface Node {
@@ -20,8 +66,20 @@ type Repository implements Node {
   nameWithOwner: String!
   description: String
   isPrivate: Boolean!
+  isArchived: Boolean!
+  isEmpty: Boolean!
+  url: URI!
   defaultBranchRef: Ref
+  ref(qualifiedName: String!): Ref
+  object(expression: String, oid: GitObjectID): GitObject
+  pullRequests(after: String, baseRefName: String, first: Int, headRefName: String, orderBy: IssueOrder, states: [PullRequestState!]): PullRequestConnection!
+  pullRequest(number: Int!): PullRequest
   hasIssuesEnabled: Boolean!
+  hasDiscussionsEnabled: Boolean!
+  discussionCategories(after: String, first: Int): DiscussionCategoryConnection!
+  discussions(after: String, answered: Boolean = null, categoryId: ID = null, first: Int, orderBy: DiscussionOrder = {field: UPDATED_AT, direction: DESC}, states: [DiscussionState!] = []): DiscussionConnection!
+  discussion(number: Int!): Discussion
+  issueOrPullRequest(number: Int!): IssueOrPullRequest
   owner: RepositoryOwner!
   issues(after: String, filterBy: IssueFilters, first: Int, orderBy: IssueOrder): IssueConnection!
   issue(number: Int!): Issue
@@ -37,6 +95,142 @@ type Repository implements Node {
 type Ref implements Node {
   id: ID!
   name: String!
+  target: GitObject
+  associatedPullRequests(after: String, baseRefName: String, first: Int, headRefName: String, states: [PullRequestState!]): PullRequestConnection!
+}
+
+scalar GitObjectID
+
+interface GitObject {
+  id: ID!
+  oid: GitObjectID!
+}
+
+type Commit implements GitObject & Node {
+  id: ID!
+  oid: GitObjectID!
+  message: String!
+  committedDate: DateTime!
+  tree: Tree!
+}
+
+type Tree implements GitObject & Node {
+  id: ID!
+  oid: GitObjectID!
+  entries: [TreeEntry!]
+}
+
+type TreeEntry {
+  name: String!
+  path: String
+  type: String!
+  mode: Int!
+  oid: GitObjectID!
+}
+
+type Blob implements GitObject & Node {
+  id: ID!
+  oid: GitObjectID!
+  byteSize: Int!
+}
+
+type Tag implements GitObject & Node {
+  id: ID!
+  oid: GitObjectID!
+  name: String!
+  target: GitObject!
+}
+
+enum PullRequestState {
+  CLOSED
+  MERGED
+  OPEN
+}
+
+type PullRequestConnection {
+  nodes: [PullRequest]
+  pageInfo: PageInfo!
+  totalCount: Int!
+}
+
+type PullRequest implements Node {
+  projectItems(after: String, first: Int, includeArchived: Boolean = true): ProjectV2ItemConnection!
+  id: ID!
+  number: Int!
+  title: String!
+  isDraft: Boolean!
+  state: PullRequestState!
+  url: URI!
+  headRefName: String!
+  headRefOid: GitObjectID!
+  baseRefName: String!
+  headRepository: Repository
+  isCrossRepository: Boolean!
+  repository: Repository!
+  assignees(after: String, first: Int): UserConnection!
+  mergeable: MergeableState!
+  author: Actor
+  updatedAt: DateTime!
+  reviews(after: String, before: String, first: Int, last: Int): PullRequestReviewConnection
+  reviewThreads(after: String, first: Int): PullRequestReviewThreadConnection!
+}
+
+enum MergeableState {
+  CONFLICTING
+  MERGEABLE
+  UNKNOWN
+}
+
+type PullRequestReviewThreadConnection {
+  totalCount: Int!
+  pageInfo: PageInfo!
+  nodes: [PullRequestReviewThread]
+}
+
+type PullRequestReviewConnection {
+  totalCount: Int!
+  pageInfo: PageInfo!
+  nodes: [PullRequestReview]
+}
+
+enum PullRequestReviewState {
+  APPROVED
+  CHANGES_REQUESTED
+  COMMENTED
+  DISMISSED
+  PENDING
+}
+
+type PullRequestReview implements Node {
+  id: ID!
+  fullDatabaseId: BigInt
+  url: URI!
+  state: PullRequestReviewState!
+  body: String!
+  submittedAt: DateTime
+  author: Actor
+  comments(after: String, before: String, first: Int, last: Int): PullRequestReviewCommentConnection!
+}
+
+type PullRequestReviewThread implements Node {
+  id: ID!
+  isResolved: Boolean!
+  path: String!
+  line: Int
+  comments(after: String, first: Int): PullRequestReviewCommentConnection!
+}
+
+type PullRequestReviewCommentConnection {
+  totalCount: Int!
+  pageInfo: PageInfo!
+  nodes: [PullRequestReviewComment]
+}
+
+type PullRequestReviewComment implements Node {
+  id: ID!
+  fullDatabaseId: BigInt
+  body: String!
+  url: URI!
 }
 
 enum MilestoneState {
@@ -81,6 +275,7 @@ type PageInfo {
 }
 
 type Issue implements Node {
+  projectItems(after: String, first: Int, includeArchived: Boolean = true): ProjectV2ItemConnection!
   number: Int!
   title: String!
   url: URI!
@@ -134,13 +329,17 @@ type Bot implements Actor & Node {
   id: ID!
 }
 
-type Organization implements Actor & Node & RepositoryOwner {
+type Organization implements Actor & Node & RepositoryOwner & ProjectV2Owner {
+  projectV2(number: Int!): ProjectV2
+  projectsV2(after: String, first: Int, orderBy: ProjectV2Order = {field: NUMBER, direction: DESC}, query: String): ProjectV2Connection!
   login: String!
   id: ID!
   repositories(after: String, first: Int, orderBy: RepositoryOrder, ownerAffiliations: [RepositoryAffiliation] = [OWNER, COLLABORATOR]): RepositoryConnection!
 }
 
-type User implements Actor & Node & RepositoryOwner {
+type User implements Actor & Node & RepositoryOwner & ProjectV2Owner {
+  projectV2(number: Int!): ProjectV2
+  projectsV2(after: String, first: Int, orderBy: ProjectV2Order = {field: NUMBER, direction: DESC}, query: String): ProjectV2Connection!
   databaseId: Int
   login: String!
   name: String
@@ -377,7 +576,13 @@ type IssueFieldSingleSelectValue implements Node {
 
 union IssueFields = IssueFieldDate | IssueFieldMultiSelect | IssueFieldNumber | IssueFieldSingleSelect | IssueFieldText
 
-type IssueFieldSingleSelect implements Node {
+interface IssueFieldCommon {
+  name: String!
+  description: String
+  fullDatabaseId: BigInt
+}
+
+type IssueFieldSingleSelect implements IssueFieldCommon & Node {
   id: ID!
   name: String!
   description: String
@@ -385,7 +590,7 @@ type IssueFieldSingleSelect implements Node {
   options: [IssueFieldSingleSelectOption!]!
 }
 
-type IssueFieldMultiSelect implements Node {
+type IssueFieldMultiSelect implements IssueFieldCommon & Node {
   id: ID!
   name: String!
   description: String
@@ -393,21 +598,21 @@ type IssueFieldMultiSelect implements Node {
   options: [IssueFieldSingleSelectOption!]!
 }
 
-type IssueFieldDate implements Node {
+type IssueFieldDate implements IssueFieldCommon & Node {
   id: ID!
   name: String!
   description: String
   fullDatabaseId: BigInt
 }
 
-type IssueFieldNumber implements Node {
+type IssueFieldNumber implements IssueFieldCommon & Node {
   id: ID!
   name: String!
   description: String
   fullDatabaseId: BigInt
 }
 
-type IssueFieldText implements Node {
+type IssueFieldText implements IssueFieldCommon & Node {
   id: ID!
   name: String!
   description: String
@@ -498,4 +703,394 @@ enum RepositoryOrderField {
   PUSHED_AT
   STARGAZERS
   UPDATED_AT
+}
+
+# ── discussions ──
+
+enum SearchType {
+  DISCUSSION
+  ISSUE
+  REPOSITORY
+  USER
+}
+
+union SearchResultItem = Discussion | Issue | PullRequest | Repository | User
+
+type SearchResultItemConnection {
+  discussionCount: Int!
+  nodes: [SearchResultItem]
+  pageInfo: PageInfo!
+}
+
+union IssueOrPullRequest = Issue | PullRequest
+
+enum DiscussionState {
+  CLOSED
+  OPEN
+}
+
+enum DiscussionStateReason {
+  DUPLICATE
+  OUTDATED
+  REOPENED
+  RESOLVED
+}
+
+enum DiscussionCloseReason {
+  DUPLICATE
+  OUTDATED
+  RESOLVED
+}
+
+enum DiscussionOrderField {
+  CREATED_AT
+  UPDATED_AT
+}
+
+input DiscussionOrder {
+  direction: OrderDirection!
+  field: DiscussionOrderField!
+}
+
+type DiscussionCategory implements Node {
+  description: String
+  id: ID!
+  isAnswerable: Boolean!
+  name: String!
+}
+
+type DiscussionCategoryConnection {
+  nodes: [DiscussionCategory]
+  pageInfo: PageInfo!
+  totalCount: Int!
+}
+
+type Discussion implements Node {
+  author: Actor
+  body: String!
+  category: DiscussionCategory!
+  closed: Boolean!
+  comments(after: String, before: String, first: Int, last: Int): DiscussionCommentConnection!
+  createdAt: DateTime!
+  id: ID!
+  isAnswered: Boolean
+  locked: Boolean!
+  number: Int!
+  repository: Repository!
+  stateReason: DiscussionStateReason
+  title: String!
+  updatedAt: DateTime!
+  url: URI!
+}
+
+type DiscussionConnection {
+  nodes: [Discussion]
+  pageInfo: PageInfo!
+  totalCount: Int!
+}
+
+type DiscussionComment implements Node {
+  author: Actor
+  body: String!
+  createdAt: DateTime!
+  databaseId: Int
+  discussion: Discussion
+  id: ID!
+  isAnswer: Boolean!
+  replies(after: String, before: String, first: Int, last: Int): DiscussionCommentConnection!
+  replyTo: DiscussionComment
+  url: URI!
+  viewerDidAuthor: Boolean!
+}
+
+type DiscussionCommentConnection {
+  nodes: [DiscussionComment]
+  pageInfo: PageInfo!
+  totalCount: Int!
+}
+
+input CreateDiscussionInput {
+  body: String!
+  categoryId: ID!
+  clientMutationId: String
+  repositoryId: ID!
+  title: String!
+}
+
+type CreateDiscussionPayload {
+  discussion: Discussion
+}
+
+input AddDiscussionCommentInput {
+  body: String!
+  clientMutationId: String
+  discussionId: ID!
+  replyToId: ID
+}
+
+type AddDiscussionCommentPayload {
+  comment: DiscussionComment
+}
+
+input DeleteDiscussionCommentInput {
+  clientMutationId: String
+  id: ID!
+}
+
+type DeleteDiscussionCommentPayload {
+  comment: DiscussionComment
+}
+
+input CloseDiscussionInput {
+  clientMutationId: String
+  discussionId: ID!
+  reason: DiscussionCloseReason = RESOLVED
+}
+
+type CloseDiscussionPayload {
+  discussion: Discussion
+}
+
+input ReopenDiscussionInput {
+  clientMutationId: String
+  discussionId: ID!
+}
+
+type ReopenDiscussionPayload {
+  discussion: Discussion
+}
+
+# ── projects ──
+
+interface ProjectV2Owner {
+  id: ID!
+  projectV2(number: Int!): ProjectV2
+  projectsV2(after: String, first: Int, orderBy: ProjectV2Order = {field: NUMBER, direction: DESC}, query: String): ProjectV2Connection!
+}
+
+enum ProjectV2OrderField {
+  CREATED_AT
+  NUMBER
+  TITLE
+  UPDATED_AT
+}
+
+input ProjectV2Order {
+  direction: OrderDirection!
+  field: ProjectV2OrderField!
+}
+
+type ProjectV2 implements Node {
+  closed: Boolean!
+  fields(after: String, first: Int): ProjectV2FieldConfigurationConnection!
+  id: ID!
+  items(after: String, first: Int, query: String = ""): ProjectV2ItemConnection!
+  number: Int!
+  owner: ProjectV2Owner!
+  public: Boolean!
+  readme: String
+  shortDescription: String
+  title: String!
+  updatedAt: DateTime!
+  url: URI!
+}
+
+type ProjectV2Connection {
+  nodes: [ProjectV2]
+  pageInfo: PageInfo!
+  totalCount: Int!
+}
+
+enum ProjectV2FieldType {
+  ASSIGNEES
+  DATE
+  ITERATION
+  LABELS
+  LINKED_PULL_REQUESTS
+  MILESTONE
+  NUMBER
+  REPOSITORY
+  REVIEWERS
+  SINGLE_SELECT
+  TEXT
+  TITLE
+}
+
+interface ProjectV2FieldCommon {
+  dataType: ProjectV2FieldType!
+  id: ID!
+  name: String!
+}
+
+union ProjectV2FieldConfiguration = ProjectV2Field | ProjectV2IterationField | ProjectV2SingleSelectField
+
+type ProjectV2FieldConfigurationConnection {
+  nodes: [ProjectV2FieldConfiguration]
+  pageInfo: PageInfo!
+  totalCount: Int!
+}
+
+type ProjectV2Field implements Node & ProjectV2FieldCommon {
+  dataType: ProjectV2FieldType!
+  id: ID!
+  name: String!
+}
+
+type ProjectV2SingleSelectField implements Node & ProjectV2FieldCommon {
+  dataType: ProjectV2FieldType!
+  id: ID!
+  name: String!
+  options(names: [String!]): [ProjectV2SingleSelectFieldOption!]!
+}
+
+type ProjectV2SingleSelectFieldOption {
+  id: String!
+  name: String!
+}
+
+type ProjectV2IterationField implements Node & ProjectV2FieldCommon {
+  configuration: ProjectV2IterationFieldConfiguration!
+  dataType: ProjectV2FieldType!
+  id: ID!
+  name: String!
+}
+
+type ProjectV2IterationFieldConfiguration {
+  completedIterations: [ProjectV2IterationFieldIteration!]!
+  iterations: [ProjectV2IterationFieldIteration!]!
+}
+
+scalar Date
+
+type ProjectV2IterationFieldIteration {
+  duration: Int!
+  id: String!
+  startDate: Date!
+  title: String!
+}
+
+enum ProjectV2ItemType {
+  DRAFT_ISSUE
+  ISSUE
+  PULL_REQUEST
+  REDACTED
+}
+
+union ProjectV2ItemContent = DraftIssue | Issue | PullRequest
+
+type DraftIssue implements Node {
+  assignees(after: String, first: Int): UserConnection!
+  body: String!
+  id: ID!
+  title: String!
+}
+
+type ProjectV2Item implements Node {
+  content: ProjectV2ItemContent
+  fieldValues(after: String, first: Int): ProjectV2ItemFieldValueConnection!
+  id: ID!
+  isArchived: Boolean!
+  project: ProjectV2!
+  type: ProjectV2ItemType!
+  updatedAt: DateTime!
+}
+
+type ProjectV2ItemConnection {
+  nodes: [ProjectV2Item]
+  pageInfo: PageInfo!
+  totalCount: Int!
+}
+
+interface ProjectV2ItemFieldValueCommon {
+  field: ProjectV2FieldConfiguration!
+  id: ID!
+}
+
+union ProjectV2ItemFieldValue = ProjectV2ItemFieldDateValue | ProjectV2ItemFieldIterationValue | ProjectV2ItemFieldNumberValue | ProjectV2ItemFieldSingleSelectValue | ProjectV2ItemFieldTextValue
+
+type ProjectV2ItemFieldValueConnection {
+  nodes: [ProjectV2ItemFieldValue]
+  pageInfo: PageInfo!
+  totalCount: Int!
+}
+
+type ProjectV2ItemFieldDateValue implements Node & ProjectV2ItemFieldValueCommon {
+  date: Date
+  field: ProjectV2FieldConfiguration!
+  id: ID!
+}
+
+type ProjectV2ItemFieldIterationValue implements Node & ProjectV2ItemFieldValueCommon {
+  field: ProjectV2FieldConfiguration!
+  id: ID!
+  title: String!
+}
+
+type ProjectV2ItemFieldNumberValue implements Node & ProjectV2ItemFieldValueCommon {
+  field: ProjectV2FieldConfiguration!
+  id: ID!
+  number: Float
+}
+
+type ProjectV2ItemFieldSingleSelectValue implements Node & ProjectV2ItemFieldValueCommon {
+  field: ProjectV2FieldConfiguration!
+  id: ID!
+  name: String
+}
+
+type ProjectV2ItemFieldTextValue implements Node & ProjectV2ItemFieldValueCommon {
+  field: ProjectV2FieldConfiguration!
+  id: ID!
+  text: String
+}
+
+input AddProjectV2ItemByIdInput {
+  clientMutationId: String
+  contentId: ID!
+  projectId: ID!
+}
+
+type AddProjectV2ItemByIdPayload {
+  item: ProjectV2Item
+}
+
+input DeleteProjectV2ItemInput {
+  clientMutationId: String
+  itemId: ID!
+  projectId: ID!
+}
+
+type DeleteProjectV2ItemPayload {
+  deletedItemId: ID
+}
+
+input ProjectV2FieldValue {
+  date: Date
+  iterationId: String
+  number: Float
+  singleSelectOptionId: String
+  text: String
+}
+
+input UpdateProjectV2ItemFieldValueInput {
+  clientMutationId: String
+  fieldId: ID!
+  itemId: ID!
+  projectId: ID!
+  value: ProjectV2FieldValue!
+}
+
+type UpdateProjectV2ItemFieldValuePayload {
+  projectV2Item: ProjectV2Item
+}
+
+input ClearProjectV2ItemFieldValueInput {
+  clientMutationId: String
+  fieldId: ID!
+  itemId: ID!
+  projectId: ID!
+}
+
+type ClearProjectV2ItemFieldValuePayload {
+  projectV2Item: ProjectV2Item
 }

@@ -702,6 +702,9 @@
   "org_slugs": {
     "optional": true
   },
+  "org_studio_parts": {
+    "optional": true
+  },
   "org_unit_people": {
     "optional": true
   },
@@ -1431,6 +1434,9 @@
   "studio_runtime_numbers": {
     "optional": true
   },
+  "studio_limit_shares": {
+    "optional": true
+  },
   "studio_round_talks": {
     "optional": true
   },
@@ -1805,6 +1811,18 @@
     "optional": true
   },
   "studio_class_measurements": {
+    "optional": true
+  },
+  "studio_hosted": {
+    "optional": true
+  },
+  "studio_hosted_addresses": {
+    "optional": true
+  },
+  "studio_hosted_challenges": {
+    "optional": true
+  },
+  "studio_hosted_domains": {
     "optional": true
   },
   "studio_improve_decisions": {

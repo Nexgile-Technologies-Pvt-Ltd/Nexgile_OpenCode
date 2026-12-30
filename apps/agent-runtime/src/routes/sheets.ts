@@ -7,7 +7,7 @@
 import type { WholeSheetView } from '@nexgile/agent-runtime/conversations'
 import { PAGE_POLICY, SHEET_FILES } from '@nexgile/agent-runtime/sheets'
 import { getFile, getQuestionFile } from '@nexgile/agent-runtime/store'
-import { SheetViewSchema } from '@nexgile/agent-spec/sheet-schemas'
+import { SheetChangeSchema, SheetViewSchema } from '@nexgile/agent-spec/sheet-schemas'
 import { SHEET_LIMITS } from '@nexgile/agent-spec/sheets'
 import { z } from 'zod'
 import { HttpError } from '../http/errors.ts'
@@ -154,16 +154,7 @@ function changeRoute(path: string) {
     ...FEATURE,
     summary: 'The person changes a sheet by hand, which makes its next version. The one before stays, and the agent hears of the change with the next message. "from": the version that was changed. "newest": the newest one that the person has seen: when another one has come in between, nothing is written, and the answer is 409 with "sheet_changed". Without a change, the version "from" becomes the newest one again.',
     params: SheetPath,
-    body: z.strictObject({
-      from: z.int().min(1).max(1_000),
-      newest: z.int().min(1).max(1_000),
-      /** An empty one takes the title away. */
-      title: z.string().max(SHEET_LIMITS.title * 2).optional(),
-      /** Of a page, a document, a diagram or code: the whole text. */
-      text: z.string().max(SHEET_LIMITS.bytes).optional(),
-      /** Of a table or a chart: the cells, by their places in the table as it is kept. `is`: as a person writes it in English or German, and empty for no value. */
-      cells: z.array(z.strictObject({ line: z.int().min(0).max(SHEET_LIMITS.rows), column: z.int().min(0).max(SHEET_LIMITS.columns), is: z.string().max(SHEET_LIMITS.cell * 2) })).max(SHEET_LIMITS.byHand).optional(),
-    }).refine(({ text, cells }) => text === undefined || cells === undefined, { error: 'Take "text" or "cells", and not both', path: ['cells'] }),
+    body: SheetChangeSchema,
     errors: ['conflict'],
     answer: { own: '201: the next version is there. 200: nothing was changed, or the same request came before.', json: { 200: SheetAt, 201: SheetAt } },
     example: { body: { from: 2, newest: 2, cells: [{ line: 1, column: 1, is: '48,900' }] }, answer: { sheet: 1, version: 3 } },

@@ -45,7 +45,7 @@ function parameters(schema: z.ZodType | undefined, place: 'path' | 'query', name
 
 /** What stands beside the rights for a route of a part that is off at first. */
 const switchWords = (features: readonly string[]): string =>
-  features.length === 0 ? '' : ` Only where the area has ${features.map((feature) => `"${feature}"`).join(' or ')} under its features; else there is nothing at this address (404).`
+  features.length === 0 ? '' : ` Only where the area has the part ${features.map((feature) => `"${feature}"`).join(' or ')} switched on; else there is nothing at this address (404).`
 
 const whoWords = (who: Who): string => {
   if (who.kind === 'anyone') return `Needs no sign-in: ${who.why}.`

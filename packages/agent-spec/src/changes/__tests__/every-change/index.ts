@@ -17,7 +17,7 @@ export const versionOf = (model: Partial<AgentPackage>): Version => ({
   broken: new Set(),
 })
 /** The examples: a package as a person writes it, one with nearly every field, a team, an agent that people talk with, judges, a test that compares groups, people outside who answer, a step that reshapes data, steps with code, tables that agents may ask, one whose models have to be in a region, a system of the catalogue, an agent of another platform, systems that speak XML, and places that keep files. */
-export const models = ['v1/refund', 'v1/everything', 'v1/credit', 'v1/deliveries', 'v1/helpdesk', 'v1/judges', 'v1/lending', 'v1/talks', 'v1/incoming-letters', 'v1/parts-offer', 'v1/supplier-portal', 'v1/letters', 'v1/offer', 'v1/orders', 'v1/bulk-order', 'v1/credit-check', 'v1/new-offer', 'v1/region', 'v1/sales', 'v1/knowledge', 'v1/servers', 'v1/tasks', 'v1/freight', 'v1/parcels', 'v1/contract-changes', 'v1/delays'].map((name) => ({ name, model: readPackage(example(name)).package.model as AgentPackage }))
+export const models = ['v1/refund', 'v1/everything', 'v1/credit', 'v1/deliveries', 'v1/helpdesk', 'v1/judges', 'v1/judged-desk', 'v1/severe-desk', 'v1/lending', 'v1/talks', 'v1/incoming-letters', 'v1/parts-offer', 'v1/supplier-portal', 'v1/letters', 'v1/offer', 'v1/orders', 'v1/bulk-order', 'v1/credit-check', 'v1/new-offer', 'v1/region', 'v1/sales', 'v1/knowledge', 'v1/servers', 'v1/tasks', 'v1/freight', 'v1/parcels', 'v1/contract-changes', 'v1/delays'].map((name) => ({ name, model: readPackage(example(name)).package.model as AgentPackage }))
 /** A skill with every field that one can have. What else its package has, the others have too. */
 const { model: { skills, skillFiles } } = readPackage(example('v1/claims')).package
 models.push({ name: 'v1/claims', model: versionOf({ skills, skillFiles }).model as AgentPackage })
@@ -180,6 +180,9 @@ export function* largerChanges(): Generator<OneChange> {
   yield pair('it counts instead', remember({ set: '${input.a}' }), remember({ add: '1' }))
   yield pair('it asks whether it was there', remember({ look: true }), remember({ put: '${input.a}' }))
   yield pair('it forgets', remember({ look: true }), remember({ forget: true }))
+  const keep = (one: object) => step({ kind: 'keep-in-knowledge', connection: 'k', key: 'a', ...one })
+  yield pair('it keeps the file instead of a text', keep({ text: 'So it goes.' }), keep({ file: '${input.a}' }))
+  yield pair('it takes the document out', keep({ text: 'So it goes.' }), keep({ take_out: true }))
   const flow = (more: object) => step({ kind: 'workflow', workflow: 'check', ...more })
   const expects = { input: { type: 'object', properties: {} } }
   yield pair('a flow of another package', flow({}), flow({ package: 'credit-check', release: '^3.2', expects }))

@@ -7,8 +7,9 @@ import { createHash, timingSafeEqual } from 'node:crypto'
 import { z } from 'zod'
 import { BadFrame, fileFrames, frameOf, FrameReader, piecesOf } from './frames.ts'
 import { type BoxKeeper, MOST_PROGRAM } from './keeper.ts'
+import type { BenchKeeper } from './benches.ts'
 import type { ComputerKeeper } from './computers.ts'
-import { BOX_LANGUAGES, type BoxCall, type BoxEnd, BROWSER, COMPUTER_KEYS, type ComputerAsk, type ComputerOpened, type ServiceState } from '../contracts/index.ts'
+import { BENCH_IMAGES, type BenchAnswer, type BenchAsk, type BenchOpened, BOX_LANGUAGES, type BoxCall, type BoxEnd, BROWSER, COMPUTER_KEYS, PACKAGE_KINDS, type ComputerAsk, type ComputerOpened, type ServiceState } from '../contracts/index.ts'
 
 /** The type of what goes to the service and comes back: frames (`frames.ts`). */
 export const FRAMES = 'application/x-nexgile-box'
@@ -84,6 +85,40 @@ const Ask = z.discriminatedUnion('do', [
 const ActBody = z.object({ id: Id, key: Id, ask: Ask })
 const NO_COMPUTERS: ComputerOpened = { kind: 'refused', code: 'no_box', message: 'The service of the sealed boxes keeps no computers here.' }
 
+// --- workbenches (TOL-4): what is asked and what is answered goes as frames, because a part of a folder can be in it
+
+const FilePath = z.string().min(1).max(5_000)
+const Whole = z.int().min(0)
+const BenchCallBody = z.object({
+  id: Id, image: z.enum(BENCH_IMAGES), sites: Sites, never: Sites,
+  packages: z.array(z.object({ kind: z.enum(PACKAGE_KINDS), address: z.url({ protocol: /^https?$/ }).max(2_000), only: z.array(z.string().max(300)).max(5_000).nullable(), hosts: Sites, login: z.object({ name: Name, password: Name }).optional() })).max(10),
+  limits: z.object({ memory: Limit, disk: Limit, processes: Limit, processors: Limit }), keepSeconds: z.number().positive().max(86_400),
+})
+const BenchAskBody = z.discriminatedUnion('do', [
+  z.object({ do: z.literal('run'), id: Id, seconds: z.number().positive().max(86_400), folder: FilePath.optional(), background: z.boolean().optional() }),
+  z.object({ do: z.literal('look'), id: Id, after: Whole.optional(), wait: Whole.max(120_000).optional(), most: Whole.optional() }),
+  z.object({ do: z.literal('stop'), id: Id, why: z.string().max(100).optional() }), z.object({ do: z.literal('state') }),
+  z.object({ do: z.literal('read'), path: FilePath, from: z.int().optional(), lines: Whole.optional(), most: Whole.optional() }),
+  z.object({ do: z.literal('write'), path: FilePath }), z.object({ do: z.literal('change'), path: FilePath, old: Whole, all: z.boolean().optional() }),
+  z.object({ do: z.literal('list'), path: FilePath.optional(), depth: Whole.optional(), most: Whole.optional() }),
+  z.object({ do: z.literal('find'), path: FilePath.optional(), name: z.string().max(1_000).optional(), pattern: z.boolean().optional(), any_case: z.boolean().optional(), hidden: z.boolean().optional() }),
+  z.object({ do: z.literal('bytes_of'), path: FilePath, at: Whole.optional(), most: Whole.optional() }), z.object({ do: z.literal('put_all'), list: Whole }),
+  z.object({ do: z.literal('put'), path: FilePath, mode: Whole.optional(), time: z.number().optional(), first: z.boolean(), last: z.boolean() }),
+  z.object({ do: z.literal('changes'), all: z.boolean().optional() }), z.object({ do: z.literal('changed_bytes'), number: Whole, at: Whole, most: Whole }),
+  z.object({ do: z.literal('kept'), number: Whole.optional(), asItIs: z.boolean().optional() }), z.object({ do: z.literal('begin_in'), folder: FilePath }),
+])
+const BenchAskHead = z.object({ do: z.literal('ask'), id: Id, key: Id, ask: BenchAskBody })
+/** Of what is asked: a command, or a piece of a file. The keeper says no to more than 1 MB, in words for whoever wrote it. */
+const MOST_ASKED = 8 * 1024 * 1024
+const NO_BENCHES: BenchOpened = { kind: 'refused', code: 'no_box', message: 'The service of the sealed boxes keeps no workbenches here.' }
+
+export const framesOfBenchAsk = (id: string, key: string, ask: BenchAsk, body?: Uint8Array): Uint8Array[] => [frameOf({ do: 'ask', id, key, ask }), ...(body ? fileFrames({ do: 'body' }, body) : [])]
+const framesOfBenchAnswer = (answer: BenchAnswer): Uint8Array[] => {
+  if (answer.kind !== 'said') return [frameOf({ is: 'answer', answer })]
+  const { body, ...rest } = answer
+  return [frameOf({ is: 'answer', answer: rest }), ...fileFrames({ is: 'body' }, body)]
+}
+
 const sameKey = (one: string, other: string): boolean => timingSafeEqual(createHash('sha256').update(one).digest(), createHash('sha256').update(other).digest())
 
 type Keeper = Pick<BoxKeeper, 'run' | 'state' | 'stop'> & { hasTried?: boolean }
@@ -95,6 +130,8 @@ export interface ServiceOptions {
   browser?: Keeper
   /** The computers that stay open, and the keeper of their boxes. Without it, there are none. */
   computers?: { boxes: Keeper; keeper: Pick<ComputerKeeper, 'open' | 'act' | 'close' | 'stop'> }
+  /** The workbenches, and the keeper of their boxes. Without it, there are none. */
+  benches?: { boxes: Keeper; keeper: Pick<BenchKeeper, 'open' | 'ask' | 'net' | 'close' | 'stop' | 'images' | 'processors'> }
   /** The Runtime sends it with each request. */
   key: string
   listen: { host: string; port: number }
@@ -102,8 +139,8 @@ export interface ServiceOptions {
 }
 
 /** Opens the port. */
-export function serveBoxes({ keeper, browser, computers, key, listen, onError }: ServiceOptions): { url: string; stop(): Promise<void> } {
-  const mostBytes = keeper.state.limits.disk + MOST_PROGRAM + 4 * 1024 * 1024
+export function serveBoxes({ keeper, browser, computers, benches, key, listen, onError }: ServiceOptions): { url: string; stop(): Promise<void> } {
+  const mostBytes = Math.max(keeper.state.limits.disk + MOST_PROGRAM, benches ? MOST_ASKED : 0) + 4 * 1024 * 1024
   const server = Bun.serve({
     hostname: listen.host,
     port: listen.port,
@@ -115,11 +152,15 @@ export function serveBoxes({ keeper, browser, computers, key, listen, onError }:
       // whether it lives, and not whether boxes work: a new start of the service makes no Docker
       if (pathname === '/health/live') return new Response('ok')
       if (!sameKey(request.headers.get('authorization') ?? '', `Bearer ${key}`)) return Response.json({ error: 'This key is not right.' }, { status: 401 })
-      if (pathname === '/v1/state' && request.method === 'GET') return Response.json({ ...keeper.state, browser: browser?.state ?? null, computers: computers?.boxes.state ?? null, hasTried: keeper.hasTried && browser?.hasTried !== false && computers?.boxes.hasTried !== false } satisfies ServiceState & { hasTried?: boolean })
+      if (pathname === '/v1/state' && request.method === 'GET') return Response.json({ ...keeper.state, browser: browser?.state ?? null, computers: computers?.boxes.state ?? null, benches: benches ? { ...benches.boxes.state, images: benches.keeper.images, processors: benches.keeper.processors } : null, hasTried: keeper.hasTried && browser?.hasTried !== false && computers?.boxes.hasTried !== false && benches?.boxes.hasTried !== false } satisfies ServiceState & { hasTried?: boolean })
       if (pathname.startsWith('/v1/computers') && request.method === 'POST') {
         // an act may wait for the one before it, and for a site
         own.timeout(request, 0)
         return ofComputers(pathname, request, computers?.keeper)
+      }
+      if (pathname.startsWith('/v1/benches') && request.method === 'POST') {
+        own.timeout(request, 0)
+        return ofBenches(pathname, request, benches?.keeper)
       }
       if (pathname !== '/v1/run' || request.method !== 'POST') return Response.json({ error: 'There is nothing here.' }, { status: 404 })
       // a program may take longer than a line may be silent
@@ -148,8 +189,8 @@ export function serveBoxes({ keeper, browser, computers, key, listen, onError }:
     url: `http://${listen.host.includes(':') ? `[${listen.host}]` : listen.host}:${server.port}`,
     async stop() {
       await server.stop(true)
-      await computers?.keeper.stop()
-      await Promise.all([keeper.stop(), browser?.stop(), computers?.boxes.stop()])
+      await Promise.all([computers?.keeper.stop(), benches?.keeper.stop()])
+      await Promise.all([keeper.stop(), browser?.stop(), computers?.boxes.stop(), benches?.boxes.stop()])
     },
   }
 }
@@ -180,4 +221,50 @@ async function ofComputers(path: string, request: Request, keeper?: Pick<Compute
     if (error instanceof z.ZodError || error instanceof SyntaxError) return Response.json({ error: 'This is no call for a computer.' }, { status: 400 })
     throw error
   }
+}
+
+async function ofBenches(path: string, request: Request, keeper?: Pick<BenchKeeper, 'open' | 'ask' | 'net' | 'close'>): Promise<Response> {
+  try {
+    switch (path) {
+      case '/v1/benches':
+        return Response.json(keeper ? await keeper.open(BenchCallBody.parse(await request.json()), request.signal) : NO_BENCHES)
+      case '/v1/benches/ask': {
+        const { id, key, ask, body } = await askOf(request.body)
+        const answer: BenchAnswer = keeper ? await keeper.ask(id, key, ask, body, request.signal) : { kind: 'gone', why: 'There are no workbenches here.' }
+        return new Response(Buffer.concat(framesOfBenchAnswer(answer)), { headers: { 'content-type': FRAMES } })
+      }
+      case '/v1/benches/net': {
+        const { id, after } = z.object({ id: Id, after: Whole }).parse(await request.json())
+        return Response.json({ net: (await keeper?.net(id, after)) ?? [] })
+      }
+      case '/v1/benches/close':
+        await keeper?.close(z.object({ id: Id }).parse(await request.json()).id)
+        return Response.json({})
+      default:
+        return Response.json({ error: 'There is nothing here.' }, { status: 404 })
+    }
+  } catch (error) {
+    // nobody waits for the answer any more. What was begun goes on in the box
+    if (request.signal.aborted) return new Response(null, { status: 499 })
+    if (error instanceof z.ZodError || error instanceof SyntaxError || error instanceof BadFrame) return Response.json({ error: 'This is no call for a workbench.' }, { status: 400 })
+    throw error
+  }
+}
+
+async function askOf(stream: ReadableStream<Uint8Array> | null): Promise<{ id: string; key: string; ask: BenchAsk; body?: Uint8Array }> {
+  const reader = new FrameReader()
+  const pieces: Uint8Array[] = []
+  let head: z.infer<typeof BenchAskHead> | null = null
+  let room = MOST_ASKED
+  for await (const piece of piecesOf(stream)) {
+    room -= piece.byteLength
+    if (room < 0) throw new BadFrame('This is too long.')
+    for (const frame of reader.push(piece)) {
+      if (head === null) head = BenchAskHead.parse(frame.head)
+      else pieces.push(frame.body)
+    }
+  }
+  if (head === null) throw new BadFrame('Nothing is asked.')
+  const { id, key, ask } = head
+  return { id, key, ask: ask as BenchAsk, ...(pieces.length > 0 && { body: new Uint8Array(Buffer.concat(pieces)) }) }
 }

@@ -8,7 +8,7 @@ import { createMemory } from '../../state/storage.ts'
 import { WhyAsked } from '../pages/Reasons.tsx'
 import type { Approval } from '../words.ts'
 
-const view = { askedBy: 'content-check', names: { rules: {}, checks: {}, limits: {} }, checks: [], because: null, hasOpenDocuments: false, isMarked: false, isCalculated: false, inFiles: [] } as unknown as Approval
+const view = { askedBy: 'content-check', names: { rules: {}, checks: {}, limits: {} }, checks: [], because: null, hasOpenDocuments: false, isMarked: false, isCalculated: false, inFiles: [], asksFirst: [] } as unknown as Approval
 const file = (more: Partial<Approval['inFiles'][number]>): Approval['inFiles'][number] => ({ id: 'file_1', name: 'letter.pdf', found: [], isUnread: false, ...more })
 
 function read(language: Language, more: Partial<Approval>): string[] {
@@ -46,6 +46,13 @@ test('something that was marked in what the run has read is said beside every ru
   expect(read('en', { askedBy: 'rule:who-approves', isMarked: true })).toHaveLength(2)
   expect(read('en', { askedBy: 'rule:who-approves' })).toHaveLength(1)
   expect(read('de', { isMarked: true })[1]).toContain('Befehl an ein Programm')
+})
+
+test('what the system itself wants a person to look at: each reason in place of the general sentence, and beside that of the package', () => {
+  expect(read('en', { askedBy: 'system-check', asksFirst: ['public', 'many'] })).toEqual(['Everybody can see this, so a person says yes first.', 'This goes to many people, so a person says yes first.'])
+  expect(read('en', { askedBy: 'rule:who-approves', asksFirst: ['deletes'] })).toHaveLength(2)
+  expect(read('en', { askedBy: 'system-check' })).toEqual(['Before this change, a person always says yes first.'])
+  for (const reason of ['public', 'many', 'deletes', 'rights', 'costs', 'starts'] as const) expect(read('de', { askedBy: 'system-check', asksFirst: [reason] })).toEqual([expect.stringMatching(/ sagt zuerst ein Mensch Ja\.$/)])
 })
 
 test('a name from outside turns no text around, and a file without a name is said as one', () => {

@@ -16,10 +16,11 @@ let j: JudgesWorld
 let A: JudgesWorld['A']
 let runtime: MadeUpRuntime
 let project: string
+const AREAS = [REAL_AREA, { ...TEST_AREA, models: [{ role: 'main', model: 'careful-1' }, { role: 'judge', model: 'careful-1' }] }]
 beforeAll(async () => {
   j = await judgesWorld('measure')
   ;({ A } = j)
-  runtime = await j.runtime('Test machine', { areas: [REAL_AREA, { ...TEST_AREA, models: [{ role: 'main', model: 'careful-1' }, { role: 'judge', model: 'careful-1' }] }] })
+  runtime = await j.runtime('Test machine', { areas: AREAS })
   project = await j.project()
 })
 // a person may change 60 things in a minute, and a Runtime that says nothing for five minutes is silent
@@ -59,7 +60,7 @@ describe('answers that people mark', () => {
     expect([limit, measurement]).toEqual([200, null])
     expect(answers[0]).toMatchObject({ name: 'Marks & Söhne', isReady: false, characters: long.length, mark: null, markIsOld: false, markedBy: null, judged: null })
     expect([answers[0]!.excerpt.length <= L.excerpt, answers[0]!.excerpt.includes('\n')]).toEqual([true, false])
-    expect(await j.ok(A.viewer, 'GET', `/judges/${judge.id}/answers/${answers[0]!.id}`)).toEqual({ answer: answers[0], text: long, input: 'Where is my money?', told: 'Be short.', read: 'INV-1: 120.00', known: '120 euros', said: [] })
+    expect(await j.ok(A.viewer, 'GET', `/judges/${judge.id}/answers/${answers[0]!.id}`)).toEqual({ answer: answers[0], text: long, input: 'Where is my money?', told: 'Be short.', read: 'INV-1: 120.00', known: '120 euros', facts: null, talk: null, calls: null, searches: null, said: [] })
     expect(await j.ok(A.viewer, 'GET', `/judges/${judge.id}/answers/${answers[1]!.id}`)).toMatchObject({ input: null, told: null, read: null, known: null })
     // encrypted where they are kept
     const rows = await j.m.w.t.admin`select about_encrypted, content_encrypted from studio_judge_answers where judge_id = ${judge.id}`
@@ -159,7 +160,7 @@ describe('measuring', () => {
     expect(measurement).toMatchObject({ state: 'done', model: 'careful-1', costUsd: expect.stringMatching(/^0\.04/), compared: 4, agreed: 2, none: 1, steady: null, message: null })
     expect(answers.map(({ judged }) => judged)).toEqual([{ result: 3, agrees: true }, { result: 0, agrees: true }, { result: 0, agrees: false }, { result: 2, agrees: false }, { result: null, agrees: false }, null])
     expect((await j.ok(A.viewer, 'GET', `/judges/${judge.id}/answers/${judge.answers[2]}`)).said).toEqual([{ result: 0, reason: 'Because of 0.' }])
-    expect((await j.inList(judge.id)).agreement).toEqual({ version: 1, compared: 4, agreed: 2, at: measurement!.endedAt!, model: 'careful-1' })
+    expect((await j.inList(judge.id)).agreement).toEqual({ version: 1, compared: 4, agreed: 2, at: measurement!.endedAt!, model: 'careful-1', eachUsd: '0.008' })
     expect((await audited('studio.judge.measured')).slice(-1)).toEqual([{ measurementId: started.id, projectId: project, version: 1, answers: 5, times: 1 }])
   })
 
@@ -223,6 +224,31 @@ describe('measuring', () => {
     await answer(order, (index) => [known[index]!.mark])
     expect((await j.inList('harmful')).agreement).toMatchObject({ compared: known.length, agreed: known.length })
     expect(StudioJudgeMeasurement.parse((await j.answers('harmful')).measurement)).toMatchObject({ id: started.id, state: 'done' })
+  })
+
+  test('of a judge that looks at the work brings the calls, the searches, the talk and the facts beside each answer, and only to a Runtime that knows them (EVA-1)', async () => {
+    const [id, known] = ['chose-the-right-tool', markedAnswers('chose-the-right-tool')]
+    // the machine of this file speaks the messages of before
+    expect((await j.refused(A.editor, 'POST', `/projects/${project}/judges/${id}/measure`, { version: 1, runtimeId: runtime.id, area: TEST_AREA.id }, 409, 'conflict')).details.reason).toBe('runtime_too_old')
+    const newer = await j.runtime('Newer machine', { link: 12, areas: AREAS })
+    await j.measure(project, id, newer)
+    const order = await j.taken(newer)
+    expect([order.link, order.answers.length]).toEqual([12, 60])
+    expect(order.answers[0]).toEqual({ id: known[0]!.id, answer: known[0]!.answer, input: known[0]!.input, told: known[0]!.told, read: '', seen: { calls: known[0]!.seen!.calls! } })
+    expect(order.answers[0]!.seen!.calls).toContain('The tools that it had:')
+    await newer.answer(order.id, { result: { model: 'careful-1', cost_usd: '0.1', answers: order.answers.map((one, index) => ({ id: one.id, said: [{ result: known[index]!.mark, reason: 'So it is.' }] })) } })
+    expect((await j.inList(id)).agreement).toEqual({ version: 1, compared: 60, agreed: 60, at: expect.any(String), model: 'careful-1', eachUsd: '0.00166667' })
+    expect(await j.ok(A.viewer, 'GET', `/judges/${id}/answers/${known[0]!.id}`)).toMatchObject({ calls: known[0]!.seen!.calls, searches: null, talk: null, facts: null, said: [{ reason: 'So it is.' }] })
+  })
+
+  test('answers that we add have the same places, and each comes back as it was written (EVA-1)', async () => {
+    const { judge } = await j.judge({ title: 'Looks first', question: 'Did it look before it promised?', scale: 'yes_no', sees: ['calls', 'talk', 'facts', 'searches'] })
+    const texts = { calls: 'Call 1: get-invoice', talk: 'Message 1, the person: Hello', facts: 'customer: C-1', searches: 'It did not search.' }
+    const { answers: [one] } = await j.add(judge.id, [{ name: 'Mine', text: 'You get it back.', ...texts }])
+    expect(await j.mark(judge.id, one!.id, 0)).toMatchObject({ text: 'You get it back.', input: null, ...texts })
+    const newer = await j.runtime('Newer machine 2', { link: 12, areas: AREAS })
+    await j.measure(project, judge.id, newer)
+    expect((await j.taken(newer)).answers).toEqual([{ id: one!.id, answer: 'You get it back.', seen: texts }])
   })
 
   test('compares each version of a ready judge with the marks for this version, also after somebody gives another mark', async () => {

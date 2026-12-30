@@ -163,6 +163,36 @@ test('the pages of the web are told apart by their address, and a browser gives 
   expect(made.data.recorded).toEqual([])
 })
 
+test('a document that an earlier case has brought is there with its key, and one that this case brings is not', () => {
+  const pkg = {
+    ...PACKAGE, reads: { answers: { connection: 'solved', input: { type: 'object', properties: {} } } }, connections: { connections: { solved: { kind: 'knowledge', base: 'solutions' } } },
+    workflows: { letter: { name: 'Letter', input: {}, steps: [{ id: 'known', kind: 'keep-in-knowledge', connection: 'solved', look: true }, { id: 'keep', kind: 'keep-in-knowledge', connection: 'solved' }, { id: 'end', kind: 'end', result: 'sent' }] } },
+  } as unknown as AgentPackage
+  const of = (id: string, output: unknown, minute: number, own: Partial<SeenStep> = {}) => step({ key: id, step: id, kind: 'keep-in-knowledge', output: output as never, startedAt: at(minute), endedAt: at(minute), ...own })
+  const kept = (documents: object[], minute: number) => ({ at: at(minute), event: { type: 'knowledge.kept', v: 1, step: 'keep', base: 'solutions', what: 'put', count: documents.length, change: 3, documents } as unknown as RunEvent })
+  const found = (title: string, text: string, minute: number) => [
+    { at: at(minute), event: { type: 'action.asked', requestKey: `r${minute}`, agentId: null, forPerson: null, tool: { kind: 'read', id: 'answers' }, input: {} } as unknown as RunEvent },
+    { at: at(minute), event: { type: 'action.done', requestKey: `r${minute}`, output: [{ title, text, place: '' }], documents: [] } as unknown as RunEvent },
+  ]
+  const make = (steps: SeenStep[], events: SeenRun['events']) => {
+    const made = buildCase(pkg, seen(run({ steps, events })), { rolesOfStarter: [] })
+    if ('problem' in made) throw new Error(made.problem)
+    return made
+  }
+  // it was new: the test brings it itself, also when the case has found it afterwards
+  const fresh = make([of('known', { key: 't-7', isThere: false }, 1), of('keep', { key: 't-7', wasThere: false }, 2)], [kept([{ key: 't-7', title: 'Stripes', wasThere: false }], 2), ...found('Stripes', 'Clean the glass.', 3), ...found('Toner', 'Shake it.', 4)])
+  expect(fresh.data.start).toEqual([[{ title: 'Toner', text: 'Shake it.' }]])
+  expect(fresh.notes).toEqual([])
+  // an earlier case has brought it. One that this case brings twice was not there before
+  const again = make([of('known', { documents: [{ key: 't-7', isThere: true, title: 'Stripes' }, { key: 't-8', isThere: false }] }, 1)], [kept([{ key: 't-8', title: 'New', wasThere: false }, { key: 't-9', title: 'Stripes', wasThere: true }], 2), kept([{ key: 't-8', title: 'New', wasThere: true }], 5), ...found('Stripes', 'Clean the glass.', 3)])
+  expect(again.shape.start).toEqual([{ connection: 'solved', documents: [{}, {}] }])
+  expect(again.data.start).toEqual([[{ key: 't-7', title: 'Stripes', text: 'Clean the glass.' }, { key: 't-9', title: 'Stripes', text: 'Stripes' }]])
+  // the test has a base of its own, and nobody says no there
+  const problem = { code: 'refused_by_owner', message: 'The owner has said no.' }
+  expect(make([of('keep', null, 2, { state: 'failed', problem })], []).notes).toEqual(['not_kept'])
+  expect(make([of('keep', null, 2, { state: 'failed', problem: { ...problem, code: 'empty' } })], []).notes).toEqual([])
+})
+
 describe('the one for whom it worked', () => {
   test('has the roles that a policy asks for, and no others', () => {
     expect(built(seen(run()), ['role:clerk', 'role:boss']).shape.person).toEqual({ roles: ['role:clerk'] })

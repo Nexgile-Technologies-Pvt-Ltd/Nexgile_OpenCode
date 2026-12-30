@@ -318,8 +318,14 @@ export function defaultDevPayload(type: NotificationType, ctx: { workspace: { id
       return { personName: 'Kim Example', count: 4 }
     case 'studio.unit.no_administrator':
       return { unitId: crypto.randomUUID(), name: 'Finance', personName: 'Kim Example' }
+    case 'studio.part.opened':
+      return { part: 'hst', name: 'Trial Runtime' }
     case 'studio.trial.ends':
       return { trialId: crypto.randomUUID(), endsAt: new Date(Date.now() + 3 * 86_400_000).toISOString() }
+    case 'studio.hosted.needs_you':
+      return { hostedId: crypto.randomUUID(), why: 'key_away' }
+    case 'studio.hosted.export_ready':
+      return { hostedId: crypto.randomUUID(), deletesAt: new Date(Date.now() + 30 * 86_400_000).toISOString() }
     case 'studio.given.decided':
       return { givenId: crypto.randomUUID(), name: 'Late delivery', number: 3, what: 'approved' }
     case 'studio.given.ended':

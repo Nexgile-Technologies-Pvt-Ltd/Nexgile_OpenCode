@@ -3,14 +3,78 @@
   gap: 1rem;
 }
 
-[data-project-page] > :where(section, div, header) {
+[data-project-page] > :where(section, div, header),
+.project-page-scroll > div > :where(section, div, header) {
   min-width: 0;
 }
 
 /* On a very wide screen, such as one in a meeting room, the end of a row stays near its beginning, and a field is not two metres wide.
    What has many columns takes all the room (`data-wide`). In a layer below the utilities, so that a `max-w-…` of the page's own holds. */
 @layer components {
-  [data-project-page]:not(.project-page-whole) > :where(:not(.specs-project-header, [data-wide])) { max-width: 112rem; }
+  .project-page-scroll > div > :where(:not([data-wide])) { max-width: 112rem; }
+}
+
+/* List pages scroll below the page actions, independently of the project menu and agent panel. */
+.project-page-list {
+  display: flex;
+  flex-direction: column;
+  color: var(--foreground);
+  font-family: var(--font-sans);
+
+  & > .specs-project-header {
+    flex: none;
+    margin: 0;
+  }
+}
+
+.project-page-scroll {
+  position: relative;
+  flex: 1;
+  min-height: 0;
+  gap: inherit;
+
+  & > div {
+    gap: inherit;
+    padding-block-start: 0;
+  }
+}
+
+@media screen {
+  [data-specs-page]:has(> .project-page-list) { position: relative; }
+  [data-specs-page] > .project-page-list {
+    position: absolute;
+    inset: 0;
+  }
+  .project-page-scroll {
+    overflow: auto;
+    overscroll-behavior: contain;
+    scrollbar-width: thin;
+  }
+}
+
+/* The Designs map and the standard page bar share the same project heading sizes. */
+[data-project-page] [data-page-bar] > h1 { font-size: var(--fs-copy-lg); }
+[data-project-page] .page-bar-fact { font-size: var(--fs-label); }
+.project-page-list > .specs-project-header :is(.page-bar, [data-bar-place]) { min-height: 2.75rem; }
+
+/* In a document the tree, title and panel use one height, including the divider. */
+@media (pointer: fine) {
+  .project-page-whole .document-frame { --head: 2.75rem; }
+}
+
+/* On Home the scrollbar starts at the divider under the greeting. */
+.project-page-list[data-project-home] {
+  gap: 0;
+  & > .project-page-scroll > div {
+    padding-block-start: 1rem;
+    gap: 1rem;
+  }
+}
+
+@media (width >= 80rem) and (pointer: fine) {
+  [data-specs-page]:has(> [data-project-page]) ~ .first-steps > .first-steps-bar {
+    min-height: 2.75rem;
+  }
 }
 
 /* The band under the application's header, on the Specs tint, from edge to edge of the page (`SPECS_PAGE`).

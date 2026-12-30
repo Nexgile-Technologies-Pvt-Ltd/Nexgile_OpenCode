@@ -30,13 +30,13 @@ export async function makeBases({ store, clock }: { store: Store; clock: Clock }
       if (before) {
         const isAsMade = before.madeBy.kind === 'system' && before.madeBy.id === BY && before.latest === before.startsAfter + 1
         if (!isAsMade || (await listSources(tx, id)).length > 0) continue
-        await deleteBase(tx, before)
+        await deleteBase(tx, before, clock.now())
         // the numbers of the new one go on after it, so what a run has read stays another version
         await addAreaEvent(tx, clock, { type: 'base.deleted', v: 1, actor, details: { base: id, version: before.latest } })
       }
       const at = clock.now()
       const title = names.map((name) => connections[name]?.title).find((one) => one !== undefined) ?? id
-      const settings = { title, about: `Made for this trial from documents of “${pkg.manifest.title}”.`, owner: EVERYBODY[0]!, editors: EVERYBODY, searchers: EVERYBODY, agents: ['*'], needsApproval: true, forTests: true, keepDays: 365 }
+      const settings = { title, about: `Made for this trial from documents of “${pkg.manifest.title}”.`, owner: EVERYBODY[0]!, editors: EVERYBODY, searchers: EVERYBODY, agents: ['*'], writers: [pkg.manifest.name], needsApproval: true, forTests: true, keepDays: 365 }
       await fillBase(tx, { ...settings, id, documents, by: BY, until: new Date(at.getTime() + YEAR_MS).toISOString().slice(0, 10) }, at)
       const { title: _title, about: _about, ...said } = settings
       await addAreaEvent(tx, clock, { type: 'base.made', v: 1, actor, details: { base: id, ...said } })

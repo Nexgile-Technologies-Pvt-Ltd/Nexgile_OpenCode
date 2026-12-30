@@ -2,7 +2,7 @@
   "name": "@nexgile/agent-picture",
   "version": "0.0.0",
   "private": true,
-  "description": "A workflow as a picture: where its steps, branches and lines stand, and the parts of a page that draw it. Studio and the Console use it.",
+  "description": "A workflow as a picture: where its steps, branches and lines stand, and the parts of a page that draw it. And the pane with the charts, tables, documents and pages of an agent beside a chat. Studio and the Console use both.",
   "license": "Apache-2.0",
   "type": "module",
   "sideEffects": false,
@@ -11,6 +11,8 @@
     ".": "./src/index.ts",
     "./files": "./src/files.ts",
     "./page": "./src/page/index.ts",
+    "./sheets": "./src/sheets/index.ts",
+    "./sheets/card": "./src/sheets/SheetCard.tsx",
     "./testing": "./src/__tests__/workflows.ts"
   },
   "scripts": {
@@ -22,6 +24,10 @@
     "@dagrejs/dagre": "3.1.5",
     "@nexgile/agent-spec": "workspace:*",
     "lucide-react": "^0.561.0",
-    "react": "^18.3.1"
+    "react": "^18.3.1",
+    "react-dom": "^18.3.1"
+  },
+  "devDependencies": {
+    "@nexgile/ui": "workspace:*"
   }
 }

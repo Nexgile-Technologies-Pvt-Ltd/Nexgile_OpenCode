@@ -1,5 +1,5 @@
 /** What a route answers when it cannot do what was asked: `{ "error": { "code", "message" } }`, or a page for whoever has opened the address in a browser (error-page.ts). */
-import type { BudgetStopTold } from '@nexgile/agent-runtime/budgets'
+import type { BudgetStopTold, OwnBudget } from '@nexgile/agent-runtime/budgets'
 import { CheckAway, MeaningsAway } from '@nexgile/agent-runtime/content-checks'
 import { asStoreError } from '@nexgile/agent-runtime/engine'
 import { keyNotHere } from '@nexgile/agent-runtime/keys'
@@ -38,8 +38,20 @@ export class HttpError extends Error {
   }
 }
 
+/**
+ * The headers that programs know from other interfaces, about the own budget of whoever asks. The draft of the IETF for "RateLimit" and "RateLimit-Policy" still changes the names in them
+ * from version to version (https://datatracker.ietf.org/doc/draft-ietf-httpapi-ratelimit-headers/), so these are the three that libraries read since long.
+ */
+export const limitHeaders = ({ limit, left, seconds }: Pick<OwnBudget, 'limit' | 'left'> & { seconds: number }): Record<string, string> => ({ 'ratelimit-limit': String(limit), 'ratelimit-remaining': String(left), 'ratelimit-reset': String(seconds) })
+
+/** Time does not open a budget of zero, so nobody has to ask often. */
+const CLOSED_SECONDS = 3600
 /** What an answer says beside its words when a budget of the area holds something back. A part that is set aside for runs at work can be free again soon. */
-export const overBudget = (budget: BudgetStopTold): Pick<HttpError['more'], 'budget' | 'headers'> => ({ budget, headers: { 'retry-after': budget.isHeld ? '60' : new Date(budget.until).toUTCString() } })
+export function overBudget(budget: BudgetStopTold): Pick<HttpError['more'], 'budget' | 'headers'> {
+  const { own, isHeld, isClosed, seconds, until } = budget
+  const wait = isClosed ? CLOSED_SECONDS : isHeld ? 60 : seconds
+  return { budget, headers: { 'retry-after': wait === undefined ? new Date(until).toUTCString() : String(wait), ...(own && limitHeaders({ ...own, seconds: wait! })) } }
+}
 
 /** The answer to an error that a route threw. What is not ours is `internal`, without a word of its text. */
 export function httpError(thrown: unknown): HttpError {

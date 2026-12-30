@@ -40,6 +40,6 @@ A call of a model stands in the record with its tokens and with the price of tha
 - **A call without a price** is not free. It is counted in `callsWithoutPrice`, and the Console says so beside the sum.
 - After the records of old runs were [deleted](record.md), their cost is gone too. The [reports by the month](usage.md) keep the sums for years.
 
-A package limits what one step and one case may cost, and a limit of an action counts what the action does. What an area, a package, an agent, a person or an access key may use in a day, a week or a month is said by a [budget](budgets.md).
+A package limits what one step and one case may cost, and a limit of an action counts what the action does. What an area, a package, an agent, a person or an access key may use in an hour, a day, a week or a month is said by a [budget](budgets.md).
 
 Measured on one machine with two million events of which 200,000 are calls of models: a month in 1 second, 90 days in 1.6 seconds. With 2,000 agents a page of the list comes within a second (`agents.integration.ts` checks it).

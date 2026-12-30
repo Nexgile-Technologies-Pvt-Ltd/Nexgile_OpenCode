@@ -148,6 +148,9 @@ settings.list GET /api/v1/areas/{area}/settings
 settings.changes GET /api/v1/areas/{area}/settings/changes
 settings.get_change GET /api/v1/areas/{area}/settings/changes/{number}
 settings.proposals GET /api/v1/areas/{area}/settings/proposals
+new_parts.list GET /api/v1/areas/{area}/new-parts
+new_parts.changes GET /api/v1/areas/{area}/new-parts/changes
+new_parts.stops GET /api/v1/areas/{area}/new-parts/{part}/stops
 models.list GET /api/v1/areas/{area}/models
 models.places_to_try GET /api/v1/areas/{area}/models/try
 models.catalogue GET /api/v1/areas/{area}/models/catalogue
@@ -208,11 +211,14 @@ runs.uses GET /api/v1/areas/{area}/runs/uses
 runs.choices GET /api/v1/areas/{area}/runs/choices
 runs.picture GET /api/v1/areas/{area}/runs/{run}/picture
 runs.step_input GET /api/v1/areas/{area}/runs/{run}/step-input
+runs.times GET /api/v1/areas/{area}/runs/{run}/times
+models.times GET /api/v1/areas/{area}/models/times
 runs.decision GET /api/v1/areas/{area}/runs/{run}/decision
 runs.decision_page GET /api/v1/areas/{area}/runs/{run}/decision/page
 outside_rules.get GET /api/v1/areas/{area}/outside
 webhooks.list GET /api/v1/areas/{area}/webhooks
 webhook_calls.list GET /api/v1/areas/{area}/webhook-calls
+libraries.get GET /api/v1/areas/{area}/libraries
 telemetry.content GET /api/v1/areas/{area}/telemetry/content
 worker.next POST /api/v1/worker/next
 worker.alive POST /api/v1/worker/calls/{ticket}/alive
@@ -419,14 +425,28 @@ export interface StartRequest {
 }
 
 /** Of `runs.start`. */
+export interface StartedWaitsForOwn {
+  what: 'tokens' | 'runs' | (string & {})
+  limit: number
+  left: number
+}
+
+/** Of `runs.start`. */
 export interface StartedWaitsFor {
   for: 'unit' | 'area' | 'package' | 'other_packages' | 'agent' | 'person' | 'access_key' | (string & {})
   package?: string
   agent?: string
   unit?: string | null
-  per: 'day' | 'week' | 'month' | (string & {})
+  per: 'hour' | 'day' | 'week' | 'month' | 'any_60_minutes' | 'any_24_hours' | 'any_7_days' | (string & {})
   until: string
   isHeld: boolean
+  isClosed?: unknown
+  isCall?: unknown
+  isSlow?: unknown
+  share?: 'full' | 'grows' | (string & {})
+  says?: string
+  own?: StartedWaitsForOwn
+  seconds?: number
   message: string
 }
 
@@ -848,6 +868,28 @@ export interface RunInfoNames {
 }
 
 /** Of `runs.get`. */
+export interface RunInfoKnowledgeDocuments {
+  name: string
+  title: string | null
+  what: 'put' | 'remove' | (string & {})
+  wasThere: boolean
+  why: string | null
+}
+
+/** Of `runs.get`. */
+export interface RunInfoKnowledge {
+  step: string
+  at: string
+  base: string
+  baseTitle: string | null
+  state: 'reads' | 'waits' | 'answers' | 'refused' | 'unreadable' | 'replaced' | 'gone' | (string & {})
+  version: number | null
+  count: number
+  documents: Array<RunInfoKnowledgeDocuments>
+  mayOpen: boolean
+}
+
+/** Of `runs.get`. */
 export interface RunInfoFactsTools {
   id: string
   title: string | null
@@ -866,14 +908,28 @@ export interface RunInfoFacts {
 }
 
 /** Of `runs.get`. */
+export interface RunInfoBudgetOwn {
+  what: 'tokens' | 'runs' | (string & {})
+  limit: number
+  left: number
+}
+
+/** Of `runs.get`. */
 export interface RunInfoBudget {
   for: 'unit' | 'area' | 'package' | 'other_packages' | 'agent' | 'person' | 'access_key' | (string & {})
   package?: string
   agent?: string
   unit?: string | null
-  per: 'day' | 'week' | 'month' | (string & {})
+  per: 'hour' | 'day' | 'week' | 'month' | 'any_60_minutes' | 'any_24_hours' | 'any_7_days' | (string & {})
   until: string
   isHeld: boolean
+  isClosed?: unknown
+  isCall?: unknown
+  isSlow?: unknown
+  share?: 'full' | 'grows' | (string & {})
+  says?: string
+  own?: RunInfoBudgetOwn
+  seconds?: number
   message: string
 }
 
@@ -910,6 +966,7 @@ export interface RunInfo {
   hasDecisionRecord: boolean
   names: RunInfoNames
   searches?: Record<string, string>
+  knowledge?: Array<RunInfoKnowledge>
   facts?: RunInfoFacts | null
   budget?: RunInfoBudget | null
 }

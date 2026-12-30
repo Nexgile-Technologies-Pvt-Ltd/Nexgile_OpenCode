@@ -19,6 +19,7 @@ import { notNow, OFF } from '../not-now'
 import { FIELD, LABEL } from '../tests/parts'
 import { isGroup, isText, keepUnsent, unsentOf, useUnsentText } from '../unsent'
 import { amountWords, conditionWords, roleWords } from '../words'
+import { WhatComes } from './Comes'
 import { Refused, Shown } from './parts'
 import { isOpen, wordsOfTool } from './steps'
 import type { SaidToTry } from './seen'
@@ -39,7 +40,7 @@ interface AskProps {
 const EFFECTS: Readonly<Record<'reversible' | 'compensated' | 'final', string>> = { reversible: 'studio.canvas.effect.reversible', compensated: 'studio.canvas.effect.compensated', final: 'studio.canvas.effect.final' }
 
 /** Who asks when it is not the action of the package. */
-const CHECKS: Readonly<Record<string, string>> = { 'content-check': 'studio.try.ask.byContent', 'documents-check': 'studio.try.ask.byDocuments', 'taken-back-check': 'studio.try.ask.byTakenBack' }
+const CHECKS: Readonly<Record<string, string>> = { 'content-check': 'studio.try.ask.byContent', 'documents-check': 'studio.try.ask.byDocuments', 'system-check': 'studio.try.ask.bySystem', 'taken-back-check': 'studio.try.ask.byTakenBack' }
 
 /** Why a person has to say yes before an agent presses something on its computer. */
 const PRESSES: Readonly<Record<TryPress['for'], string>> = { send: 'studio.try.press.send', buy: 'studio.try.press.buy', delete: 'studio.try.press.delete', terms: 'studio.try.press.terms' }
@@ -122,7 +123,7 @@ export function Ask(props: AskProps) {
   return props.ask.about.kind === 'approval' ? <Approval {...props} about={props.ask.about} /> : <Question {...props} about={props.ask.about} />
 }
 
-function Approval({ ask, about: { action, input, amount, effect, askedBy, because, given, needed }, model, said, onSay }: AskProps & { about: Extract<TryAsk['about'], { kind: 'approval' }> }) {
+function Approval({ ask, about: { action, input, shows, amount, effect, askedBy, because, given, needed }, model, said, onSay }: AskProps & { about: Extract<TryAsk['about'], { kind: 'approval' }> }) {
   const { t } = useTranslation()
   const id = useId()
   const mine = about(said, ask.id)
@@ -147,6 +148,7 @@ function Approval({ ask, about: { action, input, amount, effect, askedBy, becaus
   }
   return (
     <Frame ask={ask} title={askTitle(t, ask, model)}>
+      {shows && <WhatComes shows={shows} />}
       {press ? <Press press={press} /> : <Shown label={t('studio.try.ask.would')} value={input} fields={fields} name="would" />}
       <ul className="flex list-disc flex-col gap-1 ps-5">
         {amount && <li>{t('studio.try.ask.amount', { amount: amountWords(amount.value, amount.currency) })}</li>}

@@ -6,7 +6,7 @@ import { entryOfKey, type MemoryService, type StandingEntry, type Within } from 
 interface Forgetting {
   delete(space: string, ids: readonly string[]): Promise<void>
   read(space: string, id: string): Promise<StandingEntry | null>
-  list(within: Within, page: number): ReturnType<MemoryService['list']>
+  list(within: Within, after: string | null): ReturnType<MemoryService['list']>
 }
 
 /** So many requests at once. */
@@ -27,14 +27,15 @@ export async function forEachOf<T>(all: readonly T[], work: (one: T) => Promise<
   if (problems.length > 0) throw problems[0]
 }
 
-/** What the service shows within this place, but for the entries that are to stay. `page` by page, so that a large one needs no memory. */
+/** What the service shows within this place, but for the entries that are to stay. Page by page, so that a large one needs no memory. */
 async function strayIn(service: Forgetting, within: Within, stay: (entries: readonly MemoryEntryKey[]) => Promise<readonly MemoryEntryKey[]>): Promise<StandingEntry[]> {
-  for (let page = 1; ; page++) {
-    const { entries, more } = await service.list(within, page)
+  for (let after: string | null = null; ; ) {
+    const { entries, next }: Awaited<ReturnType<MemoryService['list']>> = await service.list(within, after)
     const keys = entries.flatMap(({ key }) => entryOfKey(key) ?? [])
     const living = new Set((await stay(keys)).map(({ memory, number }) => `${memory}/${number}`))
     const stray = entries.filter(({ key }) => key === null || !living.has(key))
-    if (stray.length > 0 || !more) return stray
+    if (stray.length > 0 || next === null) return stray
+    after = next
   }
 }
 

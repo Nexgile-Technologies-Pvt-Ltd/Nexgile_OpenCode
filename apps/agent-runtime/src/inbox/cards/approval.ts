@@ -13,7 +13,7 @@ import { type ApprovalView, approvalView } from '../approval-view.ts'
 import { type Now, whatIsNow } from '../look-again.ts'
 import { hiddenSign } from '../true-values.ts'
 import { maySayYesThere, type AnswersThere } from './settings.ts'
-import { type CardWriter, caseOnCard, fitted, sawOn } from './values.ts'
+import { type CardWriter, caseOnCard, fitted, LONGEST_VALUE, sawOn } from './values.ts'
 import { askedOnCard, type CardWord, refusedOnCard, roleOnCard } from './words.ts'
 
 /** The name of the field for the reason, which is also what the event of the chat program has for it. */
@@ -34,7 +34,7 @@ export async function lookAtApproval(runtime: Runtime, { areaId, personId, id }:
   const person = looksAgain && !hasSaidYes ? await runtime.store.inArea(areaId, (tx) => getPersonInArea(tx, personId), 'inbox.person') : null
   const now = person && (await whatIsNow(runtime, areaId, { id, runId: view.run.id }, person, { keepsSigns: true }))
   const { card, fits } = cardThatFits(view, now, writer, personId)
-  const hidden = hiddenSign(runtime, areaId, [view.title, view.input, view.questions, view.changes, view.run.caseKey, view.run.subject, now?.changes])
+  const hidden = hiddenSign(runtime, areaId, [view.title, view.input, view.shows, view.questions, view.changes, view.run.caseKey, view.run.subject, now?.changes])
   const mayAnswer = fits && hidden === null && !hasSaidYes
   const notes = [...card.notes, ...(hidden === null ? [] : [writer.say('hidden', { sign: hidden })]), ...(fits ? [] : [writer.say('too_much')])]
   const whole: AskCard = { ...card, notes, fields: mayAnswer ? [{ name: WHY, kind: 'text', label: writer.say('why'), longest: LONGEST_REASON, isLong: true }] : [] }
@@ -52,9 +52,9 @@ export async function answerApproval(runtime: Runtime, { areaId, channel, person
 export const reasonIn = (fields: Readonly<Record<string, string>>): string => (Object.hasOwn(fields, WHY) ? fields[WHY]! : '')
 
 /** With another one of these, nobody may say yes with what they have seen before. What is left of a limit and the time are not in it: the gateway holds both. */
-function aboutOf({ title, amount, input, effect, takesBack, takenBack, run, changes, hasMoreChanges, questions, decisions, checks, hasOpenDocuments, isMarked, inFiles, files, peopleNeeded, ownAllowed }: ApprovalView, now: Now | null): string {
+function aboutOf({ title, amount, input, shows, effect, takesBack, takenBack, run, changes, hasMoreChanges, questions, decisions, checks, hasOpenDocuments, isMarked, inFiles, files, peopleNeeded, ownAllowed }: ApprovalView, now: Now | null): string {
   return JSON.stringify([
-    title, amount, input, effect, takesBack, takenBack, run.caseKey, run.subject, run.isTest, changes, hasMoreChanges, questions.map(({ id, text, answer }) => [id, text, answer]), decisions.map(({ person, answer }) => [person, answer]),
+    title, amount, input, shows, effect, takesBack, takenBack, run.caseKey, run.subject, run.isTest, changes, hasMoreChanges, questions.map(({ id, text, answer }) => [id, text, answer]), decisions.map(({ person, answer }) => [person, answer]),
     checks, hasOpenDocuments, isMarked, inFiles, files.map(({ id }) => id), peopleNeeded, ownAllowed, now && now.kind !== 'same' ? [now.kind, now.why, now.changes, now.isCut] : null,
   ])
 }
@@ -72,6 +72,26 @@ function cardThatFits(view: ApprovalView, now: Now | null, writer: CardWriter, p
   return short?.fits ? short : long
 }
 
+/** What would come of a yes. A text is in rows of its own, because a row of a card is short. */
+function comesOfIt({ as, parts, others, people, records, leftOut, facts }: NonNullable<ApprovalView['shows']>, writer: CardWriter): AskCard['rows'] {
+  const say = writer.say.bind(writer)
+  const isTime = (kind: string, value: string) => kind === 'at' && !Number.isNaN(Date.parse(value))
+  return [
+    ...(as ? [{ name: say('shows_as'), value: writer.text(as.handle === null ? as.name : `${as.name}, ${as.handle}`) }] : []),
+    ...parts.flatMap(({ to, title, text }) => [
+      { name: to === null ? say('shows_text') : writer.text(to), value: title === null ? '' : writer.text(title) },
+      ...(text === null ? [] : inRows(writer.text(text)).map((value) => ({ name: '', value }))),
+    ]),
+    ...(others.length > 0 ? [{ name: `+ ${others.length}`, value: writer.list(others.map((name) => writer.text(name))) }] : []),
+    ...(people === null ? [] : [{ name: say('shows_people'), value: say(people === 1 ? 'shows_person_one' : 'shows_person_other', { count: String(people) }) }]),
+    ...(records === null ? [] : [{ name: say('shows_records'), value: String(records) }]),
+    ...(leftOut.length === 0 ? [] : [{ name: say('shows_left_out'), value: writer.list(leftOut.map(({ name, why }) => say(`shows_why_${why}`, { name: writer.text(name) }))) }]),
+    ...facts.map(({ kind, value }) => ({ name: say(`shows_${kind}`), value: isTime(kind, value) ? writer.moment(value) : writer.text(value) })),
+  ].filter(({ name, value }) => name !== '' || value !== '')
+}
+/** Cut between two words where there is one. */
+const inRows = (text: string): string[] => text.match(new RegExp(`[^]{1,${LONGEST_VALUE}}(?=\\s|$)|[^]{1,${LONGEST_VALUE}}`, 'gu'))?.map((row) => row.trim()).filter((row) => row !== '') ?? []
+
 function cardOf(view: ApprovalView, now: Now | null, writer: CardWriter, personId: string, input: AskCard['rows']): AskCard {
   const { language } = writer
   const say = writer.say.bind(writer)
@@ -84,6 +104,7 @@ function cardOf(view: ApprovalView, now: Now | null, writer: CardWriter, personI
     rows: [
       caseOnCard(view.run, writer),
       ...input,
+      ...(view.shows ? comesOfIt(view.shows, writer) : []),
       ...view.limits.map((limit) => {
         const amount = (value: string): string => (limit.currency === null ? say('times', { count: value }) : writer.money({ value, currency: limit.currency }))
         const after = calculate(limit.left, '-', limit.takes)
@@ -121,6 +142,7 @@ function cardOf(view: ApprovalView, now: Now | null, writer: CardWriter, personI
       ...(view.you.why === 'said_yes' ? [say('said_yes')] : view.peopleNeeded > 1 ? [say('people', { needed: String(view.peopleNeeded), have: String(yeses) })] : []),
       ...(view.you.asStandIn ? [say('stand_in', { role: roleOnCard(language, view.role) })] : []),
       ...(view.ownAllowed !== null && view.run.startedBy.id === personId ? [say('own', { reason: written(view.ownAllowed) })] : []),
+      ...view.asksFirst.map((reason) => say(`first_${reason}`)),
       ...(view.isMarked ? [say('marked')] : []),
       ...(view.hasOpenDocuments ? [say('documents')] : []),
       ...view.inFiles.map(({ name, isUnread }) => say(isUnread ? 'file_unread' : 'file_holds', { name: name === null ? say('some_file') : written(name) })),

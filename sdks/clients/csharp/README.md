@@ -3,10 +3,13 @@
 Start runs of a Nexgile Agent Runtime, wait for them and follow them. It needs .NET 8 or later, and nothing else.
 
 ```sh
-dotnet pack -c Release -o ~/packages ~/nexgile/sdks/clients/csharp/src     # where your checkout is
-dotnet add package Nexgile.Runtime --version 0.0.0 --source ~/packages     # in the folder of your program
+dotnet add package Nexgile.Runtime
 export NEXGILE_RUNTIME=https://agents.acme.example NEXGILE_ACCESS_KEY=nxr_…
 ```
+
+<!-- in the repository -->
+It is not on NuGet yet. Until then, take it from a checkout of this repository: `dotnet pack -c Release -o ~/packages ~/nexgile/sdks/clients/csharp/src`, and then `dotnet add package Nexgile.Runtime --version 0.0.0 --source ~/packages` in the folder of your program.
+<!-- end -->
 
 ```csharp
 var finance = new NexgileRuntime().Area("finance");
@@ -15,13 +18,13 @@ await foreach (var happened in run.EventsAsync()) Console.WriteLine(happened.Nam
 Console.WriteLine((await run.ResultAsync()).Output);
 ```
 
-[The guide](https://github.com/Nexgile-Technologies-Pvt-Ltd/Nexgile_OpenCode/blob/main/docs/agents/program-libraries.md) says what the key is for, what the library does by itself when a line breaks, what can go wrong, and how to try it on your machine. The three programs of the folder `examples` run there:
+[The guide](https://github.com/Nexgile-Technologies-Pvt-Ltd/Nexgile_OpenCode/blob/main/docs/agents/program-libraries.md) says what the key is for, what the library does by itself when a line breaks, what can go wrong, and how to try it on your machine. Three programs stand in [the folder `examples`](examples): a letter goes in and what was done about it comes out (`Refund.cs`), what went wrong with files and calls (`More.cs`), and a conversation in the name of a person (`HelpDesk.cs`).
 
+<!-- in the repository -->
 ```sh
-dotnet run --project examples refund       # a letter goes in, and what was done about it comes out
-dotnet run --project examples more         # what went wrong, files, all runs, a call of the Runtime
-dotnet run --project examples helpdesk     # a conversation in the name of a person
+dotnet run --project examples refund       # and also: more, helpdesk
 ```
+<!-- end -->
 
 One `NexgileRuntime` serves a whole program, such as a singleton of ASP.NET. Every method takes a `CancellationToken`.
 

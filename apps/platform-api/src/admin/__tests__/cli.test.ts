@@ -9,6 +9,7 @@ import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import type { Db } from '@nexgile/db'
+import { STUDIO_GAPS_GROUPS } from '@nexgile/platform-client'
 import { KNOWN_PLATFORM_VARIABLES, loadConfig, testConfig } from '../../config.ts'
 import { flagDefinition, type FlagDefinition } from '../../flags/registry.ts'
 import { adminEnv, AdminUsageError, applyFlagChanges, describeRules, parseAdminArgs, parseEnvFile, resolveEnvReferences, runAdmin, type FlagSetChanges } from '../cli.ts'
@@ -201,8 +202,28 @@ describe('parseAdminArgs', () => {
     expect(usage(['studio', 'test-runtime', '--off', ...OP])).toBe('studio test-runtime needs --reason "<text>"')
     expect(usage(['studio', 'test-runtime', '--runtime', id, ...WHY])).toBe('a change needs --operator <email>')
     expect(usage(['studio', 'test-runtime', id])).toBe('studio test-runtime takes options only')
-    expect(usage(['studio'])).toBe('name a studio command (test-runtime)')
+    expect(usage(['studio'])).toBe('name a studio command (test-runtime, parts, open, close)')
     expect(usage(['studio', 'runtimes'])).toBe('unknown studio command "runtimes"')
+  })
+
+  test('studio parts, open and close (RDY-1): what they take, and who hears no', () => {
+    const op = { reason: 'incident 42', operator: 'ops@nexgile.test' }
+    expect(parseAdminArgs(['studio', 'parts'])).toEqual({ kind: 'studio.parts', org: null, part: null })
+    expect(parseAdminArgs(['studio', 'parts', '--org', ' Acme ', '--part', 'cnx'])).toEqual({ kind: 'studio.parts', org: 'acme', part: 'cnx' })
+    expect(parseAdminArgs(['studio', 'open', 'cnx', '--org', 'acme', '--org', 'globex', ...WHY, ...OP])).toEqual({ kind: 'studio.open', isOpen: true, parts: ['cnx'], orgs: ['acme', 'globex'], reach: null, ...op })
+    expect(parseAdminArgs(['studio', 'close', 'all', '--environment', 'staging', ...WHY, ...OP])).toEqual({ kind: 'studio.open', isOpen: false, parts: STUDIO_GAPS_GROUPS, orgs: [], reach: { environment: 'staging' }, ...op })
+    expect(parseAdminArgs(['studio', 'open', 'cnx', '--everybody', ...WHY, ...OP])).toMatchObject({ reach: { everybody: true } })
+    for (const reach of [[], ['--org', 'acme', '--everybody'], ['--environment', 'staging', '--everybody'], ['--org', 'acme', '--environment', 'staging']]) {
+      expect(usage(['studio', 'open', 'cnx', ...reach, ...WHY, ...OP])).toBe('studio open needs one of --org <slug>, --environment <env> and --everybody')
+    }
+    expect(usage(['studio', 'close', '--everybody', ...WHY, ...OP])).toBe('studio close needs one part, or all (studio parts shows them)')
+    expect(usage(['studio', 'open', 'cnx', 'org', '--everybody', ...WHY, ...OP])).toBe('studio open needs one part, or all (studio parts shows them)')
+    expect(parseAdminArgs(['studio', 'open', 'studio.gaps.CNX', '--everybody', ...WHY, ...OP])).toMatchObject({ parts: ['cnx'] })
+    expect(usage(['studio', 'parts', '--part', 'xyz'])).toContain('unknown part')
+    expect(usage(['studio', 'parts', 'cnx'])).toBe('studio parts takes no arguments besides --org and --part')
+    expect(usage(['studio', 'open', 'cnx', '--environment', 'prod', ...WHY, ...OP])).toBe('--environment is one of development, test, staging, production')
+    expect(usage(['studio', 'open', 'cnx', '--everybody', ...OP])).toContain('--reason')
+    expect(usage(['studio', 'open', 'cnx', '--everybody', ...WHY])).toBe('a change needs --operator <email>')
   })
 
   test('mistakes are named: unknown key, area, command and option; bad values; a value missing; an option twice', () => {
@@ -251,6 +272,9 @@ describe('describeRules', () => {
     expect(describeRules(terminal, undefined, 'production')).toBe('default (on): no stored rules')
     expect(describeRules(terminal, { enabled: false }, 'production')).toBe('OFF everywhere (enabled false)')
     expect(describeRules(terminal, { enabled: true, environments: ['staging'] }, 'production')).toBe('OFF in production (environments: staging)')
+    const open = { enabled: true, open: { orgs: [ACME], environments: ['staging' as const] } }
+    expect(describeRules(flagDefinition('studio.gaps.cnx')!, open, 'production')).toBe('open for 1 named organisation(s); off otherwise (default off)')
+    expect(describeRules(flagDefinition('studio.gaps.cnx')!, open, 'staging')).toBe('open for every organisation; open for 1 named organisation(s); off otherwise (default off)')
     expect(describeRules(terminal, { enabled: true, denyOrgs: [ACME] }, 'production')).toBe('off for 1 denied organisation(s); on otherwise (default on)')
     expect(describeRules(beta, { enabled: true, percent: 100 }, 'production')).toBe('on for everyone (percent 100); on otherwise')
     expect(describeRules(beta, { enabled: true, percent: 10, allowOrgs: [ACME] }, 'production')).toBe('on for 1 allowed organisation(s); on for 10% of organisations; off otherwise (default off)')

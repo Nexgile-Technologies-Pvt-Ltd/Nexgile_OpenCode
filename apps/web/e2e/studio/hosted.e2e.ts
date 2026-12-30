@@ -785,10 +785,14 @@ test('beside the trial: each step that fails and is tried again, one that was re
   for (let i = 0; i < 10; i++) {
     await page.goto(`${studioPaths.home(org.slug)}/runtimes`)
     await expect(page.locator('[data-studio-runtimes][data-ready]')).toBeVisible()
-    const from = Date.now()
-    await page.locator('[data-trial-link]').click()
+    // in the page: Playwright looks again after 100, 250 and 500 ms, and what is there after 360 ms counts as 850
+    times.push(await page.evaluate(() => new Promise<number>((resolve) => {
+      const from = performance.now()
+      const look = () => (document.querySelector('[data-way-of] [data-way]')?.checkVisibility() ? resolve(Math.round(performance.now() - from)) : requestAnimationFrame(look))
+      document.querySelector<HTMLElement>('[data-trial-link]')!.click()
+      look()
+    })))
     await expect(ways(page).first()).toBeVisible()
-    times.push(Date.now() - from)
   }
   test.info().annotations.push({ type: 'measured', description: `from the press to the page with 1,000 ways: ${times.join(', ')} ms` })
   expect(Math.max(...times.slice(1))).toBeLessThan(1_000)

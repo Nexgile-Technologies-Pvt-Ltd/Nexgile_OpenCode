@@ -4,7 +4,7 @@ import type { OrganizationRules, ReadRules } from '@nexgile/agent-spec/content-r
 import { type AreaChecks, looserChecks } from '../../company-checks/index.ts'
 import { type ContentPolicy, DEFAULT_CONTENT_POLICY, looserPlaces, parseContentPolicy, SHAPES_FOR_PEOPLE } from '../../content-checks/index.ts'
 import { CONTENT_HARMS, CONTENT_PLACES, CONTENT_RULES, CONTENT_SHAPES, HARM_LEVELS, HARM_RULES, ORDER_MARKS } from '../../contracts/index.ts'
-import { holdRules, notAllowed, whyNotThisModel, withChecks, withRules } from '../index.ts'
+import { holdRules, notAllowed, whyNotThisMemory, whyNotThisModel, withChecks, withRules } from '../index.ts'
 
 const SERVERS = [{ id: 'azure-one', kind: 'azure-content-safety' }, { id: 'azure-two', kind: 'azure-content-safety' }, { id: 'house', kind: 'http' }, { id: 'opa', kind: 'opa' }]
 const version = (rules: OrganizationRules, notKnown: string[] = []): ReadRules =>
@@ -176,6 +176,13 @@ test('models: by name, by the labels of their connection, and one on this machin
   expect(whyNotThisModel(models, { model: 'another' }, { kind: 'on-this-machine', labels: [] })).toBeNull()
   expect(whyNotThisModel({ labels: ['eu'] }, { model: 'another' }, vendor('eu'))).toBeNull()
   expect(whyNotThisModel(null, { model: 'another' }, vendor())).toBeNull()
+})
+
+test('memory: outside only where the organisation says, and what it does not say is left to the areas', () => {
+  expect([held({ memory: { services: ['mem0'] } }).memory, held({ content: {} }).memory]).toEqual([{ services: ['mem0'] }, null])
+  expect([whyNotThisMemory(null, 'mem0'), whyNotThisMemory({ services: ['mem0'] }, 'mem0')]).toEqual([null, null])
+  expect(whyNotThisMemory({ services: ['mem0'] }, 'agentcore')).toBe('The rules of the organization name the memory services that may be used, and this one is not among them.')
+  expect(whyNotThisMemory({ services: [] }, 'agentcore')).toBe('The rules of the organization say that what agents remember stays in this network.')
 })
 
 test('models: a deployment has the name that somebody gave it, so the model that it is has to be allowed as well', () => {

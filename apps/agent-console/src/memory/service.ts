@@ -5,9 +5,11 @@ import type { TextKey } from '../i18n/index.ts'
 export type WhereKept = Answer<'memory.service'>
 export type Kept = NonNullable<WhereKept['service']>
 export type Offer = WhereKept['offers'][number]
+export type OfferField = Offer['fields'][number]
+export type SignInWay = Offer['signIn'][number]
 
 /** The Runtime tries a service before it saves it, and looks for its entries again and again: longer than any other request takes. */
-export const TRY_TAKES = 90_000
+export const TRY_TAKES = 110_000
 /** So long nobody has to think about giving up: the service is still deleting. */
 const PATIENCE_MS = 10 * 60_000
 
@@ -31,27 +33,48 @@ export type KeyWay = (typeof KEY_WAYS)[number]
 export interface ServiceDraft {
   /** Of the offers. */
   service: string
+  /** Empty where the service has one of its own for each region. */
   address: string
+  /** What the service asks for beside its address, by the names of its fields. */
+  place: Readonly<Partial<Record<OfferField['name'], string>>>
+  signIn: SignInWay
   way: KeyWay
   /** The key itself, or its place, by where it lies. */
   keys: Readonly<Record<KeyWay, string>>
+  /** The conversations of the area go there too, where the service can keep some. */
+  talks: boolean
   /** An administrator says yes to texts that leave the network. */
   isAgreed: boolean
 }
-export const draftFor = ({ id, address }: Offer): ServiceDraft => ({ service: id, address, way: 'value', keys: { value: '', vault: '', aws: '', azure: '' }, isAgreed: false })
+export const draftFor = ({ id, address, signIn }: Offer): ServiceDraft => ({ service: id, address: address ?? '', place: {}, signIn: signIn[0]!, way: 'value', keys: { value: '', vault: '', aws: '', azure: '' }, talks: false, isAgreed: false })
 
-export type DraftField = 'address' | 'key' | 'agreed'
+/** What the service asks for with this way of signing in. */
+export const fieldsOf = ({ fields }: Offer, signIn: SignInWay): OfferField[] => fields.filter(({ onlyWith }) => onlyWith === null || onlyWith.includes(signIn))
+export const isOptional = ({ optionalWith }: OfferField, signIn: SignInWay): boolean => optionalWith.includes(signIn)
+/** Everybody has another address, or there is only the public one: somebody says it. For the others it comes out of the region. */
+export const needsAddress = ({ address, needsAddress: isOwn }: Offer): boolean => address !== null || isOwn
+
+export type DraftField = 'address' | 'key' | 'agreed' | OfferField['name']
 /** What a person has to fill in still, by its field. */
-export function missingIn({ address, way, keys, isAgreed }: ServiceDraft): ReadonlyMap<DraftField, TextKey> {
+export function missingIn(offer: Offer, { address, place, signIn, way, keys, isAgreed }: ServiceDraft): ReadonlyMap<DraftField, TextKey> {
   const missing = new Map<DraftField, TextKey>()
-  if (address.trim() === '') missing.set('address', 'memoryService.address.missing')
-  if (keys[way].trim() === '') missing.set('key', way === 'value' ? 'memoryService.key.missing' : 'memoryService.place.missing')
+  if (needsAddress(offer) && address.trim() === '') missing.set('address', 'memoryService.address.missing')
+  for (const field of fieldsOf(offer, signIn)) if (!isOptional(field, signIn) && !place[field.name]?.trim()) missing.set(field.name, 'memoryService.field.missing')
+  if (signIn === 'key' && keys[way].trim() === '') missing.set('key', way === 'value' ? 'memoryService.key.missing' : 'memoryService.place.missing')
   if (!isAgreed) missing.set('agreed', 'memoryService.yes.missing')
   return missing
 }
 
+/** Where the service is and how the Runtime signs in, as its setting says it. What belongs to another way of signing in is not sent. */
+export function whereOf(offer: Offer, draft: ServiceDraft): { address?: string; place?: Record<string, string>; signIn?: SignInWay; key?: KeyGiven; talks?: boolean } {
+  const { signIn } = draft
+  const address = draft.address.trim()
+  const place = Object.fromEntries(fieldsOf(offer, signIn).flatMap(({ name }) => (draft.place[name]?.trim() ? [[name, draft.place[name].trim()]] : [])))
+  return { ...(address && { address }), ...(offer.fields.length > 0 && { place }), ...(offer.signIn.length > 1 && { signIn }), ...(signIn === 'key' && { key: keyOf(draft) }), ...(offer.talks !== null && { talks: draft.talks }) }
+}
+
 export type KeyGiven = { value: string } | { vault: string } | { aws: string } | { azure: string }
-export const keyOf = ({ way, keys }: ServiceDraft): KeyGiven => ({ [way]: keys[way].trim() }) as KeyGiven
+export const keyOf = ({ way, keys }: Pick<ServiceDraft, 'way' | 'keys'>): KeyGiven => ({ [way]: keys[way].trim() }) as KeyGiven
 
 /** Whether agents get what stands in the service. Otherwise they read from the database of the Runtime. */
 export const isServiceUsed = ({ state, isBroken }: Kept): boolean => state === 'used' && !isBroken
@@ -59,5 +82,31 @@ export const isServiceUsed = ({ state, isBroken }: Kept): boolean => state === '
 /** Whether an administrator may say that nobody waits any more for the service to delete: it does not answer, or it takes long. */
 export const mayGiveUp = ({ state, away, since }: Kept, now: number): boolean => state === 'leaving' && (away !== null || now - Date.parse(since) > PATIENCE_MS)
 
-/** How often the card asks: it counts along while entries are on their way and the service answers. */
-export const everyMs = (service: Kept | null | undefined, soon: number, later: number): number => (service && service.state !== 'used' && service.away === null && service.key !== 'missing' && !service.isBroken ? soon : later)
+/** Conversations are on their way there, or are being deleted there. */
+const doTalksMove = ({ talks }: Kept): boolean => talks !== null && talks.away === null && (talks.state === 'leaving' || talks.counts.waiting + talks.counts.deleting > 0)
+
+/** Every service that has something of the area: the one that agents read from first. */
+export const servicesOf = ({ service, others }: Pick<WhereKept, 'service' | 'others'>): Kept[] => [...(service ? [service] : []), ...others]
+/** The one that agents read from. Null: they read from the database of the Runtime. */
+export const usedOf = (now: Pick<WhereKept, 'service' | 'others'>): Kept | null => servicesOf(now).find(isServiceUsed) ?? null
+
+/** How often the card asks: it counts along while entries are on their way and a service answers. */
+export const everyMs = (now: Pick<WhereKept, 'service' | 'others'> | undefined, soon: number, later: number): number =>
+  now && servicesOf(now).some((service) => (service.state !== 'used' || doTalksMove(service)) && service.away === null && service.key !== 'missing' && !service.isBroken) ? soon : later
+
+/** One line of what the page Memory promises: whether the service does it, and what the Runtime does. `after`: so many seconds until a new entry is found. */
+export interface Promised {
+  id: 'owner' | 'yes' | 'change' | 'person' | 'hold' | 'ends' | 'area' | 'found'
+  there: 'yes' | 'no' | { after: number }
+  here: 'does' | 'checks' | null
+}
+/** No service asks a person before it keeps something or knows of a legal case, and whether it deletes is looked at each time. */
+export const promisesOf = ({ owner, ends, area, foundAfter }: Offer['promises']): Promised[] => {
+  const by = (id: Promised['id'], who: 'there' | 'here'): Promised => ({ id, there: who === 'there' ? 'yes' : 'no', here: who === 'there' ? null : 'does' })
+  return [
+    by('owner', owner), by('yes', 'here'),
+    { id: 'change', there: 'yes', here: 'checks' }, { id: 'person', there: 'yes', here: 'checks' },
+    by('hold', 'here'), by('ends', ends), by('area', area),
+    { id: 'found', there: foundAfter === null ? 'yes' : { after: foundAfter }, here: null },
+  ]
+}

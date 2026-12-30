@@ -4,7 +4,7 @@ import { sourcesRuleOf } from './sources.ts'
 import { CONTENT_HARMS, CONTENT_PLACES, CONTENT_SHAPES, type ContentHarm, type ContentPlace, HARM_LEVELS, harmLevels, type HarmLevel, type HarmRule, ORDER_MARKS, USUAL_CHECK_PLACES, USUAL_TOPIC_PLACES } from './words.ts'
 
 /** Which part of the rules a change is in. The words are stored nowhere, and the page has a sentence for each. */
-export const RULES_PARTS = ['kind', 'mark', 'harm', 'harm_away', 'harm_says', 'harm_tell', 'own', 'topic', 'readable', 'shown', 'outside', 'sources', 'sources_below', 'check', 'model', 'label', 'set', 'set_edition', 'set_answer', 'set_lawyer'] as const
+export const RULES_PARTS = ['kind', 'mark', 'harm', 'harm_away', 'harm_says', 'harm_tell', 'own', 'topic', 'readable', 'shown', 'outside', 'sources', 'sources_below', 'check', 'model', 'label', 'memory', 'memory_service', 'set', 'set_edition', 'set_answer', 'set_lawyer'] as const
 export type RulesPart = (typeof RULES_PARTS)[number]
 
 export interface RulesChange {
@@ -90,8 +90,13 @@ export function changesOfRules(before: OrganizationRules, after: OrganizationRul
   for (const [part, old, now] of [['model', before.models?.names, after.models?.names], ['label', before.models?.labels, after.models?.labels]] as const) {
     for (const what of new Set([...(old ?? []), ...(now ?? [])])) line({ part, what }, old?.includes(what) ? 'yes' : null, now?.includes(what) ? 'yes' : null)
   }
+  // no word: each area decides. An empty list is a word of its own: nowhere outside
+  const [stays, goes] = [before.memory?.services, after.memory?.services]
+  line({ part: 'memory' }, whereOf(stays), whereOf(goes))
+  for (const what of new Set([...(stays ?? []), ...(goes ?? [])])) line({ part: 'memory_service', what }, stays?.includes(what) ? 'yes' : null, goes?.includes(what) ? 'yes' : null)
   return changes
 }
+const whereOf = (services: readonly string[] | undefined): string | null => (services === undefined ? null : services.length === 0 ? 'nowhere' : 'some')
 
 type Harm = NonNullable<Content['harm']>
 function changesOfHarm(before: Content['harm'], after: Content['harm'], line: (change: Omit<RulesChange, 'before' | 'after'>, old: string | null | undefined, now: string | null | undefined) => void, changes: RulesChange[]): void {

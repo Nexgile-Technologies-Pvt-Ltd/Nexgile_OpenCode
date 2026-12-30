@@ -516,6 +516,96 @@ describe('when something fails', () => {
   })
 })
 
+describe('channels are turned off in the area for a while', () => {
+  test('whoever writes hears it once an hour, and what they wrote reaches no agent and is kept nowhere', async () => {
+    let isOff = false
+    const desk = w.newDesk({ rests: () => isOff })
+    let count = 0
+    const write = async (event: Partial<ChannelEvent> = {}) => {
+      await desk.take('finance', 'chat', w.chat.event({ key: `off-${w.clock.now().getTime()}-${(count += 1)}`, text: 'Is the secret invoice paid?', ...event }))
+      await desk.round()
+    }
+    await w.link('ada')
+    await write({ text: 'Is it on?' })
+    // an answer that is on its way when it is turned off
+    w.talks.answer = () => ({ kind: 'works', answer: saying('') })
+    await write({ text: 'And this one?' })
+    isOff = true
+    const begun = w.talks.turns.size
+    w.talks.answer = ({ text, seenBy }) => ({ kind: 'done', answer: saying(`About "${text}"`, { seenBy }) })
+    const before = w.chat.in(MIA).length
+    await write()
+    await write()
+    await write({ language: 'de' })
+    // a group hears it once, whoever writes there, and a channel of a team not at all
+    await write({ place: GROUP })
+    await write({ place: GROUP, person: { id: 'T1/noah', name: 'Noah' } })
+    await write({ place: { id: 'team:all', isPrivate: false, isShared: true } })
+    expect(w.chat.in(MIA).slice(before)).toEqual([expect.stringMatching(/^This chat is switched off here at the moment, so nobody answers\. Your message was not passed on\./)])
+    expect([w.chat.in(GROUP.id).length, w.chat.in('team:all').length]).toEqual([1, 0])
+    // somebody whom nobody knows hears the same, and gets no link
+    await write({ person: { id: 'T1/noah', name: 'Noah' }, place: { id: 'dm:T1/noah', isPrivate: true }, language: 'de' })
+    expect(w.chat.in('dm:T1/noah')).toEqual([expect.stringContaining('Dieser Chat ist hier zurzeit ausgeschaltet')])
+    expect([w.talks.said.length, w.talks.turns.size]).toEqual([2, begun])
+    expect((await results()).slice(-7)).toEqual(Array(7).fill('resting'))
+    expect(await w.sql`select 1 from channel_events where result = 'resting' and content is not null`).toHaveLength(0)
+    // an area without channels has nothing to test and nothing to link
+    expect([desk.inArea('finance'), await desk.sendTest('finance', 'chat', { id: 'ada', name: 'Ada' }, 'en')]).toEqual([null, 'no_channel'])
+
+    w.clock.forward(HOUR)
+    await write()
+    expect(w.chat.in(MIA).slice(before)).toHaveLength(2)
+
+    isOff = false
+    w.talks.now('Yes.', { kind: 'done' })
+    w.clock.forward(MINUTE)
+    await write({ text: 'Is it on again?' })
+    // the link is as it was
+    expect(w.chat.in(MIA).at(-1)).toBe('About "Is it on again?"')
+  })
+
+  test('the answer to a question that was asked before still comes', async () => {
+    let isOff = false
+    const desk = w.newDesk({ rests: () => isOff })
+    await w.link('ada')
+    w.talks.answer = () => ({ kind: 'works', answer: saying('') })
+    await desk.take('finance', 'chat', w.chat.event({ key: 'before', text: 'Was it paid?' }))
+    await desk.round()
+    isOff = true
+    w.talks.now('Yes, on 4 March.', { kind: 'done' })
+    w.clock.forward(MINUTE)
+    await desk.round()
+    expect(w.chat.in(MIA).at(-1)).toBe('Yes, on 4 March.')
+  })
+
+  test('an area that comes and one that goes while the desk works: the first is answered, the second is left alone', async () => {
+    const of = { channel: w.chat, agents: ['help.desk'] }
+    const channels = new Map<string, ChannelOfArea[]>()
+    const desk = w.newDesk({ channels, clock: { now: w.clock.now, waitUntil: (_, signal) => Bun.sleep(5).then(() => signal?.throwIfAborted()) } })
+    await w.link('ada')
+    const ending = new AbortController()
+    const working = desk.run(ending.signal)
+    channels.set('finance', [of])
+    await desk.take('finance', 'chat', w.chat.event({ key: 'comes', text: 'Is it here?' }))
+    const inTime = async (isTrue: () => boolean | Promise<boolean>): Promise<boolean> => {
+      for (let tries = 0; tries < 400; tries++) {
+        if (await isTrue()) return true
+        await Bun.sleep(5)
+      }
+      return false
+    }
+    expect(await inTime(() => w.chat.in(MIA).at(-1) === 'About "Is it here?"')).toBe(true)
+    channels.delete('finance')
+    await Bun.sleep(50)
+    const said = w.talks.said.length
+    await w.desk.take('finance', 'chat', w.chat.event({ key: 'goes', text: 'And now?' }))
+    await Bun.sleep(100)
+    expect(w.talks.said).toHaveLength(said)
+    ending.abort()
+    await working
+  })
+})
+
 describe('the door', () => {
   test('a wrong proof and an old event are refused and counted, and the operators hear it once in a minute', async () => {
     const take = (event: ReturnType<typeof w.chat.event>) => w.desk.take('finance', 'chat', event)

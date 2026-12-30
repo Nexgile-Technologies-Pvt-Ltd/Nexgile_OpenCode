@@ -2,8 +2,10 @@
  * How each field of the format is compared: the one list that `describeChanges` follows. A new field of PKG-1 needs a line here, and
  * `__tests__/table.test.ts` fails until it has one.
  */
+import { looserAt } from '../judges/severity.ts'
 import { USUAL_BELOW, USUAL_LEAST } from '../schema/answer-sources.ts'
 import { compareDecimals } from '../schema/data.ts'
+import type { JudgeSeverity } from '../schema/judges.ts'
 import { DECIMAL_PATTERN, durationMs, type Json } from '../schema/values.ts'
 import { USUAL_GROUPS_AT_ONCE, USUAL_PLANS, USUAL_SCRIPT_LIMITS, USUAL_VOTES, USUAL_WITHOUT_GAIN } from '../schema/workflows.ts'
 import { PICTURE_KIND } from '../schema/written-files.ts'
@@ -126,6 +128,15 @@ const rights: Compare = (before, after) => {
   const [was, is] = [before, after].map((may) => (Array.isArray(may) ? may : [])) as [Json[], Json[]]
   const [gone, come] = [was.some((right) => !is.includes(right)), is.some((right) => !was.includes(right))]
   return gone && come ? null : come ? 1 : gone ? -1 : 0
+}
+
+/** How bad the results are that are not good: a finding that becomes a smaller one holds nothing back any more. */
+const strictness: Compare = (before, after) => {
+  const [was, is] = [before, after].map((severity) => (typeof severity === 'object' && severity !== null ? (severity as JudgeSeverity) : undefined))
+  // on whatever scale, so all results count
+  const all = { least: 0, goodFrom: 101 }
+  const [looser, stricter] = [looserAt(is, was, all).length > 0, looserAt(was, is, all).length > 0]
+  return looser && stricter ? null : stricter ? 1 : looser ? -1 : 0
 }
 
 const OBJECT_FIELD: Shape = {
@@ -813,6 +824,24 @@ export const STEP: Shape = {
         ...Object.fromEntries(['set', 'only_if', 'add', 'put', 'look', 'forget'].map((way) => [way, value(forAction, optional)])),
         on_failure,
       }),
+      // many agents search in the base, so what comes into it counts far beyond this run
+      'keep-in-knowledge': step({
+        connection: value(unclear),
+        items: { as: 'expression', risk: forAction, optional: true },
+        key: { as: 'text', risk: forAction },
+        name: { as: 'text', risk: neutral, optional: true },
+        file: { as: 'expression', risk: forAction, optional: true },
+        text: { as: 'text', risk: unclear, optional: true },
+        look: value(forAction, optional),
+        take_out: value(forAction, absent(false)),
+        fields: { as: 'values', one: forAction, optional: true },
+        // without a list everybody finds it who may search in the base
+        readers: { as: 'set', one: gives(), whole: guards(), optional: true },
+        hide: { as: 'set', one: guards(), whole: guards(), optional: true },
+        then: value(neutral, absent('wait')),
+        deadline: time(neutral, optional),
+        on_failure,
+      }),
       code: step({ connection: value(unclear), function: value(unclear), version: value(unclear), output: { as: 'data', in: 'output' }, ...working }),
       workflow: step({
         workflow: value(unclear),
@@ -831,7 +860,7 @@ export const STEP: Shape = {
   },
 }
 /** Which kinds of steps guard, and which can change something. The rest is between them. */
-const STEP_LEVELS: Readonly<Record<string, number>> = { ask: 0, rule: 0, action: 2, workflow: 2 }
+const STEP_LEVELS: Readonly<Record<string, number>> = { ask: 0, rule: 0, action: 2, 'keep-in-knowledge': 2, workflow: 2 }
 function otherKind(before: Json | undefined, after: Json | undefined, around: Parameters<RiskRule>[2]): ReturnType<RiskRule> {
   const of = (value: Json | undefined) => STEP_LEVELS[own(value, 'kind') as string] ?? 1
   return more(level(of), of(before) === 1 ? 'neutral' : 'unclear')(before, after, around)
@@ -944,7 +973,7 @@ const FACTS: Shape = { name: 'facts', fields: { id, things: { as: 'things', by: 
 const DOCUMENT: Shape = { name: 'document', fields: { id, title: value(), source: value(neutral, optional), date: value(neutral, optional), fields: { as: 'values', one: neutral, optional: true }, body: text } }
 
 /** What a program looks at, as one value: another word or another border is another check. */
-const CHECK_FIELDS = ['kind', 'words', 'how', 'value', 'pattern', 'found', 'shape', 'of', 'min', 'max', 'language', 'tool', 'tools'].map((field) => `check.${field}`)
+const CHECK_FIELDS = ['kind', 'words', 'how', 'value', 'pattern', 'found', 'shape', 'of', 'min', 'max', 'language', 'tool', 'tools', 'only'].map((field) => `check.${field}`)
 /** It decides whether an answer is good. Fewer good answers are the safer change. */
 const JUDGE: Shape = {
   name: 'judge',
@@ -959,6 +988,7 @@ const JUDGE: Shape = {
     sees: { as: 'set', one: unclear, ...absent(['input']) },
     scale: value(unclear, { ...optional, covers: ['points', 'levels'] }),
     good_from: value(less(level((from) => (from === undefined ? Infinity : (from as number)))), optional),
+    severity: value(less(strictness), { ...optional, covers: ['critical', 'high', 'medium', 'low'] }),
     model: value(unclear, absent('judge')),
     judges: value(less(level((count) => count as number)), absent(1)),
     own_model: value(more(level((allowed) => (allowed === undefined ? 0 : 1))), { ...optional, only: true }),

@@ -4,7 +4,7 @@ import { pause } from '@nexgile/agent-runtime/clock'
 import type { Talks } from '@nexgile/agent-runtime/channels'
 import type { HarmDesk } from '@nexgile/agent-runtime/content-checks'
 import type { Clock, ContentChecks } from '@nexgile/agent-runtime/contracts'
-import { Conversations, type ConversationsOptions, LiveTalks, talksOf } from '@nexgile/agent-runtime/conversations'
+import { Conversations, type ConversationsOptions, LiveTalks, type TalksElsewhere, talksOf } from '@nexgile/agent-runtime/conversations'
 import type { PostgresEngine } from '@nexgile/agent-runtime/engine'
 import type { Store } from '@nexgile/agent-runtime/store'
 import { type ConnectionsNow, headersPassedOn } from './connectors-part.ts'
@@ -14,6 +14,7 @@ import type { Workflows } from './interpreter-part.ts'
 import type { StartLine } from './starts-part.ts'
 import type { AreaSettingsNow } from './area-settings/kinds.ts'
 import { errorWords, type Log } from './log.ts'
+import { onParts } from './new-parts/where-on.ts'
 import type { Part } from './parts.ts'
 import { type Going, letGoOn } from './runs/go-on.ts'
 import type { Runtime } from './runtime.ts'
@@ -47,14 +48,15 @@ export interface ConversationsBase {
   live: LiveTalks
   log: Log
   budgets: BudgetDesk
+  outside: TalksElsewhere
   /** There as soon as somebody asks for an answer once more. */
   runtime(): Runtime
 }
 
-export function createConversations({ settings, areaSettings, connectionsNow, store, releases, content, harm, engine, workflows, line, clock, files, live, budgets, log, runtime }: ConversationsBase): { conversations: Conversations; part: Part } {
+export function createConversations({ settings, areaSettings, connectionsNow, store, releases, content, harm, engine, workflows, line, clock, files, live, budgets, outside, log, runtime }: ConversationsBase): { conversations: Conversations; part: Part } {
   const areas = new Map(settings.areas.map((area) => [area.id, area]))
   const conversations = new Conversations({
-    store, releases, content, harm, keys: settings.encryptionKeys, clock, engine, files, budgets, ...line,
+    store, releases, content, harm, keys: settings.encryptionKeys, clock, engine, files, budgets, outside, ...line,
     passesOn: headersPassedOn(connectionsNow),
     // an area that was closed keeps what it has until its time is over
     settingsOf: (id) => ({ ...(areas.get(id)?.conversations ?? { releaseDays: CONVERSATION_DAYS, messageDays: null, summaryDays: null }), recordDays: areas.get(id)?.recordDays ?? null, shownToPeople: areaSettings.of(id, 'content').shownToPeople }),
@@ -65,7 +67,7 @@ export function createConversations({ settings, areaSettings, connectionsNow, st
     },
     isTest: settings.development !== null,
   })
-  return { conversations, part: conversationsPart(settings.areas.filter(({ id }) => hasFeature(settings, id, 'chat')).map(({ id }) => id), conversations, live, clock, log) }
+  return { conversations, part: conversationsPart(() => settings.areas.flatMap(({ id }) => (hasFeature(settings, id, 'chat') ? [id] : [])), (hear) => onParts(areaSettings, hear), conversations, live, clock, log) }
 }
 
 /** How often the runs of answers are looked for that somebody has stopped and that nobody ends, because their program is gone. */
@@ -73,15 +75,15 @@ const LOOK_MS = 10_000
 /** And how often the events of old answers are deleted: every so many of these looks. */
 const FOLD_EVERY = 6
 
-/** `areas`: those in which people talk with agents. Without one, nothing of this works at all. */
-function conversationsPart(areas: readonly string[], conversations: Conversations, live: LiveTalks, clock: Clock, log: Log): Part {
+/** `areas`: those in which people talk with agents now. Until there is one, nothing of this works at all. */
+function conversationsPart(areas: () => readonly string[], onChange: (hear: () => void) => () => void, conversations: Conversations, live: LiveTalks, clock: Clock, log: Log): Part {
   const stopped = new AbortController()
   const { signal } = stopped
   let work = Promise.resolve()
 
   const run = async (): Promise<void> => {
     for (let round = 1; !signal.aborted; round++) {
-      for (const area of areas) {
+      for (const area of areas()) {
         try {
           await conversations.endStopped(area)
           if (round % FOLD_EVERY === 0) while (!signal.aborted && (await conversations.foldEvents(area)) > 0);
@@ -93,14 +95,22 @@ function conversationsPart(areas: readonly string[], conversations: Conversation
     }
   }
 
+  let isAtWork = false
+  const begin = (): void => {
+    if (isAtWork || areas().length === 0) return
+    isAtWork = true
+    live.start()
+    work = run()
+  }
+  let forget = (): void => {}
   return {
     name: 'conversations',
     async start() {
-      if (areas.length === 0) return
-      live.start()
-      work = run()
+      begin()
+      forget = onChange(begin)
     },
     async stop() {
+      forget()
       stopped.abort()
       // they go on at another program, and at this one while it still answers: the program ends `live` itself, when everything else is done
       live.handOver()

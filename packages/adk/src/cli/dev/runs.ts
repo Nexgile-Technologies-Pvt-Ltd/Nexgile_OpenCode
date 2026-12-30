@@ -15,6 +15,8 @@ const PAGE = 50
 /** A value in a line. All of it is in the Console and in `--json` of `runs`. */
 const MOST_OF_A_VALUE = 300
 const MOST_OF_A_CASE = 40
+/** The names of documents in a line. */
+const MOST_DOCUMENTS = 5
 
 /** What of a run waits for a person. */
 export interface Waiting {
@@ -307,6 +309,14 @@ export class Runs {
       case 'kept.found': {
         const { found, values } = event as unknown as { found: string[]; values: Record<string, unknown> }
         return found.length === 0 ? 'nothing is kept from earlier runs yet' : `earlier runs have kept ${found.map((name) => `${name}: ${valueText(values[name])}`).join(', ')}`
+      }
+      case 'knowledge.kept': {
+        const { base, what, change, documents, isTry } = event as unknown as { base: string; what: 'put' | 'remove'; change: number | null; documents: Array<{ key: string; title: string | null; wasThere: boolean }>; isTry?: true }
+        const more = documents.length - MOST_DOCUMENTS
+        const names = documents.slice(0, MOST_DOCUMENTS).map(({ key, title }) => JSON.stringify(title ?? key)).join(', ') + (more > 0 ? ` and ${more} more` : '')
+        if (isTry) return `would ${what === 'put' ? 'put' : 'take'} ${names} ${what === 'put' ? 'into' : 'out of'} the knowledge base ${base}. This is a try, so the base stays as it is`
+        if (what === 'remove') return change === null ? `the knowledge base ${base} has none of ${names}` : `takes ${names} out of the knowledge base ${base}`
+        return change === null ? `the knowledge base ${base} has ${names} as it is already` : `brings ${names} into the knowledge base ${base}${documents.length === 1 && documents[0]!.wasThere ? ', as the next version' : ''}`
       }
       case 'database.asked': {
         const { connection, sql, values } = event as unknown as { connection: string; sql: string; values: string[] }

@@ -9,7 +9,7 @@ Four rules hold everywhere on this page, whatever a model says:
 3. **What leaves the area is looked at first.** The words of a search, the address of a page and what a browser types go through the [content checks](content-checks.md). What must not leave is not hidden and sent: nothing is sent at all, and the agent asks again in general words.
 4. **What stands on a page comes from outside.** Anybody can have written it. It can explain something with its address as the source, and it is never an approved source for a decision.
 
-It is off at first. `features: [web]` in the area switches it on ([new parts](runtime.md#new-parts-of-an-area)).
+It is off at first. An administrator [turns it on on the page **New parts**](new-parts.md#turn-a-part-on-and-off), or `features: [web]` in the settings of the area does ([new parts](runtime.md#new-parts-of-an-area)).
 
 ## Connect it
 

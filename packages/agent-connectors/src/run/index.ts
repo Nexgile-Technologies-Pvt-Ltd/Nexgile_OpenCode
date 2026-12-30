@@ -31,6 +31,7 @@ import * as notion from './notion.ts'
 import * as salesforce from './salesforce.ts'
 import * as sap from './sap.ts'
 import * as shopify from './shopify.ts'
+import type { AppShows, ShownBefore } from './shown.ts'
 import * as slack from './slack.ts'
 import * as stripe from './stripe.ts'
 import * as successfactors from './successfactors.ts'
@@ -42,8 +43,9 @@ import * as zendesk from './zendesk.ts'
 export { fieldNameOf } from '../names.ts'
 export * from './fields.ts'
 
-export { BadInput, ChangedThere, NotAllowed, NotDone, NotYet } from '../calls/fill.ts'
+export { BadInput, ChangedThere, KeptClosed, NotAllowed, NotDone, NotYet } from '../calls/fill.ts'
 export { inParts, wholeOf } from './files.ts'
+export { type AppShows, MOST_SHOWN, type Show, type ShownBefore, type ShownPart, type ShowParts } from './shown.ts'
 
 /** A file of the case that the input names. */
 export interface AppFile {
@@ -86,6 +88,8 @@ export interface AskHow {
    * many. `mayRepeat` beside it for what leaves nothing behind.
    */
   prepares?: true
+  /** For a system that does many parts with one request and says inside what became of each, whatever the status is: whether this answer has changed anything at all. */
+  hasDone?(answer: Json | undefined): boolean
 }
 
 export interface AskedAnswer {
@@ -128,17 +132,26 @@ export interface FunctionParts {
   note(words: string): void
   /** For a function in `event.renew`, and for no other: where the system has to send its events, and the secret that each of them has to bring. */
   told?: { address: string; secret: string }
+  /** For a start with `remembers`: what the look before has kept with `remember`. Null: this is the first look, which tells nothing. */
+  remembered?: JsonObject | null
+  /** For an action with `shows`: what the person has said yes to, or would have seen when nobody was asked. Exactly this is done. */
+  agreed?: ShownBefore
   /** What this action has written down with the same key before. Null: nothing. */
   known: JsonObject | null
-  /** For a change: stays until the action has its end. A later one takes the place of the one before. */
-  writeDown(value: JsonObject): Promise<void>
+  /**
+   * For a change: stays until the action has its end. A later one takes the place of the one before. `before`: it holds what stood there before the
+   * change, because nobody could say it afterwards. Then it may be longer.
+   */
+  writeDown(value: JsonObject, holds?: 'before'): Promise<void>
   /** For a system that takes an order and does it later: some moments until it is asked how far it is. Never more than a few seconds in all. */
   wait(ms: number): Promise<void>
 }
 
 /**
  * Gives the answer as if one request had given it: `answer` of the description says what becomes of it. For a list, all its entries. Beside the list, it
- * can say `more: true`, and in `fields` which fields of the company there are, when it has seen that in the answer and nobody has to ask for them.
+ * can say `more: true`, and in `fields` which fields of the company there are, when it has seen that in the answer and nobody has to ask for them. A
+ * start with `remembers` gives in `remember` what the next look has to know. It is kept only when every entry beside it has its run, so with `more: true`
+ * it leaves out what it has not told yet.
  */
 export type AppFunction = (parts: FunctionParts) => Promise<Json>
 
@@ -147,14 +160,14 @@ export type AppFunction = (parts: FunctionParts) => Promise<Json>
  * only to read.
  */
 export type Prepare = (parts: PrepareParts) => JsonObject | Promise<JsonObject>
-export type PrepareParts = Pick<FunctionParts, 'input' | 'run' | 'settings' | 'now' | 'isProgram' | 'own' | 'fields' | 'me' | 'note'> & { ask(request: AppRequest, values?: JsonObject, how?: Pick<AskHow, 'takes'>): Promise<AskedAnswer> }
+export type PrepareParts = Pick<FunctionParts, 'input' | 'run' | 'settings' | 'now' | 'isProgram' | 'own' | 'fields' | 'me' | 'note'> & { ask(request: AppRequest, values?: JsonObject, how?: Pick<AskHow, 'takes' | 'asFile'>): Promise<AskedAnswer> }
 
 /** How a system says which fields its records have in this company. */
 export interface FieldReader {
   /** The kinds of records, when the description does not list them. */
-  kinds?(parts: Pick<PrepareParts, 'ask'>): Promise<KindName[]>
+  kinds?(parts: Pick<PrepareParts, 'ask' | 'settings'>): Promise<KindName[]>
   /** One kind with its fields. Null: there is no such kind, or the account may not see it. */
-  of(kind: string, parts: Pick<PrepareParts, 'ask'>): Promise<RecordKind | null>
+  of(kind: string, parts: Pick<PrepareParts, 'ask' | 'settings'>): Promise<RecordKind | null>
 }
 
 /** One of what a company has set up over there. */
@@ -178,6 +191,8 @@ export type FieldReaders = Readonly<Record<string, FieldReader>>
 
 export const FUNCTIONS: AppFunctions = { asana: asana.RUN, box: box.RUN, calendly: calendly.RUN, clickup: clickup.RUN, confluence: confluence.RUN, 'confluence-data-center': confluence.OWN_RUN, discord: discord.RUN, docusign: docusign.RUN, dropbox: dropbox.RUN, dynamics: dynamics.RUN, freshdesk: freshdesk.RUN, github: github.RUN, 'google-workspace': google.RUN, hubspot: hubspot.RUN, intercom: intercom.RUN, jira: jira.RUN, 'jira-data-center': jira.OWN_RUN, linear: linear.RUN, 'microsoft-365': microsoft.RUN, notion: notion.RUN, salesforce: salesforce.RUN, 'sap-s4hana': sap.RUN, shopify: shopify.RUN, slack: slack.RUN, stripe: stripe.RUN, successfactors: successfactors.RUN, trello: trello.RUN, workday: workday.RUN }
 export const PREPARES: AppPrepares = { calendly: calendly.PREPARE, confluence: confluence.PREPARE, 'confluence-data-center': confluence.OWN_PREPARE, discord: discord.PREPARE, dynamics: dynamics.PREPARE, freshdesk: freshdesk.PREPARE, hubspot: hubspot.PREPARE, intercom: intercom.PREPARE, jira: jira.PREPARE, 'jira-data-center': jira.OWN_PREPARE, salesforce: salesforce.PREPARE, telegram: telegram.PREPARE, zendesk: zendesk.PREPARE }
+/** By the id of the system and the name in `shows`. */
+export const SHOWS: AppShows = { github: github.SHOW, 'microsoft-365': microsoft.SHOW, salesforce: salesforce.SHOW }
 /** By the id of the system and the name in `choices`. */
 export type ChoiceReaders = Readonly<Record<string, Readonly<Record<string, ChoiceReader>>>>
 

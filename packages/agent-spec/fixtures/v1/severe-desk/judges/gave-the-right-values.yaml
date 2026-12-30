@@ -1,0 +1,6 @@
+id: gave-the-right-values
+title: Gave the right values
+version: 1
+ready: gave-the-right-values
+severity: { high: 2, medium: 3 }
+for: every_test

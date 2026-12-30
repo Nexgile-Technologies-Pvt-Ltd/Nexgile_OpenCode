@@ -14,7 +14,8 @@
  *   web               infra/dev/fake-web.ts on 4158, with --features=web: made-up searches, and a few sites that are reached through it as a proxy
  *   website           infra/dev/fake-website.ts on 4166, with --features=knowledge: a made-up help site that a knowledge base can read, with a part behind a sign-in
  *   documents         infra/dev/fake-document-company.ts on 4172, with --features=knowledge: a made-up SharePoint, Google Drive, Confluence and Notion that a knowledge base can read, each reached under its real name through it as a proxy
- *   indexes           infra/dev/fake-indexes.ts on 4167 to 4170, with --features=knowledge,outside_index: a made-up Qdrant, Azure AI Search and OpenSearch, with the index that a company has already
+ *   memories          infra/dev/fake-memories.ts on 4173, with --features=memory: a made-up Bedrock AgentCore, Azure AI Foundry, Vertex AI Memory Bank and Mem0, where an area can keep what its agents remember, each reached under its real name through it as a proxy
+ *   indexes           infra/dev/fake-indexes.ts on 4180 to 4185, with --features=knowledge,outside_index: a made-up Qdrant, Azure AI Search, OpenSearch, Vertex AI Search and RAG Engine, with the index that a company has already
  *   the console       apps/agent-console on 5182
  *   sealed boxes      with --boxes only, on 4155: the service that runs programs in boxes. It alone needs Docker
  *
@@ -44,6 +45,7 @@ import { DEV_LEDGERLY } from '../infra/dev/fake-business/ledgerly.ts'
 import { DEV_SERVICELY } from '../infra/dev/fake-business/servicely.ts'
 import { PORTS_AFTER_PAGE } from '../infra/dev/fake-warehouses/core.ts'
 import { CHAT_HOSTS, CHAT_SERVICES, COMPANY_CONNECTIONS, COMPANY_HOSTS } from '../infra/dev/fake-document-company/connections.ts'
+import { MEMORY_CLOUDS, MEMORY_SIGN_IN_HOSTS } from '../infra/dev/fake-memories/hosts.ts'
 import { FAKE_SITE_PASSWORD, FAKE_SITE_USER } from '../infra/dev/fake-website.ts'
 import { installStockly, isStockly, STOCKLY_DATABASE, STOCKLY_LOGINS, STOCKLY_PERSON_SETTING, stocklyUrl } from '../infra/dev/fake-business/stockly.ts'
 import { DEV_ENTRA } from '../infra/dev/fake-apps/microsoft/entra.ts'
@@ -134,18 +136,19 @@ export const AGENTS_PORTS = {
   web: 'NEXGILE_DEV_MADE_UP_WEB_PORT',
   warehouses: 'NEXGILE_DEV_WAREHOUSES_PORT',
   website: 'NEXGILE_DEV_WEBSITE_PORT',
-  indexes: 'NEXGILE_DEV_INDEXES_PORT',
   documents: 'NEXGILE_DEV_DOCUMENT_COMPANY_PORT',
+  memories: 'NEXGILE_DEV_MEMORIES_PORT',
+  indexes: 'NEXGILE_DEV_INDEXES_PORT',
   console: 'NEXGILE_DEV_AGENT_CONSOLE_PORT',
   postgres: 'NEXGILE_DEV_AGENTS_PG_PORT',
 } as const
 export type PortName = keyof typeof AGENTS_PORTS
 /** The made-up warehouses and indexes have one port each, so many after the one of their page. */
-const PORTS_AFTER: Partial<Record<PortName, readonly number[]>> = { warehouses: PORTS_AFTER_PAGE, indexes: [1, 2, 3] }
+const PORTS_AFTER: Partial<Record<PortName, readonly number[]>> = { warehouses: PORTS_AFTER_PAGE, indexes: [1, 2, 3, 4, 5] }
 const portsOf = (name: PortName, ports: AgentsPorts): number[] => [0, ...(PORTS_AFTER[name] ?? [])].map((after) => ports[name] + after)
 export type AgentsPorts = Record<PortName, number>
 
-const PORT_LABEL: Record<PortName, string> = { runtime: 'the Runtime', business: 'the made-up business systems', businessTls: 'the made-up business systems over TLS', model: 'the scripted model', signIn: 'the development sign-in', apps: 'the made-up outside services', boxes: 'the service of the sealed boxes', mcp: 'the made-up MCP servers', web: 'the made-up web', warehouses: 'the made-up warehouses', website: 'the made-up website', documents: 'the made-up document systems', indexes: 'the made-up indexes', console: 'the console', postgres: 'the PostgreSQL of agents:dev' }
+const PORT_LABEL: Record<PortName, string> = { runtime: 'the Runtime', business: 'the made-up business systems', businessTls: 'the made-up business systems over TLS', model: 'the scripted model', signIn: 'the development sign-in', apps: 'the made-up outside services', boxes: 'the service of the sealed boxes', mcp: 'the made-up MCP servers', web: 'the made-up web', warehouses: 'the made-up warehouses', website: 'the made-up website', documents: 'the made-up document systems', memories: 'the made-up memory services', indexes: 'the made-up indexes', console: 'the console', postgres: 'the PostgreSQL of agents:dev' }
 
 /** Names another folder for the cluster, for a machine where the user `postgres` cannot reach the repository. */
 export const PG_DIR_VARIABLE = 'NEXGILE_DEV_AGENTS_PG_DIR'
@@ -267,6 +270,8 @@ export const BOXES_SETTINGS_FILE = 'agents-boxes.yaml'
 const WEB_FOLDER = 'agents-web'
 /** The same for the made-up document systems, with what the connections to them sign in with. */
 export const DOCUMENTS_FOLDER = 'agents-documents'
+/** The same for the made-up memory services, with what is kept in them. */
+export const MEMORIES_FOLDER = 'agents-memories'
 const WAREHOUSES_KEYS_FILE = 'agents-warehouses.json'
 /** The vectors of the made-up indexes, so that they are made once. */
 const INDEXES_FILE = 'agents-indexes.json'
@@ -528,6 +533,8 @@ function wayToMadeUp(ports: AgentsPorts, features: readonly string[]): string {
   const ways = [
     ...(features.includes('web') ? [{ about: 'the sites of the made-up web', hosts: ['.example.test'], port: ports.web, folder: WEB_FOLDER }] : []),
     ...(features.includes('knowledge') ? [{ about: `the made-up SharePoint, Google Drive, Confluence and Notion${haveOwnNames(features) ? ', Microsoft Teams, Slack and Telegram' : ''}, so no question goes to the real ones`, hosts: [...COMPANY_HOSTS, ...(haveOwnNames(features) ? CHAT_HOSTS : [])], port: ports.documents, folder: DOCUMENTS_FOLDER }] : []),
+    // the document systems have the addresses of the sign-in too, and pass on what is for the memory services
+    ...(features.includes('memory') ? [{ about: 'the made-up Bedrock AgentCore, Azure AI Foundry, Vertex AI Memory Bank and Mem0, so no question goes to a real cloud', hosts: [...MEMORY_CLOUDS, ...(features.includes('knowledge') ? [] : MEMORY_SIGN_IN_HOSTS)], port: ports.memories, folder: MEMORIES_FOLDER }] : []),
   ]
   if (ways.length === 0) return ''
   return `  # Behind programs that agents:dev starts, each with a certificate of its own authority: ${ways.map(({ about }) => about).join('; ')}
@@ -651,7 +658,7 @@ async function answers(url: string, holds: (body: string) => boolean = () => tru
 }
 
 interface Part {
-  name: 'runtime' | 'business' | 'apps' | 'mcp' | 'web' | 'warehouses' | 'website' | 'indexes' | 'documents' | 'model' | 'signin' | 'boxes' | 'console'
+  name: 'runtime' | 'business' | 'apps' | 'mcp' | 'web' | 'warehouses' | 'website' | 'indexes' | 'documents' | 'memories' | 'model' | 'signin' | 'boxes' | 'console'
   label: string
   port: PortName
   /** Another one that it opens. */
@@ -668,7 +675,7 @@ interface Part {
   stopMs?: number
 }
 
-function parts(repoRoot: string, dataDir: string, ports: AgentsPorts, database: RuntimeDatabase | null, isOn: { boxes: boolean; web: boolean; warehouses: boolean; website: boolean; documents: boolean; ownNames?: boolean; indexes: boolean; vectorModel?: string | null }): Part[] {
+function parts(repoRoot: string, dataDir: string, ports: AgentsPorts, database: RuntimeDatabase | null, isOn: { boxes: boolean; web: boolean; warehouses: boolean; website: boolean; documents: boolean; memories: boolean; ownNames?: boolean; indexes: boolean; vectorModel?: string | null }): Part[] {
   return [
     {
       name: 'business',
@@ -766,7 +773,18 @@ function parts(repoRoot: string, dataDir: string, ports: AgentsPorts, database: 
       where: `${local(ports.documents, '/_dev')}   (a made-up SharePoint, Google Drive, Confluence and Notion for the page Sources of a knowledge base: their connections, and what to change there)`,
       health: local(ports.documents, '/healthz'),
       isOurs: (body: string) => body.includes('"fake-document-company"'),
-      cmd: [BUN, '--no-env-file', 'infra/dev/fake-document-company.ts', '--port', String(ports.documents), '--keep', join(dataDir, DOCUMENTS_FOLDER), ...(isOn.ownNames ? ['--chats', local(ports.apps)] : [])],
+      cmd: [BUN, '--no-env-file', 'infra/dev/fake-document-company.ts', '--port', String(ports.documents), '--keep', join(dataDir, DOCUMENTS_FOLDER), ...(isOn.ownNames ? ['--chats', local(ports.apps)] : []), ...(isOn.memories ? ['--memories', local(ports.memories)] : [])],
+      cwd: repoRoot,
+      env: {},
+    }] : []),
+    ...(isOn.memories ? [{
+      name: 'memories' as const,
+      label: 'memory services',
+      port: 'memories' as const,
+      where: `${local(ports.memories, '/_dev')}   (a made-up Bedrock AgentCore, Azure AI Foundry, Vertex AI Memory Bank and Mem0: what to type into the page "Where memories lie", and what to change there)`,
+      health: local(ports.memories, '/healthz'),
+      isOurs: (body: string) => body.includes('"fake-memories"'),
+      cmd: [BUN, '--no-env-file', 'infra/dev/fake-memories.ts', '--port', String(ports.memories), '--keep', join(dataDir, MEMORIES_FOLDER)],
       cwd: repoRoot,
       env: {},
     }] : []),
@@ -774,7 +792,7 @@ function parts(repoRoot: string, dataDir: string, ports: AgentsPorts, database: 
       name: 'indexes' as const,
       label: 'indexes',
       port: 'indexes' as const,
-      where: `${local(ports.indexes, '/_dev')}   (Qdrant, Azure AI Search and OpenSearch: what to type into the page "Where the index is kept" of a knowledge base; faults: infra/dev/fake-indexes.ts)`,
+      where: `${local(ports.indexes, '/_dev')}   (Qdrant, Azure AI Search, OpenSearch, Vertex AI Search and RAG Engine: what to type into the page "Where the index of a knowledge base lies"; faults: infra/dev/fake-indexes.ts)`,
       health: local(ports.indexes, '/_dev'),
       isOurs: (body: string) => body.includes('"fake-indexes"'),
       cmd: [BUN, '--no-env-file', 'infra/dev/fake-indexes.ts', '--port', String(ports.indexes), '--keep', join(dataDir, INDEXES_FILE), ...(isOn.vectorModel ? ['--model', isOn.vectorModel] : [])],
@@ -821,7 +839,7 @@ function parts(repoRoot: string, dataDir: string, ports: AgentsPorts, database: 
 }
 
 /** Those that only a new part of an area needs. */
-const NO_MORE_PARTS = { boxes: false, web: false, warehouses: false, website: false, documents: false, indexes: false, vectorModel: null }
+const NO_MORE_PARTS = { boxes: false, web: false, warehouses: false, website: false, documents: false, memories: false, indexes: false, vectorModel: null }
 
 const row = (state: 'up' | 'down', label: string, where: string) => `${state.padEnd(8)}${label.padEnd(18)}${where}`
 
@@ -935,7 +953,7 @@ export async function runAgentsDev(argv: readonly string[], options: AgentsDevOp
 
   if (args.command === 'reset') {
     // What the Runtime keeps beside its database: large values, emails as files, its settings, and the key that only opens this database
-    const beside = ['agents-objects', 'agents-mail', RELEASES_FOLDER, RELEASE_KEY_FILE, `${RELEASE_KEY_FILE}.pub`, RUNTIME_SETTINGS_FILE, RUNTIME_KEY_FILE, BOXES_SETTINGS_FILE, BOXES_KEY_FILE, WAREHOUSES_KEYS_FILE, WEB_FOLDER, DOCUMENTS_FOLDER].map(name => join(dataDir, name))
+    const beside = ['agents-objects', 'agents-mail', RELEASES_FOLDER, RELEASE_KEY_FILE, `${RELEASE_KEY_FILE}.pub`, RUNTIME_SETTINGS_FILE, RUNTIME_KEY_FILE, BOXES_SETTINGS_FILE, BOXES_KEY_FILE, WAREHOUSES_KEYS_FILE, WEB_FOLDER, DOCUMENTS_FOLDER, MEMORIES_FOLDER].map(name => join(dataDir, name))
     if (!args.yes) {
       io.err(`agents:dev: reset stops the agent stack and deletes its database and its logs:\n${[clusterDir, ...beside, logOf('*')].map(d => `  ${d}`).join('\n')}\nThey hold made-up data only. To do it, run: bun run agents:dev reset --yes`)
       return 1
@@ -968,7 +986,7 @@ export async function runAgentsDev(argv: readonly string[], options: AgentsDevOp
     allUp &&= stocklyUp
     io.out(row(stocklyUp ? 'up' : 'down', 'Stockly', `${stocklyReader(at.postgres)}   (a made-up database of a company's stock)`))
     const wasStarted = (part: Part['name']): boolean => recorded?.children.some(({ name }) => name === part) ?? false
-    for (const part of parts(repoRoot, dataDir, at, null, { boxes: wasStarted('boxes'), web: wasStarted('web'), warehouses: wasStarted('warehouses'), website: wasStarted('website'), documents: wasStarted('documents'), indexes: wasStarted('indexes') })) {
+    for (const part of parts(repoRoot, dataDir, at, null, { boxes: wasStarted('boxes'), web: wasStarted('web'), warehouses: wasStarted('warehouses'), website: wasStarted('website'), documents: wasStarted('documents'), memories: wasStarted('memories'), indexes: wasStarted('indexes') })) {
       const up = await answers(part.health, part.isOurs)
       allUp &&= up
       io.out(row(up ? 'up' : 'down', part.label, part.where))
@@ -1124,7 +1142,7 @@ export async function runAgentsDev(argv: readonly string[], options: AgentsDevOp
   if (isSearching && vectorModel === null) io.out('The model for the search by meaning is not on this machine: `bun run models:fetch` brings it (about 350 MB). Until then agents find words.')
   const childEnv = { ...partEnv(env), ...(noProxy === null ? {} : { NO_PROXY: noProxy, no_proxy: noProxy }) }
   const lines: string[] = []
-  for (const part of parts(repoRoot, dataDir, ports, database, { boxes: docker !== null, web: args.features?.includes('web') ?? false, warehouses: args.features?.includes('connections') ?? false, website: isSearching, documents: isSearching, ownNames: haveOwnNames(args.features ?? []), indexes: isSearching && args.features!.includes('outside_index'), vectorModel })) {
+  for (const part of parts(repoRoot, dataDir, ports, database, { boxes: docker !== null, web: args.features?.includes('web') ?? false, warehouses: args.features?.includes('connections') ?? false, website: isSearching, documents: isSearching, memories: args.features?.includes('memory') ?? false, ownNames: haveOwnNames(args.features ?? []), indexes: isSearching && args.features!.includes('outside_index'), vectorModel })) {
     for (const port of [part.port, part.secondPort]) if (port) for (const one of portsOf(port, ports)) if (!(await portFree(one))) return giveUp(portTaken(port, ports, '', one))
     const more: Record<string, string> = {}
     if (part.name === 'runtime') {

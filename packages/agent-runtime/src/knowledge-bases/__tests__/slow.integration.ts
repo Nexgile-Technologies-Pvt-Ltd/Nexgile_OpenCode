@@ -48,7 +48,7 @@ test('without pgvector a large base is slow for whoever sees it, and a small one
   await look(program(false))
   expect((await w.bases.get(AREA, OLGA, 'large')).slow).toEqual(slow)
   // a base whose parts are compared in an index of the company is not
-  const elsewhere = new KnowledgeBases({ store: w.t.store, clock: w.clock, files: w.files, usersOf: async () => new Map(), ring: () => {}, indexOf: () => ({ use: 'write', store: 'opensearch', title: 'OpenSearch', index: 'rules' }) })
+  const elsewhere = new KnowledgeBases({ store: w.t.store, clock: w.clock, files: w.files, usersOf: async () => new Map(), ring: () => {}, indexOf: () => ({ use: 'write', store: 'opensearch', title: 'OpenSearch', index: 'rules', texts: false }) })
   expect((await elsewhere.get(AREA, OLGA, 'large')).slow).toBeNull()
 })
 

@@ -128,22 +128,26 @@ export function ProjectFrame({ orgSlug, project, current, title, children, band,
     </PlaceWordContext.Provider></OnlyRead.Provider>
   )
   const frame = (
-    <div className={SPECS_PAGE} data-project-page={project.key} data-spec-details={specDetails ? '' : undefined}>
+    <div className="project-page-list" data-project-page={project.key} data-project-home={current === 'home' ? '' : undefined} data-spec-details={specDetails ? '' : undefined}>
       <header className="specs-project-header" data-bar="">
         {!loading && bar}
         {org && (loading || !bar) && <FrameBar org={org} project={project} title={wordsOfHeading(named) || project.name} headingRef={loading ? undefined : heading} withAgent={withDrawer} isHome={current === 'home'} newChange={current === 'home' && seesNewChange(project)} connections={withConnections ? connections : null} own={loading ? null : (own ?? null)} />}
-        {!loading && project.areas && <PartNote areas={project.areas} />}
-        {!loading && project.guest && org && <GuestNote orgId={org.orgId} projectId={project.id} />}
-        <div className="flex min-w-0 flex-wrap items-center gap-2 empty:hidden">
-          <RequirementsNav orgSlug={orgSlug} project={project} places={places} current={current} />
-          {!loading && besideTabs}
-        </div>
-        {!loading && band}
       </header>
-      {/* RPL-9: the project of a system that was switched off can only be read */}
-      {project.switchedOff && <SwitchedOffNote orgSlug={orgSlug} switchedOff={project.switchedOff} />}
-      <PlaceTip />
-      {loading ? <SkeletonRows rows={4} label={t('specs.project.loadingProject')} /> : children}
+      <div className="project-page-scroll" data-keeps-place="page">
+        <div className={SPECS_PAGE}>
+          {!loading && project.areas && <PartNote areas={project.areas} />}
+          {!loading && project.guest && org && <GuestNote orgId={org.orgId} projectId={project.id} />}
+          <div className="flex min-w-0 flex-wrap items-center gap-2 empty:hidden">
+            <RequirementsNav orgSlug={orgSlug} project={project} places={places} current={current} />
+            {!loading && besideTabs}
+          </div>
+          {!loading && band}
+          {/* RPL-9: the project of a system that was switched off can only be read */}
+          {project.switchedOff && <SwitchedOffNote orgSlug={orgSlug} switchedOff={project.switchedOff} />}
+          <PlaceTip />
+          {loading ? <SkeletonRows rows={4} label={t('specs.project.loadingProject')} /> : children}
+        </div>
+      </div>
       {sheet}
     </div>
   )

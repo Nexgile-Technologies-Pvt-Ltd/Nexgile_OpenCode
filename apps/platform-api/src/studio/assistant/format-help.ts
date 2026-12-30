@@ -1,12 +1,12 @@
 /**
  * What the files of a package may say, for the assistant's model (STU-3): the pages that people read, docs/agents/package-format.md,
- * expressions.md, questions.md, scripts.md, scores.md, plans.md, computer.md, xml.md, other-packages.md and fairness-tests.md, in parts, so that the model reads only what it needs. The lists of fields in them are made from the schemas.
+ * expressions.md, questions.md, scripts.md, scores.md, plans.md, computer.md, xml.md, other-packages.md, fairness-tests.md and knowledge-bases.md, in parts, so that the model reads only what it needs. The lists of fields in them are made from the schemas.
  */
 import { readFileSync } from 'node:fs'
 import { STUDIO_FORMAT_PARTS, type StudioFormatPart } from '@nexgile/platform-client'
 
 interface Texts {
-  page?: 'package-format' | 'expressions' | 'questions' | 'scripts' | 'scores' | 'plans' | 'computer' | 'xml' | 'other-packages' | 'fairness-tests'
+  page?: 'package-format' | 'expressions' | 'questions' | 'scripts' | 'scores' | 'plans' | 'computer' | 'xml' | 'other-packages' | 'fairness-tests' | 'knowledge-bases'
   /** Headings of the page. A part has the text under each of them, up to the next heading. */
   headings: readonly string[]
 }
@@ -25,6 +25,7 @@ const PARTS: Readonly<Record<StudioFormatPart, Part>> = {
   workflows: { about: 'a workflow: a whole example, and what starts it', headings: ['Workflows', 'Starting a workflow'] },
   steps: { about: 'the kinds of steps, but for those with a part of their own, and the form of a question to a person', headings: ['The kinds of steps', 'The form of a question'] },
   data: { about: 'two kinds of steps: "data", which sorts, groups, joins and cuts lists and texts into named results, and "remember", which keeps a value for the next run', kinds: ['data', 'remember'], headings: [] },
+  keeping: { about: 'a step "keep-in-knowledge", which puts a text or a file of the case into a knowledge base of the company, so that later cases find it, looks whether a document is there, or takes it out', page: 'knowledge-bases', kinds: ['keep-in-knowledge'], headings: ['A step that keeps a document', 'Who lets a package write into a base', 'In tests and tries'] },
   scores: { about: 'three kinds of steps with a score: "classify", which says to which class something belongs and how sure that is, "rank", which puts a list in the order of what counts, and "improve", where an agent answers several times until a judge or a rule finds one good enough', kinds: ['classify', 'rank', 'improve'], headings: [], also: { page: 'scores', headings: ['Which one is it?', 'What comes first?', 'Until it is good enough'] } },
   plans: { about: 'a step "plan", in which an agent makes a plan of its own work and shares it out among workers side by side: its fields, its limits and what a plan can never do', page: 'plans', kinds: ['plan'], headings: ['How it is written', 'What a plan can never do'] },
   computers: { about: 'a step "computer", in which an agent works in a browser of its own on named sites, with files and small programs, and asks a person before it sends, buys, deletes or accepts something: its fields, signing in, and its pages in a test', page: 'computer', kinds: ['computer'], headings: ['What it does, and what it never does', 'How it is written', 'Sign in', 'Tests'] },
@@ -53,7 +54,7 @@ const PARTS: Readonly<Record<StudioFormatPart, Part>> = {
 const OF_TABLES: ReadonlySet<StudioFormatPart> = new Set(['questions', 'numbers', 'examples'])
 const OF_JUDGES: ReadonlySet<StudioFormatPart> = new Set(['judges', 'talks'])
 /** The parts and what each is about. What came with a new part of Studio, such as steps with code or judges, only where Studio offers it. */
-export const formatPartsAbout = ({ hasScripts = false, hasComputers = false, hasFiles = false, hasOthers = false, hasGroups = false, hasTables = false, hasJudges = false }: { hasScripts?: boolean; hasComputers?: boolean; hasFiles?: boolean; hasOthers?: boolean; hasGroups?: boolean; hasTables?: boolean; hasJudges?: boolean }): string[] => STUDIO_FORMAT_PARTS.filter((part) => (hasScripts || part !== 'scripts') && (hasComputers || part !== 'computers') && (hasFiles || part !== 'templates') && (hasOthers || part !== 'others') && (hasGroups || part !== 'groups') && (hasTables || !OF_TABLES.has(part)) && (hasJudges || !OF_JUDGES.has(part))).map((part) => `${part}: ${PARTS[part].about}`)
+export const formatPartsAbout = ({ hasScripts = false, hasComputers = false, hasFiles = false, hasOthers = false, hasGroups = false, hasTables = false, hasJudges = false, hasBases = false }: { hasScripts?: boolean; hasComputers?: boolean; hasFiles?: boolean; hasOthers?: boolean; hasGroups?: boolean; hasTables?: boolean; hasJudges?: boolean; hasBases?: boolean }): string[] => STUDIO_FORMAT_PARTS.filter((part) => (hasScripts || part !== 'scripts') && (hasComputers || part !== 'computers') && (hasFiles || part !== 'templates') && (hasOthers || part !== 'others') && (hasGroups || part !== 'groups') && (hasBases || part !== 'keeping') && (hasTables || !OF_TABLES.has(part)) && (hasJudges || !OF_JUDGES.has(part))).map((part) => `${part}: ${PARTS[part].about}`)
 
 /** The fields of one kind of step: from its name in bold up to the next one. */
 const fieldsOf = (kind: string): RegExp => new RegExp(`^\\*\\*\`kind: ${kind}\`\\*\\*\\n[\\s\\S]*?(?=^\\*\\*\`kind: |(?![\\s\\S]))`, 'm')
@@ -98,6 +99,9 @@ function textUnder(heading: string, page: NonNullable<Texts['page']>): string {
   if (section === undefined) throw new Error(`docs/agents/${page}.md has no section "${heading}"`)
   return section
 }
+
+/** The pages whose text the parts are made of: the image of the service has them. */
+export const FORMAT_PAGES: readonly string[] = [...new Set(Object.values(PARTS).flatMap(({ also, page = 'package-format' }) => ['package-format', page, ...(also ? [also.page ?? 'package-format'] : [])]))]
 
 /** One part of the guide. The files are read once. */
 export function formatHelp(part: StudioFormatPart): string {

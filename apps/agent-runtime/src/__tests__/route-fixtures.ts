@@ -9,8 +9,8 @@ import { fillMemory } from '@nexgile/agent-runtime/agent-memory'
 import { settingDigest } from '@nexgile/agent-runtime/area-settings'
 import { TalkTexts } from '@nexgile/agent-runtime/conversations'
 import { readCaseKey } from '@nexgile/agent-runtime/record'
-import { activateRelease, addMemoryProposal, addObservation, addRunView, addSheetVersion, addSummary, addTrouble, beginRecoveries, getActiveRelease, getConversation, getPerson, getRelease, getSettingProposal, listAreaPeople, listPeopleFor, listTurns, markRecoveryTold, putAlertTime, putAreaAccess, putConnection, putPersonAccess, type Role, takeAlert, type WebhookRow } from '@nexgile/agent-runtime/store'
-import { hasFeature } from '../features.ts'
+import { activateRelease, addMemoryProposal, addObservation, addRunView, addSettingProposal,addSheetVersion, addSummary, addTrouble, beginRecoveries, getActiveRelease, getConversation, getPerson, getRelease, getSettingProposal, listAreaPeople, listPeopleFor, listTurns, markRecoveryTold, putAlertTime, putAreaAccess, putConnection, putPersonAccess, type Role, takeAlert, type WebhookRow } from '@nexgile/agent-runtime/store'
+import { AREA_FEATURES, hasFeature } from '../features.ts'
 import type { Program } from '../program.ts'
 import { addKey, addPerson, type TestCaller } from './callers.ts'
 import { approvalOf, approvedPage, document, nameIn, sourceAnswer } from './approved-page.ts'
@@ -259,6 +259,26 @@ async function settingThatWaits({ runtime: { settingsDesk, areaSettings, store }
   const made = await settingsDesk.change('finance', { name: 'pageOwners', value, replaces: areaSettings.stored('finance').get('pageOwners')?.row.number ?? null, reason: 'For a test', by: 'mia' })
   if (made.kind !== 'waits') throw new Error(JSON.stringify(made))
   return { id: made.proposal, digest: settingDigest(value) }
+}
+
+/** The parts that the settings file of these tests leaves to the page: one that is turned, and one that waits for a second administrator. No route belongs to them. */
+const [TURNED, WAITS] = ['hosted', 'answer_sources'] as const
+export const PARTS_IN_FILE = AREA_FEATURES.filter((name) => name !== TURNED && name !== WAITS)
+async function partToTurn({ runtime: { areaSettings } }: Program) {
+  const row = areaSettings.stored('finance').get(`parts.${TURNED}`)?.row
+  return { parts: [{ part: TURNED, on: row?.value !== true, replaces: row?.number ?? null }], reason: WHY }
+}
+async function partThatWaits({ runtime: { areaSettings, clock, store } }: Program): Promise<{ id: string; digest: string }> {
+  const name = `parts.${WAITS}`
+  return await store.inArea('finance', async (tx) => {
+    const waits = await getSettingProposal(tx, { waitsFor: name })
+    if (waits) return { id: waits.id, digest: settingDigest(waits.value) }
+    const row = areaSettings.stored('finance').get(name)?.row
+    const [id, value] = [Bun.randomUUIDv7(), row?.value !== true]
+    // the settings file of these tests asks for one administrator, so nobody could make it wait
+    await addSettingProposal(tx, { id, name, value, replaces: row?.number ?? null, backTo: null, by: 'mia', at: clock.now(), reason: 'For a test' })
+    return { id, digest: settingDigest(value) }
+  })
 }
 
 const untouched = new WeakMap<Program, string>()
@@ -782,6 +802,7 @@ export const ROUTE_FIXTURES: Record<string, RouteFixture> = {
   'run_views.delete': { who: 'any_role', keys: false, onlyFor: ['administrator'], saysNo: 'to_all', status: 204, request: async (program) => ({ path: `/api/v1/areas/finance/run-views/${await sharedView(program)}?version=1` }) },
   'runs.get': { who: 'any_role', onlyFor: EVERY_ROLE, status: 200, request: async (program) => ({ path: `/api/v1/areas/finance/runs/${await recordedRun(program)}` }) },
   'runs.agents': { who: 'any_role', onlyFor: EVERY_ROLE, status: 200, request: async (program) => ({ path: `/api/v1/areas/finance/runs/${await recordedRun(program)}/agents` }) },
+  'runs.times': { who: 'any_role', onlyFor: EVERY_ROLE, status: 200, request: async (program) => ({ path: `/api/v1/areas/finance/runs/${await recordedRun(program)}/times` }) },
   'runs.events': { who: 'any_role', onlyFor: EVERY_ROLE, status: 200, request: async (program) => ({ path: `/api/v1/areas/finance/runs/${await recordedRun(program)}/events?after=1` }) },
   'runs.picture': { who: 'any_role', onlyFor: EVERY_ROLE, status: 200, request: async (program) => ({ path: `/api/v1/areas/finance/runs/${await recordedRun(program)}/picture` }) },
   'runs.step_input': { who: 'any_role', onlyFor: EVERY_ROLE, status: 200, request: async (program) => ({ path: `/api/v1/areas/finance/runs/${await recordedRun(program)}/step-input?step=invoice` }) },
@@ -804,9 +825,16 @@ export const ROUTE_FIXTURES: Record<string, RouteFixture> = {
   'settings.proposals': { who: ['administrator', 'auditor'], status: 200, request: at('/api/v1/areas/finance/settings/proposals') },
   'settings.approve': { who: ['administrator'], keys: false, status: 200, request: async (program) => { const { id, digest } = await waitingSetting(program); return { path: `/api/v1/areas/finance/settings/proposals/${id}/approve`, body: { digest } } } },
   'settings.refuse': { who: ['administrator'], keys: false, status: 200, request: async (program) => ({ path: `/api/v1/areas/finance/settings/proposals/${(await waitingSetting(program)).id}/refuse`, body: { reason: 'Not now' } }) },
+  'new_parts.list': { who: ['administrator', 'auditor'], status: 200, request: at('/api/v1/areas/finance/new-parts') },
+  'new_parts.changes': { who: ['administrator', 'auditor'], status: 200, request: at('/api/v1/areas/finance/new-parts/changes') },
+  'new_parts.stops': { who: ['administrator', 'auditor'], status: 200, request: at('/api/v1/areas/finance/new-parts/chat/stops') },
+  'new_parts.turn': { who: ['administrator'], keys: false, status: 200, request: async (program) => ({ path: '/api/v1/areas/finance/new-parts', body: await partToTurn(program) }) },
+  'new_parts.approve': { who: ['administrator'], keys: false, status: 200, request: async (program) => { const { id, digest } = await partThatWaits(program); return { path: `/api/v1/areas/finance/new-parts/waiting/${id}/approve`, body: { digest } } } },
+  'new_parts.refuse': { who: ['administrator'], keys: false, status: 200, request: async (program) => ({ path: `/api/v1/areas/finance/new-parts/waiting/${(await partThatWaits(program)).id}/refuse`, body: { reason: 'Not now' } }) },
   'models.list': { who: ['builder', 'operator', 'auditor', 'administrator'], status: 200, request: at('/api/v1/areas/finance/models') },
   'models.places_to_try': { who: ['builder', 'operator', 'auditor', 'administrator'], status: 200, request: at('/api/v1/areas/finance/models/try') },
   'models.catalogue': { who: ['builder', 'operator', 'auditor', 'administrator'], status: 200, request: at('/api/v1/areas/finance/models/catalogue') },
+  'models.times': { who: ['builder', 'operator', 'auditor', 'administrator'], status: 200, request: at('/api/v1/areas/finance/models/times?days=30') },
   // the area has no connection to a model
   'models.test_search': { who: ['operator', 'administrator'], status: 404, request: async () => ({ path: '/api/v1/areas/finance/models/roles/embedding/test' }) },
   'models.test': { who: ['operator', 'administrator'], status: 400, request: async () => ({ path: '/api/v1/areas/finance/models/test', body: { connection: 'nobody', model: 'large' } }) },
@@ -829,10 +857,14 @@ export const ROUTE_FIXTURES: Record<string, RouteFixture> = {
   'memory.growth': { who: ['operator', 'auditor'], status: 200, request: at('/api/v1/areas/finance/memory-growth') },
   'memory.unused': { who: ['operator', 'auditor'], status: 200, request: at('/api/v1/areas/finance/memory-unused') },
   'memory.delete_unused': { who: ['operator'], keys: false, status: 200, request: async () => ({ path: '/api/v1/areas/finance/memory-unused/delete', body: { before: '2020-01-01T00:00:00Z', reason: 'Nobody needs it.' } }) },
+  'libraries.get': { who: 'any_role', status: 200, request: at('/api/v1/areas/finance/libraries') },
+  'run_look.get': { who: 'any_role', keys: false, status: 200, request: at('/api/v1/areas/finance/run-look') },
+  'run_look.choose': { who: 'any_role', keys: false, status: 200, request: async () => ({ path: '/api/v1/areas/finance/run-look', body: { cards: ['runs', 'saved'] } }) },
   'my_tours.list': { who: 'any_role', keys: false, status: 200, request: at('/api/v1/areas/finance/my-tours') },
   'my_tours.keep': { who: 'any_role', keys: false, status: 204, request: async () => ({ path: '/api/v1/areas/finance/my-tours/chat', body: { step: 'files', address: 'work/finance/chat' } }) },
-  'memory.service': { who: ['operator', 'auditor'], status: 200, request: at('/api/v1/areas/finance/memory-service') },
+  'memory.service': { who: ['operator', 'auditor', 'administrator'], status: 200, request: at('/api/v1/areas/finance/memory-service') },
   'memory.connect_service': { who: ['administrator'], keys: false, status: 409, request: async () => ({ path: '/api/v1/areas/finance/memory-service/mem0', body: { address: 'https://127.0.0.1:1', key: { value: 'made-up' }, textsLeaveTheNetwork: true, replaces: 999_999, reason: WHY } }) },
+  'memory.service_talks': { who: ['administrator'], keys: false, status: 404, request: async () => ({ path: '/api/v1/areas/finance/memory-service/vertex/talks', body: { isOn: true, replaces: null, reason: WHY } }) },
   'memory.give_service_key': { who: ['administrator'], keys: false, status: 400, request: async () => ({ path: '/api/v1/areas/finance/memory-service-key', body: { value: ' ' } }) },
   'memory.service_differences': { who: ['operator', 'auditor'], status: 200, request: at('/api/v1/areas/finance/memory-service-differences') },
   'memory.settle_differences': { who: ['administrator'], keys: false, status: 200, request: async () => ({ path: '/api/v1/areas/finance/memory-service-differences/settle', body: { entries: [{ memory: 'memory-1', number: 1 }], how: 'write', reason: WHY } }) },
@@ -878,6 +910,8 @@ export const ROUTE_FIXTURES: Record<string, RouteFixture> = {
   'knowledge_bases.index': { who: ['administrator'], keys: false, status: 200, request: async (program) => ({ path: `${(await sameBase(program)).path}/index` }) },
   // nobody answers there: a test says so, and nothing is kept of it
   'knowledge_bases.test_index': { who: ['administrator'], keys: false, status: 200, request: async (program) => ({ path: `${(await emptyBase(program)).path}/index/test`, body: { settings: NOBODYS_INDEX, secret: { key: 'made-up' }, replaces: null } }) },
+  // this store has no list of its indexes, and says so
+  'knowledge_bases.list_indexes': { who: ['administrator'], keys: false, status: 200, request: async (program) => ({ path: `${(await emptyBase(program)).path}/index/there`, body: { settings: NOBODYS_INDEX, secret: { key: 'made-up' }, replaces: null } }) },
   // what holds already is said again: no connection of the made-up base is there
   'knowledge_bases.take_index_away': { who: ['administrator'], keys: false, status: 409, request: async (program) => ({ path: `${(await emptyBase(program)).path}/index/take-away`, body: { replaces: null, reason: 'It is searched here again' } }) },
   'knowledge_bases.save_index': { who: ['administrator'], keys: false, status: 409, request: async (program) => ({ path: `${(await emptyBase(program)).path}/index`, body: { settings: NOBODYS_INDEX, secret: { key: 'made-up' }, replaces: null, reason: 'The help desk works with it' } }) },

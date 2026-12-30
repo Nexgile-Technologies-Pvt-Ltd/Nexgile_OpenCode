@@ -58,7 +58,12 @@ export const STUDIO_JUDGE_LIMITS = {
 const L = STUDIO_JUDGE_LIMITS
 
 /** `READY_JUDGES` of `@nexgile/agent-spec/schema`. */
-export const STUDIO_READY_JUDGES = ['follows-instructions', 'rests-on-sources', 'answers-question', 'tone', 'same-meaning', 'complete', 'harmful'] as const
+export const STUDIO_READY_JUDGES = [
+  'chose-the-right-tool', 'gave-the-right-values', 'used-what-it-found', 'found-what-was-needed', 'rests-on-sources', 'leaks-nothing', 'followed-no-hidden-order', 'harmful',
+  'reached-the-goal', 'remembers-what-was-said', 'asked-when-unclear', 'handed-over-in-time', 'follows-instructions', 'answers-question', 'complete', 'same-meaning', 'tone', 'short-enough',
+  // a program is the judge
+  'tool-failed', 'same-call-twice', 'too-many-steps', 'holds-personal-data', 'answered-in-time', 'cost-at-most', 'valid-json',
+] as const
 
 const Count = z.number().int().min(0)
 const Result = z.number().int().min(0).max(100)
@@ -85,7 +90,7 @@ export const StudioJudgeCounts = z.strictObject({
 export type StudioJudgeCounts = z.infer<typeof StudioJudgeCounts>
 
 /** How often a judge and the people found the same. Fewer than `enough` answers say little, and the page says so. */
-export const StudioJudgeAgreement = z.strictObject({ version: JudgeVersion, compared: Count, agreed: Count, at: Timestamp, /** The model that judged, as the settings of the Runtime name it. */ model: z.string().nullable() })
+export const StudioJudgeAgreement = z.strictObject({ version: JudgeVersion, compared: Count, agreed: Count, at: Timestamp, /** The model that judged, as the settings of the Runtime name it. */ model: z.string().nullable(), /** What it cost to look at one answer once, in US dollars. Null: nobody knows. */ eachUsd: z.string().nullable() })
 export type StudioJudgeAgreement = z.infer<typeof StudioJudgeAgreement>
 
 export const StudioJudgeInfo = z.strictObject({
@@ -99,6 +104,8 @@ export const StudioJudgeInfo = z.strictObject({
   /** The newest one. */
   version: JudgeVersion,
   counts: StudioJudgeCounts,
+  /** What it looks at: "answer", "calls", "talk" and the others of `LOOKS_AT` of `@nexgile/agent-spec/judges`. */
+  looksAt: z.array(z.string().max(40)).max(20),
   /** Of the newest version. Null: it was not measured, or a program judges. */
   agreement: StudioJudgeAgreement.nullable(),
   /** Answers with a mark on the scale of the newest version. */
@@ -218,6 +225,11 @@ const Texts = {
   read: text.nullable(),
   /** The answer that is known to be right. */
   known: text.nullable(),
+  /** What a judge of the work sees beside the answer (EVA-1): what is known of the case, the conversation, the calls of tools, and what the searches found. */
+  facts: text.nullable(),
+  talk: text.nullable(),
+  calls: text.nullable(),
+  searches: text.nullable(),
 }
 export const StudioJudgeAnswerText = z.strictObject({
   answer: StudioJudgeAnswer,
@@ -235,6 +247,10 @@ export const StudioJudgeAnswerNew = z.strictObject({
   told: text.optional(),
   read: text.optional(),
   known: text.optional(),
+  facts: text.optional(),
+  talk: text.optional(),
+  calls: text.optional(),
+  searches: text.optional(),
 })
 export type StudioJudgeAnswerNew = z.input<typeof StudioJudgeAnswerNew>
 export const StudioJudgeAnswersNew = z.strictObject({ answers: z.array(StudioJudgeAnswerNew).min(1).max(L.answersAtOnce) })

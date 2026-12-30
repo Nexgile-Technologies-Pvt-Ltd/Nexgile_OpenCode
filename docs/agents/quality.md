@@ -4,7 +4,7 @@ For whoever answers for an agent. Tests say whether an agent works before a rele
 
 This part takes a **sample** of the runs that are over, lets [judges](judges.md) look at what the agent did in them, and shows the scores day by day. When the work becomes worse, somebody is warned. All of it happens in your own Runtime with your own models. **Nothing leaves your network.**
 
-This part is off until the settings file names it for an area:
+This part is off until an administrator [turns it on on the page **New parts**](new-parts.md#turn-a-part-on-and-off), or the settings file names it for an area:
 
 ```yaml
 areas:
@@ -41,7 +41,7 @@ The entry is a [setting of the area](area-settings.md) with the name `quality.<n
 
 **Which runs besides.** Runs with which a person was not content (see [below](#what-people-think)), and runs that a person had to repair: they let a step go once more after a failure, or took back what an action did. They are always judged, after the sample. They say what went wrong, and not how good the agent is, so **they do not count for the scores**.
 
-**What a judge sees.** What the agent was given, what it wrote, what its tools answered and what it was told, as in a [test](judges.md). Names, addresses and numbers that the area hides stay signs: `[person_1]`. A program that judges by [a check](judges.md#judges-by-a-program) looks at the true words, because nothing leaves it. In a [conversation](conversations.md) one answer is judged, with what the agent had heard before it: the last messages, and the [summary](conversations.md) of the older ones as it was then. A judge that looks at a field which only the workflow gives (`of: ${output.letter}`) gets what the whole run gave. When an agent worked several times in a run, its last work stands for it.
+**What a judge sees.** What the agent was given, what it wrote, what its tools answered and what it was told, as in a [test](judges.md). Names, addresses and numbers that the area hides stay signs: `[person_1]`. A judge of [how the work went](judges.md#how-the-work-went) also sees the calls of tools, what the searches found, the earlier messages, or what is known of the case. A program that judges by [a check](judges.md#judges-by-a-program) looks at the true words, because nothing leaves it. In a [conversation](conversations.md) one answer is judged, with what the agent had heard before it: the last messages, and the [summary](conversations.md) of the older ones as it was then. A judge that looks at a field which only the workflow gives (`of: ${output.letter}`) gets what the whole run gave. When an agent worked several times in a run, its last work stands for it.
 
 **Runs never wait for it.** They are over before anybody looks. The judges are asked beside the other work, one run at a time in each program, and several programs share them without judging a run twice. A stop of the area or of the agent stops them too.
 
@@ -61,7 +61,9 @@ A day on which nobody could judge has **a gap, and never a zero**. The answer sa
 | `no_price` | Nobody knows what the model costs, so nobody can keep to a sum of money. Write its price in the settings |
 | `gone` | The data of the run was deleted before it was judged |
 | `refused_by_rules` | The rules of the area for personal data and hidden orders do not let the text go to a model |
-| `no_such_judge`, `nothing_there`, `does_not_fit` | The release of the run has no such file, or the judge finds nothing in it that it can look at |
+| `no_such_judge`, `nothing_there`, `does_not_fit` | The release of the run has no such file, or the judge finds nothing in it that it can look at, such as a judge of searches where nothing was searched |
+| `nobody_knows` | The record of the run does not say it, such as what a model without a price has cost |
+| `not_at_end` | The judge looks at a whole conversation, and one answer is not its end. `reached-the-goal` cannot be chosen for the answers of a conversation |
 | `broken` | Something else went wrong five times. The log has it |
 
 **Before a model is asked, the most that it can cost is set aside.** So the judges never cost more than `money`, also with several programs, and also when one of them is killed in the middle: what it had set aside counts as spent, because nobody knows whether the model has answered.
@@ -87,7 +89,7 @@ The page **Quality** of the [Console](console.md#quality) shows all of this, for
 
 - **A card for each agent**: the average of the last seven days, by how much it changed since the release that made it worse or since the seven days before, and how many of the runs were judged. Whoever needs a look comes first. As long as few runs were judged, the card says that the number can be chance.
 - **The score by day** of the agent that is chosen, for 14, 30 or 90 days. A line stands where a release came, and a dashed one at the limit from which on somebody is warned. A day without a score is a gap in the line, and its reason stands below the chart. The same numbers stand below it as a table.
-- **Runs with a low score**: what each judge said that did not find it good, and why. A click opens the run, and **Make a test** makes [a test of the case](case-tests.md) with made-up data in the place of people.
+- **Runs with a low score**: what each judge said that did not find it good, and why. When the reason names a call, a message or a sentence, **Go to call 2** opens the run at this line. A click on the run opens it from the top, and **Make a test** makes [a test of the case](case-tests.md) with made-up data in the place of people.
 - **What each judge says, and what people think**, for the days that are shown. A judge that gave no result for some runs, or never one, stands here with how many and why, also when the others judged the same runs.
 
 **What is judged** lists the entries. An administrator chooses an agent and one to five judges there, and sees how many runs a day that is going to be, what it costs, and for how many of them the money is enough. An entry of the settings file that is locked, or an area without the part `settings`, is shown and not changed.
@@ -111,7 +113,7 @@ A bad mark has the run judged, also one of yesterday that no lot has chosen. Mar
 | --- | --- | --- |
 | `GET …/quality` | Builders, operators, auditors, administrators | Each agent: the average of seven days, by how much it changed, how many runs of how many were judged, what was warned of, what the judges cost today |
 | `GET …/quality/days?package=…&agent=…&days=30` | The same | Day by day, with the releases, each judge, the marks of people, and why a day has no score |
-| `GET …/quality/runs?low=true` | The same | The runs that were judged, the newest first, with what each judge said. `next` gives the next page |
+| `GET …/quality/runs?low=true` | The same | The runs that were judged, the newest first, with what each judge said. `pointsAt` has the call, the message or the sentence that its reason is about, with the number of the event in the run. `next` gives the next page |
 | `GET …/quality/choices` | The same | The agents and judges to choose from, how many runs there are on a day, and what one judgement costs |
 | `GET …/runs/<run>/quality` | Whoever sees the run | What judges and people say about it |
 | `PUT`, `DELETE …/runs/<run>/mark` | Whoever sees the run, signed in as a person | The own mark |

@@ -332,4 +332,5 @@ test('more questions than it takes are told as that, and an access that has ende
   world.apps.limits(false)
   world.apps.fault({ fault: 'token_ended', service: 'successfactors', path: '/odata/' })
   expect(await world.connector.read(world.call('find-units', {}))).toMatchObject({ kind: 'done' })
-})
+  // the service says how many seconds to wait, up to ten, and the connector does wait
+}, 30_000)

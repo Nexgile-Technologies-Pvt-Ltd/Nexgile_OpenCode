@@ -2,7 +2,7 @@
  * Alerts in the program (OBS-4): asks what the alerts of each area ask, all fifteen seconds, and sends what is due. Every copy of the program does it, and
  * the database says which of them does what. docs/agents/alerts.md is the page.
  */
-import { AlertDesk } from '@nexgile/agent-runtime/alerts'
+import { AlertDesk, alertsOfBudgets } from '@nexgile/agent-runtime/alerts'
 import type { BudgetDesk } from '@nexgile/agent-runtime/budgets'
 import { pause } from '@nexgile/agent-runtime/clock'
 import type { ConnectionRepairs } from '@nexgile/agent-runtime/connectors/area'
@@ -14,6 +14,7 @@ import type { AreaSettingsNow } from './area-settings/kinds.ts'
 import { hasFeature } from './features.ts'
 import type { Inbox } from './inbox-part.ts'
 import { errorWords, type Log } from './log.ts'
+import { workWhereOn } from './new-parts/where-on.ts'
 import type { Part } from './parts.ts'
 import type { Settings } from './settings.ts'
 
@@ -44,55 +45,45 @@ export interface AlertsBase {
 
 export function createAlerts({ settings, areaSettings, store, budgets, stops, repairs, mailer, network, isMadeUp, clock, log }: AlertsBase, times: Partial<AlertTimes> = {}): { alerts: AlertDesk; part: Part } {
   const { roundMs, sendMs, cleanMs } = { ...TIMES, ...times }
-  const areas = isMadeUp ? [] : settings.areas.filter(({ id }) => hasFeature(settings, id, 'alerts')).map(({ id }) => id)
+  const isOn = (area: string): boolean => !isMadeUp && hasFeature(settings, area, 'alerts')
   const { origin, path } = settings.address
   const alerts = new AlertDesk({
     store, clock, keys: settings.encryptionKeys, mailer, log, address: `${origin}${path}`,
-    rulesOf: (area) => (areas.includes(area) ? areaSettings.of(area, 'alerts') : {}),
+    // those of the budgets beside those of the page Alerts: both are told the same way
+    rulesOf: (area) => (isOn(area) ? { ...areaSettings.of(area, 'alerts'), ...(hasFeature(settings, area, 'budgets') && alertsOfBudgets(areaSettings.of(area, 'budgets'))) } : {}),
     budgetsOf: async (area) => (await budgets.list(area))?.budgets ?? [],
     isStopped: async (areaId) => (await stops.covering({ areaId })) !== null,
     testConnection: (area, connection, signal) => repairs.look(area, connection, signal),
     sending: { fetch: network.fetch, inside: { insideHosts: hostsInside(settings), isOverProxy: network.isOverProxy } },
   })
 
-  const stopped = new AbortController()
-  const { signal } = stopped
   /** Does it again and again. What goes wrong once is done the next time. */
-  const loop = async (area: string, everyMs: number, what: string, work: () => Promise<unknown>): Promise<void> => {
+  const loop = async (area: string, signal: AbortSignal, everyMs: number, what: string, work: () => Promise<unknown>): Promise<void> => {
     while (!signal.aborted) {
       await work().catch((err: unknown) => signal.aborted || log.warn('alerts_failed', { area, what, ...errorWords(err) }))
       await pause(clock, everyMs, signal).catch(() => {})
     }
   }
-  const send = async (area: string): Promise<void> => {
+  const send = async (area: string, signal: AbortSignal): Promise<void> => {
     while (!signal.aborted && (await alerts.send(area, signal)) > 0);
   }
-  const run = (area: string): Array<Promise<void>> => {
+  const run = (area: string, signal: AbortSignal): Promise<unknown> => {
     // an area without an alert asks its tables nothing more
     let hasWork = true
-    return [
+    return Promise.all([
       // a system that does not answer holds up no other question
-      loop(area, roundMs, 'connections', () => alerts.lookAtConnections(area, signal)),
-      loop(area, roundMs, 'round', async () => {
+      loop(area, signal, roundMs, 'connections', () => alerts.lookAtConnections(area, signal)),
+      loop(area, signal, roundMs, 'round', async () => {
         hasWork = await alerts.round(area)
-        if (hasWork) await send(area)
+        if (hasWork) await send(area, signal)
       }),
-      loop(area, sendMs, 'send', async () => void (hasWork && (await send(area)))),
-      loop(area, cleanMs, 'clean', () => alerts.clean(area)),
-    ]
+      loop(area, signal, sendMs, 'send', async () => void (hasWork && (await send(area, signal)))),
+      loop(area, signal, cleanMs, 'clean', () => alerts.clean(area)),
+    ])
   }
-  let loops: Promise<unknown> = Promise.resolve()
+  const work = workWhereOn({ areas: settings.areas, isOn, areaSettings, work: run })
   return {
     alerts,
-    part: {
-      name: 'alerts',
-      start: async () => {
-        loops = Promise.all(areas.flatMap(run))
-      },
-      stop: async () => {
-        stopped.abort(new Error('This program ends.'))
-        await loops
-      },
-    },
+    part: { name: 'alerts', start: async () => work.start(), stop: () => work.stop() },
   }
 }

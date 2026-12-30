@@ -90,7 +90,7 @@ describe('1,000 made-up workflows', () => {
   }, 30_000)
 
   test('they were no toys: every kind of step was begun at least 100 times, and many runs failed and many did not', () => {
-    expect(kinds.size).toBe(21) // all but "agent", which the tests of the kinds and of the flow have
+    expect(kinds.size).toBe(22) // all but "agent", which the tests of the kinds and of the flow have
     for (const [kind, times] of kinds) expect({ kind, isEnough: times >= 100 }).toEqual({ kind, isEnough: true })
     expect(results.get('done')).toBeGreaterThan(200)
     expect(results.get('failed')).toBeGreaterThan(200)
@@ -207,14 +207,15 @@ test('a try that begins at a step of an earlier one comes to the same end, and d
   let ended = 0
   for (const seed of SEEDS.slice(0, 500)) {
     const made = madeUpWorkflow(30_000 + seed, { most: 14 })
-    const { workflows, run } = await play(made)
+    const begins: InterpreterServices['tries'] = { isForTests: async () => true, takeKept: async () => {}, keepTold: async () => {}, stepsOf: async () => [] }
+    const workflows = new MemoryWorkflows(made.pkg, { ...outsideOf(made), tries: begins })
+    const run = await workflows.play(await start(workflows, { trial: {} }), reactOf(made))
     const first = workflows.journal.stepsOf(RUN)
     const rows = [...workflows.journal.steps.values()].filter(({ runId }) => runId === RUN)
     if (rows.some(({ kind, state }) => kind === 'end' && state === 'done')) ended++
     // as the table of the steps gives it: of what was done in a loop, only the ends
     const tries: InterpreterServices['tries'] = {
-      isForTests: async () => true,
-      takeKept: async () => {}, keepTold: async () => {},
+      ...begins,
       stepsOf: async (_scope, _runId, ids) => rows.filter(({ id, key, kind, state }) => ids.includes(id) && (key === id || (kind === 'end' && state === 'done'))).map(({ id, state, output }) => (
         state === 'skipped' ? { id, end: 'skipped', result: { skipped: true } } : { id, end: 'finished', result: state === 'failed' ? { failed: true } : { output } }
       )),

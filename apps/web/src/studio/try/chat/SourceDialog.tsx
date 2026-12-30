@@ -11,7 +11,7 @@ import { TableOfTool, tableIn } from '../TableOfTool'
 import { placeIn, sourceWords } from './chat-words'
 import { passagesOf } from './talk'
 
-/** `tool`: the request that found it. Null: the page does not have it any more. */
+/** `source.number`: 0 when no sentence of an answer names it, as the source of a chart. `tool`: the request that found it. Null: the page does not have it any more. */
 export function SourceDialog({ source, tool, model, onClose }: { source: TrySource; tool: TryTool | null; model: PackageModel; onClose(): void }) {
   const { t } = useTranslation()
   const { document } = source
@@ -20,7 +20,7 @@ export function SourceDialog({ source, tool, model, onClose }: { source: TrySour
   const table = tool && tableIn(model, tool)
   return (
     <SettingsDialog
-      name="try-chat-source" wide="lg" scrollBody title={<bdi>{t('studio.try.chat.source.title', { number: source.number, title: sourceWords(t, source) })}</bdi>} onClose={onClose}
+      name="try-chat-source" wide="lg" scrollBody title={<bdi>{source.number === 0 ? sourceWords(t, source) : t('studio.try.chat.source.title', { number: source.number, title: sourceWords(t, source) })}</bdi>} onClose={onClose}
       actions={<SecondaryButton onClick={onClose}>{t('studio.try.chat.close')}</SecondaryButton>}
     >
       {document && (

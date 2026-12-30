@@ -67,6 +67,8 @@ export interface SettingUsers<Value> {
   problems(tx: AreaTx, change: Pick<SettingApplied<Value>, 'key' | 'before' | 'after'>): Promise<SettingProblem[]>
   /** What speaks against the change and does not forbid it: whoever makes it, and whoever agrees to it, says that they know. `now`: other settings of the area. */
   doubts?(tx: AreaTx, change: Pick<SettingApplied<Value>, 'key' | 'before' | 'after'>, now: (name: string) => unknown): Promise<SettingDoubt[]>
+  /** Whether a second administrator has to agree to this change, because of what else becomes looser with it: beside `second`, and never in place of it. */
+  asksTwo?(change: Pick<SettingApplied<Value>, 'key' | 'before' | 'after'>): boolean
 }
 
 export interface SettingDoubt {

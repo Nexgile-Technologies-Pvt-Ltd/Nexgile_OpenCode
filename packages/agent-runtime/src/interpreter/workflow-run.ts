@@ -363,7 +363,7 @@ export class WorkflowRun {
 
   /** Every value that a step took from the file. Null: it is done once more in any case, because it holds others or has failed, because it reads, or because it only calculates. */
   private tookOf(step: Step, frame: Frame): string | null {
-    if (isLoop(step) || ['choose', 'parallel', 'read', 'data'].includes(step.kind) || (step.kind === 'remember' && step.look !== undefined) || 'failed' in (frame.steps[step.id] ?? {})) return null
+    if (isLoop(step) || ['choose', 'parallel', 'read', 'data'].includes(step.kind) || (step.kind === 'remember' && step.look !== undefined) || (step.kind === 'keep-in-knowledge' && (step.look !== undefined || step.items !== undefined)) || 'failed' in (frame.steps[step.id] ?? {})) return null
     const values = this.values(frame)
     return JSON.stringify(this.checked.ownParts(step).map(part => {
       const { form, checked } = part
@@ -660,6 +660,7 @@ export class WorkflowRun {
       case 'action':
         return { ...question, toolId: step.action, connection: pkg.actions[step.action]!.connection }
       case 'code':
+      case 'keep-in-knowledge':
         return { ...question, connection: step.connection }
       case 'agent':
       case 'improve':
@@ -843,9 +844,15 @@ export class WorkflowRun {
   }
 
   text(step: Step, frame: Frame, ...path: Array<string | number>): Read<string> {
+    const read = this.words(step, frame, ...path)
+    return 'value' in read && read.value === null ? { ...read, value: 'null' } : (read as Read<string>)
+  }
+
+  /** The same, and null when the whole text is one value that is not there. */
+  words(step: Step, frame: Frame, ...path: Array<string | number>): Read<string | null> {
     const part = this.checked.partOf('template', step, ...path)!
     const result = evaluateTemplate(part.checked, this.values(frame))
-    return result.ok ? { value: typeof result.value === 'string' ? result.value : JSON.stringify(result.value), rests: this.restsOf(part, frame) } : { problem: notReadable(path, result.problem) }
+    return result.ok ? { value: typeof result.value === 'string' || result.value === null ? result.value : JSON.stringify(result.value), rests: this.restsOf(part, frame) } : { problem: notReadable(path, result.problem) }
   }
 
   /** The email and the people outside of a question, as they are when it is asked. `page`: the question itself, for whoever has no words of their own. */
@@ -868,7 +875,7 @@ export class WorkflowRun {
   }
 
   /** The value of `with` or `output`. Without one in the file, it is empty. */
-  value(part: Part<'value'> | null, frame: Frame, into?: DataSchema, field: 'with' | 'output' = 'output'): Read<JsonObject> {
+  value(part: Part<'value'> | null, frame: Frame, into?: DataSchema, field: 'with' | 'output' | 'fields' = 'output'): Read<JsonObject> {
     if (part === null) return { value: {}, rests: together(frame.because) }
     const result = evaluateValue(part.checked, this.values(frame))
     if (!result.ok) return { problem: notReadable([field, ...result.problem.path], result.problem) }

@@ -103,16 +103,17 @@ What must hold for the agents of a unit is written once, at the unit, and holds 
 | Models | which models agents may use, by their names. No list: every model |
 | Ready connections | the only [ready connections](ready-connections.md) that a package may have, or all but these |
 | Budget | what the models may cost in a month |
+| Limits | how much money, how many tokens or how many runs [all Runtimes together](#limits-over-several-runtimes) may use in an hour, a day, a week or a month |
 | Who approves a release | somebody with a place in this unit or below it, not only [a second person](releases.md). Not for the whole organisation, to which everybody belongs |
 | Content | what the [content checks](content-checks.md) do at least with a kind of data on one way. Not for the whole organisation |
 
 - **Never looser than above.** The rules of a line are joined from the top down, and the strictest value holds. Of two lists of models only what is in both is left, of two budgets the smaller one
   counts, and connections that one place forbids stay forbidden. A looser value is refused (400 `looser`, with the names). When something above becomes stricter later, that holds below at once.
 - **Two sets in each unit.** `given` is what those above say about the unit, `own` what it says itself. So nobody changes what their unit was given. Whoever manages the unit above writes `given`, and at
-  the top Owners and Admins do. Whoever manages only the unit writes `own`. Whoever looks after its people writes the budget and nothing else.
+  the top Owners and Admins do. Whoever manages only the unit writes `own`. Whoever looks after its people writes the budget and the limits, and nothing else.
 - **A budget of a unit is for all of it**: what its Runtimes and those below it cost, and its packages in other Runtimes. A unit below has its own budget inside that one.
 - Each change is a new set with a number, the last 1,000 are kept, and a change says which one the person saw (`was`). Else the answer is 409 `changed_meanwhile`.
-- Whoever changes something can say why (`reason`, at most 200 characters). The page shows it beside their name and the day until the next change. The audit log keeps it, and for a budget the amounts before
+- Whoever changes something can say why (`reason`, at most 200 characters). The page shows it beside their name and the day until the next change. The audit log keeps it, and for a budget and each limit the amounts before
   and after: `studio.unit.rules_written`.
 
 Studio holds the releases of a project against the rules of its unit. A connection that is not allowed stops the request, the approval and the signature, also of a release for tests
@@ -131,16 +132,61 @@ A run follows two lines, that of the Runtime's unit and that of the package's un
 | Models | An agent does not ask a model that is not in the list. The run fails with `not_for_agent`, the operators read which unit says so, and no model steps in that is not allowed either. The name counts that the settings of the Runtime write, or the one of the model behind it |
 | Ready connections | A call of one that is not allowed is refused before anybody is asked for an approval, and a start on events of such an app does not ask the app |
 | Budget | A [budget](budgets.md) for each month, `studio:<unit>`. New runs wait at its end. The Console shows it with the name of the unit, and more is given in Studio alone. It holds in an area without the part `budgets` too, which then has no page for it |
+| Limits | A [budget](budgets.md) `studio:<unit>…` in every area, for all of them together, that holds before each call of a model. The Runtime goes by [its share](#why-it-holds-without-a-line-to-studio) |
 | Content | The [content checks](content-checks.md) do at least this in every area where a package of the unit is active, for all of the area. The Console shows that something comes from Studio, and a page cannot make it looser. What `readable` of the settings file names is still never hidden |
 
 - **When.** A change arrives within seconds. What the other Runtimes of the unit have used is told about every half minute, and they tell their numbers every few minutes. So a unit with several Runtimes can pass its
-  budget by what they use in these minutes. When this has to be impossible, give each Runtime a budget in its own settings.
+  budget by what they use in these minutes. When this has to be impossible, write a [limit](#limits-over-several-runtimes) for a month instead: it is divided into shares.
 - **When Studio is away,** what it said last goes on, also after a restart.
 - **The [content rules of the whole organization](content-rules.md)** hold beside them: signed versions, which also reach a Runtime without a connection.
 - **When it ends.** A Runtime that leaves Studio, or whose settings do not name `rules` any more, has no rules of units from then on. Only who runs the Runtime can do that.
 - **A model for a whole area,** such as the one for the [search by meaning](search.md) or the judge of a topic, has to be allowed by the rules of every package in the area.
 - **Something in a rule that the Runtime does not know** (a kind of data of a newer Studio) is not held. The log has `studio_rule_unknown` with its name; bring the Runtime up to date.
 - **A try of a draft** follows the rules of the package that it is a draft of.
+
+## Limits over several Runtimes
+
+A budget for a month stops a loop at the end of the month. A limit stops it within the hour. A unit, and the whole organisation, can have limits that all their Runtimes hold together:
+
+| Part | What it says |
+| --- | --- |
+| How long | an hour, a day, a week, a month, or any 60 minutes, 24 hours or 7 days. The last three roll: nothing begins anew, and what was used leaves the limit when it is as old |
+| Of what | money, tokens or runs |
+| How much | in all Runtimes together. Zero closes: nothing begins, and people read why |
+| At the end | tell somebody only, one at a time, wait until there is room, or refuse. As in a [budget of a Runtime](budgets.md#what-a-budget-says) |
+| Whose hours | the time zone of the hours, days, weeks and months, so that they are the same ones in every Runtime |
+| For once | more until a moment, 31 days ahead at the latest, with a reason. Then the limit is what it was |
+
+- **Which runs count.** All runs of the Runtimes of the unit and of those below it, and the runs of its packages in other Runtimes, as for [what a unit costs](#what-a-unit-costs).
+- **Every limit of the line holds by itself**: those of the organisation, of the units above, and both sets of the unit. The page shows each one with how full it is. One that is for the same time and the same thing as one above, and larger, is
+  refused (400 `looser`).
+- **Before each call.** A Runtime asks before each call of a model, and before a run begins. A step that runs is never cut. The console of the Runtime shows such a limit with the name of the unit, and more is given in Studio alone.
+
+### Why it holds without a line to Studio
+
+Studio divides each limit into shares, one for each Runtime. A Runtime goes by its share alone and needs nobody for it. All shares together are never more than the limit.
+
+- **Who gets how much.** A part goes to all alike, so that each can begin something. The rest goes to those that need it. When one comes to the end of its share and others do not need theirs, Studio moves it, usually within two seconds; who waits
+  meanwhile reads that more comes in a moment.
+- **Nothing is there twice.** What is taken from one Runtime is given to another one only after the first has said that it goes by the smaller share.
+- **A line that is cut.** The Runtime works on with its share, and nobody else gets that share. After 20 seconds without more, who waits there reads that the share is used up. When the line is back, everything counts that was used meanwhile.
+- **A Runtime that leaves** the unit, or that somebody removes in Studio, may work on with its last share. So that share is kept back until the time of the limit is over.
+- **How far it can go over.** The last call of each Runtime begins while something is left of its share, and is not cut. So all of them together use at most the limit and one call for each Runtime (more when several calls of one Runtime were on
+  their way at that moment). A limit that is lowered under what is used already stops at once, and takes nothing back.
+
+### Who does not hold it
+
+The page names every Runtime in which something of the unit works, with its share, what it has used, and how it stands:
+
+| State | What it means |
+| --- | --- |
+| Goes by its share | it has said so |
+| Hears of a smaller share | until it has said that it goes by it, nobody else gets the difference |
+| No line | not heard for a minute. It works on with its share |
+| Leaves | it does not belong here any more, and its share is kept back until the time is over |
+| Has not heard of it | it works **without** the limit: it was not there since somebody wrote it, its settings do not take `rules`, or it is older than these limits |
+
+What a Runtime [keeps back](all-runtimes.md) (its cost or how much runs) is counted here too, because the limit needs it, and the page says that there is more than it shows.
 
 ## What a unit costs
 
@@ -149,7 +195,7 @@ A unit shows what the models cost since the first of the month: everything in it
 ## The routes
 
 All of them are below `/api/v1/orgs/:orgId/studio`, need a session and the switch. `packages/platform-client/src/schemas/studio-units.ts` has every one with its body, and
-`studio-unit-rules.ts` beside it those of the rules.
+`studio-unit-rules.ts` and `studio-unit-limits.ts` beside it those of the rules.
 
 | Route | Who | What it does |
 | --- | --- | --- |
@@ -168,7 +214,8 @@ All of them are below `/api/v1/orgs/:orgId/studio`, need a session and the switc
 | `PUT /texts/:textId/unit` | who may change things in both units | the same for a shared text |
 | `PUT /store/:entryId/unit` | who may approve in both units | the same for an entry of the store |
 
-Limits: 1,000 units, four levels, 1,000 people and groups in one unit, and in the rules of one place 200 models, 500 connections and 200 kinds of data ([limits](../cloud/limits.md)).
+Limits: 1,000 units, four levels, 1,000 people and groups in one unit, and in the rules of one place 200 models, 500 connections, 200 kinds of data and 20 limits ([limits](../cloud/limits.md)). `PUT /units/:place/rules` without
+`limits` leaves them as they are, so that an app from before them takes none away.
 
 Audit: `studio.unit.created`, `.renamed`, `.moved`, `.closed`, `.given`, `.taken_away`, `.rules_written`, `studio.company.rules_written`, and `studio.project.placed`, `studio.runtime.placed`, `studio.text.placed`, `studio.store.placed`
 ([audit log](../cloud/audit-log.md)).

@@ -8,6 +8,7 @@ import { ALL_FACTS } from '@nexgile/agent-connectors/all'
 import { checkPackage, WAITS_FOR_A_PERSON } from '@nexgile/agent-spec/check'
 import type { OpenPackage } from '@nexgile/agent-spec/files'
 import { JUDGE_ROLE } from '@nexgile/agent-spec/judges'
+import { howToTurnOn } from '@nexgile/agent-spec/parts'
 import { MAIL_KINDS, type MailKind } from '@nexgile/agent-spec/mails'
 import { type Agent, type AgentPackage, agentsOfTeam, modelLabelsOf, needsApproval, OWN_KINDS, type Read, walkSteps } from '@nexgile/agent-spec/schema'
 import { linksFiles, movesFiles } from '@nexgile/agent-spec/places'
@@ -106,10 +107,13 @@ export const codeOf = ({ python, javascript, agents }: Pick<AgentPackage, 'pytho
 /** No name of the list `features`: a setting of its own, `areas.<id>.files.links`. */
 export const FILE_LINKS = 'files.links'
 
-/** What has to be written to the area in the settings, so that these parts are on. */
+/** How somebody turns these parts on. Links of files are no part of their own, and stand in the settings file alone. */
 export function onWith(names: readonly string[]): string {
   const parts = names.filter((name) => name !== FILE_LINKS)
-  return [...(parts.length > 0 ? [`"features: [${parts.join(', ')}]"`] : []), ...(names.includes(FILE_LINKS) ? ['"files: { links: { minutes: 10 } }"'] : [])].join(' and ')
+  return [
+    ...(parts.length > 0 ? [howToTurnOn(parts)] : []),
+    ...(names.includes(FILE_LINKS) ? ['Whoever runs the Runtime writes "files: { links: { minutes: 10 } }" to the area in its settings file.'] : []),
+  ].join(' ')
 }
 
 /**

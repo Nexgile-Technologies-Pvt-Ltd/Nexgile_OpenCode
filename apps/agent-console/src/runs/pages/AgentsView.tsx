@@ -1,5 +1,6 @@
-/** Who asked whom: the agents of a run and of the runs inside of it, each below the one that asked, with how it ended and what its models cost. */
+/** Where the time and the money of a run went. Who asked whom: the agents of a run and of the runs inside of it, each below the one that asked, with how it ended and what its models cost. */
 import { useEffect } from 'react'
+import { type AreaOfMe, isHere } from '../../pages/index.ts'
 import type { Answer } from '../../api/client.ts'
 import type { TextKey } from '../../i18n/index.ts'
 import { useAnswer, useTexts } from '../../state/console.tsx'
@@ -8,8 +9,10 @@ import { ErrorNotice } from '../../ui/ErrorNotice.tsx'
 import { visible } from '../../ui/outside.ts'
 import { Notice } from '../../ui/Notice.tsx'
 import { OVER } from '../follow.ts'
-import { nameIn } from '../types.ts'
+import { nameIn, type RunEventView } from '../types.ts'
 import { indentOf, moneyIn } from '../step-words.ts'
+import type { Words } from '../words.ts'
+import { RunTimes } from './RunTimes.tsx'
 
 type Run = Answer<'runs.get'>
 type Asked = Answer<'runs.agents'>['asked'][number]
@@ -17,7 +20,19 @@ const EVERY_MS = 3000
 const CELL = 'px-3 py-2 align-top'
 const ENDS = ['done', 'failed', 'canceled', 'open'] as const
 
-export function AgentsView({ area, run }: { area: string; run: Run }) {
+export function AgentsView({ area, run, events, words }: { area: AreaOfMe; run: Run; events: readonly RunEventView[]; words: Words }) {
+  const { t } = useTexts()
+  if (!isHere({ feature: 'models' }, area)) return <WhoAskedWhom area={area.id} run={run} />
+  return (
+    <>
+      <RunTimes area={area} run={run} events={events} words={words} />
+      <h2 className="mb-2 font-semibold">{t('times.who.title')}</h2>
+      <WhoAskedWhom area={area.id} run={run} />
+    </>
+  )
+}
+
+function WhoAskedWhom({ area, run }: { area: string; run: Run }) {
   const { t, language } = useTexts()
   const { data, error, refresh, isLost } = useAnswer('runs.agents', { params: { area, run: run.id } }, OVER.has(run.state) ? {} : { every: EVERY_MS })
   // the last answer can be older than the end

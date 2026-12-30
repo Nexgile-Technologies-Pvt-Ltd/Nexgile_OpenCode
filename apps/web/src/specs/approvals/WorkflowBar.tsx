@@ -270,7 +270,7 @@ function GroupList({ steps }: { steps: StepView['steps'] }) {
       {steps.map((step, index) => {
         const words = groupWords(step)
         return (
-          <li key={step.id} className={`min-w-0 break-words ${step.state === 'open' ? 'font-medium text-foreground' : 'text-foreground/70'}`} data-step-group={step.id} data-group-state={step.state} data-group-count={step.count}>
+          <li key={step.id} className={`min-w-0 wrap-anywhere ${step.state === 'open' ? 'font-medium text-foreground' : 'text-foreground/70'}`} data-step-group={step.id} data-group-state={step.state} data-group-count={step.count}>
             {t(words.key, words.values)}
             {step.state === 'done' && <span className="sr-only"> {t('specs.approvals.state.approved')}</span>}
             {index < steps.length - 1 && ','}

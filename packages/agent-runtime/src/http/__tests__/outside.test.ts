@@ -26,6 +26,8 @@ describe('an address by itself', () => {
     expect(at('http://tools.corp:8080/mcp', ['tools.corp'])).toBeNull()
     expect(at('https://10.1.2.3/', ['10.1.2.3'])).toBeNull()
     expect(at('https://other.tools.corp/', ['tools.corp'])).toBe('inside')
+    // many hosts of one system, for the files to which its answers lead
+    expect([at('https://*.tools.corp/', ['tools.corp']), at('https://*.tools.corp/'), at('https://*.other.corp/', ['tools.corp']), at('http://*.files.example.com/')]).toEqual([null, 'inside', 'inside', 'not_encrypted'])
     expect(whyNotOutside('http://127.0.0.1:4155/mcp', { hosts: [], isOpen: true })).toBeNull()
   })
 })
@@ -42,6 +44,14 @@ describe('where a name leads', () => {
   test('a name that leads nowhere is not taken', async () => {
     expect(await leads()).toBe('unknown')
     expect(await whereItLeads('https://tools.example.com/', CLOSED, () => Promise.reject(new Error('ENOTFOUND')))).toBe('unknown')
+  })
+
+  test('nobody can say it of many hosts at once, so that alone is no reason to refuse them', async () => {
+    const many = (...to: string[]) => whereItLeads('https://*.files.example.com', CLOSED, async () => to)
+    expect([await many(), await many('93.184.215.14')]).toEqual([null, null])
+    expect(await whereItLeads('https://*.files.example.com', CLOSED, () => Promise.reject(new Error('ENOTFOUND')))).toBeNull()
+    // where every name below it leads inside, it does say something
+    expect([await many('10.0.0.1'), await many('169.254.169.254')]).toEqual(['inside', 'never'])
   })
 
   test('a name that only the proxy of the company knows is taken, and one that leads inside is not', async () => {

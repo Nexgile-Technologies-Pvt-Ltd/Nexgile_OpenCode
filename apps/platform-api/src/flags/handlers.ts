@@ -25,7 +25,7 @@ export function flagHandlers(deps: AppDeps): {
 } {
   /** What this installation has no place for, or nobody who does it, is off for everybody, whatever its switch says (HST-1, LIB-4). */
   const offered = <Flags extends Record<string, boolean>>(flags: Flags): Flags => ({
-    ...flags, ...(!deps.config.trials && { [TRIALS_FLAG]: false }), ...(deps.config.givenCheckers.length === 0 && { [GIVEN_FLAG]: false }),
+    ...flags, ...(!deps.config.trials && !deps.config.hosted && { [TRIALS_FLAG]: false }), ...(deps.config.givenCheckers.length === 0 && { [GIVEN_FLAG]: false }),
   })
   return {
     'flags.org': {

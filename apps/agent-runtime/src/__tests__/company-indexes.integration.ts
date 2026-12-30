@@ -7,7 +7,8 @@ import { afterAll, beforeAll, expect, setDefaultTimeout, test } from 'bun:test'
 import type { JsonObject } from '@nexgile/agent-runtime/contracts'
 import { handbookFiles, madeUpModels, madeUpVectorModel } from '@nexgile/agent-runtime/testing'
 import { listSecrets } from '@nexgile/agent-runtime/store'
-import { startQdrant } from '../../../../infra/dev/fake-indexes/index.ts'
+import { bringCompany, bringCorpora } from '../../../../infra/dev/fake-indexes/company-at-google.ts'
+import { PROJECT, startQdrant, startRagEngine, startVertexAiSearch } from '../../../../infra/dev/fake-indexes/index.ts'
 import type { Program } from '../program.ts'
 import { addKey, addPerson, call, type TestCaller } from './callers.ts'
 import { newRelease } from './installed-release.ts'
@@ -114,7 +115,7 @@ test('the page of a base says what can be connected, what each store asks for, a
   const base = await newBase()
   const said = await page(base)
   expect(said).toMatchObject({ status: 200, connection: `index-${base}`, now: null, whyNot: null, documents: 0, models: { area: 'made-up@1:384', connections: [] } })
-  expect(said.stores).toHaveLength(11)
+  expect(said.stores).toHaveLength(13)
   const qdrant = said.stores.find((one: { store: string }) => one.store === 'qdrant')
   expect(qdrant).toMatchObject({ title: 'Qdrant' })
   expect(qdrant.signIn.map(({ way, parts }: { way: string; parts: Array<{ name: string }> }) => [way, parts.map(({ name }) => name)])).toContainEqual(['key', ['key']])
@@ -135,10 +136,90 @@ test('a test finds the fields by itself, says how good they are, and keeps nothi
   const found = await tryIt(base, { fields: null, rights: null })
   expect(found).toMatchObject({ status: 200, ok: true, code: null, found: { parts: 6, read: 6, rights: 'groups', readers: { read: 3, known: 2 }, model: { name: 'made-up@1:384', fits: true }, questions: { asked: 3, found: 3 } } })
   expect(Object.fromEntries(found.found.matched.map(({ ours, field }: { ours: string; field: string }) => [ours, field]))).toEqual(FIELDS)
-  for (const { content, title } of HELP) expect([JSON.stringify(found).includes(content), JSON.stringify(found).includes(title)]).toEqual([false, false])
+  // Ada sees the titles of what she may find herself, and nobody sees a text
+  expect(found.found.examples).toEqual(['Refunds', 'Urlaub', 'Outages'].map((title) => ({ title, place: null })))
+  for (const { content } of HELP) expect(JSON.stringify(found)).not.toContain(content)
+  for (const hidden of ['Refunds of large groups', 'Prices']) expect(JSON.stringify(found)).not.toContain(hidden)
   expect((await page(base)).now).toBeNull()
   expect((await program.runtime.store.inArea('finance', (tx) => listSecrets(tx))).filter(({ name }) => name.includes(base))).toEqual([])
   expect(t.lines.findLast(({ event }) => event === 'index_tested')).toMatchObject({ area: 'finance', base, by: people.ada.id, ok: true })
+  // Max has no group, so none of it is for him
+  expect((await tryIt(base, { fields: null, rights: null }, { key: KEY }, 'max')).found.examples).toEqual([])
+})
+
+test('Vertex AI Search says which data stores there are, one is looked at and kept, and each person finds in it what they may see', async () => {
+  const google = await startVertexAiSearch()
+  try {
+    const { files } = await bringCompany(google, HELP.map(({ title, content, groups }) => ({ title, text: content, roles: groups })), { field: 'groups' })
+    const base = await newBase()
+    const place = { use: 'read', store: 'vertex-ai-search', project: PROJECT, region: 'eu', url: google.url, tls: 'off', sign_in: 'key' }
+    const secret = { key: google.keyFile() }
+    const list = (given: object = place, who: Who = 'ada') => api(who, 'POST', `/knowledge-bases/${base}/index/there`, { settings: given, secret, replaces: null })
+    const listed = await list()
+    expect(listed).toMatchObject({ status: 200, ok: true, code: null, isWhole: true })
+    expect(listed.there.map(({ index, of }: { index: string; of: string }) => [index, of])).toEqual([['help-centre', 'website'], ['handbook', 'files'], ['products', 'rows'], ['drives', 'files']])
+    expect((await list(place, 'olga')).status).toBe(403)
+    expect(await list({ ...place, region: 'europe-west9' })).toMatchObject({ status: 400, error: { fields: [{ field: 'settings.region', message: expect.stringContaining('global, eu, us') }] } })
+    expect(await list({ ...place, project: 'somebody-elses' })).toMatchObject({ status: 200, ok: false, code: 'not_allowed', there: [] })
+    // looked at, it says how much there is and what is in it, and keeps nothing
+    const { found, tooMuch } = await api('ada', 'POST', `/knowledge-bases/${base}/index/test`, { settings: { ...place, index: files }, secret, replaces: null })
+    expect(found).toMatchObject({ documents: 6, of: 'files', isPersonal: false, rights: 'groups', can: { question: true }, examples: [{ title: 'Refunds.pdf', place: 'Page 1' }, { title: 'Urlaub.pdf' }, { title: 'Outages.pdf' }] })
+    // this account could write there. One that only reads could not, and where nobody says it, the test is as good
+    expect(tooMuch).toEqual(['discoveryengine.dataStores.delete', 'discoveryengine.documents.delete', 'discoveryengine.documents.import'])
+    const reads = { key: google.keyFile('reads@example.test', 'viewer') }
+    const withIt = () => api('ada', 'POST', `/knowledge-bases/${base}/index/test`, { settings: { ...place, index: files }, secret: reads, replaces: null })
+    expect(await withIt()).toMatchObject({ ok: true, tooMuch: [] })
+    google.order({ fault: 'unavailable', times: 100, path: ':testIamPermissions' })
+    expect(await withIt()).toMatchObject({ ok: true, tooMuch: null })
+    google.settle()
+    const settled = { ...place, index: files, rights: 'groups', fields: Object.fromEntries(found.matched.flatMap(({ ours, field }: { ours: string; field: string | null }) => (field === null ? [] : [[ours, field]]))) }
+    const before = JSON.stringify(google.documentsOf(files))
+    expect(await api('ada', 'PUT', `/knowledge-bases/${base}/index`, { settings: settled, secret, replaces: null, reason: 'They have it already' })).toMatchObject({ status: 200 })
+    await until('the index holds', async () => (await search('sven', base, 'refund')).parts?.length > 0)
+    expect(texts(await search('sven', base, 'refund'))).toEqual(['The refund is 80 euros for a night.'])
+    expect(new Set(texts(await search('lea', base, 'refund')))).toEqual(new Set(['The refund is 80 euros for a night.', 'The refund of a large group is 900 euros, and the legal desk agrees first.']))
+    expect(texts(await search('nils', base, 'refund'))).toEqual([])
+    // it belongs to the company, and nothing in it has changed
+    expect(JSON.stringify(google.documentsOf(files))).toBe(before)
+  } finally {
+    await google.close()
+  }
+})
+
+test('of the RAG Engine it is the same, with a corpus that has a number, and with a field that Google does not give back', async () => {
+  const google = await startRagEngine()
+  try {
+    const { handbook, drive } = bringCorpora(google, HELP.map(({ title, content, groups }) => ({ title, text: content, roles: groups })), { field: 'groups' })
+    const base = await newBase()
+    const place = { use: 'read', store: 'rag-engine', project: PROJECT, region: 'europe-west3', url: google.url, tls: 'off', sign_in: 'key' }
+    const secret = { key: google.keyFile() }
+    const listed = await api('ada', 'POST', `/knowledge-bases/${base}/index/there`, { settings: place, secret, replaces: null })
+    expect(listed).toMatchObject({ status: 200, ok: true, isWhole: true })
+    expect(listed.there.map(({ index, title }: { index: string; title: string }) => [index, title])).toEqual([[handbook, 'Handbook'], [drive, 'Drive of the help desk']])
+    expect(await api('ada', 'POST', `/knowledge-bases/${base}/index/there`, { settings: { ...place, region: 'eu' }, secret, replaces: null })).toMatchObject({ status: 400, error: { fields: [{ field: 'settings.region', message: expect.stringContaining('europe-west3') }] } })
+    // the titles are those of files that this person may see, though the corpus never says who may see one
+    const { found } = await api('ada', 'POST', `/knowledge-bases/${base}/index/test`, { settings: { ...place, index: handbook }, secret, replaces: null })
+    expect(found).toMatchObject({ documents: 6, of: 'files', rights: 'groups', can: { question: true, meaning: false } })
+    expect(found.examples.length).toBe(3)
+    for (const { title } of found.examples) expect(['Refunds.pdf', 'Urlaub.pdf', 'Outages.pdf', 'Delivery.pdf']).toContain(title)
+    const settled = { ...place, index: handbook, rights: 'groups', fields: Object.fromEntries(found.matched.flatMap(({ ours, field }: { ours: string; field: string | null }) => (field === null ? [] : [[ours, field]]))) }
+    // nobody can keep the other one, of which nothing says who may see it, without saying that it is for everybody
+    const { groups: _, ...open } = { ...settled, groups: null }
+    expect(await api('ada', 'PUT', `/knowledge-bases/${base}/index`, { settings: { ...open, index: drive, fields: { text: '(text)' }, rights: undefined }, secret, replaces: null, reason: 'They have it already' })).toMatchObject({ status: 400 })
+    const before = JSON.stringify(google.filesOf(handbook))
+    expect(await api('ada', 'PUT', `/knowledge-bases/${base}/index`, { settings: settled, secret, replaces: null, reason: 'They have it already' })).toMatchObject({ status: 200 })
+    await until('the index holds', async () => (await search('sven', base, 'refund')).parts?.length > 0)
+    // it gives the nearest ones, so each person gets what is theirs, and only that
+    const all = (...groups: string[]) => new Set(HELP.filter((one) => one.groups.some((group) => groups.includes(group))).map(({ content }) => content))
+    const sven = await search('sven', base, 'What is the refund for a night?')
+    expect(sven.parts[0]).toMatchObject({ text: 'The refund is 80 euros for a night.', document: { title: 'Refunds.pdf' } })
+    expect(new Set(texts(sven))).toEqual(all('staff'))
+    expect(texts(await search('lea', base, 'refund of a large group'))[0]).toBe('The refund of a large group is 900 euros, and the legal desk agrees first.')
+    expect(texts(await search('nils', base, 'refund'))).toEqual([])
+    expect(JSON.stringify(google.filesOf(handbook))).toBe(before)
+  } finally {
+    await google.close()
+  }
 })
 
 test('what is wrong is said, with its field where there is one, and an index like that is not kept', async () => {

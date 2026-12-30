@@ -118,6 +118,25 @@ describe('places for requests that read whole packages', () => {
     expect(places.taken).toBe(0)
   })
 
+  test('what a route does around its transaction itself is done too, inside of its place (RDY-1)', async () => {
+    const places = createPackagePlaces({ connections: 1 })
+    const seen: unknown[] = []
+    const route: HandlerDef<any> = {
+      authz: { public: 'a test' }, rateLimit: { exempt: 'a test' }, audit: null, handle: async () => null,
+      async aroundTransaction(_ctx, input, transaction) {
+        seen.push(['before', places.taken, (input as { params: unknown }).params])
+        const answer = await transaction()
+        seen.push(['after', places.taken])
+        return answer
+      },
+    }
+    const handlers = withPlaces<Record<string, HandlerDef<any>>>(places, { 'studio.releases.page': route, 'studio.parts.turn': route })
+    for (const id of ['studio.releases.page', 'studio.parts.turn']) {
+      expect(await handlers[id]!.aroundTransaction!({ principal: { kind: 'anonymous' }, signal: new AbortController().signal } as never, { params: { orgId: 'a' } } as never, async () => id)).toBe(id as never)
+    }
+    expect(seen).toEqual([['before', 1, { orgId: 'a' }], ['after', 1], ['before', 0, { orgId: 'a' }], ['after', 0]])
+  })
+
   test('the browser waits for the longest wait and the longest work of each of these routes, and gives up after 15 seconds on every other one (#1673)', () => {
     const studio = Object.entries(ROUTES as Record<string, AnyRouteDef>).filter(([id]) => id.startsWith('studio.'))
     // these wait for a server outside (CNX-12), for the program that reads a file (FIL-1), for tests and people when somebody asks for that (OPN-1), or for the checks of a text (SAF-2), and have limits of their own

@@ -2,6 +2,7 @@
 import { decimalOf, isUnclear } from '@nexgile/agent-spec/answers'
 import { decimalIn } from '@nexgile/agent-spec/values'
 import type { TextKey, Texts } from '../i18n/index.ts'
+import { EMAIL, listOf } from './addresses.ts'
 import { type Alert, type Kind, ruleOf, type Rule, TIMED, type Way, type When } from './words.ts'
 
 /** A time as somebody writes it: `10` and `minutes`. */
@@ -146,9 +147,6 @@ export interface AlertValue {
   /** By the place of the way in `tell`. */
   secrets: Record<string, string>
 }
-
-const listOf = (text: string): string[] => [...new Set(text.split(/[,;\s]+/).filter((one) => one !== ''))]
-const EMAIL = /^[^\s@<>"',;:\\]{1,64}@[^\s@<>"',;:\\]{1,190}$/
 
 /** `1.250,50` and `1,250.50` can be read in one way only: the last sign is the one before the cents. */
 const withoutGroups = (text: string): string => (/^\d{1,3}(?:\.\d{3})+,\d+$/.test(text) ? text.replaceAll('.', '') : /^\d{1,3}(?:,\d{3})+\.\d+$/.test(text) ? text.replaceAll(',', '') : text)

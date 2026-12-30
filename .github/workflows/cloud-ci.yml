@@ -40,6 +40,7 @@ on:
       - "packages/core/**"
       - "packages/curry/**"
       - "packages/db/**"
+      - "packages/diagram-source/**"
       - "packages/document-systems/**"
       - "packages/feedback-button/**"
       - "packages/file-readers/**"
@@ -318,6 +319,27 @@ jobs:
             tag: nexgile/agent-office:ci
             build_args: |
               OFFICE=libreoffice
+          # The sealed box in which an agent works with a shell (TOL-4), with nothing more, with Python, with Node.js and with Java
+          - image: agent-workbench-general
+            dockerfile: infra/agent-runtime/workbench/Dockerfile
+            tag: nexgile/agent-workbench-general:ci
+            build_args: |
+              TOOLS=general
+          - image: agent-workbench-python
+            dockerfile: infra/agent-runtime/workbench/Dockerfile
+            tag: nexgile/agent-workbench-python:ci
+            build_args: |
+              TOOLS=python
+          - image: agent-workbench-node
+            dockerfile: infra/agent-runtime/workbench/Dockerfile
+            tag: nexgile/agent-workbench-node:ci
+            build_args: |
+              TOOLS=node
+          - image: agent-workbench-java
+            dockerfile: infra/agent-runtime/workbench/Dockerfile
+            tag: nexgile/agent-workbench-java:ci
+            build_args: |
+              TOOLS=java
     env:
       IMAGE: ${{ matrix.tag }}
 
@@ -367,11 +389,11 @@ jobs:
       # SBX-1: the release rules try the ways out of a box, in a container without rights, in gVisor and in a pod of a cluster with gVisor. The
       # Runtime then lets programs run in that cluster and in Docker Compose
       - name: gVisor for the sealed box
-        if: ${{ matrix.image == 'agent-box' || matrix.image == 'agent-browser' || matrix.image == 'agent-runtime' }}
+        if: ${{ matrix.image == 'agent-box' || matrix.image == 'agent-browser' || matrix.image == 'agent-runtime' || startsWith(matrix.image, 'agent-workbench-') }}
         run: sudo sh infra/agent-runtime/box/install-gvisor.sh
 
       - name: A cluster with gVisor for the sealed box
-        if: ${{ matrix.image == 'agent-box' || matrix.image == 'agent-browser' }}
+        if: ${{ matrix.image == 'agent-box' || matrix.image == 'agent-browser' || matrix.image == 'agent-workbench-general' }}
         run: |
           kind create cluster --name agents --config infra/agent-runtime/kind/cluster.yaml --wait 180s
           sh infra/agent-runtime/kind/gvisor.sh agents
@@ -419,9 +441,13 @@ jobs:
           NEXGILE_IMAGE_AGENT_BOX: nexgile/agent-box:ci
           NEXGILE_IMAGE_AGENT_BROWSER: nexgile/agent-browser:ci
           NEXGILE_IMAGE_AGENT_OFFICE: nexgile/agent-office:ci
+          NEXGILE_IMAGE_AGENT_WORKBENCH_GENERAL: nexgile/agent-workbench-general:ci
+          NEXGILE_IMAGE_AGENT_WORKBENCH_PYTHON: nexgile/agent-workbench-python:ci
+          NEXGILE_IMAGE_AGENT_WORKBENCH_NODE: nexgile/agent-workbench-node:ci
+          NEXGILE_IMAGE_AGENT_WORKBENCH_JAVA: nexgile/agent-workbench-java:ci
           # without it, the job would leave the attacks on gVisor out
-          NEXGILE_BOX_GVISOR: ${{ (matrix.image == 'agent-box' || matrix.image == 'agent-browser') && '1' || '' }}
-          NEXGILE_BOX_CLUSTER: ${{ (matrix.image == 'agent-box' || matrix.image == 'agent-browser') && 'agents' || '' }}
+          NEXGILE_BOX_GVISOR: ${{ (matrix.image == 'agent-box' || matrix.image == 'agent-browser' || startsWith(matrix.image, 'agent-workbench-')) && '1' || '' }}
+          NEXGILE_BOX_CLUSTER: ${{ (matrix.image == 'agent-box' || matrix.image == 'agent-browser' || matrix.image == 'agent-workbench-general') && 'agents' || '' }}
         run: bun test ./infra/tests/
 
       # SHP-1: the chart in a cluster of three machines, which are containers here, with load and a replica that is killed. kind, kubectl

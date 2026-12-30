@@ -10,6 +10,8 @@ import { i18n, setupI18n } from '@nexgile/shared/i18n'
 import en from '@nexgile/shared/i18n/locales/en.json' with { type: 'json' }
 import { FlagGate } from '../FlagGate'
 import { flagsStore } from '../flags'
+import { HandedOrg } from '../OrgRoute'
+import { IDS } from './fake-fetch'
 
 setupI18n()
 
@@ -48,5 +50,17 @@ describe('a page behind a flag', () => {
       expect(off).not.toContain('The page')
       expect(shown('specs.enabled', false)).toBe('<p>The page</p>')
     })
+  })
+
+  test('a new part of Studio leads to the page where the organisation turns it on, and nothing else does', () => {
+    const inOrg = (flag: FlagKey) => withStore({ isOn: true, offByDefault: 'off' }, () => renderToStaticMarkup(
+      <I18nextProvider i18n={i18n}><HandedOrg handover={{ orgId: IDS.acme, slug: 'acme dev', orgName: 'Acme', step: 'git' } as never}><FlagGate flag={flag} offByDefault><p>The page</p></FlagGate></HandedOrg></I18nextProvider>,
+    ))
+    const off = inOrg('studio.gaps.cnx')
+    expect(off).toContain(en['web.flags.disabled'])
+    expect(off).toContain(en['web.flags.newPart'])
+    expect(off).toContain('href="/o/acme%20dev/settings/new-parts"')
+    for (const flag of ['studio.enabled', 'studio.given_projects'] as const) expect(inOrg(flag)).not.toContain('new-parts')
+    expect(withStore({ isOn: true, offByDefault: 'off' }, () => shown('studio.gaps.cnx', true))).not.toContain('new-parts')
   })
 })

@@ -78,16 +78,20 @@ describe('the filter', () => {
     expect(finderOf(read({ last: '7d' }), options(['employee']))).toMatchObject({ forPerson: 'ada', states: undefined })
     expect(finderOf(read({ tag: 'fraud' }), options(['employee']))).toMatchObject({ forPerson: 'ada', states: [], tag: undefined })
     expect(finderOf(read({ tag: 'fraud' }), options(['employee', 'builder']))).toMatchObject({ tag: 'fraud', states: undefined })
+    // nor does a score, which they do not see anywhere
+    expect(finderOf(read({ has: 'score' }), options(['employee']))).toMatchObject({ forPerson: 'ada', states: [] })
+    expect(finderOf(read({ has: 'tokens', state: 'done' }), options(['employee']))).toMatchObject({ forPerson: 'ada', states: ['done'], has: 'tokens' })
+    expect(finderOf(read({ has: 'score' }), options(['auditor']))).toMatchObject({ states: undefined, has: 'score' })
   })
 
   test('says what is not right in it', () => {
-    const wrong = { last: '8d', from: '2026-02-30', to: 'yesterday', state: 'done,gone', who: 'ada', startedBy: 'magic', longerThanMs: '-1', dearerThanUsd: '1,5', tag: '', release: '', endedWithinHours: '169', proof: 'roles' }
+    const wrong = { last: '8d', from: '2026-02-30', to: 'yesterday', state: 'done,gone', who: 'ada', startedBy: 'magic', longerThanMs: '-1', dearerThanUsd: '1,5', tag: '', release: '', endedWithinHours: '169', proof: 'roles', has: 'luck' }
     for (const [field, value] of Object.entries(wrong)) expect([field, z.object(FINDER).safeParse({ [field]: value }).error?.issues.map(({ path }) => path[0])]).toEqual([field, [field]])
   })
 
   test('that could be asked before is told from one that needs the counted facts', () => {
     expect(['search', 'state', 'package', 'workflow', 'endedWithinHours'].map((field) => asksMore(read({ [field]: { state: 'done', endedWithinHours: '3' }[field] ?? 'x' })))).toEqual([false, false, false, false, false])
-    for (const [field, value] of Object.entries({ last: '7d', from: '2026-12-01', to: '2026-12-01', agent: 'a', release: 'r', who: 'api:k', startedBy: 'api', model: 'm/x', tool: 't', longerThanMs: '0', dearerThanUsd: '0', error: 'e', tag: 't', proof: 'texts' })) expect([field, asksMore(read({ [field]: value }))]).toEqual([field, true])
+    for (const [field, value] of Object.entries({ last: '7d', from: '2026-12-01', to: '2026-12-01', agent: 'a', release: 'r', who: 'api:k', startedBy: 'api', model: 'm/x', tool: 't', longerThanMs: '0', dearerThanUsd: '0', error: 'e', tag: 't', proof: 'texts', has: 'tokens' })) expect([field, asksMore(read({ [field]: value }))]).toEqual([field, true])
   })
 
   test('of a view holds only fields that there are, and never what people have typed to find a case', () => {

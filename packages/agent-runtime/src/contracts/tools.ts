@@ -75,6 +75,8 @@ export interface ToolCall {
   takeFile?: TakeFile
   /** For a write with a key, and for the look for it: what a connector needs to do the work once although it takes several requests. */
   memory?: CallMemory
+  /** For a write: what `ToolConnector.shows` has said before, and what a person has said yes to. Exactly this goes out. */
+  agreed?: ShownBefore
   /** For the whole call, the repeats of a read included. When it is over, the outcome is `not_known` with the code `timeout`, or `not_sent` when nothing left. */
   timeoutMs: number
   /**
@@ -98,6 +100,32 @@ export interface ToolCall {
 
 /** Whether this can be the value of a header. One with a line break would be two headers. */
 export const isHeaderValue = (text: string): boolean => /^[\x21-\x7e]([\x20-\x7e]*[\x21-\x7e])?$/.test(text)
+
+/**
+ * Why a person says yes before a change, whatever the package says: everybody can see it, it goes to many people, something is gone for good, it
+ * changes who may do what, it costs money, or it starts something over there that does more than the action itself, such as a workflow.
+ */
+export const ASK_REASONS = ['public', 'many', 'deletes', 'rights', 'costs', 'starts'] as const
+export type AskReason = (typeof ASK_REASONS)[number]
+
+/** Why somebody whom an action names gets nothing of it, and what a person reads beside its text. As in the catalogue of ready connections. */
+export const LEFT_OUT_BECAUSE = ['wants_none', 'no_address', 'bounced', 'not_there', 'twice', 'not_allowed', 'closed', 'is_so_already'] as const
+export const SHOWN_KINDS = ['belongs_to', 'written_down_at', 'from_template', 'with_files', 'takes', 'makes', 'goes_to', 'stands_in', 'seen_by', 'at', 'costs', 'left'] as const
+/**
+ * What would come of an action, for the person who says yes to it: the finished text with its values, who gets it and who is left out, what it costs. The
+ * system says it, and changes nothing for that.
+ */
+export type ShownBefore = {
+  /** In whose name everybody sees it. */
+  as?: { name: string; handle?: string }
+  /** One for each letter, post or record. `files`: of the case. `raw`: what goes out beside it, such as the text with its layout. The yes holds for it too. */
+  parts: Array<{ to?: string; title?: string; text?: string; files?: string[]; raw?: JsonObject }>
+  /** To how many people it goes, or how many records it changes. */
+  people?: number
+  records?: number
+  leftOut?: Array<{ name: string; why: (typeof LEFT_OUT_BECAUSE)[number] }>
+  facts?: Array<{ kind: (typeof SHOWN_KINDS)[number]; value: string }>
+}
 
 /** The code of an outcome when the system asks something back before it does the work. `asks` has it, when a person can answer. */
 export const ASKS_BACK = 'asks_back'
@@ -161,6 +189,8 @@ export interface SentFile {
   size: number
   /** SHA-256, as hexadecimal digits. */
   digest: string
+  /** Made up for a test: its bytes are the words that a test has written, whatever its name says. */
+  isTold?: true
   /** An address at which the system gets the bytes by itself for some minutes. Whoever has it has the file, so it goes nowhere else. Only for the files that `ToolConnector.linksTo` names. */
   link?: string
   /**
@@ -398,6 +428,28 @@ export interface ToolConnector {
    * - Cancel: does not concern it.
    */
   notAllowed?(operation: ToolCall['operation'], way: 'read' | 'write'): string | null
+
+  /**
+   * Why a person has to say yes before this write, also when the package asks nobody. Empty: for no reason of this system, or because an administrator
+   * of the area has said in the settings of the connection that nobody is asked. A connector without this method knows no such reason.
+   *
+   * It only looks at the call and asks no system.
+   *
+   * - Repeat: the same answer.
+   * - Restart: call again.
+   * - Cancel: does not concern it.
+   */
+  asksFirst?(call: Pick<ToolCall, 'operation' | 'input' | 'person'>): AskReason[]
+
+  /**
+   * What would come of a write, for the person who says yes to it (`ShownBefore`, as the output). It is asked again when the yes is there: when it is another one
+   * then, the person is asked again. Null: this action has nothing to show beside its input.
+   *
+   * - Repeat: only reads. The same as long as nothing has changed over there.
+   * - Restart: call again.
+   * - Cancel: ends the reads.
+   */
+  shows?(call: ToolCall, signal?: AbortSignal): Promise<ToolOutcome> | null
 
   /**
    * The files of the case that a call opens, by the numbers that stand in its input. The gateway looks whether the case has them and whether they

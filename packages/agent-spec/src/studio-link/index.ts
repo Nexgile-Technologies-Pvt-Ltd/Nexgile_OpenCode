@@ -47,12 +47,13 @@ import { RoundOrderSchema, RoundProgressSchema } from '../simulate/round.ts'
 import { FieldsWork, SystemWithFields } from './fields.ts'
 import { KeptBackOfDay, StudioLinkQuality, Usd } from './numbers.ts'
 import { TryPins } from './pins.ts'
-import { StudioLinkRules } from './rules.ts'
+import { known } from './known.ts'
+import { STUDIO_LINK_RULE_LIMITS, StudioLinkLimitNow, StudioLinkRules, StudioLinkShare } from './rules.ts'
 import { TablesWork } from './tables.ts'
 import { LockedAnswer, LockedText, TextKey } from './texts.ts'
 import { StudioLinkFile, TryChat, TRY_LIMITS, TryProgress } from './tries.ts'
 
-export { type FileAt, type PlaceOfFile, putFilesIn, takeFilesOut } from './files.ts'
+export { type FileAt, type PlaceOfFile, putFilesIn, takeFilesOut } from '../file-places/index.ts'
 export * from './fields.ts'
 export * from './numbers.ts'
 export * from './rules.ts'
@@ -61,8 +62,8 @@ export * from './tables.ts'
 export * from './texts.ts'
 export * from './tries.ts'
 
-/** The messages of this file. 2: the order `judge`. 3: the order `tables`. 4: a try of one step alone. 5: pinned answers in a try. 6: the order `text`. 7: a chat with an agent. 8: the order `simulate`. 9: the order `classify`. 10: the order `fields`. 11: the orders `groups` and `improve`. */
-export const STUDIO_LINK_VERSION = 11
+/** The messages of this file. 2: the order `judge`. 3: the order `tables`. 4: a try of one step alone. 5: pinned answers in a try. 6: the order `text`. 7: a chat with an agent. 8: the order `simulate`. 9: the order `classify`. 10: the order `fields`. 11: the orders `groups` and `improve`. 12: what a judge sees of the work, beside an answer. */
+export const STUDIO_LINK_VERSION = 12
 
 export const STUDIO_LINK_LIMITS = {
   /** How long a request stays open when there is nothing new. */
@@ -150,13 +151,6 @@ const AreaId = z.string().regex(/^[a-z][a-z0-9-]{0,62}$/)
 const Word = z.string().max(100).regex(/^[a-z][a-z0-9._-]*$/)
 const Count = z.int().min(0).max(1_000_000_000)
 
-/** Reads a list and leaves out what this side does not understand, so that one entry of a newer program does not spoil the others. */
-const known = <T extends z.ZodType>(entry: T, max: number) =>
-  z.array(z.unknown()).max(max).transform((list): Array<z.output<T>> => list.flatMap((one) => {
-    const read = entry.safeParse(one)
-    return read.success ? [read.data] : []
-  }))
-
 // ── pairing ──────────────────────────────────────────────────────────────────
 
 export const StudioLinkPair = z.object({
@@ -238,6 +232,8 @@ export const StudioLinkAsk = z.object({
   releases: Digest.nullable(),
   /** The same for what the units say (`StudioLinkRules`). Left out: the settings do not take rules, or the program is older than they are. */
   rules: Digest.nullable().optional(),
+  /** Where each limit of `StudioLinkRules.limits` stands here. Not there: the settings take no rules, or the program is from before these limits and holds none. */
+  limits: known(StudioLinkLimitNow, STUDIO_LINK_RULE_LIMITS.limits).optional(),
   /** How far the clock of the Runtime's server is behind Studio's, in milliseconds. The Runtime signs with Studio's time then. */
   clockBehindMs: z.int().default(0),
   /** The orders that this program works on. Nobody else gets them meanwhile. */
@@ -455,6 +451,8 @@ export const StudioLinkOrder = z.discriminatedUnion('do', [
       told: z.string().optional(),
       read: z.string().optional(),
       known: z.string().optional(),
+      /** What a judge of the work sees beside the answer, as texts: what is known of the case, the conversation, the calls of tools, and what the searches found. From the number 12 on. */
+      seen: z.object({ facts: z.string().optional(), talk: z.string().optional(), calls: z.string().optional(), searches: z.string().optional() }).optional(),
     })).min(1).max(L.judgeAnswers),
   }),
   /** What is in a test database, for the entries of the business map about its tables (DAT-4). Nobody runs a package for it. */
@@ -521,6 +519,8 @@ export const StudioLinkNews = z.object({
   releases: StudioLinkReleases.nullable(),
   /** What the units say, when the Runtime takes rules and has others. */
   rules: StudioLinkRules.optional(),
+  /** The shares of the Runtime, for one that has said `limits`: all of them each time. One with another number than the Runtime has is news. */
+  shares: known(StudioLinkShare, STUDIO_LINK_RULE_LIMITS.limits).optional(),
   /** The newest signed version of the organisation's content rules, when the Runtime has heard of another one. */
   contentRules: z.object({ number: z.int().min(1), digest: Digest }).nullable().optional(),
 })

@@ -15,6 +15,7 @@ import type { Page } from '@playwright/test'
 import type { CreateWorkItemBody, WorkItemDetail } from '@nexgile/platform-client'
 import { setFlag } from '../support/admin.ts'
 import { expectNoSeriousViolations } from '../support/axe.ts'
+import { closeMessages } from '../support/notices.ts'
 import { en } from '../support/session-checks.ts'
 import { dragInSteps } from './support/drag.ts'
 import { itemField } from './support/item-screen.ts'
@@ -449,6 +450,7 @@ test.describe('each line of Done when shows its test', () => {
     const cases = [await s.aTest('Both baskets are merged', { item: 'SHOP-1', line: LINES[0]! }), await s.aTest(`Numbers ${'compared'.repeat(20)}`, { item: 'SHOP-1', line: LINES[1]! }), await s.aTest('Numbers again', { item: 'SHOP-1', line: LINES[1]! })]
     await s.run({ [cases[0]!.id]: 'pass', [cases[1]!.id]: 'fail', [cases[2]!.id]: 'blocked' })
     const { page } = s.team.people[EDDIE]!
+    await closeMessages(page)
     for (const colorScheme of ['light', 'dark'] as const) {
       await page.emulateMedia({ colorScheme })
       for (const [width, height] of [[1440, 900], [1280, 800], [720, 450], [390, 844], [320, 640]] as const) {

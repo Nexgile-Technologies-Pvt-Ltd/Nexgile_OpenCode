@@ -5,7 +5,7 @@
  */
 import { afterAll, beforeAll, expect, setDefaultTimeout, test } from 'bun:test'
 import type { JsonObject } from '@nexgile/agent-runtime/contracts'
-import { listTroubles } from '@nexgile/agent-runtime/store'
+import { listOwnIndexes, listTroubles, sayHowOwnIndexIs } from '@nexgile/agent-runtime/store'
 import { handbookFiles, madeUpModels, madeUpVectorModel } from '@nexgile/agent-runtime/testing'
 import { startQdrant } from '../../../../infra/dev/fake-indexes/index.ts'
 import type { Program } from '../program.ts'
@@ -185,6 +185,21 @@ test('a store that is away changes no answer, and the way back waits for it or l
   expect(await over()).toContain(name)
   await until('somebody is told what is left', async () => (await program.runtime.store.inArea('finance', (tx) => listTroubles(tx))).some(({ code, about }) => code === 'index.own_left' && about.index === name))
   expect(texts(await search('sven', base, 'How much is the refund?'))).toContain('The refund is 80 euros for a night.')
+})
+
+test('an index that waited for its secret goes on as soon as somebody gives it, not only after its pause', async () => {
+  const base = await newBase()
+  const connection = await connected(base)
+  // it has been in vain so often that it waits for an hour
+  await program.runtime.store.inArea('finance', async (tx) => {
+    for (const { id } of await listOwnIndexes(tx, base)) await sayHowOwnIndexIs(tx, id, { problem: `The connection "${connection}" has no secret yet.`, nextAt: new Date(Date.now() + 3_600_000), isUsual: false })
+  })
+  await bring(base, { taxi: '# Taxi\n\nA taxi is paid after ten at night.' })
+  expect((await page(base)).own).toMatchObject({ problem: expect.stringContaining('no secret yet'), waiting: expect.any(Number) })
+  expect((await page(base)).own.waiting).toBeGreaterThan(0)
+  expect((await api('ada', 'PUT', `/connections/${connection}/secret`, { parts: { key: KEY } })).status).toBe(200)
+  await ready(base)
+  expect((await page(base)).own).toMatchObject({ problem: null, waiting: 0 })
 })
 
 test('the way back takes the index away over there, and a base with an index is not deleted', async () => {

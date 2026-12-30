@@ -12,7 +12,7 @@
  * - A message is dragged onto a theme, moved with its menu, several at once into a new theme, declined, taken out, each with Undo;
  *   one that somebody changed meanwhile stays where it is and is counted.
  * - While the agent sorts by itself, the foot of the list says how many of its proposals wait and leads to them; one yes there puts
- *   the message into its theme.
+ *   the message into its theme. The agent works in a runner container: without them the foot says that it is on and claims nothing.
  * - A Viewer reads and has no control; for whom has only a part of the project and for another organisation there is no Feedback.
  * - A project without a message says how feedback arrives. The list of all messages, its filters and every older link still open;
  *   everything else that can be done is in the two menus and in More.
@@ -568,6 +568,13 @@ test('FDB-2: the agent sorts by itself: a message has a proposal soon, the list 
   const from = Date.now()
   const said = await d.say('My basket was empty.')
   await expect(newLine(page, said.key)).toBeVisible({ timeout: 30_000 })
+  if (!runnerContainers()) {
+    // the agent works in a container: without one the message stays where it is, no proposal is claimed, and the link leads to the lines
+    await holds(() => sorts.locator('[data-desk-sorts-waiting]').count(), 0, 3_000, 'the proposals said to wait')
+    await sorts.click()
+    await expect(page).toHaveURL(/\/automations$/)
+    return
+  }
   await expect(sorts.locator('[data-desk-sorts-waiting="1"]')).toHaveText(en('specs.feedback.desk.sorts.waiting_one', { count: 1 }), { timeout: 120_000 })
   expect(Date.now() - from).toBeLessThan(120_000)
   await expectNoSeriousViolations(page)

@@ -1,0 +1,7 @@
+connections:
+  solutions:
+    kind: knowledge
+    base: solutions
+    title: Solutions of the help desk
+    access: itself
+    test_documents: [printer-offline]

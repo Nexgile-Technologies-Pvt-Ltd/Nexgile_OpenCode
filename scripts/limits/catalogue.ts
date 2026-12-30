@@ -203,10 +203,11 @@ import {
   STUDIO_PROJECT_LIMITS,
   STUDIO_RELEASE_LIMITS,
   STUDIO_RUNTIME_LIMITS,
+  STUDIO_HOSTED_LIMITS,
   STUDIO_TRIAL_LIMITS,
   STUDIO_AGENTS_LIMITS,
   STUDIO_REGISTRY_LIMITS,
-  STUDIO_ACCESS_LIMITS, STUDIO_LOCK_LIMITS, STUDIO_UNIT_LIMITS, STUDIO_UNIT_RULE_LIMITS,
+  STUDIO_ACCESS_LIMITS, STUDIO_LOCK_LIMITS, STUDIO_UNIT_LIMIT_LIMITS, STUDIO_UNIT_LIMITS, STUDIO_UNIT_RULE_LIMITS,
   STUDIO_GIVEN_LIMITS,
   STUDIO_STORE_LIMITS,
   STUDIO_CONTENT_RULES_LIMITS,
@@ -304,6 +305,7 @@ import { LISTED_TAKEN_BACK } from '../../apps/platform-api/src/studio/releases/s
 import { LOOK_LIMITS } from '../../apps/platform-api/src/studio/skills/repository.ts'
 import { TRIAL_REQUESTS } from '../../apps/platform-api/src/studio/hosted/door.ts'
 import { TRIAL_MODEL_BYTES, TRIAL_MODEL_CALLS } from '../../apps/platform-api/src/studio/hosted/models.ts'
+import { HOLD_MS as HOSTED_HOLD_MS, HOSTED_STRANGERS } from '../../apps/platform-api/src/studio/hosted/real/door.ts'
 import { TRIAL_USUAL } from '../../apps/platform-api/src/studio/hosted/settings.ts'
 import { LINK_REQUESTS_PER_ADDRESS_MINUTE, LINK_REQUESTS_PER_MINUTE } from '../../apps/platform-api/src/studio/runtimes/link-routes.ts'
 import { OPEN_ORDERS, OPEN_TRIES, ORDER_DAYS } from '../../apps/platform-api/src/studio/runtimes/orders.ts'
@@ -621,7 +623,9 @@ export const ROUTE_OWNERS: ReadonlyArray<readonly [pattern: string, owner: strin
   ['studio.versions.*', 'STU-2'],
   ['studio.runtimes.*', 'STU-12'],
   ['studio.trial.*', 'HST-1'],
+  ['studio.parts.*', 'RDY-1'],
   ['me.trials.*', 'HST-1'],
+  ['studio.hosted.*', 'RDY-6'],
   ['me.tryPlace.*', 'MDL-4'],
   ['studioLink.*', 'STU-12'],
   ['guest.changeRequests.*', 'SCP-3'],
@@ -1997,6 +2001,25 @@ function trialRows(): Limit[] {
   ]
 }
 
+/** RDY-6: the Runtimes for real work that Nexgile runs. */
+function hostedRows(): Limit[] {
+  const row = (what: string, key: string, limit: string, over: string, window = '—'): Limit => ({ what, key, limit, window, over, owner: 'RDY-6' })
+  const l = STUDIO_HOSTED_LIMITS
+  const full = (limit: string) => `422 \`limit_reached\` (\`details.limit\`: \`${limit}\`)`
+  return [
+    row('Hosted Runtimes at once (`STUDIO_HOSTED_<REGION>_MOST`)', 'region', num(l.mostUsual), full('studio_hosted')),
+    row('Hosted Runtimes that did not end', 'organisation', num(1), '409 `conflict` (`details.reason`: `is_there`)'),
+    row('Addresses that a hosted Runtime may reach', 'Runtime', num(l.addresses), full('studio_hosted_addresses')),
+    row('Secrets of its settings, and the characters of one', 'Runtime', `${num(l.secrets)} and ${num(l.secretValue)}`, `${full('studio_hosted_secrets')}; 400 \`validation_failed\``),
+    row('Characters of its settings', 'Runtime', num(l.settings), '400 `validation_failed`'),
+    row('Keys with which it encrypted something', 'Runtime', num(l.keys), full('studio_hosted_keys')),
+    row('How old a sign-in may be for what an Owner alone does', 'session', duration(l.recentMinutes * 60), '401 `reauth_required`'),
+    row('Days until everything is deleted after somebody left', 'Runtime', num(l.leavingDays), 'it is deleted with its export; an Owner can end it earlier, or let it go on'),
+    row('How long a request waits while its Runtime gets another machine', 'request', duration(HOSTED_HOLD_MS / 1000), '503 with `Retry-After`; a person sees a page that says why'),
+    row('Requests to addresses of hosted Runtimes that nobody has', 'address', num(HOSTED_STRANGERS.limit), '429 with `Retry-After`', duration(HOSTED_STRANGERS.windowSeconds)),
+  ]
+}
+
 /** STU-10: tries of a draft. */
 function tryRows(): Limit[] {
   const l = STUDIO_TRY_LIMITS
@@ -2153,10 +2176,14 @@ function studioArea(): LimitArea {
       { what: 'People and groups of a unit on one page of the list, those that a search answers with, and people whom a preview calls by name', key: 'answer', limit: `${num(STUDIO_UNIT_LIMITS.page)}, ${num(STUDIO_UNIT_LIMITS.found)} and ${num(STUDIO_UNIT_LIMITS.names)}`, window: '—', over: 'the answer says how many there are', owner: 'ORG-3' },
       { what: 'Models, ready connections and kinds of data that the rules of a unit or of the organisation name', key: 'request', limit: `${num(STUDIO_UNIT_RULE_LIMITS.models)}, ${num(STUDIO_UNIT_RULE_LIMITS.connections)} and ${num(STUDIO_UNIT_RULE_LIMITS.content)}`, window: '—', over: '400 `validation_failed`', owner: 'ORG-3' },
       { what: 'Budget of a unit for a month', key: 'request', limit: `US$${num(STUDIO_UNIT_RULE_LIMITS.monthUsd)}`, window: '—', over: '400 `validation_failed`', owner: 'ORG-3' },
+      { what: 'Limits over several Runtimes in one set of rules, and Runtimes of a limit that a page names', key: 'place', limit: `${num(STUDIO_UNIT_LIMIT_LIMITS.limits)} and ${num(STUDIO_UNIT_LIMIT_LIMITS.runtimes)}`, window: '—', over: '400 `validation_failed`; the others are counted together', owner: 'BLD-10' },
+      { what: 'Amount of such a limit: money, tokens and runs', key: 'request', limit: `US$${num(STUDIO_UNIT_LIMIT_LIMITS.money)}, ${num(STUDIO_UNIT_LIMIT_LIMITS.tokens)} and ${num(STUDIO_UNIT_LIMIT_LIMITS.runs)}`, window: 'an hour to a month', over: '400 `validation_failed`', owner: 'BLD-10' },
+      { what: 'How long more is given for once, and characters of what whoever is held back reads', key: 'request', limit: `${num(STUDIO_UNIT_LIMIT_LIMITS.moreDays)} days and ${num(STUDIO_UNIT_LIMIT_LIMITS.says)}`, window: '—', over: '400 `too_long` and `validation_failed`', owner: 'BLD-10' },
       { what: 'Older sets of the rules of one place that are kept', key: 'place', limit: num(STUDIO_UNIT_RULE_LIMITS.kept), window: '—', over: 'the oldest ones go', owner: 'ORG-3' },
       ...tryRows(),
       ...runtimeRows(),
       ...trialRows(),
+      ...hostedRows(),
     ],
   }
 }

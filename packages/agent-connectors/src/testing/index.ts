@@ -22,7 +22,9 @@ const sorted = (value: unknown): unknown =>
 export function bodyRead(body: string | null, type: string): Json | undefined {
   if (body === null || body === '') return undefined
   if (type.startsWith('multipart/form-data')) return partsRead(body, type)
-  if (type.includes('form')) return Object.fromEntries(new URLSearchParams(body))
+  if (type.startsWith('application/x-www-form-urlencoded')) return Object.fromEntries(new URLSearchParams(body))
+  // of a SOAP message, the call: the token stands in front of it, and no example has one
+  if (type.includes('xml')) return /<soap:Body>(.*)<\/soap:Body>/s.exec(body)?.[1] ?? body
   return type.includes('json') ? (JSON.parse(body) as Json) : body
 }
 
@@ -64,6 +66,7 @@ function asWritten(sent: unknown, example: unknown): unknown {
 export function bodyWith(body: MadeRequest['body'], files: Readonly<Record<string, FileExample>> = {}): Json | string | null {
   if (body === null || typeof body === 'string') return body
   if ('file' in body) return files[body.file]!.text
+  if ('soap' in body) return body.soap
   const all: Record<string, Json> = {}
   for (const part of body.form) {
     const one: Json = 'text' in part ? part.text : { name: part.file, ...files[part.file]! }

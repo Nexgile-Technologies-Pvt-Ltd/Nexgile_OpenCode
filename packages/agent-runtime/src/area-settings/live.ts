@@ -27,6 +27,12 @@ export interface LiveSettingsOptions<Kinds extends SettingKinds> {
   isLocked(areaId: string, name: string): boolean
   /** What stands above every area, such as the rules of the organisation (SAF-1): makes the value stricter, or gives it back as it is. */
   above?(name: string, value: unknown): unknown
+  /**
+   * The kind that says what else an area has, such as its parts (RDY-1). It holds also where `isOn` says no, and `take` hears its value before
+   * any other change is looked at: whether that one holds can hang on it. `changed`: the names of all that somebody has ever changed there, also
+   * of what was taken back since.
+   */
+  first?: { id: string; take(areaId: string, value: unknown, changed: ReadonlySet<string>): void }
   log: SettingsLog
 }
 
@@ -119,7 +125,7 @@ export class LiveSettings<Kinds extends SettingKinds> {
     const key = JSON.stringify([areaId, name, began])
     let old = this.older.get(key)
     if (!old) {
-      const { stored } = await this.options.store.inArea(areaId, (tx) => this.read(tx, areaId, began), 'settings.older')
+      const { stored } = this.holding(areaId, await this.options.store.inArea(areaId, (tx) => this.read(tx, areaId, began), 'settings.older'))
       old = put(this.older, key, { own: valueOf(this.options.kinds, name, areaId, stored), from: filled && valueOf(this.options.kinds, filled.from, areaId, stored) }, MOST_OLD)
     }
     const { own, from } = old
@@ -177,7 +183,7 @@ export class LiveSettings<Kinds extends SettingKinds> {
       for (const [areaId, number] of await store.asAdministrator(listSettingNumbers, 'settings.look')) {
         const before = this.areas.get(areaId)
         if (before?.number === number) continue
-        const next = number === 0 ? { number, stored: new Map() } : await store.inArea(areaId, (tx) => this.read(tx, areaId), 'settings.read')
+        const next = this.holding(areaId, number === 0 ? { number, rows: [] } : await store.inArea(areaId, (tx) => this.read(tx, areaId), 'settings.read'), this.options.first)
         this.areas.set(areaId, { ...next, values: new Map() })
         // after a database came back from a backup its numbers begin again, so what was read of them is of no use
         if (before && next.number < before.number) this.older.clear()
@@ -196,16 +202,30 @@ export class LiveSettings<Kinds extends SettingKinds> {
   }
 
   /** The newest change of each name that this Runtime has sealed, up to the number `until`. */
-  private async read(tx: AreaTx, areaId: string, until?: number): Promise<{ number: number; stored: Map<string, StoredSetting> }> {
-    const rows = await listNewestSettings(tx, until)
-    const stored = new Map<string, StoredSetting>()
-    for (const newest of rows) {
+  private async read(tx: AreaTx, areaId: string, until?: number): Promise<{ number: number; rows: SettingRow[] }> {
+    const all = await listNewestSettings(tx, until)
+    const rows: SettingRow[] = []
+    for (const newest of all) {
       const row = await this.newestOfOurs(tx, areaId, newest)
-      if (row) stored.set(row.name, this.standing(areaId, row))
+      if (row) rows.push(row)
     }
-    this.lookForGone(areaId, stored)
-    return { number: Math.max(0, ...rows.map(({ number }) => number)), stored }
+    return { number: Math.max(0, ...all.map(({ number }) => number)), rows }
   }
+
+  /** What becomes of these changes beside the file. `tell`: who hears first what holds of the kind that comes before the others. A look at what held once tells nobody. */
+  private holding(areaId: string, { number, rows }: { number: number; rows: SettingRow[] }, tell?: LiveSettingsOptions<Kinds>['first']): { number: number; stored: Map<string, StoredSetting> } {
+    const stored = new Map<string, StoredSetting>()
+    const put = (isFirst: boolean): void => {
+      for (const row of rows) if (this.isFirst(row.name) === isFirst) stored.set(row.name, this.standing(areaId, row))
+    }
+    put(true)
+    tell?.take(areaId, valueOf(this.options.kinds, tell.id, areaId, stored), new Set([...stored.values()].map(({ row }) => row.name.split('.')[1]!)))
+    put(false)
+    this.lookForGone(areaId, stored)
+    return { number, stored }
+  }
+
+  private readonly isFirst = (name: string): boolean => this.options.first !== undefined && name.split('.')[0] === this.options.first.id
 
   private async newestOfOurs(tx: AreaTx, areaId: string, newest: SettingRow): Promise<SettingRow | null> {
     for (let row: SettingRow | undefined = newest; row; ) {
@@ -226,7 +246,7 @@ export class LiveSettings<Kinds extends SettingKinds> {
 
   private standing(areaId: string, row: SettingRow): StoredSetting {
     const kind = kindOf(this.options.kinds, row.name)
-    if (!this.options.isOn(areaId) || kind?.kind.isThere?.(areaId) === false) return { row, kind, not: { why: 'off' } }
+    if ((!this.isFirst(row.name) && !this.options.isOn(areaId)) || kind?.kind.isThere?.(areaId) === false) return { row, kind, not: { why: 'off' } }
     if (this.options.isLocked(areaId, row.name) || (kind && isOfFileAlone(kind, areaId, row.value))) return { row, kind, not: { why: 'locked' } }
     // the file holds, also for a name that this version does not know
     if (row.value === null) return { row, kind, not: null }
@@ -272,7 +292,9 @@ export class LiveSettings<Kinds extends SettingKinds> {
   private tell(areaId: string, before: Map<string, StoredSetting> | undefined, after: Map<string, StoredSetting>): void {
     // at the start nothing has changed for anybody
     if (!before) return
-    const names = [...new Set([...before.keys(), ...after.keys()])].filter((name) => before.get(name)?.row.number !== after.get(name)?.row.number)
+    // a change of before can hold from now on, or no more: a part of the area was turned on or off
+    const names = [...new Set([...before.keys(), ...after.keys()])].filter((name) => before.get(name)?.row.number !== after.get(name)?.row.number || before.get(name)?.not?.why !== after.get(name)?.not?.why)
+    if (names.some(this.isFirst)) this.older.clear()
     if (names.length > 0) for (const listener of this.listeners) listener({ areaId, names })
   }
 }

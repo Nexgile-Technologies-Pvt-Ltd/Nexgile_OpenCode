@@ -202,7 +202,7 @@ export function namesAt(here: Here, path: ProblemPath): Name[] | null {
       if (last === 'package') return offering(here, 'workflow')
       if (last === 'release') return rangesOf(here, beside('package'), 'workflow', beside('workflow'))
       if (last === 'workflow' && beside('package') !== '') return offered(here, beside('package'), 'workflow')
-      if (last === 'connection') return connections(here, 'worker')
+      if (last === 'connection') return connections(here, beside('kind') === 'keep-in-knowledge' ? 'knowledge' : 'worker')
       if (last === 'script') return things(here, beside('language') === 'javascript' ? 'javascript' : 'python')
       if (last === 'template') return things(here, 'templates')
       if (last === 'name' && beside('kind') === 'remember') return keptIn(file)

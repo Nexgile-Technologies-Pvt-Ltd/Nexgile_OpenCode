@@ -10,6 +10,7 @@ import { type Client, wrongOfReady } from '../../token-service.ts'
 import { ifUsable, WhichFirst } from '../../which-first.ts'
 import type { HttpRequest } from '../request.ts'
 import type { HttpSettings } from '../settings.ts'
+import { withSession } from '../soap.ts'
 import { digestOf, Tokens } from '../tokens.ts'
 import { AwsIdentities, signedByAws } from './aws.ts'
 import { keyOf, signedBody } from './body.ts'
@@ -161,7 +162,7 @@ export class SignIns {
     const fixed = (name: string, secret: string, before = '', after = ''): SignIn => async () => ({ signed: (request) => withHeaders(request, { [name]: before + secret + after }), secrets: [secret] })
     /** One that stands in a header. */
     const word = (part: string | undefined) => usableSecret(part ?? null, system)
-    const asBearer = (token: string): Pick<Access, 'signed' | 'secrets'> => ({ signed: (request) => withHeaders(request, { authorization: `Bearer ${token}` }), secrets: [token] })
+    const asBearer = (token: string): Pick<Access, 'signed' | 'secrets'> => ({ signed: (request) => (request.soap?.session ? { ...request, body: withSession(request.soap, token) } : withHeaders(request, { authorization: `Bearer ${token}` })), secrets: [token] })
 
     if (sign_in === 'none') return async () => null
     if (sign_in === 'bearer') return fixed('authorization', word(parts.token), 'Bearer ')

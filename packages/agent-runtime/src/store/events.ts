@@ -201,7 +201,7 @@ export async function rulesWithout(tx: AreaTx, runId: string, observationIds: re
   const rows = await sqlOf(tx)<{ step: string }>`
     select r.details->>'step' as step
     from run_events r join run_events f on f.area_id = r.area_id and f.run_id = r.run_id and f.type = 'step.finished' and f.details->>'step' = r.details->>'step'
-    where r.area_id = ${tx.area} and r.run_id = ${runId} and r.type in ('rule.decided', 'answer.scored', 'sentences.checked', 'memory.used', 'memory.proposed', 'code.asked', 'file.made', 'file.written', 'computer.acted')
+    where r.area_id = ${tx.area} and r.run_id = ${runId} and r.type in ('rule.decided', 'answer.scored', 'sentences.checked', 'memory.used', 'memory.proposed', 'code.asked', 'file.made', 'file.written', 'computer.acted', 'knowledge.kept')
     group by r.details->>'step'
     having not bool_or(f.details->>'result' = 'failed' or case when f.details->'observationIds' is not null then exists (
       select from jsonb_array_elements_text(f.details->'observationIds') one where jsonb_exists((select ${namesOf(observationIds)}::text::jsonb), one)) else false end)`
@@ -299,7 +299,7 @@ export async function restingOn(tx: AreaTx, runId: string, { own, reads, person,
         or (e.type in ('question.answered', 'plan.told') and e.details->>'person' is distinct from ${person}::text)
         or (e.type = 'action.done' and not coalesce(jsonb_exists((select ${namesOf(reads)}::text::jsonb), e.details->>'receipt'), false))
         or (e.type = 'step.finished' and e.details->>'step' in (select details->>'step' from run_events where area_id = ${tx.area} and run_id = ${runId} and type = 'step.started'
-          and details->>'kind' in ('action', 'ask', 'wait', 'code', 'remember', 'workflow')))
+          and details->>'kind' in ('action', 'ask', 'wait', 'code', 'remember', 'keep-in-knowledge', 'workflow')))
       )) as before`)!
   const most = Math.min(before ?? Infinity, foreign ?? Infinity, until)
   const ownPrograms = (JSON.parse(programs) as Array<[number, string]>).flatMap(([number, receipt]) => (number < most ? [receipt] : []))

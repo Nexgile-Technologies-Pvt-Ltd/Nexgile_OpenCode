@@ -19,7 +19,7 @@ export type PictureOfWorkflow = z.infer<typeof PictureOfWorkflow>
 /** The field in which a kind of step names what it uses. */
 const USED: Readonly<Record<Step['kind'], string | null>> = {
   agent: 'agent', improve: 'agent', plan: 'agent', computer: 'agent', read: 'read', rule: 'rule', action: 'action', script: 'script', code: 'function', workflow: 'workflow',
-  ask: null, choose: null, parallel: null, each: null, repeat: null, wait: null, data: null, 'write-file': null, remember: null, classify: null, rank: null, end: null,
+  ask: null, choose: null, parallel: null, each: null, repeat: null, wait: null, data: null, 'write-file': null, 'keep-in-knowledge': 'connection', remember: null, classify: null, rank: null, end: null,
 }
 
 /** Null: the package has no such workflow. */

@@ -14,6 +14,7 @@ import type { ApprovalRowState, AreaActor, AreaTx, ConversationRow, QuestionRowS
 import type { HeadersOfStart } from '../triggers/passed-on.ts'
 import type { FilesOfPeople } from './handed.ts'
 import type { HeldPart } from './held.ts'
+import type { OutsidePlace, TalksElsewhere } from './outside.ts'
 import type { ToolPart } from './steps.ts'
 import type { SaidBefore, SaidFile } from './texts.ts'
 
@@ -173,14 +174,16 @@ export interface ConversationView {
   endedAt: Date | null
   /** Then it is deleted, unless there is a new message: after the time that the agent says, or that the area keeps records if this is shorter. */
   until: Date
+  /** Where a copy of it stands too. Null: nowhere. Left out in lists. */
+  outside?: OutsidePlace | null
 }
 
 export type MessagePart =
   | { kind: 'text'; text: string }
   /** What the person has sent with the message, or what the agent has made for its answer. */
   | ({ kind: 'file'; /** It is a picture that a model has made for the agent. */ isDrawn: boolean } & SaidFile)
-  /** What the agent has read beside it: what others had written before in the same thread of a chat program. */
-  | { kind: 'before'; messages: SaidBefore[] }
+  /** What the agent has read beside it. `thread`: what others had written before in the same thread of a chat program. `elsewhere`: what came to the conversation in the memory service of another company. */
+  | { kind: 'before'; from: 'thread' | 'elsewhere'; messages: HeardMessage[] }
   /** What the sign `[source 2]` in the text stands for. */
   | ({ kind: 'source' } & AnswerSource)
   /** Whether each sentence of the text has a source, when the package wants that. */
@@ -191,6 +194,9 @@ export type MessagePart =
   | ({ kind: 'approval' } & ApprovalPart)
   /** What a person was asked, by the agent, one of its rules or a system, or back by whoever has to approve something. */
   | ({ kind: 'question' } & QuestionPart)
+
+/** What others have said, for whoever reads it. */
+export type HeardMessage = Pick<SaidBefore, 'by' | 'at' | 'text'>
 
 /** Whom an answer waits for, or has waited for. */
 export interface AskedPart {
@@ -255,7 +261,7 @@ export type AnswerState = 'in_line' | 'works' | 'waits' | 'held' | 'answered' | 
 
 /** Why there is no answer: a word for a page, and a sentence for a person. */
 export interface AnswerProblem {
-  code: 'costs_too_much' | 'model_away' | 'model_not_ready' | 'model_refused' | 'too_much' | 'content_refused' | 'not_sourced' | 'result_unknown' | 'overdue' | 'failed'
+  code: 'costs_too_much' | 'limit_reached' | 'model_away' | 'model_not_ready' | 'model_refused' | 'too_much' | 'content_refused' | 'not_sourced' | 'result_unknown' | 'overdue' | 'failed'
   message: string
 }
 
@@ -368,6 +374,8 @@ export interface MessagesView {
   messages: MessageView[]
   /** Null: the agent hears every message word for word. */
   summary: SummaryView | null
+  /** What came to it in the memory service of another company since the last message. The next one takes it along. Only for the person themselves, and with the newest messages. */
+  heard: HeardMessage[]
   /** So many messages at the beginning are deleted, because the area keeps none for longer. */
   deleted: number
   /** There are earlier ones, and later ones. */
@@ -387,7 +395,7 @@ export interface UsedInTalk {
 }
 
 /** What a person takes along. */
-export interface WholeConversation extends Pick<MessagesView, 'messages' | 'deleted'> {
+export interface WholeConversation extends Pick<MessagesView, 'messages' | 'deleted' | 'heard'> {
   conversation: ConversationView
   /** Every version of everything that stands beside it. */
   sheets: Array<Omit<WholeSheetView, 'versions'>>
@@ -430,6 +438,8 @@ export interface ConversationsOptions {
   onWaits(): void
   /** Ends a run that is open, with everything that belongs to it. */
   cancel(run: CancelRequest): Promise<boolean>
+  /** The copies of conversations in the memory service of another company. Left out: there are none. */
+  outside?: TalksElsewhere
   /** Lets a run that failed go on from the step at which it failed. */
   goOn(areaId: string, runId: string, by: { person: string; reason: string }): Promise<'goes_on' | 'goes_on_already' | 'not_failed' | 'result_unknown'>
   /** With it, large values and what the engine keeps are deleted at once, and else with the next cleaning. */

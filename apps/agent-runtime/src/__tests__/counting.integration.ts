@@ -1,6 +1,6 @@
 /** Runs that are older than the tables with their facts are counted beside the other work, once, by however many programs. */
 import { afterAll, beforeAll, expect, test } from 'bun:test'
-import { countedSince } from '@nexgile/agent-runtime/store'
+import { countedSince, summedSince } from '@nexgile/agent-runtime/store'
 import { until } from '@nexgile/agent-runtime/testing'
 import { countingPart } from '../counting.ts'
 import type { Program } from '../program.ts'
@@ -28,6 +28,7 @@ test('a program counts the older runs only where the part is on, goes on where i
   expect(before).toHaveLength(131)
   // as the update finds an installation that has worked before
   await t.owner`delete from run_uses`
+  await t.owner`delete from model_calls`
   await t.owner`delete from run_facts`
   await t.owner`insert into run_facts_left (area_id, before_at, before_id) select distinct area_id, 'infinity'::timestamptz, '' from runs`
 
@@ -58,6 +59,26 @@ test('a program counts the older runs only where the part is on, goes on where i
   await Bun.sleep(200)
   expect(told()).toHaveLength(before2)
   await last.stop()
+}, 60_000)
+
+test('numbers that came later are counted for the runs that have their facts, by two programs at once and also after a stop', async () => {
+  const quiet = await t.start({ parts: () => [] })
+  for (let index = 0; index < 80; index++) await recordedRun(quiet, { caseKey: `LATE-${index}`, at: new Date(Date.now() - (index + 1) * 60_000) })
+  const before = await facts()
+  await t.owner`update run_facts set person_ms = null, tool_calls = null`
+  await t.owner`insert into run_sums_left (area_id, before_at, before_id) select distinct area_id, 'infinity'::timestamptz, '' from run_facts`
+  const start = () => t.start({ parts: (base) => [countingPart(base)] }, t.settings(withFeatures('runs')))
+  const toSum = (program: Program, area = 'finance') => program.runtime.store.inArea(area, (tx) => summedSince(tx))
+  const first = await start()
+  await until('the first page is counted', async () => ((await toSum(first)) ?? { at: new Date() }).at !== null)
+  await first.stop()
+  const missing = async (): Promise<number> => (await t.owner`select count(*)::int as n from run_facts where person_ms is null or tool_calls is null`)[0].n
+  expect(await missing()).toBeGreaterThan(0)
+  const both = await Promise.all([start(), start()])
+  await until('all are counted', async () => (await toSum(both[0])) === null && (await toSum(both[0], 'sales')) === null)
+  expect(await facts()).toEqual(before)
+  expect(before.every(({ tool_calls: calls }: { tool_calls: string }) => Number(calls) === 1)).toBe(true)
+  await Promise.all(both.map((program) => program.stop()))
 }, 60_000)
 
 test('a database that is away is asked again later, and the program says so without a word of a run', async () => {

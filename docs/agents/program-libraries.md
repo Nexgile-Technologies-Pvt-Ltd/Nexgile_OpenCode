@@ -49,16 +49,50 @@ The same stands to copy in the Console, on the page **For programs** of an area 
 
 ## Get one
 
-They are on no public registry yet, so take them from a checkout of this repository. Each language has its page there:
+**They are on no public registry yet.** The first release brings them there, and until then you [take them as a file](#without-internet). Whoever offers a package with one of these names today is not Nexgile. The page **For programs** of your Runtime shows the line to copy as soon as there is one, with the version that goes with this Runtime.
 
-| | Needs | Page |
-| --- | --- | --- |
-| Python, also with `async` | Python 3.10 | [sdks/clients/python](../../sdks/clients/python/README.md) |
-| TypeScript and JavaScript | Node 20, Bun, or a page in a browser | [sdks/clients/typescript](../../sdks/clients/typescript/README.md) |
-| Java | Java 17 | [sdks/clients/java](../../sdks/clients/java/README.md) |
-| C# | .NET 8 | [sdks/clients/csharp](../../sdks/clients/csharp/README.md) |
+| | Needs | One line, from the first release on | Registry | Page |
+| --- | --- | --- | --- | --- |
+| Python, also with `async` | Python 3.10 | `pip install nexgile-runtime` | PyPI | [sdks/clients/python](../../sdks/clients/python/README.md) |
+| TypeScript and JavaScript | Node.js 20, Bun, or a page in a browser | `npm install @nexgile/runtime` | npm | [sdks/clients/typescript](../../sdks/clients/typescript/README.md) |
+| Java | Java 17 | `com.nexgile:nexgile-runtime`, in the `pom.xml` or for Gradle | Maven Central | [sdks/clients/java](../../sdks/clients/java/README.md) |
+| C# | .NET 8 | `dotnet add package Nexgile.Runtime` | NuGet | [sdks/clients/csharp](../../sdks/clients/csharp/README.md) |
 
-A company can put them into a store of packages of its own. [How to publish them](../../sdks/clients/README.md#publish-them) stands beside them.
+A mirror of your company in front of the registries needs nothing special. [How to check where a package was built](publish-libraries.md#check-where-a-package-was-built).
+
+### Which library for which Runtime
+
+A library has the number of the Runtime with which it came out. It goes with that Runtime, with the one before and with the one after. So bring either of them up first.
+
+| Library | Runtime |
+| --- | --- |
+| 1.8 | 1.7 to 1.9 |
+| 1.7 | 1.6 to 1.8 |
+
+These two rows are an example: the page **For programs** shows the versions that there are, and names those that are marked as wrong. A program can ask for the same with `GET /api/v1/areas/{area}/libraries`.
+
+### Without internet
+
+A network without internet, or a rule that nothing comes from outside, needs no registry. Take the files, look where they were built, and carry them in.
+
+1. Get them, on a machine with internet. The workflow [Agents, libraries](https://github.com/Nexgile-Technologies-Pvt-Ltd/Nexgile_OpenCode/actions/workflows/libraries-publish.yml) keeps the files of each run for 14 days, at the end of its page under **Artifacts**. Or build them from a checkout of this repository, which needs [Bun](https://bun.sh) 1.4.4 and what each language needs to build:
+
+   ```sh
+   bun install
+   bun run libraries:publish --build --out ~/libraries
+   ```
+
+2. [Check where they were built](publish-libraries.md#check-where-a-package-was-built), if they come from the workflow.
+3. Install the file:
+
+   | | |
+   | --- | --- |
+   | Python | `pip install --no-index nexgile_runtime-1.8.0-py3-none-any.whl` |
+   | TypeScript | `npm install --offline ./nexgile-runtime-1.8.0.tgz` |
+   | Java | Put `nexgile-runtime-1.8.0.jar` on the class path. Into the store of Maven on this machine: `mvn install:install-file -Dfile=nexgile-runtime-1.8.0.jar -DpomFile=nexgile-runtime-1.8.0.pom` |
+   | C# | Put the `.nupkg` into a folder, such as `packages`: `dotnet add package Nexgile.Runtime --version 1.8.0 --source ./packages` |
+
+A company with a store of packages of its own puts the same files there, and everybody installs them with the usual line. The kits come the same way: [TypeScript](kit-typescript.md#without-internet), [Python](../../sdks/python/README.md).
 
 ### Try it on your machine
 

@@ -121,10 +121,13 @@ function isOfTalk(event: RunEvent, reads: ReadonlySet<string>): boolean {
     case 'memory.used':
     case 'memory.proposed':
     case 'kept.found':
+    case 'knowledge.kept':
     case 'run.repeated':
     case 'sources.compared':
     case 'run.started':
     case 'run.finished':
+    // what a model thinks before it answers is about what was said
+    case 'model.thought':
     // with made-up data in the place of people, and still what they talked about
     case 'case.given_out':
     // a plan is made of what the run is about, and so is what a person says to it
@@ -232,11 +235,15 @@ export async function othersReadsOf(runtime: Runtime, area: string, runId: strin
         // what an agent wanted to keep can hold what it has read
         case 'memory.used':
         case 'memory.proposed':
+        // and so can its thoughts
+        case 'model.thought':
         // and so can a program with its files, what it says about them, and what it writes
         case 'code.asked':
         case 'code.ended':
         case 'file.made':
         case 'file.written':
+        // and what a step has put into a knowledge base has a title and a key
+        case 'knowledge.kept':
         // what an agent has read goes into the forms of a site, and stands on its pages then
         case 'computer.acted':
           return isAll(number) || (number > begun && !free.has(event.step))
@@ -316,7 +323,7 @@ export async function ownDataOf(runtime: Runtime, area: string, runId: string, p
       if (event.type === 'database.asked') return event.person === person && isBefore(number)
       if (event.type === 'question.answered' || event.type === 'plan.told') return event.person === person
       if (event.type === 'step.finished') return event.problem === null && ((isBefore(number) && steps.has(event.step)) || sentences.has(event.step.split('/')[0]!))
-      if (event.type === 'rule.decided' || event.type === 'answer.scored' || event.type === 'sentences.checked' || event.type === 'sources.compared' || event.type === 'file.written') return isBefore(number) && steps.has(event.step)
+      if (event.type === 'rule.decided' || event.type === 'answer.scored' || event.type === 'sentences.checked' || event.type === 'sources.compared' || event.type === 'file.written' || event.type === 'knowledge.kept') return isBefore(number) && steps.has(event.step)
       // a program names nothing on which it rests: it is theirs as long as nothing else has come into the run
       // and a plan neither
       if (event.type === 'plan.made' || event.type === 'job.asked' || event.type === 'plan.ended' || event.type === 'code.asked' || event.type === 'code.ended' || event.type === 'code.kept' || event.type === 'file.made' || event.type === 'computer.acted') return isBefore(number) && number < (foreign ?? Infinity)

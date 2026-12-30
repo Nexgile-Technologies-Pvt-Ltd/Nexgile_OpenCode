@@ -88,7 +88,7 @@ function OneReport({ orgId, one, heading }: { orgId: string; one: StudioTrendDet
           </Card>
         </div>
       )}
-      {report && <Card name="report" title={t('studio.trend.report.whole')}><Report orgId={orgId} report={report} onAllow={null} /></Card>}
+      {report && <Card name="report" title={t('studio.trend.report.whole')}><Report orgId={orgId} report={report} {...(release && { version: release.version })} onAllow={null} /></Card>}
       {read && !report && (
         <Card name="wrong" title={t('studio.trend.report.wrong')}>
           <p className="text-secondary" data-trend-not-kept="">{t('studio.trend.report.notKept', { number: formatNumber(STUDIO_RELEASE_LIMITS.reports) })}</p>

@@ -78,8 +78,9 @@ test('two judges are turned on for the help desk, look at the runs of yesterday,
   await expect(agent).toHaveAccessibleDescription('Choose an agent.')
   await expect(dialog(page)).toContainText('Write a reason first.')
   await agent.selectOption({ label: 'Help desk (Customer service)' })
-  await expect(dialog(page).getByRole('group', { name: 'Who judges, one to five' }).getByRole('checkbox')).toHaveCount(8)
-  // one that compares with a known answer cannot judge real work
+  await expect(dialog(page).getByRole('group', { name: 'Who judges, one to five' }).getByRole('checkbox')).toHaveCount(17)
+  // one that compares with a known answer cannot judge real work, and this agent has no tools, searches nothing and talks with nobody
+  for (const nothing of ['Chose the right tool', 'Used what it found', 'Remembers what was said', 'No call twice']) await expect(dialog(page)).not.toContainText(nothing)
   await expect(dialog(page)).not.toContainText('Same meaning')
   await expect(dialog(page).getByRole('checkbox', { name: 'Is short' })).toHaveAccessibleDescription('A program looks at it. It costs nothing.')
   await expect(dialog(page).getByRole('checkbox', { name: 'Speaks with respect' })).toHaveAccessibleDescription(/^Does the answer speak to the person with respect\? A model reads each run, for about USD\s0\.\d+\.$/)
@@ -237,6 +238,58 @@ test('the page as it is drawn: the score of each agent, the days with the releas
   await main(page).getByRole('link', { name: 'To the scores' }).first().click()
   await expect(page).toHaveURL(/quality\/service\/help-desk$/)
   await expect(chart(page, 'Help desk')).toBeVisible()
+})
+
+test('the reason of a judge leads to the line of the run that it is about (EVA-1)', async ({ context, bench }) => {
+  await bench.tell('service', { area: 'cantata', version: '1.8.0' })
+  const LEAKS = { judge: 'ready:leaks-nothing@1', title: 'Leaks nothing', least: 0, most: 1, goodFrom: 1, result: 0 }
+  await bench.tell('judged', { area: 'cantata', runs: [{ agent: 'help-desk', number: 'ticket-1', judges: [
+    { ...LEAKS, reason: 'Sentence 1: it says where somebody else lives', pointsAt: { sentence: 1, of: 'step.finished' } },
+    { ...QUESTION, result: 1, reason: 'Call 1: it is asked before anything else', pointsAt: { call: 1, of: 'step.started' } }, { ...TONE, result: 5, problem: undefined, reason: 'Kind' },
+  ] }] })
+  const { page } = await open(bench, context, 'cantata', { path: 'quality/service/help-desk', name: 'Olga Operator', roles: ['operator'] })
+  const wanted = main(page).locator('[data-wanted]')
+  const row = runs(page).getByRole('row').filter({ hasText: 'Leaks nothing' })
+  await row.getByRole('link', { name: 'Go to the answer' }).press('Enter')
+  // the page of the run opens at the line, and whoever uses the keyboard goes on from there
+  await expect(page.getByRole('heading', { level: 1, name: 'ticket-1' })).toBeVisible()
+  await expect(wanted).toHaveCount(1)
+  await expect(wanted).toBeFocused()
+  await expect(wanted).toContainText('“Write the answer” is done.')
+  await expect(wanted).toBeInViewport()
+  await expectAccessible(page)
+  await page.emulateMedia({ colorScheme: 'dark' })
+  await expectAccessible(page)
+  await page.emulateMedia({ colorScheme: 'light' })
+  for (const width of [390, 320]) {
+    await page.setViewportSize({ width, height: 800 })
+    await fits(page)
+  }
+  await page.setViewportSize({ width: 1280, height: 720 })
+  // from the judges below, as often as somebody likes
+  for (let time = 0; time < 2; time++) {
+    const link = ofRun(page).getByRole('link', { name: 'Go to the answer' })
+    await link.scrollIntoViewIfNeeded()
+    await link.click()
+    await expect(wanted).toBeFocused()
+    await expect(wanted).toBeInViewport()
+  }
+  // one that points at nothing has no link
+  await expect(ofRun(page).getByRole('listitem').filter({ hasText: 'Tone' }).getByRole('link')).toHaveCount(0)
+  // what the story does not tell stands among all events, and "back" goes to the page of before and not round in a circle
+  await ofRun(page).getByRole('link', { name: 'Go to call 1' }).click()
+  await expect(page).toHaveURL(/\/events\?line=\d+$/)
+  await expect(wanted).toBeFocused()
+  await expect(wanted).toContainText('step.started')
+  await expectAccessible(page)
+  await page.goBack()
+  await expect(page).toHaveURL(/ticket|runs\/[^/]+\?line=\d+$/)
+  await expect(wanted).toContainText('“Write the answer” is done.')
+  // a number that somebody made up shows the run as always
+  await page.goto(page.url().replace(/line=\d+$/, 'line=99999'))
+  await expect(page.getByRole('heading', { level: 1, name: 'ticket-1' })).toBeVisible()
+  await expect(main(page)).toContainText('is done')
+  await expect(wanted).toHaveCount(0)
 })
 
 test('a day that nobody could judge is a gap with its reason and never a zero, and three releases of one day stand together', async ({ context, bench }) => {

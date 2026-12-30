@@ -22,6 +22,7 @@ export const makerOf = ({ step, givenBy, template, drawn }: Pick<FileRow, 'step'
 
 export const FileBehind = z.object({
   id: Id,
+  /** With `other_person` only its ending: `….csv`. */
   name: z.string(),
   type: z.string(),
   size: z.int(),

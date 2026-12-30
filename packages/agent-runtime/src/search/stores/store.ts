@@ -36,6 +36,27 @@ export interface IndexField {
   by?: string
 }
 
+/** `files`: documents that were read, with pages. `website`: pages of the web. `rows`: a table, or records with fields. */
+export type IndexOf = 'files' | 'website' | 'rows'
+
+/** An index that is there, before somebody chooses it. */
+export interface IndexThere {
+  /** As the settings write it. */
+  index: string
+  /** What people call it there. */
+  title: string
+  of: IndexOf | null
+  /** Null: the store does not say it, or only when it is asked about this one. */
+  documents: number | null
+  parts: number | null
+}
+
+/** `text`: whole sentences. A page has its own words for the codes that it knows. */
+export interface IndexNote {
+  code: string
+  text: string
+}
+
 export interface IndexLook {
   /** How many parts are in it. Null: the store does not say it. */
   parts: number | null
@@ -44,6 +65,16 @@ export interface IndexLook {
   isWhole: boolean
   /** The field by which the store knows a part, where each index has a name of its own for it. */
   key?: string
+  /** How many documents its parts belong to, when the store says it. */
+  documents?: number | null
+  /** What its parts come from, for whoever looks at it before connecting it. */
+  of?: IndexOf
+  /** Each person finds only what the store itself lets them see, so it has to be asked in their name. */
+  isPersonal?: boolean
+  /** What works otherwise in this index than in our own database, for whoever connects it. */
+  notes?: readonly IndexNote[]
+  /** What the file of the store has to know again when it asks: which kind of index this one is. */
+  about?: Readonly<Record<string, string>>
   /** Without such a field, what else tells its parts from each other: `partitions`, a place in one of several tables; `look`, only what stands in them. */
   knownBy?: 'partitions' | 'look'
 }
@@ -76,6 +107,8 @@ export interface IndexHit {
   likeness: number | null
   /** By the names of the fields, with those that lie in others under their long name. */
   values: Record<string, Json>
+  /** Where in its document it stands, as our own documents say it: `Page 3`. */
+  place?: string
 }
 
 export interface AskedOfStore {
@@ -90,11 +123,13 @@ export interface Can {
   /** `ranked`: the best first. `found`: it only says which parts have one of the words. */
   words: 'ranked' | 'found' | null
   meaning: boolean
+  /** It takes the whole question, and puts what it finds in an order of its own (`byQuestion`). */
+  question?: true
   /** The Runtime can make an index of its own in it. */
   write: boolean
 }
 
-/** Something that is written into an index of our own: what the search needs, and no text. */
+/** Something that is written into an index of our own: what the search needs. */
 export interface OwnPart {
   /** A UUID, always the same one for the same part. */
   id: string
@@ -106,6 +141,9 @@ export interface OwnPart {
   until: number
   /** `*`: everybody who may search in the base. */
   readers: readonly string[]
+  /** What stands in it, and the name of its document. Only for a store that takes texts, when an administrator has said that they may lie there. */
+  text?: string
+  title?: string
 }
 /** The last version of all. It fits in 32 bits, which some stores have for a whole number. */
 export const NO_END = 2_147_483_647
@@ -114,20 +152,54 @@ export const EVERYBODY = '*'
 export interface OwnIndex<Line> {
   /**
    * `there`: one with this name is there already, and nothing was done to it. `hasBegun`: the Runtime began to make this one, and does not know how
-   * far it came. What is missing is made then.
+   * far it came. What is missing is made then. `hasTexts`: its parts come with their texts.
    */
-  make(line: Line, index: string, size: number, signal: AbortSignal, hasBegun?: boolean): Promise<'made' | 'there'>
+  make(line: Line, index: string, size: number, signal: AbortSignal, hasBegun?: boolean, hasTexts?: boolean): Promise<'made' | 'there'>
   /** Those with the same id are replaced. When it comes back, a search finds them, or will in a moment. */
   put(line: Line, index: string, parts: readonly OwnPart[], signal: AbortSignal): Promise<void>
   /** Those that are not there are no mistake. */
   remove(line: Line, index: string, ids: readonly string[], signal: AbortSignal): Promise<void>
   drop(line: Line, index: string, signal: AbortSignal): Promise<void>
-  /** The nearest parts of a version for a reader, by the document and the number there. */
-  near(line: Line, index: string, asked: { vector: ArrayLike<number>; most: number; version: number; readers: readonly string[] | null; documents: readonly string[] | null; signal: AbortSignal }): Promise<Array<{ document: string; number: number; likeness: number }>>
+  /** The nearest parts of a version for a reader, by the document and the number there. `question`: its text, only for an index with texts. */
+  near(line: Line, index: string, asked: { vector: ArrayLike<number>; question?: string; most: number; version: number; readers: readonly string[] | null; documents: readonly string[] | null; signal: AbortSignal }): Promise<Array<{ document: string; number: number; likeness: number }>>
   /** Parts put together in one request. */
   readonly atOnce: number
+  /** So many of these requests in a minute, at most. Without it, as many as it takes. */
+  readonly perMinute?: number
+  /** Until a search finds what was written, hours can go by, and that is no mistake of anybody. */
+  readonly takesLong?: true
+  /** It can hold the texts of the parts, too. */
+  readonly texts?: 'may'
+  /** The most numbers of a vector that it takes. A longer one is left out, and the part is found by its text. Without it, any. */
+  readonly longest?: number
   /** How a name is made that this store takes: each one has other signs that it allows. */
   readonly names: { begins: string; between: '-' | '_' }
+}
+
+/**
+ * An index of our own in a store that keeps whole files, cuts them itself and makes the vectors itself. It knows neither the versions of a document nor
+ * who may read it, so all of that is held here. What it finds is a piece of a text, and the marks in it say which of our parts that is.
+ */
+export interface OwnFiles<Line> {
+  readonly names: OwnIndex<Line>['names']
+  /** Bytes of one file. */
+  readonly longest: number
+  /** So many of these requests in a minute, at most, a search aside. */
+  readonly perMinute: number
+  /** Gives the id that the store has for it. `model`: whose vectors the base has. `hasBegun`: one with this name can be there already. */
+  make(line: Line, name: string, model: string, signal: AbortSignal, hasBegun?: boolean): Promise<string>
+  /** Gives the id of the file. Null: the store cannot read this one, however often it gets it. */
+  put(line: Line, index: string, file: { name: string; text: string }, signal: AbortSignal): Promise<string | null>
+  /** One that is not there is no mistake. */
+  remove(line: Line, index: string, file: string, signal: AbortSignal): Promise<void>
+  /** How many files are in it. */
+  count(line: Line, index: string, signal: AbortSignal): Promise<number>
+  /** The ids of the files, page by page. */
+  some(line: Line, index: string, after: string | null, signal: AbortSignal): Promise<{ files: string[]; after: string | null }>
+  /** By the name that we have given it. */
+  drop(line: Line, name: string, signal: AbortSignal): Promise<void>
+  /** The nearest pieces, each with the name of its file. */
+  near(line: Line, index: string, asked: { question: string; most: number; signal: AbortSignal }): Promise<Array<{ name: string; text: string }>>
 }
 
 export interface IndexStore<Line> {
@@ -140,9 +212,17 @@ export interface IndexStore<Line> {
   /** `words`: the telling ones of the question, in small letters, with nothing in them but letters and digits. */
   byWords(line: Line, place: IndexPlace, asked: AskedOfStore & { words: readonly string[] }): Promise<IndexHit[]>
   byMeaning(line: Line, place: IndexPlace, asked: AskedOfStore & { vector: ArrayLike<number> }): Promise<IndexHit[]>
+  /** For a store with an order of its own: by the words and by what they mean, as it does it. */
+  byQuestion?(line: Line, place: IndexPlace, asked: AskedOfStore & { question: string }): Promise<IndexHit[]>
+  /** Those that are there, not more than `most`, for whoever does not know the name. A store without this one is asked about one index only. */
+  all?(line: Line, most: number, signal: AbortSignal): Promise<IndexThere[]>
   /** One part by its id. Null: it is not there any more. */
   one(line: Line, place: IndexPlace, id: string, signal: AbortSignal): Promise<IndexHit | null>
+  /** Rights of the account that the Runtime does not need for this use, in the words of the vendor. Only for a store where an account can ask what it may do. */
+  tooMuch?(line: Line, use: 'read' | 'write', signal: AbortSignal): Promise<string[]>
   readonly own?: OwnIndex<Line>
+  /** In place of `own`. */
+  readonly ownFiles?: OwnFiles<Line>
 }
 
 /**
@@ -151,8 +231,10 @@ export interface IndexStore<Line> {
  * - `cannot`: the store cannot do that
  * - `strange`: its answer has not the form that its documents say
  * - `read_only`: somebody wanted to write into an index that is not ours
+ * - `personal`: it shows each person something else, and nobody has said that it is to be asked in their name
+ * - `not_personal`: it is to be asked in the name of a person, and shows the same to everybody
  */
-export type StoreProblemCode = 'no_index' | 'no_field' | 'cannot' | 'strange' | 'read_only'
+export type StoreProblemCode = 'no_index' | 'no_field' | 'cannot' | 'strange' | 'read_only' | 'personal' | 'not_personal'
 /** Its message is a whole sentence for an administrator, and holds nothing of what was searched. */
 export class StoreProblem extends Error {
   override readonly name = 'StoreProblem'
@@ -185,20 +267,28 @@ export interface StoreRequest {
   method: 'GET' | 'POST' | 'PUT' | 'DELETE' | 'HEAD' | 'PATCH'
   /** Behind the address of the store, with each name in it written for an address. */
   path: string
+  /** Another service of the same vendor. Where the connection names an address of its own, that one answers for all of them. */
+  host?: string
   /** A list where a name stands several times. */
   query?: Readonly<Record<string, string>> | ReadonlyArray<readonly [string, string]>
   body?: unknown
   /** In place of `body`: a text with one JSON value in each line. */
   lines?: readonly unknown[]
+  /** In place of `body`: a text as it is, and of which type it is. */
+  form?: { type: string; text: string }
   headers?: Readonly<Record<string, string>>
   /** It changes something over there. Only `OwnIndex` does that. */
   writes?: true
+  /** Sent a second time, it would be there twice. So it goes once, whatever happens on its way. */
+  once?: true
   /** These come back as an answer, too, and are no failure. */
   takes?: readonly number[]
 }
 export interface HttpLine {
   /** Of the store, without a way behind it. */
   readonly host: string
+  /** Where the customer is, when a store serves all of them at one address: `projects/example-knowledge/locations/eu`. Empty: the address is the customer's own. */
+  readonly home: string
   /** The answer as JSON; null for an empty one. Anything but a good status is a failure, unless `takes` names it. */
   ask(request: StoreRequest, signal: AbortSignal): Promise<{ status: number; answer: unknown }>
 }

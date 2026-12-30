@@ -171,6 +171,15 @@ describe('shellModules', () => {
     expect(without).toEqual([])
   })
 
+  test('the page of Studio among the settings is a boundary and is loaded with the strings of Studio', () => {
+    const [routes, ...pages] = STUDIO_BOUNDARIES
+    expect(routes).toBe('/apps/web/src/studio/routes.tsx')
+    const settings = readFileSync(resolve(import.meta.dir, '../../src/settings/pages/index.ts'), 'utf8')
+    const loads = [...settings.matchAll(/withStudioStrings\(i18n, \(\) => import\('\.\.\/\.\.([^']+)'\)\)/g)].map(match => `/apps/web/src${match[1]}.tsx`)
+    expect(loads).toEqual(pages)
+    expect([...settings.matchAll(/import\('\.\.\/\.\.\/studio\//g)]).toHaveLength(loads.length)
+  })
+
   test('the mount modules are the workspace page\'s and a creation tab\'s', () => {
     expect(APP_BOUNDARIES).toEqual(['/packages/app-ui/src/renderer/mount.tsx', '/packages/app-ui/src/renderer/artifact-web-mount.tsx'])
   })

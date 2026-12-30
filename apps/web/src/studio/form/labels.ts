@@ -46,6 +46,8 @@ const SAID_ALREADY: Readonly<Record<string, string>> = {
 
 /** What a package asks of texts (SAF-1): the words of the page about the content rules. */
 function contentWord(t: TFunction, path: StepPath, value: string | number): string | null {
+  // what a judge looks for, by a program (EVA-1): the same kinds
+  if (path.at(-2) === 'only' && path.includes('check')) return wordOf(t, `studio.unit.contentKind.${value}`)
   if (path[0] !== 'content_rules') return null
   const isHarm = path[1] === 'harm'
   if (path.at(-1) === 'level') return wordOf(t, `studio.contentRules.harm.level.${value}`)
@@ -60,7 +62,7 @@ export function choiceWord(t: TFunction, part: PartName, path: StepPath, value: 
   if (typeof value === 'boolean') return wordOf(t, `studio.form.choice.${name}_${String(value)}`) ?? t(value ? 'studio.form.yes' : 'studio.form.no')
   if (typeof value !== 'string' && typeof value !== 'number') return String(value)
   // an entry of a list of words: the list has the name
-  if (typeof path.at(-1) === 'number') return wordOf(t, `studio.form.choice.${parent}_${value}`) ?? contentWord(t, path, value) ?? String(value)
+  if (typeof path.at(-1) === 'number') return wordOf(t, `studio.form.choice.${parent}_${value}`) ?? contentWord(t, path, value) ?? (parent === 'hide' ? wordOf(t, `studio.unit.contentKind.${value}`) : null) ?? String(value)
   if (name === 'level') return contentWord(t, path, value) ?? String(value)
   if (name === 'language' && !isScriptLanguage(value)) return formatLanguageName(String(value))
   if (name === 'ready') return READY.find(({ id }) => id === value)?.title ?? String(value)

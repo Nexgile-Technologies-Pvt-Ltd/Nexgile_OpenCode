@@ -125,6 +125,7 @@ const EACH_KIND: readonly (readonly [kind: StepKind, step: string, words: string
   ['plan', 'shared', 'max: 6', 'max: 7', 'at most 7 in all'],
   ['computer', 'office', 'timeout: 5m, on_failure: stop }', 'timeout: 6m, on_failure: stop }', '2 sites · 6 minutes'],
   ['remember', 'one-more', 'add: 1', 'add: 2', 'Adds 2 to “rounds”'],
+  ['keep-in-knowledge', 'kept', 'key: "order-${input.orderId}", name', 'key: "letter-${input.orderId}", name', 'shop-rules · key: letter-'],
   ['workflow', 'more', 'title: More', 'title: More of it', 'More of it'],
   ['end', 'over', 'result: closed', 'result: shut', 'Result: shut'],
 ]

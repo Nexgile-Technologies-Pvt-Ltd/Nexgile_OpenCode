@@ -4,6 +4,7 @@
  */
 import { describe, expect, test } from 'bun:test'
 import type { EditorState } from '@tiptap/pm/state'
+import { decideSuggestion, proposeSuggestion } from '@nexgile/spec-editor'
 import { serializeSpecDocWithLines } from '@nexgile/spec-editor/codec'
 import { criterionTestsKey, criterionTestsPlugin, setCriterionAnchors, setCriterionCounts } from '../../tests/criterion-tests'
 import { anchorAt, followPlaces, markElement, placeAnchors, setSourceMarks, sourceMarksKey, sourceMarksPlugin, type SourceMark } from '../source-marks'
@@ -40,6 +41,37 @@ describe('marks', () => {
     const deleted = marked.apply(marked.tr.delete(at.from - 2, at.to + 2))
     expect(shown(deleted).map((m) => m[0])).toEqual(['1.2'])
     expect(shown(marked.apply(setSourceMarks(marked.tr, [], noop)))).toEqual([])
+  })
+  test('stay with their words, as the test counts do, while a new criterion is suggested below them and once it is accepted or taken back', () => {
+    const next = 'WHEN a parcel is lost THEN THE system SHALL say so.'
+    const id = '00000000-0000-4000-8000-0000000000f1'
+    const both = stateOf(text([1, A], [2, B]), [sourceMarksPlugin(), criterionTestsPlugin(noop)])
+    const end = placedIn(both).find((p) => p.anchor.id === '1.2')!.to
+    const suggested = both.tr
+    proposeSuggestion(suggested, { kind: 'insert', id, from: end, to: end, text: `\n${next}` })
+    let state = both.apply(suggested)
+    const placed = placedIn(state)
+    const criteria = placed.filter((p) => p.anchor.kind === 'criterion')
+    expect(criteria.map((p) => p.anchor.id)).toEqual(['1.1', '1.2'])
+    state = state.apply(setSourceMarks(state.tr, [markAt(state, '1.1'), markAt(state, '1.2')], noop))
+    state = state.apply(setCriterionAnchors(state.tr, criteria.map((p) => ({ id: p.anchor.id, pos: p.to })), state.doc))
+    state = state.apply(setCriterionCounts(state.tr, { counts: new Map(), changed: new Map(), text: () => 'No test', label: () => '', href: () => null }))
+    const counted = (now: EditorState) => criterionTestsKey.getState(now)!.decorations.find().map((d) => [d.spec.criterionId, now.doc.textBetween(Math.max(0, d.from - 9), d.from, ' ')])
+    const words = shown(marked).map(([anchor, , before]) => [anchor, before])
+    const stand = (now: EditorState) => [shown(now).map(([anchor, , before]) => [anchor, before]), counted(now)]
+    expect(stand(state)).toEqual([words, words])
+    // who reads the new line is still at the criterion it stands in
+    expect(anchorAt(placed, end + 5)?.id).toBe('1.2')
+    for (const decision of ['accept', 'reject'] as const) {
+      const tr = state.tr
+      decideSuggestion(tr, id, decision)
+      const decided = state.apply(tr)
+      expect(decided.doc.textContent.includes(next)).toBe(decision === 'accept')
+      expect(stand(decided)).toEqual([words, words])
+      // words that went take what stands behind them along, also when the next line went with them
+      const gone = state.apply(state.tr.delete(end - 4, end + 4))
+      expect(stand(gone)).toEqual([words.slice(0, 1), words.slice(0, 1)])
+    }
   })
   test('stay when the same document is drawn again as a whole (the binding does so when the mode changes), as the test counts do', () => {
     const both = stateOf(text([1, A], [2, B]), [sourceMarksPlugin(), criterionTestsPlugin(noop)])

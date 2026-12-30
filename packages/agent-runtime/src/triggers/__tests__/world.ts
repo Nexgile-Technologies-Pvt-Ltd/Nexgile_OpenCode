@@ -94,6 +94,10 @@ export class TestArea {
   mostOfAnEvent = 1024 * 1024
   /** Null: the area has the part not at all. */
   budgets: Budgets | null = null
+  /** The areas of its Runtime, over which a limit of a unit in Studio counts. */
+  readonly together: string[] = []
+  /** When Studio should have heard that a share is not enough. */
+  readonly shorts: Date[] = []
   /** Dollars for a million tokens of its dearest model. */
   dearest = { input: '10', output: '50' }
   /** Null: runs of this area begin without files, as before there were any. */
@@ -119,6 +123,7 @@ export class TestArea {
     private readonly key: TestKey,
   ) {
     this.files = new Files({ store: world.t.store, keys: KEYS, clock, rulesOf: () => this.fileRules ?? USUAL_FILE_RULES, onError: (error) => void this.program.warnings.push(String(error)) })
+    this.together.push(id)
     this.releases = this.newReleases()
     this.program = this.newProgram()
   }
@@ -149,7 +154,7 @@ export class TestArea {
     }
     const log = { warn: (event: string, details: object) => void warnings.push(`${event} ${JSON.stringify(details)}`) }
     const budgets = new BudgetDesk({
-      store, clock, releases, budgetsOf: (areaId) => (areaId === this.id ? this.budgets : null), dearestOf: () => this.dearest, onMore: () => keeper.wake(),
+      store, clock, releases, budgetsOf: (areaId) => (this.together.includes(areaId) ? this.budgets : null), areas: this.together, onShort: () => void this.shorts.push(clock.now()), dearestOf: () => this.dearest, onMore: () => keeper.wake(),
       limitsOf: () => ({ budgetOf: ({ money, tokens }) => ({ costUsd: money.amount, tokens: tokens ?? null }), mostTokens: () => 1_000_000 }),
     })
     const keeper: StartKeeper = new StartKeeper({

@@ -142,11 +142,15 @@ import {
   STUDIO_CASE_BECAUSE,
   STUDIO_DECISION_TABLE_FITS,
   STUDIO_GIT_PROBLEMS,
+  STUDIO_GAPS_GROUPS,
+  STUDIO_HOSTED_ENDS,
+  STUDIO_HOSTED_KEY_PROVIDERS,
+  STUDIO_HOSTED_SIZES,
   STUDIO_KEY_HOLDERS,
   STUDIO_LOCK_LIMITS,
   STUDIO_LOCK_PARTS,
   STUDIO_TRIAL_ENDS,
-  STUDIO_UNIT_RIGHTS, STUDIO_UNIT_RULE_FIELDS, STUDIO_UNIT_RULE_LAYERS, STUDIO_UNIT_RULE_LIMITS,
+  STUDIO_UNIT_LIMIT_END, STUDIO_UNIT_LIMIT_LIMITS, STUDIO_UNIT_LIMIT_PER, STUDIO_UNIT_LIMIT_WHAT, STUDIO_UNIT_RIGHTS, STUDIO_UNIT_RULE_FIELDS, STUDIO_UNIT_RULE_LAYERS, STUDIO_UNIT_RULE_LIMITS,
   STUDIO_REPORT_SOURCES,
   STUDIO_TREND_FORMATS,
   STUDIO_TEST_RULES,
@@ -154,6 +158,7 @@ import {
   STUDIO_FILE_KINDS,
   STUDIO_MADE_BY,
   STUDIO_PROJECT_ACCESS,
+  STUDIO_PART_LIMITS,
   STUDIO_PROJECT_RIGHTS,
   THEME_STATUSES,
   EMPTY_THEME_CASE,
@@ -524,8 +529,12 @@ const MonthUsd = z.string().max(20).nullable().optional()
 /** Why somebody got a right, or lost it: only when whoever did it said so. */
 const WhyRight = z.string().max(STUDIO_ACCESS_LIMITS.reason).optional()
 /** What somebody wrote about a unit or the whole organisation (ORG-3). */
+/** Of a limit over several Runtimes: US dollars, tokens or runs. Null: there was none, or there is none any more. */
+const UnitAmount = z.string().max(20).nullable()
 const WrittenRules = {
-  changed: z.array(z.enum(STUDIO_UNIT_RULE_FIELDS)).max(STUDIO_UNIT_RULE_FIELDS.length), budgetWas: MonthUsd, budget: MonthUsd, reason: z.string().max(STUDIO_UNIT_RULE_LIMITS.reason).optional(),
+  changed: z.array(z.enum(STUDIO_UNIT_RULE_FIELDS)).max(STUDIO_UNIT_RULE_FIELDS.length), budgetWas: MonthUsd, budget: MonthUsd,
+  limits: z.array(z.strictObject({ per: z.enum(STUDIO_UNIT_LIMIT_PER), what: z.enum(STUDIO_UNIT_LIMIT_WHAT), was: UnitAmount, now: UnitAmount, atEnd: z.enum(STUDIO_UNIT_LIMIT_END).optional(), more: UnitAmount.optional(), until: z.iso.datetime().optional() })).max(2 * STUDIO_UNIT_LIMIT_LIMITS.limits).optional(),
+  reason: z.string().max(STUDIO_UNIT_RULE_LIMITS.reason).optional(),
 }
 /** A DNS name or `*.` wildcard of the egress allow list (PLT-04 `EgressHost`, at most 253 characters). */
 const Host = z.string().max(253)
@@ -1372,14 +1381,17 @@ export const AUDIT_ACTIONS = {
       change_id: Uuid,
       kill_switch: z.boolean(),
       enabled: z.boolean(),
-      changed_fields: z.array(z.enum(['enabled', 'environments', 'denyOrgs', 'allowOrgs', 'allowUsers', 'percent'])).max(6),
+      changed_fields: z.array(z.enum(['enabled', 'environments', 'denyOrgs', 'allowOrgs', 'allowUsers', 'percent', 'open'])).max(7),
       percent: z.number().int().min(0).max(100).optional(),
       deny_orgs: Count,
       allow_orgs: Count,
       allow_users: Count,
+      /** A new part of Studio that organisations can turn on themselves (RDY-1): all of them, at least in one environment, and how many are named. */
+      open_everybody: z.boolean().optional(),
+      open_orgs: Count.optional(),
       reason: z.string().max(200),
     }),
-    description: "An operator changed a feature flag's rules (OPS-16): whether it is a kill switch, the master switch, which fields changed, the counts of listed organisations and people, and the reason.",
+    description: "An operator changed a feature flag's rules (OPS-16): whether it is a kill switch, the master switch, which fields changed, the counts of listed organisations and people, for whom a new part of Studio is open, and the reason.",
     sample: { flag: 'cloud.tasks.start', change_id: '01a2273d-97a2-7000-9e62-918f72541c90', kill_switch: true, enabled: false, changed_fields: ['enabled'], deny_orgs: 0, allow_orgs: 0, allow_users: 0, reason: 'runaway agent cost, incident 42' },
   },
   'admin.studio_test_runtime_changed': {
@@ -6910,14 +6922,14 @@ export const AUDIT_ACTIONS = {
   'studio.unit.rules_written': {
     targetType: 'org_unit',
     details: z.strictObject({ layer: z.enum(STUDIO_UNIT_RULE_LAYERS), number: Count, ...WrittenRules }),
-    description: 'A person wrote what holds in a unit and below it. `given`: as somebody who looks after the unit above it, `own`: as somebody who looks after the unit itself. `changed` names the rules, and the set of rules with this number has them. `budgetWas` and `budget`: US dollars for a month before and after, `null` for none, when that was changed. `reason`: why, when the person said it.',
+    description: 'A person wrote what holds in a unit and below it. `given`: as somebody who looks after the unit above it, `own`: as somebody who looks after the unit itself. `changed` names the rules, and the set of rules with this number has them. `budgetWas` and `budget`: US dollars for a month before and after, `null` for none, when that was changed. `limits`: the limits over several Runtimes that were changed, each with its amount before and after, and what was given on top until when. `reason`: why, when the person said it.',
     sample: { layer: 'given', number: 3, changed: ['monthUsd', 'connections'], budgetWas: '50', budget: '80', reason: 'The help desk works on Saturdays from January.' },
   },
   'studio.company.rules_written': {
     targetType: 'organization',
     details: z.strictObject({ number: Count, ...WrittenRules }),
-    description: 'An owner or admin wrote what holds for the agents of the whole organisation and in all of its units. `changed` names the rules, and the set of rules with this number has them. `budgetWas`, `budget` and `reason` as for a unit.',
-    sample: { number: 1, changed: ['models'] },
+    description: 'An owner or admin wrote what holds for the agents of the whole organisation and in all of its units. `changed` names the rules, and the set of rules with this number has them. `budgetWas`, `budget`, `limits` and `reason` as for a unit.',
+    sample: { number: 2, changed: ['limits'], limits: [{ per: 'any_24_hours', what: 'tokens', was: '2000000', now: '1000000', atEnd: 'wait' }] },
   },
   'studio.group.created': {
     targetType: 'org_group',
@@ -7240,6 +7252,25 @@ export const AUDIT_ACTIONS = {
     description: 'A person changed for how many days a test report counts for a release in this organisation. Null: what the report itself says decides.',
     sample: { reportDays: { from: null, to: 30 } },
   },
+  // RDY-1: the new parts of Studio in the organisation. The reason is a line for this log, as whoever turned the part wrote it.
+  'studio.part.turned': {
+    targetType: 'organization',
+    details: z.strictObject({ part: z.enum(STUDIO_GAPS_GROUPS), isOn: z.boolean(), reason: z.string().max(STUDIO_PART_LIMITS.reason) }),
+    description: 'An owner or admin turned a new part of Studio on or off for the organisation, and why. Nothing that was made with it is deleted when it goes off.',
+    sample: { part: 'cnx', isOn: true, reason: 'The service desk connects its ticket system.' },
+  },
+  'studio.part.asked': {
+    targetType: 'organization',
+    details: z.strictObject({ part: z.enum(STUDIO_GAPS_GROUPS) }),
+    description: 'An owner or admin asked Nexgile to open a new part of Studio for the organisation. What they want to do with it stands with the request.',
+    sample: { part: 'hst' },
+  },
+  'studio.part.opened': {
+    targetType: 'organization',
+    details: z.strictObject({ part: z.enum(STUDIO_GAPS_GROUPS), isOpen: z.boolean(), reason: z.string().max(200) }),
+    description: 'Nexgile opened a new part of Studio for this organisation, so that its owners and admins can turn it on, or closed it again. What is opened for everybody at once has no row here.',
+    sample: { part: 'hst', isOpen: true, reason: 'Asked for on 30 December.' },
+  },
   // STU-12: the Runtimes in the customers' networks that are connected with Studio (never a name, a code or a key).
   'studio.runtime.created': {
     targetType: 'studio_runtime',
@@ -7318,6 +7349,109 @@ export const AUDIT_ACTIONS = {
     details: z.strictObject({ why: z.enum(STUDIO_TRIAL_ENDS), deleted: Count }),
     description: 'A trial ended, and the place where it ran said of each thing that it is not there any more: the machine, its space, the copies of it, its keys and the connection with Studio (`deleted`: how many of these five).',
     sample: { why: 'over', deleted: 5 },
+  },
+  // RDY-6: a Runtime for real work that Nexgile runs. Never a key, a secret or a setting
+  'studio.hosted.ordered': {
+    targetType: 'studio_hosted',
+    details: z.strictObject({ region: z.string().max(16), size: z.enum(STUDIO_HOSTED_SIZES), encryptedBy: z.enum(['ours', 'own']), runtimeId: Uuid }),
+    description: 'An Owner ordered a Runtime for real work that Nexgile runs: its region, its size, and whether its keys are also encrypted with a key of the organisation (RDY-6).',
+    sample: { region: 'eu', size: 'medium', encryptedBy: 'own', runtimeId: '01a2273d-97a2-7000-9e62-918f72541c91' },
+  },
+  'studio.hosted.resized': {
+    targetType: 'studio_hosted',
+    details: z.strictObject({ size: z.enum(STUDIO_HOSTED_SIZES), before: z.enum(STUDIO_HOSTED_SIZES) }),
+    description: 'An Owner gave the hosted Runtime another size. It gets another machine with the same data.',
+    sample: { size: 'medium', before: 'small' },
+  },
+  'studio.hosted.key_changed': {
+    targetType: 'studio_hosted',
+    details: z.strictObject({ encryptedBy: z.enum(['ours', 'own']), provider: z.enum(STUDIO_HOSTED_KEY_PROVIDERS).optional() }),
+    description: 'An Owner said whose key encrypts the keys of the hosted Runtime: that of Nexgile, or one in the cloud of the organisation.',
+    sample: { encryptedBy: 'own', provider: 'aws-kms' },
+  },
+  'studio.hosted.key_renewed': {
+    targetType: 'studio_hosted',
+    details: z.strictObject({ count: Count }),
+    description: 'An Owner renewed the key of the hosted Runtime: what is new is encrypted with it, and the ones of before still open what they encrypted (`count`: how many there are now).',
+    sample: { count: 2 },
+  },
+  'studio.hosted.sign_in_changed': {
+    targetType: 'studio_hosted',
+    details: z.strictObject({ host: Host }),
+    description: 'A person said with which sign-in service people come into the hosted Runtime.',
+    sample: { host: 'login.example.com' },
+  },
+  'studio.hosted.address_allowed': {
+    targetType: 'studio_hosted',
+    details: z.strictObject({ host: Host, port: Count }),
+    description: 'A person allowed the hosted Runtime to reach one more address. Everything else stays closed.',
+    sample: { host: 'erp.example.com', port: 443 },
+  },
+  'studio.hosted.address_closed': {
+    targetType: 'studio_hosted',
+    details: z.strictObject({ host: Host, port: Count }),
+    description: 'A person closed an address that the hosted Runtime could reach.',
+    sample: { host: 'erp.example.com', port: 443 },
+  },
+  'studio.hosted.domain_changed': {
+    targetType: 'studio_hosted',
+    details: z.strictObject({ domain: Host.nullable(), before: z.string().max(200).nullable() }),
+    description: 'A person gave the hosted Runtime an own name of the organisation, or took it away.',
+    sample: { domain: 'agents.example.com', before: null },
+  },
+  'studio.hosted.domain_used': {
+    targetType: 'studio_hosted',
+    details: z.strictObject({ domain: Host, use: z.boolean() }),
+    description: 'A person said that people come to the hosted Runtime by its own name from now on, or by the address of Nexgile again.',
+    sample: { domain: 'agents.example.com', use: true },
+  },
+  'studio.hosted.settings_changed': {
+    targetType: 'studio_hosted',
+    details: z.strictObject({ count: Count }),
+    description: 'A person changed the settings of the hosted Runtime (`count`: how many secrets they name; never one of them).',
+    sample: { count: 3 },
+  },
+  'studio.hosted.leave_asked': {
+    targetType: 'studio_hosted',
+    details: z.strictObject({ days: Count }),
+    description: 'An Owner ended the work of the hosted Runtime. An export of everything is made, and so many days later everything is deleted.',
+    sample: { days: 30 },
+  },
+  'studio.hosted.stays': {
+    targetType: 'studio_hosted',
+    details: z.strictObject({}),
+    description: 'An Owner took the end back: the hosted Runtime works again, and the export is deleted.',
+    sample: {},
+  },
+  'studio.hosted.exported': {
+    targetType: 'studio_hosted',
+    details: z.strictObject({ bytes: Count, files: Count }),
+    description: 'The export of the hosted Runtime was made: its database, its files and its settings in one file.',
+    sample: { bytes: 734003200, files: 1240 },
+  },
+  'studio.hosted.export_taken': {
+    targetType: 'studio_hosted',
+    details: z.strictObject({ bytes: Count }),
+    description: 'An Owner downloaded the export of the hosted Runtime.',
+    sample: { bytes: 734003200 },
+  },
+  'studio.hosted.keys_taken': {
+    targetType: 'studio_hosted',
+    details: z.strictObject({ count: Count }),
+    description: 'An Owner took the keys that open what is encrypted in the export of the hosted Runtime.',
+    sample: { count: 2 },
+  },
+  'studio.hosted.end_asked': {
+    targetType: 'studio_hosted',
+    details: z.strictObject({ hasExport: z.boolean() }),
+    description: 'An Owner had everything of the hosted Runtime deleted at once (`hasExport`: an export of it had been made before).',
+    sample: { hasExport: true },
+  },
+  'studio.hosted.ended': {
+    targetType: 'studio_hosted',
+    details: z.strictObject({ why: z.enum(STUDIO_HOSTED_ENDS), deleted: Count }),
+    description: 'A hosted Runtime ended, and the place where it ran said of each thing that it is not there any more: the machine, its space, the copies of it, its database, its files, its keys, its names and the connection with Studio (`deleted`: how many of these eight).',
+    sample: { why: 'asked', deleted: 8 },
   },
   'studio.runtime.ordered': {
     targetType: 'studio_runtime',

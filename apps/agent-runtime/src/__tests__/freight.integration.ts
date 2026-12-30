@@ -86,7 +86,7 @@ async function ended(runId: string): Promise<{ state: string; result?: string; m
 }
 
 test('without the switch, a release with SOAP and XML is not active', () => {
-  expect(refusedWithoutSwitch).toBe('This release uses the part "connections" of the Runtime, and it is switched off in this area. Whoever runs the Runtime writes "features: [connections]" to the area in its settings.')
+  expect(refusedWithoutSwitch).toBe('This release uses the part "connections" of the Runtime, and it is switched off in this area. An administrator of the area opens the page "New parts" in the Console and presses "Turn on" beside "Connections". Whoever runs the Runtime can do the same with "features: [connections]" in its settings file.')
 })
 
 test('a delivery is moved over SOAP, and the driver gets a note in XML, letter for letter', async () => {

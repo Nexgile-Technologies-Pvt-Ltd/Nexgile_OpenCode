@@ -391,6 +391,19 @@ export const remembering = workflow('remembering', { timeZone: 'Europe/Berlin', 
   // @end
   w.end('kept', { message: `Letter ${lettersOfCustomer.value} of ${w.input.customer}.` })
 })
+export const keeping = workflow('keeping', { timeZone: 'Europe/Berlin', case: { key: ({ input }) => input.ticket }, triggers: [{ id: 'by-hand', kind: 'manual' }], input: { ticket: 'integer', problem: 'text', solution: 'text', outdated: list('integer', { maxItems: 200 }) }, deadline: '10d' }, (w) => {
+  // @example workflow.ts StepBuilder.keepInKnowledge
+  const solved = w.keepInKnowledge('solved', {
+    connection: 'solutions', key: `ticket-${w.input.ticket}`, name: `Solution of ticket ${w.input.ticket}`,
+    text: `# What did not work\n\n${w.input.problem}\n\n# What helped\n\n${w.input.solution}`, hide: ['name', 'email'], deadline: '5d',
+  })
+  // solved.output.address leads a person to it
+  // @end
+  // @example workflow.ts StepBuilder.keepInKnowledge
+  w.keepInKnowledge('old-ones', { connection: 'solutions', items: w.input.outdated, document: (ticket) => ({ key: `ticket-${ticket}` }), takeOut: true })
+  // @end
+  w.end('kept', { message: `It stands at ${solved.output.address}.` })
+})
 // @example workflow.ts workflow
 export const refund = workflow('refund', { timeZone: 'Europe/Berlin', case: { key: ({ input }) => input.letterId }, triggers: [{ id: 'by-hand', kind: 'manual' }], input: { letterId: 'text', letter: 'text' }, deadline: '10d' }, (w) => {
   const facts = w.agent('read-letter', reader, { letter: w.input.letter })
@@ -628,9 +641,9 @@ export const everyExample = agentPackage({
   title: 'Every example',
   description: 'Every example of the kit in one package.',
   owner: role('finance-head'),
-  connections: { ledgerly: { kind: 'http', access: 'itself' }, warehouse: { kind: 'sql', access: 'itself' }, worker: { kind: 'worker', access: 'itself' } },
+  connections: { ledgerly: { kind: 'http', access: 'itself' }, warehouse: { kind: 'sql', access: 'itself' }, worker: { kind: 'worker', access: 'itself' }, solutions: { kind: 'knowledge', base: 'solutions', access: 'itself' } },
   models: { main: {} },
-  contents: [turnover, byRegion, askSales, findLetter, refund, steps, invoiceCustomer, returns, holdRefund, largeRefund, saysWhy, refundPolicy, claimLetters, offering],
+  contents: [turnover, byRegion, askSales, findLetter, refund, steps, invoiceCustomer, returns, holdRefund, largeRefund, saysWhy, refundPolicy, claimLetters, offering, keeping],
 })
 
 /** Writes the package into a folder. */

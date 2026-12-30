@@ -5,8 +5,8 @@ import { STUDIO_GAPS_GROUPS } from '@nexgile/platform-client'
 import type { AppDeps } from '../http/deps.ts'
 import type { StudioEnv } from './projects/service.ts'
 
-/** `StudioEnv.orgRulesHold` */
-export const orgRulesHold = (flags: AppDeps['flags']) => (orgId: string): boolean => flags.isEnabled('studio.gaps.org', { orgId })
+/** `StudioEnv.orgRulesHold`. Also while the organisation has the part off itself (RDY-1): nobody gets around a lock by turning the part off. */
+export const orgRulesHold = (flags: AppDeps['flags']) => (orgId: string): boolean => flags.holds('studio.gaps.org', { orgId })
 
 /** The new parts of Studio that are switched on for the person (docs/agents/new-parts.md). */
 export const studioGroupsOn = (flags: Pick<AppDeps['flags'], 'isEnabled'>, of: { orgId: string; userId: string }): GroupsOn => new Set(STUDIO_GAPS_GROUPS.filter((group) => flags.isEnabled(`studio.gaps.${group}`, of)))

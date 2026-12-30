@@ -4,6 +4,20 @@
   "private": true,
   "description": "Start runs of a Nexgile Agent Runtime, wait for them and follow them, from Node, Bun or a page.",
   "license": "Apache-2.0",
+  "author": "Nexgile Technologies Pvt Ltd",
+  "keywords": ["nexgile", "agents", "ai-agents", "workflow", "client", "sdk"],
+  "homepage": "https://github.com/Nexgile-Technologies-Pvt-Ltd/Nexgile_OpenCode/blob/main/docs/agents/program-libraries.md",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/Nexgile-Technologies-Pvt-Ltd/Nexgile_OpenCode.git",
+    "directory": "sdks/clients/typescript"
+  },
+  "bugs": {
+    "url": "https://github.com/Nexgile-Technologies-Pvt-Ltd/Nexgile_OpenCode/issues"
+  },
+  "publishConfig": {
+    "access": "public"
+  },
   "type": "module",
   "sideEffects": false,
   "files": ["dist", "README.md", "LICENSE", "NOTICE"],

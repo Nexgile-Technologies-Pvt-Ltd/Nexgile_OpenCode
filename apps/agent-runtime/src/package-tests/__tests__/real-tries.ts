@@ -40,8 +40,8 @@ export async function realTry(bench: ProgramBench, { model }: OpenPackage<AgentP
     room.close = async () => {
       if (runId !== '') {
         const { runtime, areaId } = (room as unknown as { parts: RoomParts }).parts
-        const { store, settings, record, approvals, questions } = runtime
-        const { run, steps } = await new TrySteps({ store, keys: settings.encryptionKeys, record, approvals, questions }, model, { areaId, runId, workflow: test.workflow! }).news()
+        const { store, clock, settings, record, approvals, questions } = runtime
+        const { run, steps } = await new TrySteps({ store, clock, keys: settings.encryptionKeys, record, approvals, questions }, model, { areaId, runId, workflow: test.workflow! }).news()
         const inOrder = steps.toSorted((a: TryStep, b: TryStep) => (a.startedAt ?? '~').localeCompare(b.startedAt ?? '~'))
         seen = { try: { state: run.state as SeenTry['try']['state'], start: { kind: 'workflow', id: test.workflow! }, startedAt: run.startedAt!.toISOString() }, steps: inOrder, said }
       }

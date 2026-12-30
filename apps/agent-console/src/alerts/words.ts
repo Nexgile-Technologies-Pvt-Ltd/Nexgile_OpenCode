@@ -203,8 +203,8 @@ export function foundMore(texts: Texts, { asked, found, titles }: Pick<Told, 'as
     case 'runs_failed': return [{ name: 'alerts.fact.failed', text: t('alerts.fact.failed.of', { failed: Number(found.failed), count: Number(found.ended) }) }, ...(found.most === undefined ? [] : [{ name: 'alerts.fact.most' as const, text: visible(titles.workflow ?? String(found.most)) }])]
     case 'run_slow': return [{ name: 'alerts.fact.slowest', text: lasting(texts, Number(found.slowestSeconds)) }]
     case 'budget': {
-      const end = (['wait', 'refuse', 'warn'] as const).find((one) => one === found.atEnd)
-      return [...(end === undefined ? [] : [{ name: 'budgets.column.end' as const, text: t(`budgets.end.${end}`) }]), { name: 'alerts.fact.until', text: moment('until') }]
+      const end = (['slow', 'wait', 'refuse', 'warn'] as const).find((one) => one === found.atEnd)
+      return [...(end === undefined ? [] : [{ name: 'budgets.column.end' as const, text: t(`budgets.end.${end}`) }]), ...(found.until === undefined ? [] : [{ name: 'alerts.fact.until' as const, text: moment('until') }])]
     }
     case 'score': return [{ name: 'alerts.fact.judged', text: String(found.judged) }]
     case 'approval_waits': return [{ name: 'alerts.fact.oldest', text: moment('oldest') }]
@@ -270,7 +270,7 @@ export function placeOf({ about, asked }: Pick<Told, 'about' | 'asked'>): { part
     case 'run_slow':
     case 'queue_long': return { parts: ['runs'], text: 'alerts.to.runs' }
     case 'cost': return { parts: ['cost'], text: 'alerts.to.cost' }
-    case 'budget': return { parts: ['cost', 'budgets'], text: 'alerts.to.budgets' }
+    case 'budget': return { parts: ['limits'], ...(known && about.budget && { query: new URLSearchParams({ open: about.budget }).toString() }), text: 'alerts.to.budgets' }
     case 'score': return { parts: ['quality', ...(known && about.package && about.agent ? [about.package, about.agent] : [])], text: 'alerts.to.quality' }
     case 'connection_away': return { parts: ['connections', ...(known && about.connection ? ['all', about.connection] : [])], text: 'alerts.to.connection' }
     case 'approval_waits':

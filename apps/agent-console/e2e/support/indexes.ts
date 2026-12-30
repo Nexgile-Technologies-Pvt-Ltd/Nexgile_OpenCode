@@ -32,3 +32,28 @@ export async function typeIndex(page: Page, { index, url, key }: GivenIndex, { i
 
 /** The test went well, and what it found stands on the page. */
 export const testedWell = (page: Page): Promise<void> => expect(main(page).getByText(/^Answered in [\d,]+ ms, |^It answered, and the index is empty|^A small index was made/)).toBeVisible({ timeout: 20_000 })
+
+/** What `bench.tell('google')` answers: the data stores of the company in Vertex AI Search. */
+export interface AtGoogle {
+  url: string
+  project: string
+  region: string
+  keyFile: string
+  stores: { website: string; files: string; table: string; personal: string }
+}
+/** What `bench.tell('corpora')` answers: the numbers of its corpora in the RAG Engine. */
+export interface Corpora extends Omit<AtGoogle, 'stores'> {
+  stores: { handbook: string; drive: string }
+}
+export const KEY_FILE = 'Key file of the service account, never shown again'
+
+/** The made-up Google is on this machine alone, so it is reached at an address of its own and without encryption. */
+export async function typeProject(page: Page, { project, region, url, keyFile }: Omit<AtGoogle, 'stores'>): Promise<void> {
+  await fieldOf(page, 'Project').fill(project)
+  await fieldOf(page, 'Region').selectOption(region)
+  await main(page).locator('[data-field="way"] select').selectOption('key')
+  await fieldOf(page, KEY_FILE).fill(keyFile)
+  await unfold(page)
+  await fieldOf(page, 'Address of a private way').fill(url)
+  await fieldOf(page, 'Encryption').selectOption({ value: 'off' })
+}

@@ -14,7 +14,7 @@ import { begin, end, NAMES, views, wordsFor } from './made-up.ts'
 type EventName = { [T in RunEventType]: `${T} v${Extract<RunEvent, { type: T }>['v']}` }[RunEventType]
 const all = <K extends string>(names: Record<K, true>): K[] => Object.keys(names) as K[]
 const EVENT_NAMES = all<EventName>({
-  'run.started v1': true, 'run.started v2': true, 'file.given v1': true, 'file.came v1': true, 'file.sent v1': true, 'file.fetched v1': true, 'file.placed v1': true, 'file.taken_away v1': true, 'file.deleted v1': true, 'file.made v1': true, 'file.written v1': true, 'file.written v2': true, 'sheet.made v1': true, 'code.kept v1': true, 'database.asked v1': true, 'answer.scored v1': true, 'plan.made v1': true, 'computer.opened v1': true, 'computer.acted v1': true, 'computer.taken v1': true, 'computer.given_back v1': true, 'computer.ended v1': true, 'job.asked v1': true, 'job.stopped v1': true, 'plan.told v1': true, 'plan.ended v1': true, 'other_agent.told v1': true, 'other_agent.answered v1': true, 'file.read v1': true, 'file.read v2': true, 'file.rows v1': true, 'file.corrected v1': true, 'file.shown v1': true, 'step.started v1': true, 'run.repeated v1': true, 'steps.taken v1': true, 'answers.pinned v1': true, 'step.finished v1': true, 'step.finished v2': true, 'kept.found v1': true, 'step.retried v1': true, 'helper.asked v1': true, 'rule.decided v1': true, 'rule.decided v2': true, 'memory.used v1': true, 'memory.proposed v1': true, 'conversation.heard v1': true, 'case.given_out v1': true, 'case.kept_back v1': true, 'code.asked v1': true, 'code.ended v1': true, 'sources.compared v1': true, 'sentences.checked v1': true, 'model.called v1': true, 'model.called v2': true, 'model.called v3': true, 'model.level v1': true, 'action.asked v1': true, 'action.done v1': true, 'action.done v2': true, 'action.done v3': true, 'action.done v4': true, 'action.done v5': true, 'action.refused v1': true, 'action.refused v2': true,
+  'run.started v1': true, 'run.started v2': true, 'file.given v1': true, 'file.came v1': true, 'file.sent v1': true, 'file.fetched v1': true, 'file.placed v1': true, 'file.taken_away v1': true, 'file.deleted v1': true, 'file.made v1': true, 'file.written v1': true, 'file.written v2': true, 'sheet.made v1': true, 'code.kept v1': true, 'knowledge.kept v1': true, 'database.asked v1': true, 'answer.scored v1': true, 'plan.made v1': true, 'computer.opened v1': true, 'computer.acted v1': true, 'computer.taken v1': true, 'computer.given_back v1': true, 'computer.ended v1': true, 'job.asked v1': true, 'job.stopped v1': true, 'plan.told v1': true, 'plan.ended v1': true, 'other_agent.told v1': true, 'other_agent.answered v1': true, 'file.read v1': true, 'file.read v2': true, 'file.rows v1': true, 'file.corrected v1': true, 'file.shown v1': true, 'step.started v1': true, 'run.repeated v1': true, 'steps.taken v1': true, 'answers.pinned v1': true, 'step.finished v1': true, 'step.finished v2': true, 'kept.found v1': true, 'step.retried v1': true, 'helper.asked v1': true, 'rule.decided v1': true, 'rule.decided v2': true, 'memory.used v1': true, 'memory.proposed v1': true, 'conversation.heard v1': true, 'case.given_out v1': true, 'case.kept_back v1': true, 'code.asked v1': true, 'code.ended v1': true, 'sources.compared v1': true, 'sentences.checked v1': true, 'model.called v1': true, 'model.called v2': true, 'model.called v3': true, 'model.called v4': true, 'model.called v5': true, 'model.thought v1': true, 'model.level v1': true, 'action.asked v1': true, 'action.done v1': true, 'action.done v2': true, 'action.done v3': true, 'action.done v4': true, 'action.done v5': true, 'action.refused v1': true, 'action.refused v2': true,
   'action.failed v1': true, 'action.failed v2': true, 'action.unknown v1': true, 'action.unknown v2': true, 'action.looked_for v1': true, 'approval.asked v1': true, 'approval.asked v2': true, 'approval.asked v3': true, 'approval.said v1': true, 'approval.said v2': true, 'approval.decided v1': true, 'approval.decided v2': true, 'question.asked v1': true, 'question.answered v1': true, 'question.answered v2': true, 'outside.asked v1': true, 'outside.sent v1': true, 'outside.opened v1': true, 'outside.answered v1': true, 'outside.ended v1': true, 'content.checked v1': true, 'run.stopped v1': true, 'run.continued v1': true, 'run.finished v1': true, 'run.finished v2': true,
 })
 const PASSED_OVER = all<PassedOverReason>({ away: true, slow: true, limit: true, stopped: true, not_allowed: true, not_set_up: true, model_gone: true, bad_request: true, too_long: true, not_tested: true, not_for_agent: true, price_unknown: true })
@@ -104,6 +104,9 @@ const passedOver = (before: PassedOver[], more: object = {}): RunEvent => called
 /** The first model of the list answers again. */
 const LEVEL_WHYS = Object.keys(LOCALES.en).flatMap((key) => (key.startsWith('runs.story.levelWhy.') ? [key.slice('runs.story.levelWhy.'.length)] : []))
 const level = (more: object): RunEvent => ({ type: 'model.level', v: 1, step: 'read-letter', role: 'reasoning', level: 'normal', by: 'model', why: 'unsure', sure: '0.92', lostUsd: null, ...more }) as RunEvent
+/** With how long it took: the program measures it since a call can say when its first word was there. */
+const measured = { beganAt: deadline, ms: 2_300, sentMs: 4, firstPieceMs: 610, firstWordMs: 900, writingMs: 1_400, words: 63, thinking: 412, thinkingUsd: '0.0041', cached: null, stopped: 'end_turn', tries: [{ connection: 'models', model: 'model-a', failure: null }] }
+const thought = (text: string | null, isCut = false): RunEvent => ({ type: 'model.thought', v: 1, step: 'read-letter', role: 'reasoning', text, isCut })
 const back = called({ model: { connection: 'models', model: 'model-b', version: null } })
 
 /** The requests that the events below speak of. */
@@ -154,6 +157,11 @@ const WAYS: ReadonlyArray<RunEvent | [Actor, RunEvent]> = [
   { type: 'sheet.made', v: 1, step: 'read-letter', sheet: 1, version: 1, kind: 'chart', basedOn: null, size: 2048, digest: 'd'.repeat(64) },
   { type: 'sheet.made', v: 1, step: 'read-letter', sheet: 1, version: 3, kind: 'document', basedOn: 2, size: 90, digest: 'd'.repeat(64) },
   { type: 'file.written', v: 2, step: 'read-letter', file: 'file-5', name: 'Letter to Ada Example.txt', mediaType: 'text/plain', size: 900, digest: 'd'.repeat(64), lookedBy: null, version: 1, isNew: true, template: null, madeFrom: null, drawn: null },
+  // documents for a knowledge base: a new one and the next version of one, the same once more, out of it, not there, and a try
+  ...([['put', 7], ['put', null], ['remove', 8], ['remove', null], ['put', null, true]] as const).flatMap(([what, change, isTry]) => [1, 2, 12].map((count): RunEvent => ({
+    type: 'knowledge.kept', v: 1, step: 'read-letter', base: 'solutions', what, count, change,
+    documents: Array.from({ length: count }, (_, at) => ({ key: `ticket-${at}`, title: at === 1 ? null : `Letter ${at} of Ada Example`, wasThere: at === 0 })), ...(isTry && { isTry }),
+  }))),
   ...([['5', [4]], ['5', [4, 3]], [null, []]] as const).map(([most, results], index): RunEvent => ({
     type: 'answer.scored', v: 1, step: 'read-letter', number: index + 1, round: 1, answer: { letter: 'Dear Ada Example' }, score: '3.85', most, reason: 'It greets Ada Example.',
     judges: results.map((result, at) => ({ judge: `judge-${at + 1}`, result, least: 1, most: 5, reason: `Judge ${at + 1} on Ada Example.` })),
@@ -218,6 +226,9 @@ const WAYS: ReadonlyArray<RunEvent | [Actor, RunEvent]> = [
   called({}), called({ failure: 'rate_limited', costUsd: null }), called({ model: null, failure: 'no_model' }),
   ...(['easy', 'hard', 'decides'] as const).flatMap((one) => [called({ v: 3, level: one, normalUsd: '0.04' }), called({ v: 3, level: one, normalUsd: null, failure: 'server_error', costUsd: null })]),
   ...LEVEL_WHYS.flatMap((why) => [level({ why }), level({ why, level: 'easy' }), level({ why, level: 'hard' }), level({ why, by: 'moved', sure: null }), level({ why, by: 'rule', sure: null })]), level({ level: 'easy', by: 'again', why: 'shape', sure: null }), level({ why: 'a-newer-reason' }),
+  called({ v: 4, measured }), called({ v: 4, measured, failure: 'rate_limited', costUsd: null }), called({ v: 4, measured, level: 'hard', normalUsd: null }),
+  called({ v: 5, measured: { ...measured, savedUsd: '-0.002' } }), called({ v: 4, measured, passedOver: [{ connection: 'house', model: 'model-a', reason: 'limit', since: null }] }),
+  thought('Ada Example asks for her money.'), thought('Ada Example asks for her money.', true), thought(null),
   // since a role can have a list of models: who answered in the place of whom, and since when that one is away
   passedOver([{ connection: 'models', model: 'model-b', reason: 'away', since: '2026-12-04T08:12:00.000Z' }]),
   passedOver(PASSED_OVER.map((reason) => ({ connection: 'models', model: `model-${reason}`, reason, since: null }))),
@@ -375,14 +386,16 @@ describe('every event has a sentence in every language', () => {
 
   test('each reason of the gateway has its text in every language, and so have an agent that says it does not know, an answer that nobody let go on, a plan that came to nothing, and what systems and steps say most', () => {
     const said = ['asks_back', 'connection_lost', 'no_answer', 'not_reachable', 'server_error', 'settings_away', 'sign_in_needed', 'system_away', 'timeout', 'too_many_calls']
-    const ofSteps = ['action_unknown', 'budget_reached', 'internal', 'model_unavailable', 'run_canceled', 'run_failed']
+    const ofSteps = ['action_unknown', 'budget_over', 'budget_reached', 'internal', 'model_unavailable', 'run_canceled', 'run_failed']
     // what a system of the company, a website and an answer of a model go wrong with most: a code in brackets tells nobody anything
     const ofSystems = [
       'answer_invalid', 'bad_answer', 'bad_connection', 'bad_operation', 'bad_secret', 'day_used_up', 'error_in_answer', 'expression',
       'items_failed', 'no_connection', 'no_secret', 'not_found', 'overdue', 'person_needed', 'read_only', 'redirected',
       'right_missing', 'server_refused', 'sign_in_not_possible', 'site_not_allowed', 'too_large', 'value_not_allowed', 'version_changed',
     ]
-    const codes = [...REFUSALS, 'not_known', 'not_sourced', 'nothing_done', 'plan_refused', 'not_wanted', ...said, ...ofSteps, ...ofSystems]
+    // what a knowledge base says to a step that brings it a document
+    const ofBases = ['bad_key', 'base_deleted', 'base_not_open', 'kept_of_a_person', 'not_in_time', 'not_its_document', 'person_not_allowed', 'refused_by_owner', 'stands_outside', 'taken_out', 'unreadable']
+    const codes = [...REFUSALS, 'not_known', 'not_sourced', 'nothing_done', 'plan_refused', 'not_wanted', ...said, ...ofSteps, ...ofSystems, ...ofBases]
     for (const language of LANGUAGES) for (const code of codes) expect([language, code, Object.hasOwn(LOCALES[language], `runs.problem.${code}`)]).toEqual([language, code, true])
     expect(Object.keys(LOCALES.en).filter((key) => key.startsWith('runs.problem.')).sort()).toEqual(codes.map((code) => `runs.problem.${code}`).sort())
   })

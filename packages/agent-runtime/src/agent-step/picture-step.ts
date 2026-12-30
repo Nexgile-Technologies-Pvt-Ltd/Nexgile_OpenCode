@@ -21,8 +21,9 @@ import type { FileWritten, WrittenBy, WrittenFiles } from '../written-files/inde
 import { type Budgets, type SharedBudget, unweighable } from './budget.ts'
 import { whyAnswerHeld, whyHeld } from './content-step.ts'
 import { markAsData } from './data-text.ts'
-import { limitForModelCall, moneyToBillionths, outOfTime, type StepLimits, type StepUse } from './limits.ts'
-import { CROWDED_MS, GRACE_MS, plus } from './model-step.ts'
+import { asMoney, limitForModelCall, moneyToBillionths, outOfTime, type StepLimits, type StepUse } from './limits.ts'
+import { CROWDED_MS, GRACE_MS, LONGEST_WATCHED_MS, plus } from './model-step.ts'
+import { type CallRoom, roomSignal } from './room.ts'
 import { RECORD_OPTIONS, TOOL_OPTIONS } from './steps.ts'
 import type { ToolOutcome } from './tool-step.ts'
 import { LONGEST_AWAY_MS, MOST_NAME, sizeOf, stepOf, type WroteFile } from './write-step.ts'
@@ -66,6 +67,8 @@ export interface PictureCall {
   limits: StepLimits
   budgets: Budgets
   shared: readonly SharedBudget[]
+  /** The budgets of the area that are asked before each call. Left out: none is. */
+  room?: CallRoom
   scope: RunScope
   actor: Actor
   workflowId: string
@@ -110,6 +113,8 @@ type Saved = {
   | { is: 'stopped'; stopId: string }
   /** Other agents have taken what is left of a shared budget, and may give some of it back. */
   | { is: 'crowded' }
+  /** A budget of the area has no room now. */
+  | { is: 'no_room'; until: string }
   | { is: 'away'; message: string }
 )
 /** What is not kept yet. Another attempt in the same program goes on with it, and neither asks nor pays once more. */
@@ -129,17 +134,21 @@ export async function makePicture(call: PictureCall): Promise<Drew> {
   let awayMs = 0
   let crowded = 0
   let isAgain = false
+  let hasWaitedForRoom = false
   const latest = (time: Date) => (until !== null && until < time ? until : time)
   for (let round = 1, away = 0; ; round++) {
     const name = round === 1 ? key : `${key}/again-${round}`
-    const saved = await oneCall(call, name, held, isAgain)
+    const saved = await oneCall(call, name, held, { isAgain, hasWaitedForRoom })
     const { lost, used, taken } = saved
     Object.assign(use, plus({ ...use, unsaid: use.unsaid + lost.calls }, { calls: 0, cost: lost.cost + used.cost, tokens: lost.tokens + used.tokens, ms: 0 }))
     if (taken.length > 0) await settle(call, name, taken)
     if (saved.is === 'over') return { outcome: { kind: 'told', text: tell(call, saved), isError: saved.problem !== null, receipt: null, ms: saved.ms }, files: saved.files, isRefused: saved.isRefused === true }
     isAgain = saved.is === 'stopped'
     if (saved.is === 'stopped') await untilContinued(ctx, saved.stopId, key, until)
-    else if (saved.is === 'crowded') await ctx.sleepUntil(latest(new Date(ctx.now().getTime() + CROWDED_MS[Math.min(crowded++, CROWDED_MS.length - 1)]!)))
+    else if (saved.is === 'no_room') {
+      await ctx.waitFor(roomSignal(key), { until: latest(new Date(saved.until)) })
+      hasWaitedForRoom = true
+    } else if (saved.is === 'crowded') await ctx.sleepUntil(latest(new Date(ctx.now().getTime() + CROWDED_MS[Math.min(crowded++, CROWDED_MS.length - 1)]!)))
     else {
       if (awayMs >= (isWatched ? LONGEST_AWAY_IN_CHAT_MS : LONGEST_AWAY_MS)) return notDrawn(saved.message)
       const pauseMs = notNowPauseMs(++away)
@@ -155,7 +164,7 @@ export const notDrawn = (why: string): Drew => ({ outcome: { kind: 'told', text:
 export const NO_OTHER_WORDS = 'The provider of the model that draws has refused your words before, and no others are tried in their place. Say so in your answer. A person can change the words and start this again.'
 
 /** All of it is one durable step. What it costs is counted also when the program stops in the middle, and what was kept is not drawn once more. */
-async function oneCall(call: PictureCall, name: string, held: Held, isAgain: boolean): Promise<Saved> {
+async function oneCall(call: PictureCall, name: string, held: Held, before: Before): Promise<Saved> {
   const { ctx, use, limits } = call
   const leftMs = Math.max(0, limits.activeMs - use.activeMs)
   const most = mostOf(call)
@@ -177,7 +186,7 @@ async function oneCall(call: PictureCall, name: string, held: Held, isAgain: boo
     const started = performance.now()
     const ended = (end: End): Json => ({ ...end, ...spent, ms: Math.round(performance.now() - started) }) as unknown as Json
     try {
-      return ended(await once(call, held, isAgain, { ...spent, countAsLost, wasCut: interrupted > 0 }, leftMs, AbortSignal.any([signal, timer.signal])))
+      return ended(await once(call, held, before, { ...spent, countAsLost, wasCut: interrupted > 0 }, leftMs, AbortSignal.any([signal, timer.signal])))
     } catch (error) {
       if (timer.signal.aborted && !signal.aborted) return ended({ is: 'over', files: [], problem: outOfTime(limits).message, leftOut: false })
       if (NotNow.is(error)) return ended({ is: 'away', message: (error as Error).message })
@@ -196,10 +205,15 @@ function mostOf({ model, input }: PictureCall): { cost: number; tokens: number }
 const NOTHING = { cost: 0, tokens: 0 }
 const NAMES_NOBODY = 'The words name a person, and no picture of a person is made by name here. Have it made without this person, or say in your answer that it cannot be made.'
 
-type End = { is: 'over'; files: DrawnFile[]; problem: string | null; leftOut: boolean; isRefused?: true } | { is: 'stopped'; stopId: string } | { is: 'crowded' } | { is: 'away'; message: string }
+type End = { is: 'over'; files: DrawnFile[]; problem: string | null; leftOut: boolean; isRefused?: true } | { is: 'stopped'; stopId: string } | { is: 'crowded' } | { is: 'no_room'; until: string } | { is: 'away'; message: string }
+/** What this picture has waited for already. */
+interface Before {
+  isAgain: boolean
+  hasWaitedForRoom: boolean
+}
 
-async function once(call: PictureCall, held: Held, isAgain: boolean, spent: Pick<Saved, 'used' | 'taken'> & { countAsLost(calls: number): void; wasCut: boolean }, leftMs: number, signal: AbortSignal): Promise<End> {
-  const { writtenFiles, content, record, stops, scope, actor, workflowId, agentId, calledBy, key, input, pictures, asks, budgets, shared, use, limits, allowed, forChecks } = call
+async function once(call: PictureCall, held: Held, { isAgain, hasWaitedForRoom }: Before, spent: Pick<Saved, 'used' | 'taken'> & { countAsLost(calls: number): void; wasCut: boolean }, leftMs: number, signal: AbortSignal): Promise<End> {
+  const { writtenFiles, content, record, stops, scope, actor, workflowId, agentId, calledBy, key, input, pictures, asks, budgets, shared, room, use, limits, allowed, forChecks, isWatched } = call
   const over = (problem: string | null, files: DrawnFile[] = []): End => ({ is: 'over', files, problem, leftOut: held.leftOut })
   /** A stop of the area, of what runs here, or of the model that draws. The run is written down as one that waits for its end. */
   const stopHere = async (again: boolean): Promise<End | null> => {
@@ -236,16 +250,27 @@ async function once(call: PictureCall, held: Held, isAgain: boolean, spent: Pick
       own = { id: taken.id, ...most }
       spent.taken.push(own)
     }
+    // the last thing before the call: from here on it counts as on its way
+    const turn = { areaId: scope.areaId, runId: scope.runId, callKey: `${key}/picture` }
+    const may = await room?.askCall({ ...turn, step: call.step, agentId, place: key, most: { usd: asMoney(most.cost), tokens: most.tokens }, lastsMs: leftMs + GRACE_MS, hasWaited: hasWaitedForRoom, ...(isWatched && { patienceMs: LONGEST_WATCHED_MS }) })
+    if (may && may.kind !== 'goes') {
+      if (own) Object.assign(own, NOTHING)
+      return may.kind === 'waits' ? { is: 'no_room', until: may.until.toISOString() } : over(may.message)
+    }
+    const endTurn = async () => void (may?.isCounted && (await room!.endCall(turn)))
     let made: PicturesMade
     try {
       made = await pictures.make(asks, { words: checked.words, size: wanted.size, number: wanted.number }, signal)
     } catch (error) {
+      // when this fails too, its place is free after its time
+      await endTurn().catch(() => {})
       // it was cut off, so nobody says what it cost
       spent.countAsLost(1)
       throw error
     }
     if (made.kind === 'stopped') {
       if (own) Object.assign(own, NOTHING)
+      await endTurn()
       // it was set a moment ago, or is over by now
       return (await stopHere(false)) ?? { is: 'away', message: 'Somebody has stopped the model that makes pictures.' }
     }
@@ -259,6 +284,7 @@ async function once(call: PictureCall, held: Held, isAgain: boolean, spent: Pick
     held.calls.set(crypto.randomUUID(), calledOf(made))
     if (made.kind === 'made') held.made = made
     await tellCalls()
+    await endTurn()
     // a program that ended while it kept them may have left bytes that no row names
     if (made.kind !== 'made' && spent.wasCut && !(made.kind === 'failed' && made.isAway)) await writtenFiles.keepPictures(by, { name: checked.name, pictures: [], wanted: wanted.number, by: made.model ?? call.model })
     if (made.kind === 'refused') return { is: 'over', files: [], problem: 'The provider of the model that draws refuses these words. Do not try others in their place: say so in your answer, and a person can decide.', leftOut: held.leftOut, isRefused: true }

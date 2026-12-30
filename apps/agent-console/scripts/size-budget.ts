@@ -13,6 +13,9 @@ export const BUDGET_KB = 200
 /** Of the pages for employees (`src/work`), which people also open on the way, with the largest of them. */
 export const WORK_KB = 250
 
+/** What every system of the catalogue can do (`loadSummaries`): it comes after the list of the systems stands on its page, and only the search waits for it. */
+const AFTER_THE_PAGE = /\/agent-connectors\/src\/catalogue\/files\/summaries\.ts$/
+
 type Chunk = Pick<Rollup.OutputChunk, 'type' | 'code' | 'imports' | 'isEntry' | 'isDynamicEntry'> & Partial<Pick<Rollup.OutputChunk, 'facadeModuleId' | 'dynamicImports'>> & { viteMetadata?: { importedCss: Set<string> } }
 type Files = Record<string, Chunk | Pick<Rollup.OutputAsset, 'type' | 'source'>>
 
@@ -58,7 +61,7 @@ export function startSize(files: Files): { bytes: number; page: string; work: Pa
   const texts = new Map<string, number>()
   const pages: string[] = []
   for (const [name, file] of Object.entries(files)) {
-    if (file.type !== 'chunk' || !file.isDynamicEntry) continue
+    if (file.type !== 'chunk' || !file.isDynamicEntry || AFTER_THE_PAGE.test(file.facadeModuleId ?? '')) continue
     const part = textsIn(file)
     if (part !== null) texts.set(part, Math.max(texts.get(part) ?? 0, sizeOf([...neededBy(name, files)].filter((one) => !start.has(one)))))
     else pages.push(name)

@@ -290,6 +290,8 @@ export const modelChoice = z.strictObject({
   thinking: z.enum(['off', 'low', 'medium', 'high']).default('off'),
   temperature: temperature.optional(),
   topP: topP.optional(),
+  /** What the model thinks before it answers is kept with the run, as a text of its case. Without it, only how many tokens it was (SEE-1). */
+  keepsThinking: z.boolean().optional(),
   /** What an agent may ask for in its package in place of the two above. Without it, whatever its model takes. */
   agentsMaySet: z.strictObject({ temperature: range(temperature).optional(), topP: range(topP).optional() }).optional(),
   /** The models that step in, in their order. They get the same thinking, temperature and top-p. */
@@ -397,7 +399,7 @@ export const roleProblem = (role: string, connection: ConnectionSettings, chosen
   : role === EMBEDDING_ROLE ? embeddingProblem(connection, chosen) : role === SORTING_ROLE ? sortingProblem(connection, chosen) : writingProblem(connection, chosen)
 
 /** What only a model that writes has. */
-const OF_WRITING = ['temperature', 'topP', 'agentsMaySet', 'next', 'slowAfter', 'levels'] as const
+const OF_WRITING = ['temperature', 'topP', 'keepsThinking', 'agentsMaySet', 'next', 'slowAfter', 'levels'] as const
 
 function embeddingProblem(connection: ConnectionSettings, chosen: ModelChoice): { at: string; message: string } | null {
   const { model, dimensions } = chosen
@@ -451,7 +453,7 @@ function writingProblem(connection: ConnectionSettings, { model, dimensions, tem
 export const mostTemperature = (connection: ConnectionSettings, model: string): number => (connection.kind === 'amazon-bedrock' || isClaude(connection, model) ? 1 : 2)
 
 /** What only an area with the part `models` has: a list of models, those of easy and hard requests, and temperature and top-p. */
-const PART_MODELS = ['next', 'slowAfter', 'temperature', 'topP', 'agentsMaySet', 'levels'] as const
+const PART_MODELS = ['next', 'slowAfter', 'temperature', 'topP', 'keepsThinking', 'agentsMaySet', 'levels'] as const
 
 /**
  * The first thing of this role that came with the part `models`, for an area that has it off. `isFile`: a model of another maker at Google passed the
