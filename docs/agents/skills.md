@@ -94,8 +94,8 @@ you take it.
 | You want to | Then |
 | --- | --- |
 | See whether it helps | **Try it** makes a small project of your own with one agent that has the skill, and opens a chat with it. Pressing it again opens the same project |
-| Use it in a project | **Take it**, then **Into a project**. The agents that you choose read it when a task fits. For real work the project needs a [release](releases.md), and somebody else approves that as always |
-| Give it to all projects | **Take it**, then **Into the library**. [Somebody else looks at it](#somebody-else-looks-at-it), and then every project can take it |
+| Use it in a project | **Take it**, then **Into a project.** The agents that you choose read it when a task fits. For real work the project needs a [release](releases.md), and somebody else approves that as always |
+| Give it to all projects | **Take it**, then **Into the library.** [Somebody else looks at it](#somebody-else-looks-at-it), and then every project can take it |
 
 Before you take one into a project, Studio says what its agents cannot do yet and the skill needs: files that they may write, tables that they may ask, or something to look things up in. You can take it all the same.
 
