@@ -38067,6 +38067,140 @@ exports[`the tools clients see tools/list matches the snapshot 1`] = `
   {
     "annotations": {
       "destructiveHint": false,
+      "idempotentHint": false,
+      "openWorldHint": false,
+      "readOnlyHint": false,
+      "title": "Note what is only on paper",
+    },
+    "description": "For an answer of a long recovery run: what a knowledge file or a copied ticket promises and no code does, each with its words, for the list "Only on paper" of the run; or which of the promises in your list the code does after all. All of a call is noted or nothing.",
+    "execution": {
+      "taskSupport": "forbidden",
+    },
+    "inputSchema": {
+      "properties": {
+        "inCode": {
+          "description": "Promises of your list that the code does after all",
+          "items": {
+            "properties": {
+              "promise": {
+                "description": "The id of a promise in your list",
+                "type": "string",
+              },
+              "where": {
+                "description": "The file and the lines that do it",
+                "maxLength": 500,
+                "type": "string",
+              },
+            },
+            "required": [
+              "promise",
+              "where",
+            ],
+            "type": "object",
+          },
+          "maxItems": 100,
+          "type": "array",
+        },
+        "promises": {
+          "description": "What a file or a ticket promises and no code does",
+          "items": {
+            "properties": {
+              "comment": {
+                "type": "integer",
+              },
+              "fileId": {
+                "description": "The knowledge file's id",
+                "type": "string",
+              },
+              "quote": {
+                "description": "The sentence or table row that promises it, copied word for word, at most 1000 characters",
+                "maxLength": 4000,
+                "type": "string",
+              },
+              "says": {
+                "description": "What it promises, in one sentence and in the language of the documents",
+                "maxLength": 500,
+                "minLength": 3,
+                "type": "string",
+              },
+              "section": {
+                "description": "The heading the words are under in the file",
+                "type": "string",
+              },
+              "ticket": {
+                "type": "string",
+              },
+            },
+            "required": [
+              "says",
+              "quote",
+            ],
+            "type": "object",
+          },
+          "maxItems": 20,
+          "type": "array",
+        },
+        "requestId": {
+          "type": "string",
+        },
+      },
+      "type": "object",
+    },
+    "name": "note_only_on_paper",
+    "outputSchema": {
+      "$schema": "http://json-schema.org/draft-07/schema#",
+      "anyOf": [
+        {
+          "additionalProperties": false,
+          "properties": {
+            "inCode": {
+              "type": "integer",
+            },
+            "known": {
+              "type": "integer",
+            },
+            "noted": {
+              "type": "integer",
+            },
+            "onPaper": {
+              "type": "integer",
+            },
+          },
+          "required": [
+            "noted",
+            "known",
+            "inCode",
+            "onPaper",
+          ],
+          "type": "object",
+        },
+        {
+          "additionalProperties": false,
+          "properties": {
+            "code": {
+              "type": "string",
+            },
+            "details": {
+              "type": "object",
+            },
+            "message": {
+              "type": "string",
+            },
+          },
+          "required": [
+            "code",
+            "message",
+          ],
+          "type": "object",
+        },
+      ],
+      "type": "object",
+    },
+    "title": "Note what is only on paper",
+  },
+  {
+    "annotations": {
+      "destructiveHint": false,
       "idempotentHint": true,
       "openWorldHint": false,
       "readOnlyHint": true,

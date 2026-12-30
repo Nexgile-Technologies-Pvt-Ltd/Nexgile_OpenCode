@@ -200,6 +200,27 @@ export function noEvidenceAtAll(markdown: string): string | null {
   return `evidence: ${rules === 1 ? 'the one rule of this document does not name' : `none of the ${rules} rules of this document names`} the lines of code that decide it, so nobody can check it against the code. In a Reverse engineering run each rule does. Propose the document again with, for each rule: its id, the path, the first and the last line (at most 20 lines), and those lines as the quote; read the files again where you no longer have them before you. A rule that no lines say goes into states instead, as concluded, with what you concluded it from.`
 }
 
+/**
+ * SOU-1: the refusal of a feature of a long run that reads what people wrote too, in which a rule does not say what it rests on; null when
+ * each does. `accounted`: the rules with lines of code, and those that it says it concluded; `told`: those that a file or a ticket says. A
+ * rule that only people wrote is no rule of the product: whoever reads the page would take it for what the product does.
+ */
+export function restsOnNothing(markdown: string, accounted: ReadonlySet<string>, told: ReadonlySet<string>): string | null {
+  const rules = statementsOf(parseFeatureRules(markdown))
+  const without = [...new Set(rules.flatMap((r) => r.ref ?? []))].filter((id) => !accounted.has(id))
+  const unnumbered = rules.filter((r) => r.ref === null).length
+  if (without.length + unnumbered === 0) return null
+  const names = (ids: readonly string[]) => `${ids.slice(0, WITHOUT_NAMED).join(', ')}${ids.length > WITHOUT_NAMED ? ` and ${ids.length - WITHOUT_NAMED} more` : ''}`
+  const [onlyTold, nothing] = [without.filter((id) => told.has(id)), without.filter((id) => !told.has(id))]
+  return [
+    'evidence: nothing was proposed, for each rule of a run names what it rests on.',
+    ...(onlyTold.length > 0 ? [`Only what people wrote says ${names(onlyTold)}. Name the lines of code that do it. When no code does it, take it out and keep it with note_only_on_paper. When it is how people work beside the product, keep it and name it in states as concluded, with a reason such as "said by customer service, not found in the code".`] : []),
+    ...(nothing.length > 0 ? [`These rest on nothing: ${names(nothing)}. Name the lines of code (evidence), or say in states that you concluded it, with the reason.`] : []),
+    ...(unnumbered > 0 ? [`${unnumbered} ${unnumbered === 1 ? 'rule has' : 'rules have'} no id: begin its line with one, so that its lines can be named.`] : []),
+    'Then propose the whole document again.',
+  ].join(' ')
+}
+
 /** Runs what writes the text, with the refusal of a place said in the tool's words. */
 export async function refusingSources<T>(named: NamedForText, write: () => Promise<T>): Promise<T> {
   try {

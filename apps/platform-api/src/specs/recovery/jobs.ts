@@ -28,8 +28,9 @@ import type { RepositoryTree } from '../design-docs/tree-cache.ts'
 import { listOfCommit } from '../design-docs/tree-store.ts'
 import type { GitHostClient, RepoRef } from '../repo-sync/git-host.ts'
 import { unusedFiles } from '../unused-code/service.ts'
-import { areaFinder, LeftOutFiles, planRepository, type PlanFile } from './plan.ts'
+import { areaFinder, LeftOutFiles, planRepository, type PlanFile, type PlannedArea } from './plan.ts'
 import { RECOVERY_COMPARE_ATTEMPTS, RECOVERY_COMPARE_JOB, RECOVERY_PLAN_ATTEMPTS, RECOVERY_PLAN_JOB, said } from './service.ts'
+import { areaWords } from './source-words.ts'
 import { insertAreas, readAreas, readRun, writeChangedFiles, writePlanned, writeRun, type AreaRow, type NewArea } from './store.ts'
 
 export interface RecoveryPlanEnv extends CoverageEnv, OwnersFileEnv {
@@ -118,12 +119,20 @@ export async function planRun(env: RecoveryPlanEnv, orgId: string, runId: string
     const files = planFiles(tree, targets, { ...exclusionsOf(project, repo), code: code.code.of }, out)
     const unused = leavesUnused ? await env.db.withOrg(orgId, (tx) => unusedFiles(tx, run.projectId, repo.id), { name: 'specs.recovery.unused' }) : []
     const { areas: own, planned } = planRepository(files, out, { filesPerArea: run.filesPerArea, withCovered: run.withCovered, withTests: run.withTests, repository: repo.fullName, room: RECOVERY_LIMITS.areas - areas.length, unused: new Set(unused), ...(owners ? { ownersOf: (path) => owners.of(path) } : {}) })
-    for (const a of own) areas.push({ ...a, id: Bun.randomUUIDv7(), position: areas.length + 1, repositoryId: repo.id, repositoryName: repo.fullName, state: 'waiting', reason: null, commitSha: tree.commitSha })
+    const words = run.withSources ? wordsOfAreas(own, files) : []
+    for (const [i, a] of own.entries()) areas.push({ ...a, words: words[i] ?? [], id: Bun.randomUUIDv7(), position: areas.length + 1, repositoryId: repo.id, repositoryName: repo.fullName, state: 'waiting', reason: null, commitSha: tree.commitSha })
     repositories.push({ id: repo.id, fullName: repo.fullName, commitSha: tree.commitSha, files: files.length, planned, leftOut: out.rows(), truncated: tree.truncated, error: null })
   }
   // the first error is said when no repository could be read; without any repository they were disconnected meanwhile
   const error = repositories.some((r) => r.error === null) ? null : (repositories[0]?.error ?? 'repository_removed')
   await endPlanning(env, orgId, runId, error, { repositories, areas })
+}
+
+/** SOU-1: what the files of each area are about, for the search in what people wrote. */
+function wordsOfAreas(areas: readonly PlannedArea[], files: ReadonlyArray<{ path: string }>): string[][] {
+  const at = areaFinder(areas)
+  const byArea = Map.groupBy(files, (f) => at(f.path))
+  return areas.map((area) => areaWords({ name: area.name, paths: byArea.get(area) ?? area.paths }))
 }
 
 /** Writes the plan, or why there is none, unless the run was stopped meanwhile. */

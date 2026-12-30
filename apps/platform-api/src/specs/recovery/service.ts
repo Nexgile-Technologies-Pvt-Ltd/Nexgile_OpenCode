@@ -27,6 +27,7 @@ import {
   type RecoveryChange,
   type RecoveryDocuments,
   type RecoveryEstimate,
+  type RecoveryPath,
   type RecoveryRefusal,
   type RecoveryRun,
   type RecoveryRunSummary,
@@ -39,6 +40,7 @@ import {
 import { ApiError } from '../../http/errors.ts'
 import { eventActor, recordSpecsEvent, type SpecsEventContext } from '../activity.ts'
 import { projectRepositories } from '../design-docs/coverage.ts'
+import { fullDepthOf } from '../full-depth.ts'
 import { peopleOf } from '../parity/reads.ts'
 import { limitReached, type SpecsChangeActor, type SpecsContext } from '../store.ts'
 import { collectExisting } from '../rule-verdicts/collect.ts'
@@ -47,6 +49,8 @@ import { RULE_VERDICTS_FLAG } from '../rule-verdicts/work.ts'
 import { estimateOf, MEASURED_FROM, timeLeftOf, withChecks } from './estimate.ts'
 import { tellEnded, tellPaused, type RecoveryNoticeEnv } from './notices.ts'
 import { areaName } from './plan.ts'
+import { moveSources } from './source-store.ts'
+import { areaWords, wordsTogether } from './source-words.ts'
 import { hasOpenFeatures } from './tree-store.ts'
 import { answersInLine, countCreated, enqueueWork, featureNames, moveDocuments, readAnswerChats, readAreaChats, readAreaWork, readDocuments, readJobs, readMerges, sumDocuments, withoutMachine, type DocumentRow } from './work-store.ts'
 import { countAreas, deleteArea, insertAreas, insertRun, readActiveRun, readArea, readAreas, readCosts, readOrder, readRepositories, readRun, sumAreas, writeArea, writeOrder, writeRun, type AreaRow, type RunRow } from './store.ts'
@@ -153,6 +157,7 @@ export async function runJson(tx: OrgTx, run: RunRow, viewer: RecoveryViewer, at
     withCovered: run.withCovered,
     withTests: run.withTests,
     withUnused: run.withUnused,
+    ...(run.withSources && fullDepthOf(tx.orgId) ? { withSources: true as const, ...(run.state === 'running' && (await readJobs(tx, run.id, { state: 'running', kind: 'sources' })).length > 0 ? { readsRest: true as const } : {}) } : {}),
     repositories: await readRepositories(tx, run.id),
     merges: run.state === 'done' ? await shownMerges(tx, run.id) : [],
     estimate,
@@ -180,7 +185,7 @@ export async function areasJson(tx: OrgTx, runId: string, areas: readonly AreaRo
   const chats = await readAreaChats(tx, runId)
   const names = await peopleOf(tx, [...chats.values()].map((c) => c.userId))
   const created = await countCreated(tx, runId)
-  return areas.map(({ repositoryId, repositoryName, startedAt, finishedAt, ...rest }) => ({
+  return areas.map(({ repositoryId, repositoryName, startedAt, finishedAt, words: _words, ...rest }) => ({
     ...rest,
     repository: { id: repositoryId, fullName: repositoryName },
     created: created.get(rest.id) ?? 0,
@@ -270,6 +275,7 @@ export async function createRun(db: Db, tx: OrgTx, ctx: SpecsContext, actor: Spe
     ...(checks ? { kind: 'check', state: 'planned' } : {}),
     filesPerArea: body.filesPerArea ?? RECOVERY_LIMITS.filesPerArea,
     withCovered: body.withCovered ?? false,
+    withSources: !checks && fullDepthOf(tx.orgId),
     withTests: body.withTests ?? false,
     withUnused: body.withUnused ?? false,
     repositoryIds: chosen,
@@ -448,6 +454,9 @@ const filesOf = (paths: AreaRow['paths']) => paths.reduce((n, p) => n + p.files,
 /** The name for the places an area has now: a person's own stays. */
 const renamed = (area: AreaRow, paths: AreaRow['paths']) => (area.name === areaName(area.paths, area.repositoryName) ? areaName(paths, area.repositoryName) : area.name)
 
+/** SOU-1: what a part of an area is about: the names of its places first, then what the whole area was about. */
+const wordsOfPart = (run: RunRow, area: AreaRow, paths: readonly RecoveryPath[]) => (run.withSources ? wordsTogether(areaWords({ name: areaName(paths, area.repositoryName), paths }), area.words) : [])
+
 export async function splitArea(tx: OrgTx, ctx: SpecsContext, actor: SpecsChangeActor, projectId: string, runId: string, areaId: string, body: SplitRecoveryAreaBody): Promise<AreaRow> {
   const run = await openRun(tx, projectId, runId)
   inState(run, 'plan')
@@ -463,8 +472,8 @@ export async function splitArea(tx: OrgTx, ctx: SpecsContext, actor: SpecsChange
   const { repositoryId, repositoryName, state, reason, commitSha } = area
   // a failed area is divided to be tried again in smaller parts; what the tries cost stays with the first
   const again = state === 'failed' ? { state: 'waiting' as const, tries: 0, lastError: null, finishedAt: null } : {}
-  await writeArea(tx, { ...area, ...again, name: renamed(area, kept), paths: kept, files: filesOf(kept) }, at)
-  await insertAreas(tx, run, [{ id, position: order.length + 1, repositoryId, repositoryName, name: areaName(taken, repositoryName), paths: taken, files: filesOf(taken), state: again.state ?? state, reason, commitSha }], at)
+  await writeArea(tx, { ...area, ...again, name: renamed(area, kept), paths: kept, files: filesOf(kept), words: wordsOfPart(run, area, kept) }, at)
+  await insertAreas(tx, run, [{ id, position: order.length + 1, repositoryId, repositoryName, name: areaName(taken, repositoryName), paths: taken, files: filesOf(taken), state: again.state ?? state, reason, commitSha, words: wordsOfPart(run, area, taken) }], at)
   await writeOrder(tx, run.id, moved([...order, { id, state }], id, area.id))
   await said(tx, ctx, actor, run, 'area_split', { areas: 2, files: area.files })
   return (await readArea(tx, run.id, id))!
@@ -482,8 +491,9 @@ export async function mergeAreas(tx: OrgTx, ctx: SpecsContext, actor: SpecsChang
   const paths = [...area.paths, ...other.paths]
   const at = new Date(ctx.now())
   const again = area.state === 'failed' ? { state: 'waiting' as const, tries: 0, lastError: null, finishedAt: null } : {}
-  await writeArea(tx, { ...area, ...again, name: renamed(area, paths), paths, files, costUsd: area.costUsd + other.costUsd, documents: area.documents + other.documents, questions: area.questions + other.questions }, at)
+  await writeArea(tx, { ...area, ...again, name: renamed(area, paths), paths, files, costUsd: area.costUsd + other.costUsd, documents: area.documents + other.documents, questions: area.questions + other.questions, words: wordsTogether(area.words, other.words) }, at)
   await moveDocuments(tx, other.id, area.id)
+  await moveSources(tx, other.id, area.id)
   await deleteArea(tx, other.id)
   await writeOrder(tx, run.id, (await readOrder(tx, run.id)).map((a) => a.id))
   await said(tx, ctx, actor, run, 'areas_merged', { areas: 1, files })

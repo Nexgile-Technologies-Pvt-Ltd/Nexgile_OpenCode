@@ -7,6 +7,7 @@
  * POST   /                                 specs.recovery.create       specs.document.edit (201): plans the areas
  * GET    /:runId                           specs.recovery.get          specs.document.read
  * GET    /:runId/areas                     specs.recovery.areas        specs.document.read
+ * GET    /:runId/sources                   specs.recovery.sources      specs.document.read: what it read of what people wrote (SOU-1)
  * GET    /:runId/areas/:areaId/documents   specs.recovery.documents    specs.document.read: what it proposed, in the order to create it
  * PUT    /:runId/budget                    specs.recovery.setBudget    specs.project.manage
  * POST   /:runId/start, /pause, /continue, /stop                       specs.document.edit
@@ -24,6 +25,7 @@
 import { z } from 'zod'
 import { defineRoute } from '../define.ts'
 import { BIDI_CONTROLS_MESSAGE, Id, noBidiControls, Timestamp } from './common.ts'
+import { TRACKER_CONNECTION_KINDS } from './knowledge-connections.ts'
 import { CODE_COVERAGE_ERRORS, COVERAGE_LEFT_OUT_REASONS } from './specs-design-docs.ts'
 import { RuleVerdictCounts } from './specs-rule-verdicts.ts'
 
@@ -63,6 +65,9 @@ export const RECOVERY_LIMITS = {
   mergeReasonChars: 200,
   /** The part of the budget that is spent when somebody is told of it. */
   budgetTold: 0.8,
+  /** Files that `specs.recovery.sources` names, and promises that no code does. */
+  sourceFiles: 200,
+  onPaper: 500,
 } as const
 
 export const RECOVERY_RUN_STATES = [
@@ -306,6 +311,10 @@ export const RecoveryRun = z.strictObject({
   withTests: z.boolean(),
   /** Files in which everything is probably never used are planned too. */
   withUnused: z.boolean(),
+  /** SOU-1: it reads the project's Knowledge and copied tickets too (`specs.recovery.sources`); absent: only the code. */
+  withSources: z.literal(true).optional(),
+  /** SOU-1: every area is done, and one answer more reads what no area read. */
+  readsRest: z.literal(true).optional(),
   repositories: z.array(RecoveryRepository),
   /** Null while the areas are being listed, and once the run ended. */
   estimate: RecoveryEstimate.nullable(),
@@ -362,6 +371,86 @@ export type RecoveryDocument = z.infer<typeof RecoveryDocument>
 /** Every feature after the one it goes under. */
 export const RecoveryDocuments = z.strictObject({ items: z.array(RecoveryDocument).max(RECOVERY_LIMITS.areaDocuments) })
 export type RecoveryDocuments = z.infer<typeof RecoveryDocuments>
+
+/** SOU-1: what became of a file that people wrote in a run. `partly`: some of its chapters were read. */
+export const RECOVERY_READ_STATES = ['read', 'partly', 'not_read'] as const
+export type RecoveryReadState = (typeof RECOVERY_READ_STATES)[number]
+
+/** Why a file was not read. */
+export const RECOVERY_NOT_READ = [
+  /** The run has not come to it yet. */
+  'waiting',
+  /** It says nothing about now: a newer file is in its place, somebody withdrew it, its time is over or has not begun. */
+  'replaced',
+  'withdrawn',
+  'ended',
+  'not_yet',
+  /** Its text could not be read, or is being read. */
+  'unreadable',
+  'in_work',
+  /** The person that the run works for may not open it. */
+  'not_theirs',
+  /** Its label keeps it from the model. */
+  'kept',
+  /** No answer opened it. */
+  'not_opened',
+] as const
+export type RecoveryNotRead = (typeof RECOVERY_NOT_READ)[number]
+
+export const RECOVERY_FILE_KINDS = ['document', 'table', 'slides', 'drawing', 'picture', 'email', 'recording', 'transcript', 'note'] as const
+export type RecoveryFileKind = (typeof RECOVERY_FILE_KINDS)[number]
+
+export const RecoverySourceFile = z.strictObject({
+  id: Id,
+  name: z.string(),
+  kind: z.enum(RECOVERY_FILE_KINDS),
+  /** The day it is from, as it says itself (`dated`), else the day it was changed last. */
+  day: z.iso.date(),
+  dated: z.boolean(),
+  pages: z.number().int().min(1).nullable(),
+  seconds: z.number().min(0).nullable(),
+  /** How far it is believed: a draft and a conversation less than what counts. */
+  counts: z.enum(['approved', 'working', 'conversation', 'draft']),
+  state: z.enum(RECOVERY_READ_STATES),
+  /** With `not_read`. */
+  why: z.enum(RECOVERY_NOT_READ).nullable(),
+  /** With `partly`: its chapters, and those that were read. */
+  chapters: z.strictObject({ all: Count, read: Count }).nullable(),
+})
+export type RecoverySourceFile = z.infer<typeof RecoverySourceFile>
+
+export const RecoverySourceTickets = z.strictObject({ id: Id, kind: z.enum(TRACKER_CONNECTION_KINDS), key: z.string(), name: z.string(), tickets: Count, /** Those that an answer opened. */ read: Count })
+export type RecoverySourceTickets = z.infer<typeof RecoverySourceTickets>
+
+/** What a file or a ticket promises, and no code does. */
+export const RecoveryPromise = z.strictObject({
+  id: Id,
+  /** In one sentence, as the agent wrote it. */
+  says: z.string(),
+  /** Its words there. */
+  quote: z.string(),
+  /** The page of the file at `version` opens at these words by the promise's own `id`, as a passage (`knowledge.text`). */
+  file: z.strictObject({ id: Id, name: z.string(), version: z.number().int().min(1).nullable(), headings: z.array(z.string()) }).nullable(),
+  ticket: z.strictObject({ key: z.string(), comment: z.number().int().min(1).nullable(), url: z.url().nullable() }).nullable(),
+  /** The area that looked for it; null: the answer that read what no area read. */
+  area: z.string().nullable(),
+})
+export type RecoveryPromise = z.infer<typeof RecoveryPromise>
+
+/** What a run reads beside the code, as the person who asks may see it: what they may not open is only counted. */
+export const RecoverySources = z.strictObject({
+  /** Those that were read first, and in the order in which they are believed. */
+  files: z.array(RecoverySourceFile).max(RECOVERY_LIMITS.sourceFiles),
+  moreFiles: Count,
+  /** Files that the person who asks may not open, and how many of them the run read. */
+  closed: z.strictObject({ files: Count, read: Count }),
+  tickets: z.array(RecoverySourceTickets),
+  onPaper: z.array(RecoveryPromise).max(RECOVERY_LIMITS.onPaper),
+  moreOnPaper: Count,
+  /** Promises of files that the person may not open. */
+  closedOnPaper: Count,
+})
+export type RecoverySources = z.infer<typeof RecoverySources>
 
 const Budget = z.number().min(RECOVERY_LIMITS.budgetMinUsd).max(RECOVERY_LIMITS.budgetMaxUsd).multipleOf(0.01)
 
@@ -432,6 +521,7 @@ export const SPECS_RECOVERY_ROUTES = {
   'specs.recovery.create': defineRoute({ id: 'specs.recovery.create', method: 'POST', path: RUNS, params: ProjectParams, body: CreateRecoveryRunBody, response: RecoveryRun, status: 201, idempotency: 'supported', ...session }),
   'specs.recovery.get': defineRoute({ id: 'specs.recovery.get', method: 'GET', path: RUN, params: RunParams, response: RecoveryRun, ...session }),
   'specs.recovery.areas': defineRoute({ id: 'specs.recovery.areas', method: 'GET', path: `${RUN}/areas`, params: RunParams, query: RecoveryAreasQuery, response: RecoveryAreaPage, ...session }),
+  'specs.recovery.sources': defineRoute({ id: 'specs.recovery.sources', method: 'GET', path: `${RUN}/sources`, params: RunParams, response: RecoverySources, ...session }),
   'specs.recovery.documents': defineRoute({ id: 'specs.recovery.documents', method: 'GET', path: `${AREA}/documents`, params: AreaParams, response: RecoveryDocuments, ...session }),
   'specs.recovery.setBudget': defineRoute({ id: 'specs.recovery.setBudget', method: 'PUT', path: `${RUN}/budget`, params: RunParams, body: SetRecoveryBudgetBody, response: RecoveryRun, ...session }),
   'specs.recovery.start': defineRoute({ id: 'specs.recovery.start', method: 'POST', path: `${RUN}/start`, params: RunParams, response: RecoveryRun, ...session }),

@@ -303,13 +303,13 @@ export const REPLACEMENT_TABLE_FILES: Record<string, TableFile> = {
     columns: [
       'id', 'org_id', 'project_id', 'state', 'files_per_area', 'with_covered', 'with_tests', 'repository_ids', 'repositories', 'budget_usd',
       'spent_usd', 'created_by', 'started_by', 'created_at', 'planned_at', 'started_at', 'ended_at', 'with_unused', 'kind', 'area_max_usd', 'tree',
-      'model_word',
+      'model_word', 'with_sources',
     ],
     pageRows: 10,
     page: (tx, after, limit) => tx.named('privacy.export_t_recovery_runs')<Row>`
         select t.id, t.org_id, t.project_id, t.state, t.files_per_area, t.with_covered, t.with_tests, to_json(t.repository_ids) as repository_ids,
         t.repositories, t.budget_usd, t.spent_usd, t.created_by, t.started_by, t.created_at, t.planned_at, t.started_at, t.ended_at, t.with_unused,
-        t.kind, t.area_max_usd, t.tree, t.model_word
+        t.kind, t.area_max_usd, t.tree, t.model_word, t.with_sources
         from recovery_runs t
         where t.org_id = ${tx.orgId}
           and exists (select 1 from spec_projects p where p.org_id = t.org_id and p.id = t.project_id)
@@ -364,6 +364,19 @@ export const REPLACEMENT_TABLE_FILES: Record<string, TableFile> = {
         from recovery_documents t
         where t.org_id = ${tx.orgId}
           and exists (select 1 from recovery_runs r join spec_projects p on p.org_id = r.org_id and p.id = r.project_id where r.org_id = t.org_id and r.id = t.run_id)
+          and (${afterKey(after)}::uuid is null or t.id > ${afterKey(after)}::uuid)
+        order by t.id limit ${limit}`,
+  },
+  // SOU-1: what a file or a ticket promises and no code does; the words of a file only for who may read it
+  recovery_promises: {
+    columns: ['id', 'org_id', 'run_id', 'area_id', 'says', 'file_id', 'file_version', 'tracker_id', 'ticket_key', 'comment', 'label', 'heading_path', 'quote', 'found_at', 'created_at'],
+    page: (tx, after, limit) => tx.named('privacy.export_t_recovery_promises')<Row>`
+        select t.id, t.org_id, t.run_id, t.area_id, t.says, t.file_id, t.file_version, t.tracker_id, t.ticket_key, t.comment, t.label, to_json(t.heading_path) as heading_path,
+        t.quote, t.found_at, t.created_at
+        from recovery_promises t
+        where t.org_id = ${tx.orgId}
+          and exists (select 1 from recovery_runs r join spec_projects p on p.org_id = r.org_id and p.id = r.project_id where r.org_id = t.org_id and r.id = t.run_id)
+          and (t.file_id is null or exists (select 1 from knowledge_files f where f.org_id = t.org_id and f.id = t.file_id))
           and (${afterKey(after)}::uuid is null or t.id > ${afterKey(after)}::uuid)
         order by t.id limit ${limit}`,
   },

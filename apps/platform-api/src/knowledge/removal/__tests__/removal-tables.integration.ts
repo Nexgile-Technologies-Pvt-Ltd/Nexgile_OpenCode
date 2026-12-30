@@ -67,6 +67,9 @@ const GOES = [
   // what an agent found in it that a meeting decided (KNW-4)
   'spec_meeting_readings',
   'spec_meeting_points',
+  // which parts of it a long recovery run read, and what it promises that no code does (SOU-1)
+  'recovery_reads',
+  'recovery_promises',
   'objects',
 ]
 
@@ -280,13 +283,20 @@ async function fileEverywhere(mark: string) {
   await sql`insert into spec_meeting_readings (id, org_id, project_id, file_id, file_version, words_hash, parts, parts_read, started_at, updated_at) values (${meeting}, ${org}, ${project}, ${file}, 2, ${KEY}, 1, 1, now(), now())`
   await sql`insert into spec_meeting_points (id, org_id, project_id, reading_id, file_id, part, position, kind, text, short, quote, heading, speaker) values (gen_random_uuid(), ${org}, ${project}, ${meeting}, ${file}, 1, 1, 'discussed', ${sentence}, ${`The end of the ${mark} deal`}, ${sentence}, ${`The ${mark} deal`}, ${`Ada ${mark}`})`
 
+  // SOU-1: a long recovery run read it, and found something in it that no code does
+  const recovery = Bun.randomUUIDv7()
+  await sql`insert into recovery_runs (id, org_id, project_id, state, files_per_area, with_covered, with_tests, with_sources, started_at, ended_at) values (${recovery}, ${org}, ${project}, 'done', 60, false, false, true, now(), now())`
+  await sql`insert into recovery_reads (id, org_id, run_id, message_id, file_id, reading, parts, chars, read_at) values (gen_random_uuid(), ${org}, ${recovery}, gen_random_uuid(), ${file}, 1, '{[0,1)}', 100, now())`
+  await sql`insert into recovery_promises (id, org_id, run_id, message_id, says, file_id, file_version, label, heading_path, quote, quote_key, created_at)
+    values (gen_random_uuid(), ${org}, ${recovery}, gen_random_uuid(), ${`The ${mark} deal closes in May`}, ${file}, 2, ${`pricing-${n}.md`}, ${`{"The ${mark} deal"}`}::text[], ${sentence}, ${KEY}, now())`
+
   // TRC-9: what an agent wrote from the file and nobody let through yet
   await sql`insert into spec_held_texts (id, org_id, project_id, person_id, origin, caller, tool, content, file_ids, expires_at)
     values (gen_random_uuid(), ${org}, ${project}, ${P.admin.userId}, 'program', 'token:x', 'add_comment', ${{ arguments: { text: sentence } }}::jsonb, array[${file}]::uuid[], now() + interval '30 days')`
 
   const before = await tablesWith(mark)
   // each table of the lists has the words now (or a row of the file, where it keeps no words)
-  const wordless = ['knowledge_chunk_vectors', 'knowledge_fingerprints', 'knowledge_links', 'knowledge_recordings', 'design_standards', 'design_standard_results', 'vendor_upgrade_notes', 'old_spec_files', 'spec_meeting_readings']
+  const wordless = ['knowledge_chunk_vectors', 'knowledge_fingerprints', 'knowledge_links', 'knowledge_recordings', 'design_standards', 'design_standard_results', 'vendor_upgrade_notes', 'old_spec_files', 'spec_meeting_readings', 'recovery_reads']
   expect([...GOES, ...CLEARED].filter((t) => !before.includes(t) && !wordless.includes(t))).toEqual([])
   for (const t of wordless.filter((x) => x !== 'design_standard_results')) expect([t, Number(((await sql.unsafe(`select count(*)::int as n from ${t} where org_id = $1`, [org])) as Array<{ n: number }>)[0]!.n) > 0]).toEqual([t, true])
   const keys = (await sql`select o.id, o.key, o.bucket from knowledge_versions v join objects o on o.id = v.object_id where v.file_id = ${file}`) as Array<{ id: string; key: string; bucket: 'objects' }>
@@ -537,7 +547,7 @@ describe('what the report reads', () => {
     uncovered_code: 'folder files first_commit',
     // hashes of lines and paths; the reason a person wrote is read
     release_fixes: 'branch also_on commit_sha change_key places answer main_commit outcome on_main_commit',
-    recovery_areas: 'repository_name name paths state commit_sha last_error',
+    recovery_areas: 'repository_name name paths state commit_sha last_error words',
     recovery_runs: 'state pause error repositories kind model_word',
     recovery_features: 'code places state changed changed_by',
     recovery_tree_changes: 'changed_by state error',

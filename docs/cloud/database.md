@@ -2170,6 +2170,10 @@ The base tables:
   for everybody; `automation_offer_views` (`own_only`), which offers a person was shown and since when they know the project; and
   `automation_chances`, the pushes that changed files which pages name while nothing compared the two (ids and a count, no path; 90 days).
   Expand only.
+- `0584_run_sources.sql` (SOU-1, [what a run reads](../specs/recovery-runs.md#what-a-run-reads)) adds `recovery_runs.with_sources`: whether the answers of a
+  long recovery run may read Knowledge and copied tickets beside the code, `recovery_areas.words`: what the files of an area are about, and the kind `sources` of `recovery_jobs`. `recovery_reads` says which parts of
+  which file and which ticket they were given, without a word of them, and `recovery_promises` what these promise and no code does. Both on the tenant
+  convention with the limit of areas; a row of a file goes with the file. Expand only.
 
 `bun packages/db/src/migrate.ts verify` (also `bun run --cwd packages/db migrate:check`) migrates a scratch database
 from zero and fails when:

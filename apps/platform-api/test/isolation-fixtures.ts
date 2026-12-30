@@ -1833,6 +1833,24 @@ function recoveryTreeFixture(make: (p: { projectId: string; runId: string; featu
   }
 }
 
+/** SOU-1: what the run read of A's files, and what these promise that no code does. */
+function recoverySourcesFixture(): IsolationFixture {
+  const fixture = recoveryFixture((p, ctx) => ({ params: { orgId: A(ctx), projectId: p.projectId, runId: p.runId } }))
+  return {
+    setup: async (ctx) => {
+      const made = await fixture.setup!(ctx)
+      const { projectId, runId } = made.input.params as { projectId: string; runId: string }
+      const sql = ctx.world.t.admin
+      const words = { file: 'A secret handbook.md', text: 'A secret refund takes nine days.', says: 'A secret promise of the handbook' }
+      const fileId = await addKnowledgeFile(sql, { orgId: A(ctx), projectId, name: words.file, createdBy: ctx.members.A.owner.userId, chunks: [{ path: [], text: words.text }] })
+      await sql`update recovery_runs set with_sources = true where id = ${runId}`
+      await sql`insert into recovery_promises (id, org_id, run_id, message_id, says, file_id, file_version, label, quote, quote_key, created_at)
+        values (${Bun.randomUUIDv7()}, ${A(ctx)}, ${runId}, ${Bun.randomUUIDv7()}, ${words.says}, ${fileId}, 1, ${words.file}, ${words.text}, ${'a'.repeat(64)}, now())`
+      return { ...made, ids: [...made.ids, fileId, ...Object.values(words)] }
+    },
+  }
+}
+
 /** OLD-3: a rule of A's project that a run checked against the code, and that a person decides. */
 function ruleVerdictFixture(make: (p: { projectId: string; runId: string; verdictId: string }, ctx: TwoOrgContext) => { params: Record<string, string>; query?: Record<string, string>; body?: unknown }): IsolationFixture {
   return {
@@ -5851,6 +5869,7 @@ export const ISOLATION_FIXTURES: Record<RouteId, IsolationFixture> = {
   'specs.recovery.list': recoveryFixture((p, ctx) => ({ params: { orgId: A(ctx), projectId: p.projectId } })),
   'specs.recovery.create': recoveryFixture((p, ctx) => ({ params: { orgId: A(ctx), projectId: p.projectId }, body: {} })),
   'specs.recovery.get': recoveryFixture((p, ctx) => ({ params: { orgId: A(ctx), projectId: p.projectId, runId: p.runId } })),
+  'specs.recovery.sources': recoverySourcesFixture(),
   'specs.recovery.areas': recoveryFixture((p, ctx) => ({ params: { orgId: A(ctx), projectId: p.projectId, runId: p.runId } })),
   'specs.recovery.documents': recoveryFixture((p, ctx) => ({ params: { orgId: A(ctx), projectId: p.projectId, runId: p.runId, areaId: p.areaId } })),
   'specs.recovery.setBudget': recoveryFixture((p, ctx) => ({ params: { orgId: A(ctx), projectId: p.projectId, runId: p.runId }, body: { budgetUsd: 9 } })),

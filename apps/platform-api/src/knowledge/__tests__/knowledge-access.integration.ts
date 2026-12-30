@@ -311,6 +311,7 @@ const TOOLS: Record<string, Entry<Args>> = {
   write_programme_week: { none: 'writes the page about a week of a programme' },
   propose_difference_reasons: { none: 'reasons for differences between two runs' },
   note_for_next_run: { none: "a run's own words for the next run of its automation" },
+  note_only_on_paper: { none: 'what a long recovery run found in no code; its page shows each to who may read the file (recovery/__tests__/run-sources.integration.ts)' },
   read_learning_places: { none: 'where people corrected the agents: chats they shared, comments, suggestions and runs of the project; nothing of a knowledge page' },
   note_learning_patterns: { none: "a run's own words for its second answer" },
   propose_improvement: { none: 'a proposal for a skill of the project' },
@@ -752,8 +753,8 @@ describe('the tables', () => {
     }
     const withFiles = Object.keys(TOOLS).filter((name) => ['fileId', 'knowledgeFile', 'knowledgeFolder'].some((f) => said(name).has(f)))
     expect(withFiles.length).toBeGreaterThan(5)
-    // the note tools' files are notes, and a chat has neither tool; a ticket's files are the project's own
-    expect(withFiles.filter((name) => 'none' in TOOLS[name]!).sort()).toEqual(['create_knowledge_note', 'read_ticket_file', 'read_tracker_item'])
+    // the note tools' files are notes, and a chat has neither tool; a ticket's files are the project's own; a run's list has a test of its own
+    expect(withFiles.filter((name) => 'none' in TOOLS[name]!).sort()).toEqual(['create_knowledge_note', 'note_only_on_paper', 'read_ticket_file', 'read_tracker_item'])
   })
 })
 

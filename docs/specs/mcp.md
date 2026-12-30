@@ -712,6 +712,26 @@ a run they are kept at once, for a person who may change the automation. Output:
 - `forbidden`: the automation keeps no notes from this run, the run ended, or the person may not change the automation.
 - `needs_person`: the words rest on a restricted file ([restricted-sources.md](restricted-sources.md)) and wait for a person.
 
+### `note_only_on_paper`
+
+Write (SOU-1), the project agent's only, in the answers of a long recovery run that reads what people wrote beside the code
+([recovery-runs.md](recovery-runs.md#what-a-run-reads)): what a knowledge file or a copied ticket promises and no code does. It changes
+no document: the promises stand on the page of the run under **Only on paper**, each for the people who may read its file.
+
+Input: `promises`, `inCode` or both, and `requestId`.
+
+- `promises` (at most 20): `says` (one sentence, at most 500 characters), its place, which is `fileId` with `section` (the heading), or
+  `ticket` (its key) with `comment` (the number of a comment), and `quote`, its words copied as they stand there.
+- `inCode` (at most 100): `promise`, the id of one that an area noted, and `where` the code does it after all. It leaves the list.
+
+All of a call is noted or none. The same words named twice, by two areas or again after an answer was started anew, stand there once.
+Output: `noted`, `known` (stood there already), `inCode` and `onPaper` (how many the run has on its list).
+
+- `source_refused`: the words do not stand at that place, the person who started the run may not read it, or it promises nothing: a draft, an
+  open ticket, and what was withdrawn, replaced, dropped or does not hold today. The message names each by its number.
+- `secret_found`: the sentence holds something that looks like a credential.
+- `forbidden`: any other answer.
+
 ### `read_learning_places`
 
 Read (LRN-4), the project agent's only, in a run of the automation **Improve our skills**
@@ -3010,6 +3030,10 @@ listed here and its snapshot updated. A removed or renamed tool keeps its old na
   transcript with who said it and at which second.
 - **2026-12 (LRN-4):** `read_learning_places`, `note_learning_patterns` and `propose_improvement`, tools of the project agent alone, in the runs of the
   automation **Improve our skills**: where people corrected the agents, and proposals for better skills.
+- **2026-12 (SOU-1):** `note_only_on_paper`, a write tool of the project agent alone, in the answers of a long recovery run that reads what
+  people wrote: what a file or a ticket promises and no code does. Such an answer has the read tools of Knowledge and of the copied tickets
+  too; it gets at most 200,000 characters of them, and `read_knowledge_file` answers `too_large` for a long file without `section`.
+  `propose_document` refuses a feature of such a run with a rule that names neither lines of code nor why it was concluded.
 - **2026-12 (LRN-3):** `note_for_next_run`, a write tool of the project agent alone, in the run of an automation that keeps notes and
   in the chat of such a run: what the next run has to know.
 - **2026-12 (RVW-1):** `comment_on_document` takes `kind` (what is wrong with the passage), `offer` (the change that would settle it) and

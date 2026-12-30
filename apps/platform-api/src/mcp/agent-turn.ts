@@ -36,7 +36,8 @@
  *
  * RPO-7.2: an answer that works on a long recovery run (`recovery` on the turn) has the few tools its work needs: the
  * others are neither listed nor answered (`recoveryToolRefusal`), so that it reads nothing of the project beyond its
- * area and the common list in its prompt.
+ * area and the common list in its prompt. SOU-1: in a run that reads what people wrote it also has the tools that read Knowledge and
+ * the copied tickets, and `note_only_on_paper`.
  *
  * LIV-3: the helpers of an answer call with a token of their own (`helper` on the turn). It gets `SPEC_AGENT_HELPER_TOOLS`,
  * which only read, and nothing else is listed or answered (`helperToolRefusal`), whatever the answer itself may do.
@@ -53,9 +54,10 @@ import type { AgentPromptToolPolicy } from '@nexgile/platform-client'
 import { SPEC_AGENT_HELPER_TOOLS } from '@nexgile/shared/specs/agent-helpers'
 import { leaveDifference, releaseDifference, releaseTurnWrite, reserveDifference, reserveTurnWrite, turnLimitMessage, turnWritesOf, type TurnWrite, type TurnWriteLimits, type TurnWrites } from '../specs/agent-chat/limits.ts'
 import { isPlaceOf } from '../specs/private-areas/store.ts'
+import { KNOWLEDGE_SOURCE_TOOLS, TICKET_SOURCE_TOOLS } from '../specs/recovery/source-lines.ts'
 import type { RecoveryTurn } from '../specs/recovery/work-store.ts'
 import type { McpToolContext, McpToolDeps } from './tools/define.ts'
-import { isChatOnlyTool, isConfirmOnlyTool, isLearningTool, isWebTool, isWorkflowTool, NOTE_FOR_NEXT_RUN, REPORT_SECURITY_FINDING } from './client-tools.ts'
+import { isChatOnlyTool, isConfirmOnlyTool, isLearningTool, isWebTool, isWorkflowTool, NOTE_FOR_NEXT_RUN, NOTE_ONLY_ON_PAPER, REPORT_SECURITY_FINDING } from './client-tools.ts'
 import { McpToolFailure } from './errors.ts'
 
 /**
@@ -107,14 +109,21 @@ export const isLetThrough = (turn: AgentTurnRef): boolean => turn.approved === t
 const RECOVERY_TOOLS: Record<RecoveryTurn['kind'], ReadonlySet<string>> = {
   area: new Set(['propose_document', 'ask_questions', 'open_repository', 'read_skill', 'list_skills', REPORT_SECURITY_FINDING]),
   merge: new Set(['read_skill', 'list_skills', REPORT_SECURITY_FINDING]),
+  sources: new Set(['open_repository', 'search_code_all', 'read_skill', 'list_skills', REPORT_SECURITY_FINDING]),
 }
+
+/** SOU-1: what an answer of a run that reads what people wrote has beside those; the one that only compares features needs none of them. */
+const SOURCE_TOOLS: ReadonlySet<string> = new Set([...KNOWLEDGE_SOURCE_TOOLS, ...TICKET_SOURCE_TOOLS, NOTE_ONLY_ON_PAPER])
+
+const isRecoveryTool = (work: RecoveryTurn, tool: string): boolean => RECOVERY_TOOLS[work.kind].has(tool) || (work.withSources && work.kind !== 'merge' && SOURCE_TOOLS.has(tool))
 
 /** RPO-7.2: why an answer that works on a long recovery run may not call `tool` (null: it may, or it is another answer). */
 export function recoveryToolRefusal(turn: AgentTurnRef | null, tool: string): string | null {
   const work = turn?.recovery
   if (!work) return null
   if (work.runState !== 'running' && work.runState !== 'paused') return 'This recovery run has ended; nothing more can be done from it.'
-  if (RECOVERY_TOOLS[work.kind].has(tool)) return null
+  if (isRecoveryTool(work, tool)) return null
+  if (work.kind === 'sources') return `${tool} is not there for this answer of a long recovery run: it reads what people wrote and looks for it in the code, and writes no document. Go on without it.`
   return work.kind === 'area'
     ? `${tool} is not there for an area of a long recovery run: it reads the code of its area and the list in your instructions, and proposes features and designs. Go on without it.`
     : `${tool} is not needed here: judge by the list in your instructions and end your answer with the JSON block.`
@@ -161,15 +170,19 @@ function notesRefusal(turn: AgentTurnRef | null, tool: string): string | null {
   return "note_for_next_run keeps notes for an automation's next run, and this chat belongs to no run of an automation that keeps notes. Do not call it."
 }
 
+/** SOU-1: why an answer that belongs to no long run that reads what people wrote has no list "Only on paper". */
+export const NO_PAPER = 'note_only_on_paper belongs to the answers of a long recovery run that reads what people wrote, and this answer is none of them. Do not call it; say in your answer what is promised and not built.'
+const paperRefusal = (turn: AgentTurnRef | null, tool: string): string | null => (tool === NOTE_ONLY_ON_PAPER && !turn?.recovery?.withSources ? NO_PAPER : null)
+
 /** LRN-4: why an answer of anything but a run of **Improve our skills** has none of its tools. */
 export const NOT_LEARNING = 'This tool belongs to the runs of the automation "Improve our skills", and this answer is none of them. Do not call it.'
 const learningRefusal = (turn: AgentTurnRef | null, tool: string): string | null => (isLearningTool(tool) && !turn?.automation ? NOT_LEARNING : null)
 
 /** Whether a turn leaves `tool` out of its list: an automation's (above), one of a long recovery run (RPO-7.2), or the notes of an automation in any other chat (LRN-3); a helper's, all that does more than read (LIV-3). */
-export const turnHidesTool = (turn: AgentTurnRef | null, tool: string): boolean => helperToolRefusal(turn, tool) !== null || automationHidesTool(turn, tool) || Boolean(turn?.recovery && !RECOVERY_TOOLS[turn.recovery.kind].has(tool)) || notesRefusal(turn, tool) !== null || learningRefusal(turn, tool) !== null
+export const turnHidesTool = (turn: AgentTurnRef | null, tool: string): boolean => helperToolRefusal(turn, tool) !== null || automationHidesTool(turn, tool) || Boolean(turn?.recovery && !isRecoveryTool(turn.recovery, tool)) || notesRefusal(turn, tool) !== null || paperRefusal(turn, tool) !== null || learningRefusal(turn, tool) !== null
 
 /** Why a turn may not call `tool` now; null: it may. */
-export const turnToolRefusal = (turn: AgentTurnRef | null, tool: string): string | null => helperToolRefusal(turn, tool) ?? automationToolRefusal(turn, tool) ?? recoveryToolRefusal(turn, tool) ?? notesRefusal(turn, tool) ?? learningRefusal(turn, tool)
+export const turnToolRefusal = (turn: AgentTurnRef | null, tool: string): string | null => helperToolRefusal(turn, tool) ?? automationToolRefusal(turn, tool) ?? recoveryToolRefusal(turn, tool) ?? notesRefusal(turn, tool) ?? paperRefusal(turn, tool) ?? learningRefusal(turn, tool)
 
 /** Where a refused call of an automation's turn is recorded: the turn's organisation (null for any other caller). */
 export const automationRefusalScope = (turn: AgentTurnRef | null): { orgId: string | null; projectId: null } => ({ orgId: turn?.automation || turn?.recovery || turn?.helper ? turn.orgId : null, projectId: null })

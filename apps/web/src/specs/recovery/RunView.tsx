@@ -3,6 +3,8 @@
  * project, its areas with what each proposed, and once it ended a report. The run is read again every few seconds while
  * the agent works, the areas only when one of them changed (`areasMark`).
  *
+ * SOU-1: what it read of what people wrote, and what is only on paper (SourcesRead.tsx).
+ *
  * OLD-3: its rules beside their code (RulesChecked.tsx). A run of the kind `check` has nothing but these: no areas, no documents.
  */
 import { useCallback, useEffect, useId, useMemo, useRef, useState, type ReactNode } from 'react'
@@ -33,6 +35,7 @@ import { AreaDialog, BudgetDialog, StepDialog, type RunParams, type RunStep } fr
 import { areasOf, isCheckingRules, isCheckRun, isComparing, isOver, kept, lastStopped, leftOutWords, PAUSE_KEYS, recoveryProblem, REPOSITORY_ERROR_KEYS, timeWords, tookWords, usd, wasDiscarded, withoutPrice, type RecoveryProblem, type RecoveryQuery } from './model'
 import { Boxed, RunBadge, usePersonName, useRunName, useSend } from './parts'
 import { RulesChecked } from './RulesChecked'
+import { RunSources } from './SourcesRead'
 
 /** How often a run is read again while the agent works, and otherwise. */
 export const WORKING_REFRESH_MS = 5_000
@@ -140,7 +143,7 @@ export function useStateText(userId: string) {
     if (state === 'planned') return t(run.budgetUsd !== null ? (allowed.includes('start') ? 'specs.recovery.now.planned' : 'specs.recovery.now.plannedReader') : allowed.includes('budget') ? 'specs.recovery.now.needsBudget' : 'specs.recovery.now.waitsForBudget')
     if (state === 'paused') return [t(PAUSE_KEYS[run.pause ?? 'person']), ...(areas.running > 0 ? [t('specs.recovery.now.finishing', { count: areas.running, areas: formatNumber(areas.running) })] : [])].join(' ')
     if (isCheckingRules(run)) return [t('specs.recovery.now.areasOver'), t('specs.recovery.now.checking', { count: run.rules!.open, number: formatNumber(run.rules!.open) })].join(' ')
-    if (state === 'running') return isComparing(run) && !run.noMachine ? t('specs.recovery.now.comparing') : [areas.running > 0 ? t('specs.recovery.now.running', { count: areas.running, areas: formatNumber(areas.running) }) : t(run.noMachine ? 'specs.recovery.now.noMachine' : 'specs.recovery.now.next'), ...(run.startedBy?.id === userId ? [t('specs.recovery.now.yours')] : [])].join(' ')
+    if (state === 'running') return isComparing(run) && !run.noMachine ? t(run.readsRest ? 'specs.recovery.now.readsRest' : 'specs.recovery.now.comparing') : [areas.running > 0 ? t('specs.recovery.now.running', { count: areas.running, areas: formatNumber(areas.running) }) : t(run.noMachine ? 'specs.recovery.now.noMachine' : 'specs.recovery.now.next'), ...(run.startedBy?.id === userId ? [t('specs.recovery.now.yours')] : [])].join(' ')
     if (state === 'done') return t('specs.recovery.now.done')
     if (state === 'stopped') return t(wasDiscarded(run) ? 'specs.recovery.now.discarded' : 'specs.recovery.now.stopped')
     return t(REPOSITORY_ERROR_KEYS[run.error ?? 'internal'])
@@ -385,6 +388,7 @@ export function RunView({ org, project, client, runId, userId, seq, query, isSta
       {rules && !wasDiscarded(run) && (
         <RulesChecked client={client} params={params} run={{ state: run.state, rules }} place={{ orgSlug: org.slug, projectKey: project.key }} seq={seq} shown={query.rules} onShow={(shown) => onQuery({ rules: shown })} onDecided={readAgain} />
       )}
+      {!wasDiscarded(run) && !isCheck && run.state !== 'planning' && run.state !== 'failed' && <RunSources client={client} params={params} run={run} areas={areas ?? []} at={{ orgSlug: org.slug, projectKey: project.key }} mayAdd={projectAllows(project, 'document.edit')} />}
       <Merges merges={run.merges} featuresHref={featuresPath(org.slug, project.key)} />
       <RunOwners state={owners} run={atWork} />
       {run.state !== 'planning' && run.state !== 'failed' && !isCheck && (

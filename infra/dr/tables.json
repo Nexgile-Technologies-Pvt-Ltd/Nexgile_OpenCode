@@ -875,6 +875,12 @@
   "recovery_jobs": {
     "optional": true
   },
+  "recovery_promises": {
+    "optional": true
+  },
+  "recovery_reads": {
+    "optional": true
+  },
   "recovery_runs": {
     "optional": true
   },

@@ -39,6 +39,7 @@
 import type { Submodule } from '../codebase-index/git-pointers.ts';
 import { submodulesText } from '../codebase-index/submodule-text.ts';
 import { answerJsonBlocks, connectedSystemLines, escapeUntrustedData, KNOWLEDGE_TRUST_RULES, KNOWLEDGE_VALIDITY_RULES, knowledgeOriginLine, knowledgeStateLine, knowledgeTrustAttrs, LATER_RULE_WINS, LONG_KNOWLEDGE_FILE_RULES, translatedFormsGuide, untrustedAttr, type RequirementsStandard, type SpecAgentFileState, type SpecAgentKnowledgeOrigin, type SpecAgentSystem, type SpecAgentTrustLevel } from '@nexgile/spec-model';
+import { SOURCE_ORDER_RULES } from '@nexgile/spec-model/source-trust';
 import { EARS_LANGUAGES, type SpecLanguage } from '@nexgile/spec-model/ears-languages';
 import { FEATURE_SECTIONS, featureSectionsIn } from '@nexgile/spec-model/features';
 import { SPEC_AGENT_WEB_PAGES_PER_TURN, SPEC_AGENT_WEB_SEARCHES_PER_TURN, SPEC_AGENT_WEB_UNAVAILABLE, webCitationKey } from './agent-web.ts';
@@ -819,6 +820,8 @@ export interface AgentChatPromptInput {
   validityAvailable?: boolean;
   /** SRC-16: files have a level, which the knowledge tools and the tags of files give. */
   trustAvailable?: boolean;
+  /** SOU-1: the agent is told in which order the code and what people wrote are believed (`specs.full_depth`), as in a long run. */
+  sourceOrderAvailable?: boolean;
   /**
    * AGT-2: the turn's token may write (`specs.agent_writes`): the agent suggests changes, comments and proposes with its
    * tools, always for a person to accept. Only with `toolsAvailable`.
@@ -1711,6 +1714,7 @@ export function buildAgentChatInstructions(input: AgentChatPromptInput): string 
       AGENT_CHAT_NEXT_LINE,
       `- Where a tool asks for them, pass organisation "${oneLine(project.orgSlug)}" (the organisation's slug; the tools do not take its id) and project "${oneLine(project.key)}".`,
     );
+    if (input.knowledgeAvailable && input.sourceOrderAvailable === true) lines.push(`- ${SOURCE_ORDER_RULES}`);
     if (input.knowledgeAvailable && input.validityAvailable === true) lines.push(`- ${KNOWLEDGE_VALIDITY_RULES}`);
     if (input.knowledgeAvailable && input.trustAvailable === true) lines.push(`- ${KNOWLEDGE_TRUST_RULES}`);
     if (input.knowledgeAvailable && input.outlineAvailable === true) lines.push(`- ${LONG_KNOWLEDGE_FILE_RULES} In your answer, name the chapters of such a file that you did not read.`);
@@ -1950,6 +1954,7 @@ export function buildAgentChatHelperInstructions(input: AgentChatPromptInput, pa
     '',
     `- The Specs tools: read_spec_document for a document by its id, list_spec_documents and search_specs to find documents, comments and items, list_work_items and get_work_item for work items, list_test_cases and get_test_case for test cases, list_feedback_themes and get_feedback_item for feedback${input.knowledgeAvailable ? ', search_knowledge and read_knowledge_file for knowledge files' : ''}, and the other tools you are offered. They read as the person who asks: you see what they may see, nothing more. Where a tool gives a cursor, there is more: read on until you have what your part needs.`,
     `- Where a tool asks for them, pass organisation "${oneLine(project.orgSlug)}" (the organisation's slug; the tools do not take its id) and project "${oneLine(project.key)}".`,
+    ...(input.knowledgeAvailable && input.sourceOrderAvailable === true ? [`- ${SOURCE_ORDER_RULES}`] : []),
     ...(input.knowledgeAvailable && input.validityAvailable === true ? [`- ${KNOWLEDGE_VALIDITY_RULES}`] : []),
     ...(input.knowledgeAvailable && input.trustAvailable === true ? [`- ${KNOWLEDGE_TRUST_RULES}`] : []),
     ...(input.knowledgeAvailable && input.outlineAvailable === true ? [`- ${LONG_KNOWLEDGE_FILE_RULES} Name the chapters of such a file that you did not read.`] : []),

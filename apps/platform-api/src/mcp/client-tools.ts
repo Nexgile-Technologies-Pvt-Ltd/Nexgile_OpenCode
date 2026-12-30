@@ -100,6 +100,7 @@
  * SGN-4 adds `read_programme_state` (the numbers of a programme's projects) and `write_programme_week` (the page about the
  * week, which waits until a person sends it), for a chat of the programme and its automations.
  * LRN-4 adds `read_learning_places`, `note_learning_patterns` and `propose_improvement`, for the runs of **Improve our skills** alone.
+ * SOU-1 adds `note_only_on_paper` (what people promised and no code does), for the answers of a long recovery run that reads what people wrote.
  * LRN-3 adds `note_for_next_run` (what an automation's next run has to know), for the runs of an automation that keeps notes and
  * for the chat of such a run a person goes on with; no other answer lists it (agent-turn.ts `turnHidesTool`), and no policy names it.
  * RPL-9 adds the chat's `propose_closing` (what has to be done to close the old system, which waits on the parity page for a person), chat-only.
@@ -252,6 +253,7 @@ export const SPECS_AGENT_WRITE_TOOLS: readonly SpecsMcpToolName[] = Object.freez
   'file_bug',
   'write_programme_week',
   'note_for_next_run',
+  'note_only_on_paper',
   'note_learning_patterns',
   'propose_improvement',
   'triage_feedback',
@@ -309,6 +311,9 @@ export const REPORT_DIFFERENCE = 'report_difference' satisfies SpecsMcpToolName
 
 /** LRN-3: the tool that keeps what an automation's next run has to know (automations/notes.ts). */
 export const NOTE_FOR_NEXT_RUN = 'note_for_next_run' satisfies SpecsMcpToolName
+
+/** SOU-1: the tool that keeps what people promised and no code does (specs/recovery/source-store.ts). */
+export const NOTE_ONLY_ON_PAPER = 'note_only_on_paper' satisfies SpecsMcpToolName
 
 /** LRN-4: the tools of a run of **Improve our skills**, which no other answer has (specs/skill-learning/). */
 export const LEARNING_TOOLS = ['read_learning_places', 'note_learning_patterns', 'propose_improvement'] as const satisfies readonly SpecsMcpToolName[]

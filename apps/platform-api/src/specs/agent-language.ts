@@ -8,6 +8,16 @@ import { detectLanguage } from '@nexgile/spec-model/text-language'
 
 const NAMES = new Intl.DisplayNames('en', { type: 'language' })
 
+/** The English name of a language by its code (`de`); null for what is none. */
+export function languageName(code: string): string | null {
+  try {
+    const name = NAMES.of(code)
+    return name && name !== code ? name : null
+  } catch {
+    return null
+  }
+}
+
 /** The English name of the language `markdown` is in; of the project's language when the text does not say. */
 export function languageToWrite(markdown: string, project: SpecLanguage): string {
   const found = detectLanguage(markdown)

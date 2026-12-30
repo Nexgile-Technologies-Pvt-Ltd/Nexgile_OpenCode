@@ -154,12 +154,13 @@ import { readBug } from '../../testing/bug-store.ts'
 import { draftableFeature, linksOfFeature, neededBy, neededText, rulesOfDrafts } from '../../testing/rule-drafts.ts'
 import { readCase } from '../../testing/store.ts'
 import { agentTurnOf, checkTurnWrite, type AgentTurnRef } from '../agent-turn.ts'
+import { sourcesNamedInRun } from '../run-reads.ts'
 import { requireRulesRead } from '../turn-rules.ts'
 import { McpToolFailure } from '../errors.ts'
 import type { McpOrganisation } from '../store.ts'
 import { refuseSecrets } from './create-knowledge-note.ts'
 import { defineSpecsTool, type McpToolContext, type McpToolDeps } from './define.ts'
-import { checkedEvidence, checkedNamedSources, concludedNote, EVIDENCE_OFF_NOTE, evidenceOn, namedConclusions, namedSourcesOn, noEvidenceAtAll, sourcesRefused, SOURCES_OFF_NOTE, STATES_OFF_NOTE, uncheckedNote, withoutEvidenceNote } from './named-sources.ts'
+import { checkedEvidence, checkedNamedSources, concludedNote, EVIDENCE_OFF_NOTE, evidenceOn, namedConclusions, namedSourcesOn, noEvidenceAtAll, restsOnNothing, sourcesRefused, SOURCES_OFF_NOTE, STATES_OFF_NOTE, uncheckedNote, withoutEvidenceNote } from './named-sources.ts'
 import { documentText } from './answer-markers.ts'
 import { requireFeatureTests } from './list-test-cases.ts'
 import { ownRuleIds, renumberedNote, ruleIdsOn } from './rule-ids.ts'
@@ -382,7 +383,7 @@ async function askedDocument(deps: McpToolDeps, ctx: McpToolContext, place: Turn
       }
       return {}
     }
-    await checkedNamedSources(tx, ctx, place.projectId, named)
+    const words = await checkedNamedSources(tx, ctx, place.projectId, named)
     const places = sourceAnchorsOf(markdown, made.documentType === 'spec' ? firstDocumentKind(made) : made.documentType)
     const now = (id: string) => changedRuleId(id, ruleIds.renumbered)
     const anchors = [...named.map((s) => now(s.anchor)), ...pieces.map((e) => now(e.rule)), ...concluded.map((c) => now(c.rule))]
@@ -391,6 +392,13 @@ async function askedDocument(deps: McpToolDeps, ctx: McpToolContext, place: Turn
     if (missing.length > 0) throw sourcesRefused({ sources: named, evidence: pieces, concluded }, missing)
     const at = (i: number) => ({ anchor: found[i]!.id, anchorText: found[i]!.text })
     for (const place of found.slice(named.length)) accounted.add(place!.id)
+    if (place.turn.recovery?.withSources) {
+      const told = found.slice(0, named.length).map((anchor) => anchor!.id)
+      const refusal = made.documentType === 'feature' && evidenceOn(deps, ctx, place.org.id) ? restsOnNothing(markdown, accounted, new Set(told)) : null
+      if (refusal) throw new McpToolFailure('invalid_input', refusal)
+      const withCode = new Set(found.slice(named.length, named.length + pieces.length).map((anchor) => anchor!.id))
+      await sourcesNamedInRun(tx, ctx, place.projectId, words.map((checked, i) => ({ checked, comment: named[i]!.comment ?? null, withCode: withCode.has(told[i]!) })), new Date(deps.app.now()))
+    }
     const sources: ProposalSource[] = [
       ...named.map((s, i) => ({ ...at(i), ...(s.point !== undefined ? { point: s.point } : s.cell !== undefined ? { cell: s.cell } : s.ticket !== undefined ? { ticket: s.ticket, ...(s.comment === undefined ? {} : { comment: s.comment }), quote: s.quote ?? '' } : { fileId: s.fileId!, quote: s.quote ?? '', ...(s.section ? { section: s.section } : {}) }) })),
       ...lines.checked.map(({ code }, i) => ({ ...at(named.length + i), code: { ...code!, checkedAt: code!.checkedAt?.toISOString() ?? null } })),

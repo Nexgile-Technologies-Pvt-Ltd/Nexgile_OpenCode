@@ -84,6 +84,7 @@ import { useOwnersSwitch } from '../knowledge/owners/switch.ts'
 import { useCompanyReadersSwitch } from '../knowledge/readers/switch.ts'
 import { useValiditySwitch } from '../knowledge/validity/switch.ts'
 import { useWithdrawalsSwitch } from '../knowledge/withdrawals/switch.ts'
+import { FULL_DEPTH_FLAG, useFullDepthSwitch } from '../specs/full-depth.ts'
 import { useShownSourcesSwitch, useSourceChangesSwitch } from '../specs/source-changes/switch.ts'
 import { commentsOnOf } from '../trackers/comments.ts'
 import { useTicketSourcesSwitch } from '../trackers/quotes.ts'
@@ -295,6 +296,7 @@ export function createDeps(config: PlatformConfig, logger: Logger, overrides: Pa
   useRemovalsSwitch((orgId) => flags.isEnabled('specs.knowledge_removals', { orgId }))
   useStatesSwitch((orgId) => flags.isEnabled('specs.knowledge_states', { orgId }))
   useTrustSwitch((orgId) => flags.isEnabled('specs.knowledge_trust', { orgId }))
+  useFullDepthSwitch((orgId) => flags.isEnabled(FULL_DEPTH_FLAG, { orgId }))
   useLabelsSwitch((orgId) => flags.isEnabled('specs.knowledge_labels', { orgId }))
   useLeftOutSwitch((orgId) => flags.isEnabled('specs.knowledge_left_out', { orgId }))
   useOutlineSwitch({ outlines: (orgId) => flags.isEnabled('specs.knowledge_outline', { orgId }), chapters: (orgId) => flags.isEnabled('specs.knowledge_chapters', { orgId }) })

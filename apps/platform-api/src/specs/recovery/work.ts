@@ -16,7 +16,8 @@
  * - **The person it works for is told** what they have to look at (notices.ts).
  * - **The rules** of the documents that ended areas proposed are read beside their code and written again where they are wrong
  *   (OLD-3, rule-verdicts/work.ts), with the run's budget and its pauses. A run of the kind `check` does nothing else.
- * - **At the end** one answer reads the list of all features and names those that describe the same thing; then the run is done.
+ * - **At the end** one answer reads what people wrote and no area read, where the run reads that too (SOU-1, sources.ts), and one
+ *   reads the list of all features and names those that describe the same thing; then the run is done.
  *
  * An area is an answer of Ask the agent in a chat of its own, of the person who started the run (agent-chat/service.ts
  * `storeRecoveryTurn`): the agent proposes with that person's rights, as in any chat, and nothing is created before
@@ -29,6 +30,7 @@ import { agentLimit } from '../../agent-limits/limits.ts'
 import type { AuditSink } from '../../audit/sink.ts'
 import type { SpecsRecoveryConfig } from '../../config.ts'
 import { ApiError } from '../../http/errors.ts'
+import { modelOfJobs } from '../../knowledge/labels/model.ts'
 import type { JobRegistry } from '../../jobs/registry.ts'
 import { chatSubject, whereInLine } from '../../modules/runners/line/work.ts'
 import type { SpecsNotifier } from '../../notifications/producers.ts'
@@ -39,9 +41,11 @@ import { readChat, readMessage } from '../agent-chat/store.ts'
 import { agentSpendToday, refusePastHostedPlanCap, utcDay } from '../agent-jobs/limits.ts'
 import { refuseWhenNotReady } from '../agent-jobs/readiness.ts'
 import { allowedSpecsActions, findLiveProject } from '../authz.ts'
+import { fullDepthOf } from '../full-depth.ts'
 import type { RuleVerdictsEnv } from '../rule-verdicts/env.ts'
 import { checksLeft, jobsHaveRoom, workRules } from '../rule-verdicts/work.ts'
-import { AREA_GOES_ON_TEXT, AREA_TEXT, MERGE_CHAT_TITLE, MERGE_TEXT, mergesOf } from './prompt.ts'
+import { AREA_GOES_ON_TEXT, AREA_TEXT, MERGE_CHAT_TITLE, MERGE_TEXT, mergesOf, SOURCES_CHAT_TITLE, SOURCES_TEXT } from './prompt.ts'
+import { isAnythingLeft, leftToRead } from './source-state.ts'
 import { tellBudget, tellPaused, tellReady, tellReadyLater } from './notices.ts'
 import { endRun, RECOVERY_FLAG, said, type DayLimit } from './service.ts'
 import { readArea, readAreas, readRun, writeArea, writeRun, type AreaRow, type RunRow } from './store.ts'
@@ -167,10 +171,13 @@ async function lookAt(env: RecoveryWorkEnv, tx: OrgTx, runId: string, at: Date):
   }
   const waiting = areas.filter((a) => a.state === 'waiting')
   const checks = env.verdicts ? await checksLeft(env.verdicts, tx, run, at) : { left: false, reservedUsd: 0, running: 0 }
-  const merge = waiting.length === 0 && running.length === 0 && (await wantsMerge(tx, run, areas))
-  if (waiting.length === 0 && running.length === 0 && !merge && !checks.left) {
-    // WHL-2: a person had only a part of the tree written first, to look at it
-    if (run.treeVersion > 0 && (await hasOpenFeatures(tx, run.id))) {
+  const over = waiting.length === 0 && running.length === 0
+  // WHL-2: a person had only a part of the tree written first, to look at it
+  const isPart = over && run.treeVersion > 0 && (await hasOpenFeatures(tx, run.id))
+  // what no area read is read first: it can say more of the features than their names do
+  const last = over && !isPart && (await wantsSources(env, tx, run)) ? 'sources' : over && (await wantsMerge(tx, run, areas)) ? 'merge' : null
+  if (over && !last && !checks.left) {
+    if (isPart) {
       await pauseFor(env, tx, run, 'part', at)
       return plan
     }
@@ -199,7 +206,7 @@ async function lookAt(env: RecoveryWorkEnv, tx: OrgTx, runId: string, at: Date):
   const atOnce = without ? 1 : RECOVERY_LIMITS.areasAtOnce
   let reserved = checks.reservedUsd + running.reduce((n, j) => n + j.maxCostUsd, 0)
   const busy = new Set(running.map((j) => areas.find((a) => a.id === j.areaId)?.repositoryId))
-  const next = merge ? [null] : waiting.toSorted((a, b) => goesOn(jobs, b) - goesOn(jobs, a) || a.tries - b.tries || a.position - b.position)
+  const next = last ? [null] : waiting.toSorted((a, b) => goesOn(jobs, b) - goesOn(jobs, a) || a.tries - b.tries || a.position - b.position)
   for (const area of next) {
     if (running.length + plan.starts.length >= atOnce || usd(run.spentUsd + reserved) >= run.budgetUsd!) break
     if (area && busy.has(area.repositoryId)) continue
@@ -213,14 +220,14 @@ async function lookAt(env: RecoveryWorkEnv, tx: OrgTx, runId: string, at: Date):
       projectId: run.projectId,
       userId: run.startedBy!,
       chatId: area ? (jobs.findLast((j) => j.areaId === area.id && j.chatId !== null)?.chatId ?? null) : null,
-      title: area ? area.name : MERGE_CHAT_TITLE,
-      text: area ? (jobs.some((j) => j.areaId === area.id) ? AREA_GOES_ON_TEXT : AREA_TEXT) : MERGE_TEXT,
+      title: area ? area.name : last === 'sources' ? SOURCES_CHAT_TITLE : MERGE_CHAT_TITLE,
+      text: area ? (jobs.some((j) => j.areaId === area.id) ? AREA_GOES_ON_TEXT : AREA_TEXT) : last === 'sources' ? SOURCES_TEXT : MERGE_TEXT,
       maxCostUsd: cap,
       timeoutMs: AREA_TIMEOUT_MS,
     })
     // the person asks something in the chat of this area right now
     if (!turn) continue
-    await insertJob(tx, { id: Bun.randomUUIDv7(), projectId: run.projectId, runId: run.id, kind: area ? 'area' : 'merge', areaId: area?.id ?? null, chatId: turn.chatId, messageId: turn.messageId, maxCostUsd: cap }, at)
+    await insertJob(tx, { id: Bun.randomUUIDv7(), projectId: run.projectId, runId: run.id, kind: area ? 'area' : (last ?? 'merge'), areaId: area?.id ?? null, chatId: turn.chatId, messageId: turn.messageId, maxCostUsd: cap }, at)
     if (area) {
       await writeArea(tx, { ...area, state: 'running', startedAt: area.startedAt ?? at, finishedAt: null }, at)
       busy.add(area.repositoryId)
@@ -307,6 +314,16 @@ async function tryHasRoom(tx: OrgTx, run: RunRow, area: AreaRow, job: JobRow, co
   // the first answer of a try had the whole limit
   const limit = (before[0] ?? job).maxCostUsd
   return before.length + 1 < ROUNDS_PER_TRY && limit - spent >= limit * ROUND_LEAST
+}
+
+/** SOU-1: files, chapters or tickets are left that no area read, or an area found a promise in no code of its own, and no answer looked at them yet. */
+async function wantsSources(env: RecoveryWorkEnv, tx: OrgTx, run: RunRow): Promise<boolean> {
+  if (!run.withSources || !fullDepthOf(tx.orgId) || !run.startedBy || run.spentUsd >= run.budgetUsd!) return false
+  const jobs = await readJobs(tx, run.id, { kind: 'sources' })
+  if (jobs.some((j) => j.state === 'done') || jobs.filter((j) => j.state === 'failed' && j.error !== NO_MACHINE).length >= MERGE_TRIES) return false
+  const on = (key: FlagKey) => env.flagEnabled(key, { orgId: tx.orgId, userId: run.startedBy! })
+  const who = { userId: run.startedBy, projectId: run.projectId, knowledge: on('specs.knowledge'), tickets: on('specs.agent_tracker_items') && on('specs.tracker_comments') }
+  return isAnythingLeft(await tx.readForModel(await modelOfJobs(tx), () => leftToRead(tx, who, run.id)))
 }
 
 /** Two areas proposed a feature each, and nobody has compared the features yet. The features of a tree have one place each already. */

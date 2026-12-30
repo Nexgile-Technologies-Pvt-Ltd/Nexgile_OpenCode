@@ -470,6 +470,8 @@ export const SPEC_AGENT_CHAT_WRITE_TOOLS: readonly string[] = [
   'write_programme_week',
   // LRN-3: what an automation's next run has to know (its run, or a person who goes on with its chat)
   'note_for_next_run',
+  // SOU-1: what people promised and no code does (an answer of a long recovery run alone)
+  'note_only_on_paper',
   // LRN-4: what a night of Improve our skills found, and what it proposes for a person to decide
   'note_learning_patterns',
   'propose_improvement',

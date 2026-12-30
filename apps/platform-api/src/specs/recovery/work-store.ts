@@ -9,6 +9,7 @@ import type { RecoveryMerge, RecoveryPath, RecoveryRunState } from '@nexgile/pla
 import type { TimedArea } from './estimate.ts'
 import { utcDay } from '../agent-jobs/limits.ts'
 import { AFTER_DOCUMENT_MS, queueGoOn } from '../old-system/queue.ts'
+import { fullDepthOf } from '../full-depth.ts'
 import { titleKey } from '../work-items/extract.ts'
 import { uuidArray } from '../work-items/rules.ts'
 import { textArray } from '../../modules/oauth/clients.ts'
@@ -35,7 +36,8 @@ export async function enqueueWork(tx: OrgTx, runId: string, why: string, at?: Da
 
 // ---- jobs ----
 
-export type RecoveryJobKind = 'area' | 'merge'
+/** `sources` (SOU-1): it reads what people wrote and no area read, after the areas. */
+export type RecoveryJobKind = 'area' | 'merge' | 'sources'
 
 export interface JobRow {
   id: string
@@ -146,20 +148,23 @@ export interface RecoveryTurn {
   runState: RecoveryRunState
   /** The run takes files that are probably never used too. */
   withUnused: boolean
+  /** SOU-1: it reads what people wrote too, and each criterion names what it rests on. */
+  withSources: boolean
   projectId: string
   /** The area it works on (`kind` area); null when the area is gone. */
-  area: { id: string; name: string; repositoryId: string | null; repositoryName: string; paths: RecoveryPath[]; files: number } | null
+  area: { words: string[]; id: string; name: string; repositoryId: string | null; repositoryName: string; paths: RecoveryPath[]; files: number } | null
 }
 
 /** The work that this answer is; null: any other answer. */
 export async function recoveryTurnOf(tx: OrgTx, messageId: string): Promise<RecoveryTurn | null> {
-  const [row] = await tx.named('specs.recovery.turn')<Omit<RecoveryTurn, 'area'> & { areaId: string | null; name: string; repositoryId: string | null; repositoryName: string; paths: RecoveryPath[]; files: number }>`
-    select j.id as "jobId", j.kind, j.run_id as "runId", r.state as "runState", r.with_unused as "withUnused", j.project_id as "projectId", a.id as "areaId", a.name, a.repository_id as "repositoryId", a.repository_name as "repositoryName", a.paths, a.files
+  const [row] = await tx.named('specs.recovery.turn')<Omit<RecoveryTurn, 'area'> & { areaId: string | null; name: string; repositoryId: string | null; repositoryName: string; paths: RecoveryPath[]; files: number; words: string[] }>`
+    select j.id as "jobId", j.kind, j.run_id as "runId", r.state as "runState", r.with_unused as "withUnused", r.with_sources as "withSources", j.project_id as "projectId", a.id as "areaId", a.name, a.repository_id as "repositoryId", a.repository_name as "repositoryName", a.paths, a.files, a.words
     from recovery_jobs j join recovery_runs r on r.org_id = j.org_id and r.id = j.run_id left join recovery_areas a on a.org_id = j.org_id and a.id = j.area_id
     where j.org_id = ${tx.orgId} and j.message_id = ${messageId}`
   if (!row) return null
-  const { areaId, name, repositoryId, repositoryName, paths, files, ...job } = row
-  return { ...job, area: areaId === null ? null : { id: areaId, name, repositoryId, repositoryName, paths, files } }
+  const { areaId, name, repositoryId, repositoryName, paths, files, words, ...job } = row
+  // a run that began with the switch goes on without it once it is off
+  return { ...job, withSources: job.withSources && fullDepthOf(tx.orgId), area: areaId === null ? null : { id: areaId, name, repositoryId, repositoryName, paths, files, words } }
 }
 
 /** A document that a chat proposed for a long run, and what became of it: a proposal still, in the project, or deleted from it. */

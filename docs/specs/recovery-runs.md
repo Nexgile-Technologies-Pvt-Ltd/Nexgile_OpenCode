@@ -124,7 +124,7 @@ in another repository. For each area the agent has a chat of its own and follows
 copy when it has one): it writes the features of the area and a design for each, and asks at the end what the code does not say.
 It asks for no scope and writes no product document, no overview and no report.
 
-- **It reads the places of its area and nothing else.** The files, the search and the code graph of the workspace answer nothing
+- **Of the code it reads the places of its area and nothing else.** The files, the search and the code graph of the workspace answer nothing
   from other folders, whatever the agent asks for; it has no terminal and no web. So a design says that what else changes its data
   was looked for in this area only. What the area calls elsewhere it names as the
   code names it, and says that it did not read it.
@@ -147,6 +147,46 @@ It asks for no scope and writes no product document, no overview and no report.
 An answer may take 15 minutes. One that runs out of time after it proposed something goes on in the same chat, while money for
 the area is left. One that reaches the longest answer its model may give (thinking counts too) is asked to go on from there,
 up to three times.
+
+### What a run reads
+
+Code says what happens, never what people were promised. So a run reads what people wrote beside the code: the files in
+[Knowledge](knowledge.md), of the project and of the organisation, with recordings that were written down and emails with their attachments, and the
+tickets that the project [copied](jira.md). This is there while the switch `specs.full_depth` is on, for runs that were planned since then; every
+other run reads the code alone.
+
+**Whose rights.** The agent reads what the person who started the run may read, asked again for every answer. A file that this person may not
+open, one that a [label](confidentiality-labels.md) keeps from the model, and a page of somebody's private area are not in its list, and no tool finds them.
+
+**First a list, then the parts that matter.** Before an area starts, its answer gets a list of the sources: each with what it is about, the
+day it is from and how far it counts. Those in which the words of the area's files were found come first, with the place. It names 40 files and 30
+tickets; the search finds the others. A long file is read by its outline and its sections, never whole, and one answer gets at most 200,000
+characters of files and tickets.
+
+**In which order the sources are believed**, the same in a long run and in the chat (`packages/spec-model/src/source-trust.ts`):
+
+1. What the code does today is what the product does.
+2. What a handbook, a ticket, a meeting or a person says is what it should do. Where the two differ, the page says what the code does, and the
+   other side is named with its source. The agent never chooses between them in silence.
+3. Between two sources that say what should be: a file that was withdrawn, replaced or does not hold today says nothing about now. A draft and
+   an open ticket only ask for something. An approved file counts before working material, and that before a conversation. At the same level the
+   newer one stands for now, and the older one is named with its day.
+
+The day of a file is the one that it says itself, in its name or its first lines ("Handbook 2019.pdf", "Stand: März 2025"); else the
+day of its last change.
+
+**Every criterion says where it comes from,** or the proposal is refused and the agent is told which ones: the lines of code that do it, with
+the words of a file or a ticket beside them where these say the same, or the reason why it was concluded where no single line says it.
+
+**Only on paper.** What a source promises and no code does gets no criterion. It stands on the page of the run under **Only on paper**, in one
+sentence with its source and its words. An area looks in its own code only, so when all areas are over one more answer reads the chapters and
+tickets that no area read, and looks for each of these promises in all of the code. One that is found there leaves the list. A draft, an open ticket and a
+source that says nothing about now promise nothing.
+
+**What I read**, on the page of the run, names every source that you may open yourself, with what became of it: read, some of its chapters, or
+not, with the reason (a newer one is in its place, withdrawn, its time is over, its text could not be read, the person the run works for may
+not open it, a label keeps it from the model, or no answer opened it). What you may not open is a number and never a name. When a file is removed
+([removed-files.md](removed-files.md)), what the run took from it goes too.
 
 ### Its rules are checked
 
@@ -224,6 +264,10 @@ read again only when one of them changed.
   can be filtered by one of them or by "Nobody named". Above the areas an Editor says once who an owner is that is not known
   yet; nobody is told of it ([code-owners.md](code-owners.md)).
 - **What is in no area:** for each repository, how many files and why.
+- **What I read:** the code, the files of Knowledge and the copied tickets, each with its age, its length and how much of it was read, and
+  why a file was not. Before the start the card says what will be read. A file that you may not open is only counted. **Add a source**
+  leads to Knowledge: what you add there is read by the areas that have not started yet.
+- **Only on paper:** what a file or a finished ticket promises and no code does, with its words. A press opens the file at these words.
 
 ### Look through what an area proposed
 
@@ -275,6 +319,7 @@ Below `/api/v1/orgs/:orgId/spec-projects/:projectId/recovery-runs`
 | --- | --- |
 | `GET /`, `POST /` | the newest 50 runs; plan a run (201, `Idempotency-Key`) |
 | `GET /:runId`, `GET /:runId/areas?state=&repositoryId=&after=&limit=` | one run; its areas in their order, at most 200 an answer |
+| `GET /:runId/sources` | what it reads beside the code, as you may see it, and what is only on paper; 404 for a run that reads the code alone |
 | `GET /:runId/areas/:areaId/documents` | what the area proposed, in the order to create it; each names the chat, the answer and the proposal to [apply](ask-the-agent.md) |
 | `PUT /:runId/budget` | what it may cost |
 | `POST /:runId/start`, `/pause`, `/continue`, `/stop` | |

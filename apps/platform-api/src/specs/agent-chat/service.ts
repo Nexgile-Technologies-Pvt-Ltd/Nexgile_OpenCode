@@ -82,6 +82,7 @@ import type { SpecsRequestMeta } from '../activity.ts'
 import type { KnowledgeContext } from '../../knowledge/files.ts'
 import { forgetReader, readsOf } from '../../knowledge/outline/reads.ts'
 import { outlinesOn } from '../../knowledge/outline/switch.ts'
+import type { KnowledgeRetriever } from '../../knowledge/retrieve.ts'
 import type { ObjectsService } from '../../modules/storage/objects-service.ts'
 import { documentAccess, findLiveProject, type SpecsActor, type SpecsCheck } from '../authz.ts'
 import { noteReview } from '../document-review.ts'
@@ -261,6 +262,7 @@ export interface AgentChatEnv {
       | 'specs.code_index'
       | 'specs.search_all_code'
       | 'specs.unused_code'
+      | 'specs.full_depth'
       | 'specs.code_sorts'
       | 'specs.code_releases'
       | 'specs.scope'
@@ -284,6 +286,8 @@ export interface AgentChatEnv {
   contracts?: ContractsEnv & Required<Pick<ContractsEnv, 'host'>>
   /** SPC-05's comments (AGT-2.2: deleting a comment the agent made). */
   comments?: CommentsEnv
+  /** SOU-1: the search in Knowledge, for which files are about an area of a long run. */
+  retriever?: KnowledgeRetriever
   /** SAG-02's knowledge notes (AGT-2.2: a proposed note): PLT-17's objects and the knowledge context. */
   knowledge?: { objects: ObjectsService; context: KnowledgeContext }
   /**

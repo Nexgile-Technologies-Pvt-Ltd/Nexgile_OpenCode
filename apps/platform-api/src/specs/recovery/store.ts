@@ -4,6 +4,7 @@
  */
 import type { OrgTx } from '@nexgile/db'
 import type { ModelWord, RecoveryAreaState, RecoveryError, RecoveryPath, RecoveryPause, RecoveryRepository, RecoveryRunKind, RecoveryRunState } from '@nexgile/platform-client'
+import { textArray } from '../../modules/oauth/clients.ts'
 import { uuidArray } from '../work-items/rules.ts'
 
 export interface RunRow {
@@ -18,6 +19,8 @@ export interface RunRow {
   withCovered: boolean
   withTests: boolean
   withUnused: boolean
+  /** SOU-1: its answers read what people wrote too (sources.ts). */
+  withSources: boolean
   /** The connections a person chose; null: all. */
   repositoryIds: string[] | null
   budgetUsd: number | null
@@ -59,13 +62,15 @@ export interface AreaRow {
   documents: number
   questions: number
   changedFiles: number | null
+  /** SOU-1: what its files are about, of a run that reads what people wrote. */
+  words: string[]
   startedAt: Date | null
   finishedAt: Date | null
   version: number
 }
 
 const RUN = (tx: OrgTx) => tx.fragment`
-  id, project_id as "projectId", kind, state, pause, error, files_per_area as "filesPerArea", with_covered as "withCovered", with_tests as "withTests", with_unused as "withUnused", repository_ids::text[] as "repositoryIds",
+  id, project_id as "projectId", kind, state, pause, error, files_per_area as "filesPerArea", with_covered as "withCovered", with_tests as "withTests", with_unused as "withUnused", with_sources as "withSources", repository_ids::text[] as "repositoryIds",
   budget_usd::float8 as "budgetUsd", area_max_usd::float8 as "areaMaxUsd", spent_usd::float8 as "spentUsd", created_by as "createdBy", started_by as "startedBy", failures, ready_told_at as "readyToldAt", budget_told_usd::float8 as "budgetToldUsd", day_told as "dayTold", tree_version as "treeVersion", model_word as "modelWord", created_at as "createdAt", started_at as "startedAt", ended_at as "endedAt"`
 
 /** The runs of a project, the newest first. */
@@ -90,10 +95,10 @@ export async function readRun(tx: OrgTx, runId: string, opts: { projectId?: stri
 }
 
 /** Adds the run unless the project has one that has not ended. */
-export async function insertRun(tx: OrgTx, run: Partial<Pick<RunRow, 'kind' | 'state'>> & Pick<RunRow, 'id' | 'projectId' | 'filesPerArea' | 'withCovered' | 'withTests' | 'withUnused' | 'repositoryIds' | 'budgetUsd' | 'createdAt'> & { createdBy: string }): Promise<boolean> {
+export async function insertRun(tx: OrgTx, run: Partial<Pick<RunRow, 'kind' | 'state'>> & Pick<RunRow, 'id' | 'projectId' | 'filesPerArea' | 'withCovered' | 'withTests' | 'withUnused' | 'repositoryIds' | 'budgetUsd' | 'createdAt'> & { createdBy: string; withSources?: boolean }): Promise<boolean> {
   const rows = await tx.named('specs.recovery.run_insert')<{ id: string }>`
-    insert into recovery_runs (id, org_id, project_id, kind, state, files_per_area, with_covered, with_tests, with_unused, repository_ids, budget_usd, created_by, created_at, updated_at)
-    values (${run.id}, ${tx.orgId}, ${run.projectId}, ${run.kind ?? 'write'}, ${run.state ?? 'planning'}, ${run.filesPerArea}, ${run.withCovered}, ${run.withTests}, ${run.withUnused}, ${run.repositoryIds === null ? null : uuidArray(run.repositoryIds)}::uuid[], ${run.budgetUsd}, ${run.createdBy}, ${run.createdAt}, ${run.createdAt})
+    insert into recovery_runs (id, org_id, project_id, kind, state, files_per_area, with_covered, with_tests, with_unused, with_sources, repository_ids, budget_usd, created_by, created_at, updated_at)
+    values (${run.id}, ${tx.orgId}, ${run.projectId}, ${run.kind ?? 'write'}, ${run.state ?? 'planning'}, ${run.filesPerArea}, ${run.withCovered}, ${run.withTests}, ${run.withUnused}, ${run.withSources ?? false}, ${run.repositoryIds === null ? null : uuidArray(run.repositoryIds)}::uuid[], ${run.budgetUsd}, ${run.createdBy}, ${run.createdAt}, ${run.createdAt})
     on conflict (org_id, project_id) where ended_at is null do nothing
     returning id`
   return rows.length > 0
@@ -121,7 +126,7 @@ export async function readRepositories(tx: OrgTx, runId: string): Promise<Recove
 
 const AREA = (tx: OrgTx) => tx.fragment`
   id, position, repository_id as "repositoryId", repository_name as "repositoryName", name, paths, files, state, reason, commit_sha as "commitSha", cost_usd::float8 as "costUsd", tries,
-  last_error as "lastError", documents, questions, changed_files as "changedFiles", started_at as "startedAt", finished_at as "finishedAt", version`
+  last_error as "lastError", documents, questions, changed_files as "changedFiles", words, started_at as "startedAt", finished_at as "finishedAt", version`
 
 /** Areas in the order of the run, from the position after `after`. */
 export async function readAreas(tx: OrgTx, runId: string, opts: { state?: RecoveryAreaState; repositoryId?: string; after?: number; limit?: number } = {}): Promise<AreaRow[]> {
@@ -150,7 +155,7 @@ export async function writeOrder(tx: OrgTx, runId: string, ids: readonly string[
     where a.org_id = ${tx.orgId} and a.run_id = ${runId} and a.id = o.id and a.position <> o.n`
 }
 
-export type NewArea = Pick<AreaRow, 'id' | 'position' | 'repositoryId' | 'repositoryName' | 'name' | 'paths' | 'files' | 'state' | 'reason' | 'commitSha'>
+export type NewArea = Pick<AreaRow, 'id' | 'position' | 'repositoryId' | 'repositoryName' | 'name' | 'paths' | 'files' | 'state' | 'reason' | 'commitSha'> & Partial<Pick<AreaRow, 'words'>>
 
 /** Areas in one statement: a chunk with the many file names of flat folders stays a few megabytes. */
 const AREAS_AT_ONCE = 200
@@ -158,10 +163,10 @@ const AREAS_AT_ONCE = 200
 export async function insertAreas(tx: OrgTx, run: Pick<RunRow, 'id' | 'projectId'>, areas: readonly NewArea[], at: Date): Promise<void> {
   for (let i = 0; i < areas.length; i += AREAS_AT_ONCE) {
     await tx.named('specs.recovery.areas_insert')`
-      insert into recovery_areas (id, org_id, project_id, run_id, position, repository_id, repository_name, name, paths, files, state, reason, commit_sha, created_at, updated_at)
-      select w.id, ${tx.orgId}, ${run.projectId}, ${run.id}, w.position, r.id, w."repositoryName", w.name, w.paths, w.files, w.state, w.reason, w."commitSha", ${at}, ${at}
+      insert into recovery_areas (id, org_id, project_id, run_id, position, repository_id, repository_name, name, paths, files, state, reason, commit_sha, words, created_at, updated_at)
+      select w.id, ${tx.orgId}, ${run.projectId}, ${run.id}, w.position, r.id, w."repositoryName", w.name, w.paths, w.files, w.state, w.reason, w."commitSha", coalesce(w.words, '{}'), ${at}, ${at}
       from jsonb_to_recordset((${{ v: areas.slice(i, i + AREAS_AT_ONCE) }}::jsonb) -> 'v')
-        as w(id uuid, position int, "repositoryId" uuid, "repositoryName" text, name text, paths jsonb, files int, state text, reason text, "commitSha" text)
+        as w(id uuid, position int, "repositoryId" uuid, "repositoryName" text, name text, paths jsonb, files int, state text, reason text, "commitSha" text, words text[])
       -- a repository that was disconnected while its files were read has no row any more
       left join spec_project_repositories r on r.org_id = ${tx.orgId} and r.id = w."repositoryId"`
   }
@@ -171,7 +176,7 @@ export async function insertAreas(tx: OrgTx, run: Pick<RunRow, 'id' | 'projectId
 export async function writeArea(tx: OrgTx, area: AreaRow, at: Date): Promise<void> {
   await tx.named('specs.recovery.area_update')`
     update recovery_areas set name = ${area.name}, paths = (${{ v: area.paths }}::jsonb) -> 'v', files = ${area.files}, state = ${area.state}, reason = ${area.reason}, commit_sha = ${area.commitSha},
-      cost_usd = ${area.costUsd}, tries = ${area.tries}, last_error = ${area.lastError}, documents = ${area.documents}, questions = ${area.questions}, started_at = ${area.startedAt}, finished_at = ${area.finishedAt},
+      cost_usd = ${area.costUsd}, tries = ${area.tries}, last_error = ${area.lastError}, documents = ${area.documents}, questions = ${area.questions}, words = ${textArray(area.words)}::text[], started_at = ${area.startedAt}, finished_at = ${area.finishedAt},
       version = version + 1, updated_at = ${at}
     where org_id = ${tx.orgId} and id = ${area.id}`
 }

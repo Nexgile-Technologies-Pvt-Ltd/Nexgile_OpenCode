@@ -2,7 +2,8 @@
  * RPO-7.2: what an answer that works on a long recovery run gets, in place of what turns.ts `prepare` reads for a
  * person's question: the Reverse engineering skill (the project's copy, else the one of this release), the places of its
  * area, and the run's common list, all as data but the skill (recovery/prompt.ts). It gets neither the project's
- * documents nor another area's chat, and its runner lets it read only the places of its area (`reads`).
+ * documents nor another area's chat, and its runner lets it read only the places of its area (`reads`). A run that reads what people
+ * wrote (SOU-1) also gets the list of these files and tickets with the rules for them (recovery/sources.ts, source-lines.ts).
  */
 import type { OrgTx } from '@nexgile/db'
 import { AGENT_CHAT_LIMITS, RECOVERY_LIMITS } from '@nexgile/platform-client'
@@ -17,6 +18,9 @@ import { CODE_SORTS_FLAG } from '../code-sorts/events.ts'
 import { technicalCode, type TechnicalFile } from '../code-sorts/store.ts'
 import { AREA_WITHOUT_TOOLS, areaPromptLines, mergePromptLines, type AreaPrompt, type ListedDocument, type MergeCandidate } from '../recovery/prompt.ts'
 import { areaFinder } from '../recovery/plan.ts'
+import { sourcesPromptLines, type SourcesPrompt } from '../recovery/source-lines.ts'
+import { leftToRead } from '../recovery/source-state.ts'
+import { sourcesOfArea } from '../recovery/sources.ts'
 import { readAreas } from '../recovery/store.ts'
 import { readDocuments, type RecoveryTurn } from '../recovery/work-store.ts'
 import { featureTemplateOf, projectWritingStandard } from '../templates.ts'
@@ -101,7 +105,18 @@ export interface RecoveryPromptInput {
   securityFindings: boolean
   /** DPH-2: the features it writes start with the project's template (`specs.full_depth`). */
   fullDepth: boolean
+  /** SOU-1: what the switches leave of what people wrote. */
+  sources: SourceSwitches
   maxChars: number
+}
+
+/** SOU-1: what of Knowledge and of the copied tickets the tools of an answer can read. */
+export interface SourceSwitches {
+  knowledge: boolean
+  tickets: boolean
+  outline: boolean
+  trust: boolean
+  validity: boolean
 }
 
 export interface RecoveryTurnPrompts {
@@ -160,6 +175,13 @@ export async function recoveryPrompt(env: AgentChatEnv, tx: OrgTx, input: Recove
     // it reads no code at all: the list is all it judges by
     return { ...prompts({ writes: false, questions: false, repositories: { repositories: [] }, lines: () => mergePromptLines(features) }), reads: { places: [] } }
   }
+  const on = input.sources
+  const who = { userId: input.userId, projectId: work.projectId, knowledge: on.knowledge, tickets: on.tickets }
+  if (work.kind === 'sources') {
+    const { files, moreFiles, tickets, moreTickets, promises } = await leftToRead(tx, who, work.runId)
+    const p: SourcesPrompt = { ...on, files, moreFiles, tickets, moreTickets, promises, features: await mergeCandidates(tx, work.runId), onDemand: input.readingNames }
+    return prompts({ writes: false, questions: false, repositories: { repositories: [...input.repositoryNames], ...(input.readingNames.length > 0 ? { repositoriesOnDemand: [...input.readingNames] } : {}) }, lines: () => sourcesPromptLines(p) })
+  }
   const { area } = work
   if (!area) return null
   const is = (name: string) => name.toLowerCase() === area.repositoryName.toLowerCase()
@@ -169,7 +191,8 @@ export async function recoveryPrompt(env: AgentChatEnv, tx: OrgTx, input: Recove
   if (!name) return null
   const unused = await unusedOf(env, tx, work, input.userId)
   const technical = await technicalOf(env, tx, work, input.userId, unused)
-  const p: AreaPrompt = { area, severalRepositories: input.several, onDemand: kept === undefined, questions: input.questions, unused, technical, list: await commonList(tx, work) }
+  const sources = work.withSources ? { ...on, ...(await sourcesOfArea(tx, env.retriever, who, area.words)) } : undefined
+  const p: AreaPrompt = { area, severalRepositories: input.several, onDemand: kept === undefined, questions: input.questions, unused, technical, list: await commonList(tx, work), ...(sources ? { sources } : {}) }
   const skill = await recoverySkill(tx, work.projectId)
   return {
     skillId: skill.ownId,

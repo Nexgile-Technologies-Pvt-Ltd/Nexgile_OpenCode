@@ -22,13 +22,15 @@ import { coverageEnv } from '../design-docs/routes.ts'
 import { actorOf, OWN_AUDIT, projectResource, READS, specsContext, WRITES } from '../http.ts'
 import { ruleVerdictsEnv } from '../rule-verdicts/env.ts'
 import { RULE_VERDICTS_FLAG } from '../rule-verdicts/work.ts'
+import { fullDepthOf } from '../full-depth.ts'
 import type { SpecsChangeActor, SpecsContext } from '../store.ts'
 import { UNUSED_CODE_FLAG } from '../unused-code/service.ts'
 import type { RecoveryPlanEnv } from './jobs.ts'
 import type { RecoveryNoticeEnv } from './notices.ts'
 import { dayLimitOf, type RecoveryWorkEnv } from './work.ts'
 import { agentChatEnvOf, configuredAgentChatEnv } from '../agent-chat/env.ts'
-import { areaDocuments, areaPage, areasJson, continueRun, createRun, mergeAreas, pauseRun, RECOVERY_FLAG, runJson, runList, setBudget, splitArea, startRun, stopRun, updateArea } from './service.ts'
+import { areaDocuments, areaPage, areasJson, continueRun, createRun, mergeAreas, pauseRun, RECOVERY_FLAG, runJson, runList, setBudget, splitArea, startRun, stopRun, updateArea, type RecoveryViewer } from './service.ts'
+import { sourcesOfRun } from './source-view.ts'
 import { readArea, readRun, readRuns, type AreaRow, type RunRow } from './store.ts'
 import { fullDepthOn } from '../full-depth.ts'
 import { cutTree } from './cut.ts'
@@ -115,6 +117,16 @@ export function recoveryHandlers(deps: AppDeps): Handlers<R> {
         const row = await readRun(tx, params.runId, { projectId: params.projectId })
         if (!row) throw new ApiError('not_found')
         return areaPage(tx, row.id, query)
+      },
+    },
+    'specs.recovery.sources': {
+      ...read,
+      handle: async (ctx, { params }) => {
+        const { tx } = orgScope(ctx)
+        const row = await readRun(tx, params.runId, { projectId: params.projectId })
+        // a run that began before it read any has nothing to say of it
+        if (!row?.withSources || !fullDepthOf(tx.orgId)) throw new ApiError('not_found')
+        return sourcesOfRun(tx, row, actorOf(ctx).userId)
       },
     },
     'specs.recovery.documents': {

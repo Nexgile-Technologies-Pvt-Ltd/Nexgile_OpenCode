@@ -24,6 +24,7 @@ import { importQuery } from '../../trackers/mappings.ts'
 import { trackersWith } from '../../trackers/items.ts'
 import { findTracker } from '../../trackers/store.ts'
 import { McpToolFailure } from '../errors.ts'
+import { noteForRun, refusePastRunReads } from '../run-reads.ts'
 import { defineSpecsTool, type McpToolContext, type McpToolDeps } from './define.ts'
 import { copiedProjects, groupWord, namedTracker, SEVERAL_TRACKERS, ticketOut, ticketText, trackerItemsOn, type CopiedProject, type GroupWord } from './list-tracker-items.ts'
 import { authorizeAction, findOne, findVisibleProject, inOrg, organisationsOf, projectUrl, requireScope } from './lookup.ts'
@@ -147,8 +148,9 @@ export const readTrackerItemTool = defineSpecsTool('read_tracker_item', async (d
   if (orgs.length === 0) throw new McpToolFailure('feature_disabled', TICKET_COMMENTS_OFF, { flag: TRACKER_COMMENTS_FLAG })
   const found = await findOne(deps, ctx, orgs, 'read_tracker_item', `The project ${input.project}`, (tx) => findVisibleProject(deps, tx, ctx.actor, input.project))
   const project = { id: found.hit.id, key: found.hit.key, name: found.hit.name }
-  return inOrg(deps, ctx, found.org, 'read_tracker_item', async (tx) => {
+  const answer = await inOrg(deps, ctx, found.org, 'read_tracker_item', async (tx) => {
     await authorizeAction(deps, tx, ctx.actor, 'project.view', { projectId: project.id })
+    await refusePastRunReads(tx, ctx)
     const { tracker, row } = await chosenTracker(tx, project, input)
     const query = await importQuery(tx, row)
     const key = ticketKeyIn(tracker, input.ticket)
@@ -170,6 +172,8 @@ export const readTrackerItemTool = defineSpecsTool('read_tracker_item', async (d
       url: `${projectUrl(deps, found.org.slug, project.key)}/settings/tickets`,
     })
   })
+  await noteForRun(deps, ctx, found.org, { trackerId: answer.result.tracker, ticketKey: answer.result.ticket.key }, answer.text.length)
+  return answer
 })
 
 export const noTicket = (tracker: string, ticket: string) => new McpToolFailure('not_found', `The copy of ${tracker} has no ticket ${ticket}.`)

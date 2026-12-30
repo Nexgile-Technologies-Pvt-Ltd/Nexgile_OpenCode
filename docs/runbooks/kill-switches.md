@@ -909,6 +909,9 @@ Not a kill switch: the rollout of the plan "Specs in full depth" (#2219), off by
   comes there with the others, at most one new offer a day for each person. Off, the offers from before the plan stand at their places again. An
   automation that was switched on from an offer stays on: it is an ordinary one, and **Pause all automations** stops it. The answers of a project
   (**Never here**, **Not now**) are kept.
+- **A long recovery run** reads Knowledge and the copied tickets beside the code, each criterion says where it comes from, and what no code does stands under
+  "Only on paper" ([../specs/recovery-runs.md](../specs/recovery-runs.md#what-a-run-reads)). Off, a run that began with it reads the code alone from its next
+  answer on, and its page shows nothing of what it read.
 
 - **For one organisation**: `set specs.full_depth --enabled true --allow-org <slug>`. It is off as well where `cloud.ai` is.
 - **When to take it away**: what it adds is wrong, or costs more than it should: `--remove-allow-org <slug>`, or `kill specs.full_depth` for all.
