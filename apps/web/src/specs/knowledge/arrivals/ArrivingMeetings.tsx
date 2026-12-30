@@ -10,12 +10,12 @@ import { useCallback, useEffect, useId, useMemo, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { CalendarClock } from 'lucide-react'
 import { isFocusLost } from '@nexgile/ui/focus-soon'
-import type { ArrivingMeeting, ArrivingMeetingAnswer, ArrivingMeetingPlace, MeetingChoice } from '@nexgile/platform-client'
+import { MEETING_CONNECTION_KINDS, type ArrivingMeeting, type ArrivingMeetingAnswer, type ArrivingMeetingPlace, type MeetingChoice } from '@nexgile/platform-client'
 import { formatDate, formatRelative } from '../../../format'
 import { guidePath } from '../../../guides/guides'
 import { SecondaryButton } from '../../../pages/page-parts'
 import { nameProps } from '../../../shell/display'
-import { useSetFlag } from '../../../shell/flags'
+import { useOpenSystems, useSetFlag } from '../../../shell/flags'
 import { SystemSignInButton, SystemSignInNotes } from '../../../system-sign-in/SystemSignInParts'
 import { useSystemSignIn } from '../../../system-sign-in/use-system-sign-in'
 import { EmptyWays } from '../../components/EmptyWays'
@@ -38,8 +38,8 @@ export interface ArrivalsPlace {
   projectKey: string
 }
 
-/** Where an Owner or Admin connects a place: the form is open with a kind that the others stand beside. */
-const connectPlacePath = (orgSlug: string): string => `/o/${encodeURIComponent(orgSlug)}/settings/connections?connect=teams_meetings`
+/** Where an Owner or Admin connects a place: the form is open with a kind that is on, and the others that are stand beside it. */
+const connectPlacePath = (orgSlug: string, isKindOn: (kind: string) => boolean): string => `/o/${encodeURIComponent(orgSlug)}/settings/connections?connect=${MEETING_CONNECTION_KINDS.find(isKindOn) ?? MEETING_CONNECTION_KINDS[0]}`
 
 type Open = { is: 'choose' | 'disconnect'; place: ArrivingMeetingPlace } | { is: 'change' | 'stop'; choice: MeetingChoice }
 
@@ -75,6 +75,7 @@ export function ArrivingMeetings({ client, orgId, orgSlug, projectId, projectKey
     filesBefore.current = files
   }, [files])
 
+  const systems = useOpenSystems(orgId)
   const places = useMemo(() => new Map((data?.places ?? []).map((p) => [p.id, p.name])), [data])
   if (!data) return problem ? <SpecsProblemNotice problem={problem} onRetry={() => void load()} /> : <SkeletonRows rows={4} label={t('specs.knowledge.arrivals.loading')} />
   /** A role that reads alone brings none; what was chosen before can still be ended. */
@@ -100,7 +101,7 @@ export function ArrivingMeetings({ client, orgId, orgSlug, projectId, projectKey
           sentence={t('specs.knowledge.arrivals.none.sentence')}
           note={data.mayConnect && isOn ? undefined : isOn ? t('specs.knowledge.arrivals.none.ask') : offWords}
           {...(data.mayConnect && isOn
-            ? { main: { label: t('specs.knowledge.arrivals.none.connect'), href: connectPlacePath(orgSlug) }, others: [{ label: t('specs.knowledge.arrivals.guide'), href: guidePath('meetings-arrive') }] as const }
+            ? { main: { label: t('specs.knowledge.arrivals.none.connect'), href: connectPlacePath(orgSlug, systems.isOn) }, others: [{ label: t('specs.knowledge.arrivals.guide'), href: guidePath('meetings-arrive') }] as const }
             : { main: { label: t('specs.knowledge.arrivals.guide'), href: guidePath('meetings-arrive') } })}
         />
       )}
@@ -117,7 +118,8 @@ export function ArrivingMeetings({ client, orgId, orgSlug, projectId, projectKey
       )}
 
       {data.places.map((place, index) => {
-        const trouble = placeTrouble(place)
+        const isPlaceOn = isOn && !place.isOff
+        const trouble = place.isOff ? 'specs.knowledge.arrivals.off' : placeTrouble(place)
         const here = data.choices.filter((c) => c.connectionId === place.id)
         const signingIn = signing.of(place.id)
         return (
@@ -130,15 +132,15 @@ export function ArrivingMeetings({ client, orgId, orgSlug, projectId, projectKey
                 </p>
               </div>
               <div className="flex shrink-0 flex-wrap items-center gap-2">
-                {canSignIn(place, isOn) && <SystemSignInButton mine={place.signIn} name={place.name} said={signingIn} onSignIn={() => signing.signIn(place.id, null)} onSignOut={() => undefined} />}
-                {canChoose(place, isOn) && <SecondaryButton className="!px-3 !text-label-sm" aria-label={t('specs.knowledge.arrivals.place.chooseAt', { place: place.name })} onClick={() => setOpen({ is: 'choose', place })} data-arrivals-choose-at="">{t('specs.knowledge.arrivals.place.choose')}</SecondaryButton>}
+                {canSignIn(place, isPlaceOn) && <SystemSignInButton mine={place.signIn} name={place.name} said={signingIn} onSignIn={() => signing.signIn(place.id, null)} onSignOut={() => undefined} />}
+                {canChoose(place, isPlaceOn) && <SecondaryButton className="!px-3 !text-label-sm" aria-label={t('specs.knowledge.arrivals.place.chooseAt', { place: place.name })} onClick={() => setOpen({ is: 'choose', place })} data-arrivals-choose-at="">{t('specs.knowledge.arrivals.place.choose')}</SecondaryButton>}
                 {canDisconnect(place) && <SecondaryButton className="!px-3 !text-label-sm" aria-label={t('specs.knowledge.arrivals.place.disconnectFrom', { place: place.name })} onClick={() => setOpen({ is: 'disconnect', place })} data-arrivals-disconnect="">{t('specs.knowledge.arrivals.place.disconnect')}</SecondaryButton>}
               </div>
             </div>
             <SystemSignInNotes said={signingIn} onStartOver={() => signing.signIn(place.id, null)} />
             {here.length > 0 && (
               <ul aria-label={t('specs.knowledge.arrivals.choice.label', { place: place.name })} className={SPECS_LIST}>
-                {here.map((choice) => <ChoiceRow key={choice.id} choice={choice} isOn={isOn} onChange={() => setOpen({ is: 'change', choice })} onStop={() => setOpen({ is: 'stop', choice })} />)}
+                {here.map((choice) => <ChoiceRow key={choice.id} choice={choice} isOn={isPlaceOn} onChange={() => setOpen({ is: 'change', choice })} onStop={() => setOpen({ is: 'stop', choice })} />)}
               </ul>
             )}
           </section>

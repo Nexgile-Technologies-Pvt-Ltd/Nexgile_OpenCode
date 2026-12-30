@@ -58,6 +58,8 @@ export const MeResponse = z.strictObject({
   })).optional(),
   /** The organisation this session last chose (`PUT /api/v1/me/current-org`), or null. */
   currentOrgId: Id.nullable(),
+  /** They run the product (`PLATFORM_OPERATORS`): the menu has the page of the connections (specs-connection-tries.ts). Absent for everybody else. */
+  operates: z.literal(true).optional(),
 })
 
 /** The longest name a person may give themselves. */

@@ -263,6 +263,8 @@ const SpecVisibility = z.enum(['private', 'organisation'])
 const Count = z.number().int().min(0).max(1_000_000_000)
 /** A ready skill with its version and its language, as the head of a copy names it (BLD-6). */
 const ReadyCopy = z.string().max(80).regex(/^[a-z][a-z0-9-]{0,63} \d{1,3}\.\d{1,3} (?:en|de)$/)
+/** One system of a connection that is tried by itself (`TRY_PLACES`). */
+const TryPlaceName = z.string().max(40).regex(/^[a-z][a-z_]*$/)
 /** DSI-7: what a run of a test set came to, and how many targets it reaches, misses and says nothing about. */
 const AiCounts = { cases: Count, right: Count, dangerous: Count.nullable(), handedOver: Count.nullable(), reached: Count, missed: Count, undecided: Count }
 /** SRC-15: what a confidentiality label lets happen, and whose label it is. */
@@ -1395,7 +1397,7 @@ export const AUDIT_ACTIONS = {
       change_id: Uuid,
       kill_switch: z.boolean(),
       enabled: z.boolean(),
-      changed_fields: z.array(z.enum(['enabled', 'environments', 'denyOrgs', 'allowOrgs', 'allowUsers', 'percent', 'open'])).max(7),
+      changed_fields: z.array(z.enum(['enabled', 'environments', 'denyOrgs', 'allowOrgs', 'allowUsers', 'percent', 'open', 'places'])).max(8),
       percent: z.number().int().min(0).max(100).optional(),
       deny_orgs: Count,
       allow_orgs: Count,
@@ -1403,9 +1405,13 @@ export const AUDIT_ACTIONS = {
       /** A new part of Studio that organisations can turn on themselves (RDY-1): all of them, at least in one environment, and how many are named. */
       open_everybody: z.boolean().optional(),
       open_orgs: Count.optional(),
+      /** SWI-2: the systems of a connection whose rules changed; whether one of them is on for everybody, and for how many organisations by themselves. */
+      places: z.array(TryPlaceName).max(12).optional(),
+      places_everybody: z.boolean().optional(),
+      places_orgs: Count.optional(),
       reason: z.string().max(200),
     }),
-    description: "An operator changed a feature flag's rules (OPS-16): whether it is a kill switch, the master switch, which fields changed, the counts of listed organisations and people, for whom a new part of Studio is open, and the reason.",
+    description: "An operator changed a feature flag's rules (OPS-16): whether it is a kill switch, the master switch, which fields changed, the counts of listed organisations and people, for whom a new part of Studio is open, which systems of a connection changed and for whom they are on (SWI-2), and the reason.",
     sample: { flag: 'cloud.tasks.start', change_id: '01a2273d-97a2-7000-9e62-918f72541c90', kill_switch: true, enabled: false, changed_fields: ['enabled'], deny_orgs: 0, allow_orgs: 0, allow_users: 0, reason: 'runaway agent cost, incident 42' },
   },
   'admin.studio_test_runtime_changed': {
@@ -1431,6 +1437,25 @@ export const AUDIT_ACTIONS = {
     details: z.strictObject({ reason: z.string().max(200) }),
     description: 'An operator ended the trial of an organisation, and why: everything of it is deleted.',
     sample: { reason: 'the organisation asked for it' },
+  },
+  // SWI-2: a connection to another system is tried with a real account, and switched on, by the people who run the product
+  'admin.connection_try_started': {
+    targetType: 'organization',
+    details: z.strictObject({ place: TryPlaceName }),
+    description: 'A person who runs the product began to try a connection to another system with a real account in this organisation (SWI-2). As long as the try goes on, the connection is there for this organisation.',
+    sample: { place: 'zoom_meetings' },
+  },
+  'admin.connection_try_ended': {
+    targetType: 'organization',
+    details: z.strictObject({ place: TryPlaceName, how: z.enum(['passed', 'given_up']) }),
+    description: 'The try of a connection in this organisation is over (SWI-2): every step was seen, or it was given up. What arrived stays.',
+    sample: { place: 'zoom_meetings', how: 'passed' },
+  },
+  'admin.connection_switched': {
+    targetType: 'organization',
+    details: z.strictObject({ place: TryPlaceName, on: z.boolean() }),
+    description: 'A person who runs the product switched a connection to another system on or off for this organisation (SWI-2). Off: what arrived stays.',
+    sample: { place: 'zoom_meetings', on: true },
   },
   // LIB-4: a project that an organisation gives to the others, in the record of the organisation it is about (numbers only: the reason stands beside the project)
   'admin.studio_given_decided': {

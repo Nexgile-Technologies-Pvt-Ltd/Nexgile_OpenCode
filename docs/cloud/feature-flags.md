@@ -31,7 +31,8 @@ The rules of a flag are stored in `feature_flags` (a global table; only `Db.syst
   environments?: ('development' | 'test' | 'staging' | 'production')[],
   denyOrgs?: string[], allowOrgs?: string[], allowUsers?: string[],   // organisation and account ids
   percent?: number,                  // 0 to 100, by organisation
-  open?: { everybody?: true, environments?: string[], orgs?: string[] } }   // new parts of Studio only, see below
+  open?: { everybody?: true, environments?: string[], orgs?: string[] },     // new parts of Studio only, see below
+  places?: { [place]: { everybody?: since, orgs?: { [id]: { since, isTry? } } } } }   // connections to other systems only, see below
 ```
 
 `isEnabled(key, { orgId, userId })` decides in this order: no stored rules gives `defaultOn`; `enabled: false` is off;
@@ -48,6 +49,13 @@ everybody), or `closed`. What the organisation chose is in `org_studio_parts` an
 Nexgile has closed, and `enabled: false` and `denyOrgs` always win. `holds(key, { orgId })` is for a rule that somebody made with a part,
 such as a lock: it holds while the part is on, and also once the organisation turned it off itself.
 
+**Connections to other systems** (`specs.arriving_meetings`, `specs.knowledge_recordings`, `specs.knowledge_mail`, `specs.knowledge_threads`,
+`specs.knowledge_connected_sources`) have several systems behind one flag, and each is tried with a real account by itself
+([connection-tries.md](../specs/connection-tries.md)). `places` of the rules opens one of them, for organisations or for everybody. The flag is then on
+for whoever has one place open, and `isPlaceOn(key, place, { orgId })` says which: whoever adds code that speaks with one system asks that, not
+`isEnabled`. `allowOrgs` and `percent` open every place, and `enabled: false`, `environments` and `denyOrgs` close every place. For everybody, by `places` or
+by `percent`, a place is opened only with a proof that the code that runs was tried (`requireProofs` of `src/flags/store.ts`).
+
 Every instance reads the rules, and what organisations chose, every 10 s and at once when `bun run admin`, or an Owner or Admin on their page, announces a change on the
 `feature_flags` channel, so a change applies everywhere within 30 s even with a lost notification. If the rules cannot be read, each
 instance keeps the last ones it read; an instance that never read them uses the defaults (kill switches on).
@@ -62,7 +70,7 @@ instance keeps the last ones it read; an instance that never read them uses the 
 | The first sign-in | `cloud.signup` and `cloud.beta_allowlist` (`src/beta/allowlist.ts`) |
 | Starting a runner | `cloud.runner.wake` in `RunnerServices.requestRunning` |
 | Spec co-editing | `specs.coediting` in the collaboration ticket route (every ticket `read`) and in each room every 10 s (write connections turn read-only, reason `feature_disabled`), `src/specs/collab/` |
-| The web app | `GET /api/v1/orgs/:orgId/flags` (members only) and `GET /api/v1/me/flags` answer one boolean per key, loaded when a page needs them and every 60 s; a route row with `flag` shows "This feature is turned off for now." (`web.flags.disabled`) instead of its page. While unsent words stand in a field of the page (`shell/kept-typing.ts`), nothing is taken away from it: the platform refuses the form and its sentence says why, and what is off goes once the words are sent or gone. What the page offers and what it asks the server for follow the flag too, so a person does not find out by a refusal |
+| The web app | `GET /api/v1/orgs/:orgId/flags` (members only) and `GET /api/v1/me/flags` answer one boolean per key, and for an organisation one per place of a connection (`specs.arriving_meetings.zoom_meetings`), loaded when a page needs them and every 60 s; a route row with `flag` shows "This feature is turned off for now." (`web.flags.disabled`) instead of its page. While unsent words stand in a field of the page (`shell/kept-typing.ts`), nothing is taken away from it: the platform refuses the form and its sentence says why, and what is off goes once the words are sent or gone. What the page offers and what it asks the server for follow the flag too, so a person does not find out by a refusal |
 
 The two flag routes never return rules, organisation lists or another organisation's values.
 

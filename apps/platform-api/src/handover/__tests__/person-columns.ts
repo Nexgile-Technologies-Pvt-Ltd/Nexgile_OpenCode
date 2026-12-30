@@ -22,6 +22,8 @@ export const NOBODY_LOOKS_AFTER: Readonly<Record<string, readonly string[]>> = {
     'automation_runs.requested_by',
     'automations.created_by',
     'automations.updated_by',
+    'connection_proofs.tried_by',
+    'connection_tries.started_by',
     'automations.switched_by',
     'skill_proposals.decided_by',
     'skill_proposals.for_user_id',

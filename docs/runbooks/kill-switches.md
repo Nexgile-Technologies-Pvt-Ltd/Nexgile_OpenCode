@@ -1258,7 +1258,8 @@ the inbox.
   ([subprocessors.md](../privacy/subprocessors.md)), and the steps of SRC-13 in
   [#1104](https://github.com/Nexgile-Technologies-Pvt-Ltd/Nexgile_OpenCode/issues/1104) were tried with real mail servers.
 - **To offer it**: to one organisation, `set specs.knowledge_mail --allow-org <slug>`; to everyone,
-  `set specs.knowledge_mail --enabled true --percent 100`.
+  `set specs.knowledge_mail --enabled true --percent 100`, which is refused until every system behind it was tried with a real account. The page
+  [Connections to other systems](../specs/connection-tries.md) leads through that try, and switches each system on by itself.
 - **When to take it away**: emails come in that nobody meant to send, or a forged sender got through (then for everyone, at once).
   `kill specs.knowledge_mail`, or `--remove-allow-org <slug>` for one organisation.
 - **What people see**: **Forwarded emails** is gone from the page of Knowledge, and **Email** from the page Connect of Feedback, after a reload, and every email is refused for good, so its sender
@@ -1273,7 +1274,8 @@ for an organisation, its Owners and Admins can connect a Slack workspace or Team
 - **Before it is on for anybody**: the steps of SRC-13 in
   [#1104](https://github.com/Nexgile-Technologies-Pvt-Ltd/Nexgile_OpenCode/issues/1104) were tried with a real workspace and a real tenant.
 - **To offer it**: to one organisation, `set specs.knowledge_threads --allow-org <slug>`; to everyone,
-  `set specs.knowledge_threads --enabled true --percent 100`.
+  `set specs.knowledge_threads --enabled true --percent 100`, which is refused until every system behind it was tried with a real account. The page
+  [Connections to other systems](../specs/connection-tries.md) leads through that try, and switches each system on by itself.
 - **When to take it away**: threads arrive that nobody meant to send, or Slack or Microsoft asks us to stop. `kill specs.knowledge_threads`, or
   `--remove-allow-org <slug>` for one organisation.
 - **What people see**: Slack and Microsoft Teams are gone from **Settings**, **Connections**, **Connect a system** after a reload, and
@@ -1291,7 +1293,8 @@ their meetings come to a project.
   [#1104](https://github.com/Nexgile-Technologies-Pvt-Ltd/Nexgile_OpenCode/issues/1104) were tried with a real account at each of the three, and
   whoever runs the service has looked at what recording people means under the law of its customers.
 - **To offer it**: to one organisation, `set specs.arriving_meetings --allow-org <slug>`; to everyone,
-  `set specs.arriving_meetings --enabled true --percent 100`.
+  `set specs.arriving_meetings --enabled true --percent 100`, which is refused until every system behind it was tried with a real account. The page
+  [Connections to other systems](../specs/connection-tries.md) leads through that try, and switches each system on by itself.
 - **When to take it away**: meetings arrive that nobody chose, the places are asked too often, or one of them asks us to stop.
   `kill specs.arriving_meetings`, or `--remove-allow-org <slug>` for one organisation.
 - **What stops**: no meeting is looked for or taken, within a minute; no place is connected, nobody signs in there or chooses a meeting (403
@@ -1312,7 +1315,8 @@ down on our own servers and then deleted.
   what recording people means under the law of its customers; and the steps of DRD-14 in
   [#1104](https://github.com/Nexgile-Technologies-Pvt-Ltd/Nexgile_OpenCode/issues/1104) were tried with a real recording.
 - **To offer it**: to one organisation, `set specs.knowledge_recordings --allow-org <slug>`; to everyone,
-  `set specs.knowledge_recordings --enabled true --percent 100`.
+  `set specs.knowledge_recordings --enabled true --percent 100`, which is refused until every system behind it was tried with a real account. The page
+  [Connections to other systems](../specs/connection-tries.md) leads through that try, and switches each system on by itself.
 - **When to take it away**: recordings take too much of the service, their text is nonsense, or people upload recordings that
   they should not. `kill specs.knowledge_recordings`, or `--remove-allow-org <slug>` for one organisation.
 - **What people see**: an `.mp3`, `.m4a`, `.wav` or `.mp4` file is refused like any type that is not read (415
@@ -2007,7 +2011,8 @@ otherwise (SRC-6); of Google Drive we do not read that yet, so nobody reads such
 SRC-6 in [#1104](https://github.com/Nexgile-Technologies-Pvt-Ltd/Nexgile_OpenCode/issues/1104) were tried with a real SharePoint and a real Confluence.
 
 - **To offer it**: to one organisation, `set specs.knowledge_connected_sources --allow-org <slug>`; to everyone,
-  `set specs.knowledge_connected_sources --enabled true --percent 100`.
+  `set specs.knowledge_connected_sources --enabled true --percent 100`, which is refused until every system behind it was tried with a real account. The page
+  [Connections to other systems](../specs/connection-tries.md) leads through that try, and switches each system on by itself.
 - **When to take it away**: people choose places they should not, or finding and counting places troubles a customer's
   document system. `kill specs.knowledge_connected_sources`, or `--remove-allow-org <slug>` for one organisation.
 - **What people see**: the buttons **Connect a place** and **Change what is copied** are gone after a reload (at most a minute

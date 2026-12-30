@@ -162,7 +162,7 @@ A script can push documents in every night, with the address of each original
 A **connected source** (SRC-5) is one the service keeps up to date by itself: it asks the connected system what is new
 every hour, or as often as the source says (15 minutes to 24 hours), and when an Editor of the project, or an Admin for
 the organisation's files, asks for it (at most every 5 minutes). SharePoint, OneDrive for work, the shared drives of Google
-Drive, Notion and Confluence can be connected, where Nexgile has turned it on for your organisation ([Connect a place](#connect-a-place)); what only your
+Drive, Notion and Confluence can be connected, where Nexgile has turned it on for your organisation, each system after [a try with a real account](connection-tries.md) ([Connect a place](#connect-a-place)); what only your
 own network reaches comes through [a relay](#your-own-network-through-a-relay). For these files:
 
 - The row names the source as the one who added the file. Folders follow the source, also when the original moves.

@@ -128,7 +128,7 @@ export const FEATURE_GROUPS: readonly FeatureGroup[] = [
     pages: [
       'specs/knowledge', 'specs/private-area', 'specs/knowledge-sources', 'specs/sources', 'specs/share-a-source', 'specs/old-specs', 'specs/missing-topics', 'specs/past-versions',
       'specs/figma-frames', 'specs/clickable-designs', 'specs/one-page-summary', 'specs/feedback', 'specs/feedback-button', 'specs/connect-confluence', 'specs/connect-figma', 'specs/connect-google-drive', 'specs/connect-google-meet', 'specs/connect-notion',
-      'specs/connect-relay', 'specs/connect-sharepoint', 'specs/connect-slack', 'specs/connect-teams', 'specs/connect-teams-meetings', 'specs/connect-zoom', 'specs/meetings-arrive', 'specs/connect-mcp', 'specs/other-systems',
+      'specs/connect-relay', 'specs/connect-sharepoint', 'specs/connect-slack', 'specs/connect-teams', 'specs/connect-teams-meetings', 'specs/connect-zoom', 'specs/meetings-arrive', 'specs/connection-tries', 'specs/connect-mcp', 'specs/other-systems',
     ],
     routes: [
       'specs.knowledge', 'specs.knowledgeConnections', 'specs.knowledgeMail', 'specs.knowledgeShared', 'specs.meetings', 'specs.arrivals', 'specs.sources', 'specs.sourceQuestions', 'specs.figma', 'specs.drawings', 'specs.summaries', 'specs.systems', 'specs.feedback',

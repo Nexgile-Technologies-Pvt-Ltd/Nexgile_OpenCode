@@ -1917,5 +1917,17 @@
   },
   "studio_decision_table_versions": {
     "optional": true
+  },
+  "connection_tries": {
+    "optional": true
+  },
+  "connection_try_steps": {
+    "optional": true
+  },
+  "connection_refusals": {
+    "optional": true
+  },
+  "connection_proofs": {
+    "optional": true
   }
 }

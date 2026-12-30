@@ -18,6 +18,7 @@ const SEES_EVERY_FILE: Record<string, string> = {
   // jobs: nobody waits for their answer
   'knowledge/attachments.ts': 'job: makes the files of an email, with the readers of the email',
   'knowledge/connections/removal.ts': 'job: deletes the files of a connection that went',
+  'specs/connection-tries/service.ts': 'whether a try with a real account brought its first meeting, mail, chat or folder, and how many: a number for the operator of Nexgile, who is an Owner or Admin there too; neither a name nor a word of a file (SWI-2)',
   'knowledge/copies/compare-job.ts': 'job: compares files; a pair is shown to who reads both',
   'knowledge/documents.ts': 'job: indexes a document of Specs',
   'knowledge/embed/fill.ts': 'job: makes vectors of passages; the search checks its reader',

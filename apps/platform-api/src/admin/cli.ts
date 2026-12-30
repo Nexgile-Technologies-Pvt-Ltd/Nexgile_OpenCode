@@ -555,6 +555,11 @@ export function describeRules(def: FlagDefinition, rules: FlagRules | undefined,
   if (rules.denyOrgs?.length) parts.push(`off for ${rules.denyOrgs.length} denied organisation(s)`)
   if (rules.allowUsers?.length) parts.push(`on for ${rules.allowUsers.length} person(s)`)
   if (rules.allowOrgs?.length) parts.push(`on for ${rules.allowOrgs.length} allowed organisation(s)`)
+  for (const [place, rule] of Object.entries(rules.places ?? {})) {
+    const ids = Object.values(rule.orgs ?? {})
+    const [on, tried] = [ids.filter((o) => !o.isTry).length, ids.filter((o) => o.isTry).length]
+    parts.push(`${place}: ${[rule.everybody ? 'on for everyone' : on > 0 ? `on for ${on} organisation(s)` : '', tried > 0 ? 'tried in one' : ''].filter(Boolean).join(', ')}`)
+  }
   if (rules.percent !== undefined) parts.push(rules.percent >= 100 ? 'on for everyone (percent 100)' : `on for ${rules.percent}% of organisations`)
   const everyoneElse = evaluate(def, rules, env, {}) ? 'on' : 'off'
   parts.push(`${everyoneElse} otherwise${rules.percent === undefined || rules.percent < 100 ? ` (default ${def.defaultOn ? 'on' : 'off'})` : ''}`)

@@ -41,6 +41,8 @@ export type ShellRouteName =
   | 'guestQuestions'
   | 'answerQuestions'
   | 'runLink'
+  | 'connectionTries'
+  | 'connectionTry'
   | 'tryLink'
   | 'givenProjects'
   | 'setupStep'
@@ -154,8 +156,10 @@ export function warmProduct(area: keyof typeof productLoaders): void {
 }
 /** A guest's pages show documents with the Specs area's parts, and need its strings. */
 const GuestPages = lazy(withEditorStyles(withSpecsStrings(i18n, () => import('../guest/GuestPages'))))
-/** Two pages of the area that stand at an address of their own. */
+/** Pages of the area that stand at an address of their own, outside of every organisation or for whoever has the link. */
 const RunLinkPage = lazy(withSpecsStrings(i18n, () => import('../specs/items/run/RunLinkPage')))
+/** SWI-2: for the people who run the product; for everybody else the page says that it is not there. */
+const TriesPage = lazy(withSpecsStrings(i18n, () => import('../specs/connection-tries/TriesPage')))
 const MemberAnswerPage = lazy(withSpecsStrings(i18n, () => import('../specs/question-sets/MemberAnswerPage')))
 
 /** The development runner (`/__dev/runner`) and the shared pieces of the Specs pages: in a development build only, never in production. */
@@ -191,6 +195,8 @@ export const SHELL_ROUTES: readonly ShellRouteDefinition[] = [
   { name: 'guestQuestions', pattern: '/shared/:orgSlug/questions/:setId', page: GuestPages, signIn: true, area: 'specs' },
   { name: 'answerQuestions', pattern: '/answer/:orgSlug/:setId', page: MemberAnswerPage, signIn: true, area: 'specs' },
   // CWK-5: the link of a pull request to the film of a run, which names nothing but the run
+  { name: 'connectionTries', pattern: '/operate/connections', page: TriesPage, signIn: true, area: 'specs' },
+  { name: 'connectionTry', pattern: '/operate/connections/:place', page: TriesPage, signIn: true, area: 'specs' },
   { name: 'runLink', pattern: '/run/:runId', page: RunLinkPage, signIn: true, area: 'specs' },
   // MDL-4: from the models of a Runtime to a conversation with them, which names the package and not the project
   { name: 'tryLink', pattern: '/try-models', page: TryLinkPage, signIn: true, area: 'studio' },

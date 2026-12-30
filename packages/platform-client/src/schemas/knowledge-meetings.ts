@@ -97,6 +97,8 @@ export const ArrivingMeetingPlace = z.strictObject({
   /** The reader's choices there in all projects, and the files that came of them and are here: what a disconnection is about. */
   choices: z.number().int().min(0),
   files: z.number().int().min(0),
+  /** Meetings from there are switched off, while others may arrive (SWI-2): it can only be left. Absent: on. */
+  isOff: z.literal(true).optional(),
 })
 export type ArrivingMeetingPlace = z.infer<typeof ArrivingMeetingPlace>
 

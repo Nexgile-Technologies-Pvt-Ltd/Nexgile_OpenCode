@@ -19,7 +19,7 @@
 import * as DropdownMenuPrimitive from '@radix-ui/react-dropdown-menu'
 import { useTranslation } from 'react-i18next'
 import { DropdownMenu, DropdownMenuTrigger, StyledDropdownMenuContent, StyledDropdownMenuItem, StyledDropdownMenuSeparator } from '@nexgile/ui/ui/styled-dropdown'
-import { Building2, Check, ChevronDown, CircleUserRound, LogOut, Plus, Settings2, Share2, UserRound, UserRoundPlus } from 'lucide-react'
+import { Building2, Cable, Check, ChevronDown, CircleUserRound, LogOut, Plus, Settings2, Share2, UserRound, UserRoundPlus } from 'lucide-react'
 import { useGuestOrgs } from '../guest/orgs'
 import { guestHomePath, guestSlugOfPath } from '../guest/paths'
 import { shortName } from './display'
@@ -187,6 +187,13 @@ export function OrgSwitcher() {
             <Plus aria-hidden="true" />
             {t('web.orgs.switcher.create')}
           </StyledDropdownMenuItem>
+          {/* SWI-2: for the people who run the product, whom the settings of the installation name */}
+          {snap.session.operates && (
+            <StyledDropdownMenuItem className={HEADER_MENU_ACTION} onSelect={() => navigateShell('/operate/connections', { byLink: true })} data-operate-connections="">
+              <Cable aria-hidden="true" />
+              {t('web.orgs.switcher.connections')}
+            </StyledDropdownMenuItem>
+          )}
           <StyledDropdownMenuItem className={HEADER_MENU_ACTION} onSelect={() => navigateShell('/account', { byLink: true })}>
             <CircleUserRound aria-hidden="true" />
             {t('web.orgs.switcher.account')}

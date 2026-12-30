@@ -9,7 +9,7 @@
  */
 import { afterAll, beforeAll, describe, expect, setDefaultTimeout, test } from 'bun:test'
 import { SQL } from 'bun'
-import { FLAG_KEYS, STUDIO_GAPS_GROUPS } from '@nexgile/platform-client'
+import { FLAG_KEYS, STUDIO_GAPS_GROUPS, TRY_PLACES, tryPlaceKey } from '@nexgile/platform-client'
 import { runAdmin } from '../src/admin/cli.ts'
 import { createAuditSink } from '../src/audit/sink.ts'
 import { addAllowlistEntry, joinWaitlist } from '../src/beta/allowlist.ts'
@@ -76,7 +76,8 @@ describe('the flag routes', () => {
     expect(own.status).toBe(200)
     expect(own.headers.get('cache-control')).toBe('no-store')
     expect(Object.keys(own.body)).toEqual(['flags'])
-    expect(Object.keys(own.body.flags)).toEqual([...FLAG_KEYS])
+    // SWI-2: and one for each system behind the switch of a connection
+    expect(Object.keys(own.body.flags)).toEqual([...FLAG_KEYS, ...TRY_PLACES.map(tryPlaceKey)])
     expect(Object.values(own.body.flags).every((v) => typeof v === 'boolean')).toBe(true)
     expect(own.body.flags['cloud.terminal']).toBe(true)
     const session = await app.call(ctx.members.A.viewer, 'GET', '/api/v1/me')

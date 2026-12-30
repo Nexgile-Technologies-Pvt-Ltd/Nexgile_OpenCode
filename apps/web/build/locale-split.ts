@@ -59,6 +59,7 @@ export const SPECS_BOUNDARIES: readonly string[] = [
   '/apps/web/src/guest/GuestPages.tsx',
   '/apps/web/src/specs/items/run/RunLinkPage.tsx',
   '/apps/web/src/specs/question-sets/MemberAnswerPage.tsx',
+  '/apps/web/src/specs/connection-tries/TriesPage.tsx',
   '/apps/web/src/specs/knowledge/OrgKnowledgePage.tsx',
   '/apps/web/src/specs/automations/OrgAutomationsPage.tsx',
   '/apps/web/src/settings/pages/ConnectionsPage.tsx',

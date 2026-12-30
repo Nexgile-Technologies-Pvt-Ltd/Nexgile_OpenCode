@@ -110,7 +110,7 @@ describe("prefix registry", () => {
     expect(ownerOfKey("")).toBeUndefined();
   });
 
-  it("shares only SPC-16's flow, design level and type labels; the dynamic keys are PLT-12's notification titles and emails, WEB-15's scope areas, categories and unsubscribe questions, PLT-18's test sign-in failures, how far a colleague is with a step of the setup, SPC-08's EARS pattern words, RPL-2's findings, DSI-1's contract findings, changes and views, SCP-1's columns, SRC-3's types of files, SCP-7.2's file for the auditor, DBR-10's steps and columns, SCP-10's findings, STU-7's sentences and words, what a program looks at in a judge, ONT-6's words of the business map, STU-6's kinds of files, STU-9's findings and refusals of a table, what Studio's documents and facts say was done and by whom, the menus of the document's toolbar, LIV-2's sums of what the agent did, TIM-1's card of longer work, DFT-3's sides of a difference, the buttons of the direct Cowork chat, the file of all agents of Studio (LIB-1), what is deleted together and why it stays (KNW-2), the content rules of a company (SAF-1), and what was not right about an answer (DAT-6), and the limits of a unit (BLD-10), and what stands beside a chat that is tried (TLK-1)", () => {
+  it("shares only SPC-16's flow, design level and type labels; the dynamic keys are PLT-12's notification titles and emails, WEB-15's scope areas, categories and unsubscribe questions, PLT-18's test sign-in failures, how far a colleague is with a step of the setup, SPC-08's EARS pattern words, RPL-2's findings, DSI-1's contract findings, changes and views, SCP-1's columns, SRC-3's types of files, SCP-7.2's file for the auditor, DBR-10's steps and columns, SCP-10's findings, STU-7's sentences and words, what a program looks at in a judge, ONT-6's words of the business map, STU-6's kinds of files, STU-9's findings and refusals of a table, what Studio's documents and facts say was done and by whom, the menus of the document's toolbar, LIV-2's sums of what the agent did, TIM-1's card of longer work, DFT-3's sides of a difference, the buttons of the direct Cowork chat, the file of all agents of Studio (LIB-1), what is deleted together and why it stays (KNW-2), the content rules of a company (SAF-1), and what was not right about an answer (DAT-6), and the limits of a unit (BLD-10), what stands beside a chat that is tried (TLK-1), and the try of a connection with a real account (SWI-2)", () => {
     expect(SHARED_SPECS_KEYS).toEqual([
       "specs.designLevel.highLevel",
       "specs.designLevel.lowLevel",
@@ -179,6 +179,19 @@ describe("prefix registry", () => {
       "specs.controls.file.parts.*": "apps/platform-api/src/specs/controls/auditor-export.ts",
       "specs.controls.result.*": "apps/platform-api/src/specs/controls/auditor-export.ts",
       "specs.variants.checks.*": "packages/spec-model/src/checks.ts",
+      "specs.tries.cost.*": "apps/web/src/specs/connection-tries/tries-model.ts",
+      "specs.tries.costs.*": "apps/web/src/specs/connection-tries/tries-model.ts",
+      "specs.tries.need.*": "apps/web/src/specs/connection-tries/TryPlacePage.tsx",
+      "specs.tries.place.*": "apps/web/src/specs/connection-tries/tries-model.ts",
+      "specs.tries.problem.*": "apps/web/src/specs/connection-tries/tries-model.ts",
+      "specs.tries.seen.*": "apps/web/src/specs/connection-tries/tries-model.ts",
+      "specs.tries.slow.*": "apps/web/src/specs/connection-tries/TryPlacePage.tsx",
+      "specs.tries.step.*": "apps/web/src/specs/connection-tries/tries-model.ts",
+      "specs.tries.stepState.*": "apps/web/src/specs/connection-tries/tries-model.ts",
+      "specs.tries.system.*": "apps/web/src/specs/connection-tries/tries-model.ts",
+      "specs.tries.there.*": "apps/web/src/specs/connection-tries/tries-model.ts",
+      "specs.tries.why.*": "apps/web/src/specs/connection-tries/tries-model.ts",
+      "specs.tries.wrong.*": "apps/web/src/specs/connection-tries/tries-model.ts",
       "studio.notes.colours.*": "apps/web/src/studio/notes/NotePanel.tsx",
       "studio.asFile.as.*": "apps/web/src/studio/as-file/SaveAsFileDialog.tsx",
       "studio.asFile.left.*": "apps/web/src/studio/as-file/TakeInFile.tsx",

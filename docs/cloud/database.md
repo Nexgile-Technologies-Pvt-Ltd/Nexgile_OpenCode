@@ -2191,6 +2191,10 @@ The base tables:
 - `0591_recovery_run_map.sql` (DGN-1, [the map of the system](../specs/recovery-runs.md#the-map-of-the-system)) adds `map` to `recovery_runs`: the parts of the system that a
   long run found in the build files, how far it is with drawing them, and what may be missing; at most 4 MB, no address of a setting in it. `recovery_jobs` takes the
   kind `map`, the answer that looks for the parts which no build file shows. Expand only: the release before writes neither.
+- `0593_connection_tries.sql` (SWI-2, [connections tried with a real account](../specs/connection-tries.md)) adds three tables on the tenant convention:
+  `connection_tries`, a try of a connection in one organisation, one at a time for each system; `connection_try_steps`, what each of its steps counted and why
+  it did not pass; and `connection_refusals`, how often an email or a message of a chat was not taken on a day, and why (30 days). `connection_proofs` is
+  global (GLOBAL_TABLES.md): what is left of a try in which every step was seen, without the organisation. Nothing in them is a name, a secret or a text. Expand only.
 
 `bun packages/db/src/migrate.ts verify` (also `bun run --cwd packages/db migrate:check`) migrates a scratch database
 from zero and fails when:

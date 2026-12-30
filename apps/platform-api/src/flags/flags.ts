@@ -19,6 +19,10 @@
  * off, `open` once it turned it on. A rule that somebody made with a part, such as a lock, does not fall when they turn the part off: whoever
  * enforces one asks `holds`, not `isEnabled`.
  *
+ * **Places** (SWI-2, `TRY_SWITCHES`): a connection such as the meetings has several systems behind it, and each was tried by itself. `places` of
+ * the rules opens one of them, for organisations or for everybody. The flag is then on for whoever has one place open, and `isPlaceOn`
+ * says which. Rules that turn the flag on by themselves (`allowOrgs`, `percent`) open all of its places, as before.
+ *
  * A flag whose definition says `needsAi` is on only while `cloud.ai` is on too, and `cloud.ai` is off for an organisation that said
  * that it uses no AI (`FlagRulesSource.withoutAi`), whatever its rules say.
  *
@@ -56,8 +60,23 @@ export const FlagRulesSchema = z.strictObject({
   open: z
     .strictObject({ everybody: z.literal(true).optional(), environments: z.array(z.enum(FLAG_ENVIRONMENTS)).min(1).max(4).optional(), orgs: z.array(RuleId).min(1).max(5000).optional() })
     .optional(),
+  /**
+   * The flag of a connection only (`TRY_SWITCHES`): which of its systems are open without the others, for whom and since when. `isTry`: only as
+   * long as somebody tries it there (specs/connection-tries).
+   */
+  places: z
+    .record(
+      z.string().regex(/^[a-z][a-z_]{0,39}$/),
+      z.strictObject({
+        everybody: z.iso.datetime().optional(),
+        orgs: z.record(RuleId, z.strictObject({ since: z.iso.datetime(), isTry: z.literal(true).optional() })).refine((orgs) => Object.keys(orgs).length <= 1000, 'at most 1,000 organisations').optional(),
+      }),
+    )
+    .optional(),
 })
 export type FlagRules = z.infer<typeof FlagRulesSchema>
+export type PlaceRule = NonNullable<FlagRules['places']>[string]
+const isOpenFor = (rule: PlaceRule | undefined, orgId: string | null): boolean => rule !== undefined && (rule.everybody !== undefined || (orgId !== null && rule.orgs !== undefined && Object.hasOwn(rule.orgs, orgId)))
 
 /** Who a flag is evaluated for. */
 export interface FlagContext {
@@ -98,6 +117,7 @@ export function standingOf(def: Pick<FlagDefinition, 'key' | 'defaultOn'>, rules
     if (orgId && percentBucket(def.key, orgId) < rules.percent) return 'on'
   }
   if (def.defaultOn) return 'on'
+  if (rules.places && Object.values(rules.places).some((rule) => isOpenFor(rule, orgId))) return 'on'
   const { open } = rules
   return orgId && open && (open.everybody || open.environments?.includes(env) || open.orgs?.includes(orgId)) ? 'open' : 'closed'
 }
@@ -186,6 +206,22 @@ export class FlagService {
     const on = standing !== 'closed' && (this.choiceOf(key, ctx.orgId) ?? standing === 'on')
     this.o.evaluations?.inc({ key, result: on ? 'on' : 'off' })
     return on
+  }
+
+  /**
+   * Whether one system of a connection is open for `ctx` (`FlagRules.places`): the flag is on, and it is on for all of its systems or for this one.
+   */
+  isPlaceOn(key: FlagKey, place: string, ctx: FlagContext = {}): boolean {
+    if (!this.isEnabled(key, ctx)) return false
+    const rules = this.rules.get(key)
+    if (!rules?.places || isOpenFor(rules.places[place], ctx.orgId ?? null)) return true
+    return this.isWholeOn(key, ctx)
+  }
+
+  /** Whether the flag of a connection is on for all of its systems at once: by `allowOrgs` or `percent`, not by one of its `places`. */
+  isWholeOn(key: FlagKey, ctx: FlagContext = {}): boolean {
+    const rules = this.rules.get(key)
+    return evaluate(this.definitions.get(key) ?? { key, defaultOn: false }, rules && { ...rules, places: undefined }, this.env, ctx)
   }
 
   /** What the organisation said about this flag itself. Undefined: nothing, or it is none that an organisation turns. */

@@ -327,3 +327,39 @@ describe('FlagService', () => {
     for (const f of FLAGS) expect(flagDefinition(f.key)).toBe(f as FlagDefinition)
   })
 })
+
+describe('the places of a connection (SWI-2)', () => {
+  const MEETINGS = { key: 'specs.arriving_meetings', defaultOn: false } as const
+  const SINCE = '2026-12-30T12:00:00.000Z'
+  const started = async (rules: FlagRules | null) => {
+    const flags = new FlagService({ env: 'production', source: staticFlagSource(new Map(rules ? [[MEETINGS.key as FlagKey, rules]] : [])), logger: createCapturingLogger().logger })
+    await flags.start()
+    flags.stop()
+    return (org: string | null) => ['teams_meetings', 'zoom_meetings', 'google_meet'].filter((place) => flags.isPlaceOn(MEETINGS.key as FlagKey, place, { orgId: org })).map((place) => place.split('_')[0]).join(' ')
+  }
+
+  test('one place is open for one organisation, another for everybody, the third for nobody', async () => {
+    const on = await started({ enabled: true, places: { zoom_meetings: { orgs: { [ACME]: { since: SINCE } } }, teams_meetings: { everybody: SINCE } } })
+    expect([on(ACME), on(GLOBEX), on(null)]).toEqual(['teams zoom', 'teams', 'teams'])
+  })
+  test('a try opens it as well, for the one that tries it', async () => {
+    const on = await started({ enabled: true, places: { google_meet: { orgs: { [ACME]: { since: SINCE, isTry: true } } } } })
+    expect([on(ACME), on(GLOBEX)]).toEqual(['google', ''])
+  })
+  test('rules without places, or that let somebody in themselves, open all of them', async () => {
+    expect((await started({ enabled: true, percent: 100 }))(GLOBEX)).toBe('teams zoom google')
+    const on = await started({ enabled: true, allowOrgs: [GLOBEX], places: { zoom_meetings: { orgs: { [ACME]: { since: SINCE } } } } })
+    expect([on(ACME), on(GLOBEX)]).toEqual(['zoom', 'teams zoom google'])
+  })
+  test('off by hand, another environment and an organisation that is left out win over every place', async () => {
+    const places = { zoom_meetings: { everybody: SINCE, orgs: { [ACME]: { since: SINCE } } } }
+    for (const rules of [{ enabled: false, places }, { enabled: true, environments: ['staging'], places }, { enabled: true, denyOrgs: [ACME], places }] satisfies FlagRules[]) expect((await started(rules))(ACME)).toBe('')
+    expect((await started(null))(ACME)).toBe('')
+    expect((await started({ enabled: true, places: {} }))(ACME)).toBe('')
+  })
+  test('what is no place, no organisation or no time is not stored', () => {
+    for (const places of [{ 'Zoom!': {} }, { zoom_meetings: { orgs: { acme: { since: SINCE } } } }, { zoom_meetings: { everybody: 'yes' } }, { zoom_meetings: { orgs: { [ACME]: { since: SINCE, isTry: false } } } }]) {
+      expect(FlagRulesSchema.safeParse({ enabled: true, places }).success).toBe(false)
+    }
+  })
+})

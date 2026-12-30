@@ -388,6 +388,8 @@ export const SPECS_GROUPS: Readonly<Record<string, KeyOwner>> = {
   pieces: 'specs', // the cards, chips, empty pages and tips that every screen shares (UIK-3)
   // Specs product: JSY-1 (tickets copied from the organisation's Jira).
   trackers: 'specs',
+  // SWI-2: connections that somebody tries with a real account, for the people who run the product
+  tries: 'specs',
   // Specs product: DSI-5 (frames in Figma as sources of requirements).
   figma: 'specs',
   // Specs product: SRC-17 (approved specs as pages in Confluence and SharePoint).
@@ -540,6 +542,20 @@ export const DYNAMIC_KEYS: Readonly<Record<string, string>> = {
   'specs.differences.side.*': 'apps/web/src/specs/differences/model.ts',
   'specs.differences.sideAt.*': 'apps/web/src/specs/differences/model.ts',
   'specs.differences.sides.silent.*': 'apps/web/src/specs/differences/SideCards.tsx',
+  // SWI-2: the try of a connection with a real account: its systems, what is needed, its steps here and over there, what they saw, what is wrong and why that usually is.
+  'specs.tries.cost.*': 'apps/web/src/specs/connection-tries/tries-model.ts',
+  'specs.tries.costs.*': 'apps/web/src/specs/connection-tries/tries-model.ts',
+  'specs.tries.need.*': 'apps/web/src/specs/connection-tries/TryPlacePage.tsx',
+  'specs.tries.place.*': 'apps/web/src/specs/connection-tries/tries-model.ts',
+  'specs.tries.problem.*': 'apps/web/src/specs/connection-tries/tries-model.ts',
+  'specs.tries.seen.*': 'apps/web/src/specs/connection-tries/tries-model.ts',
+  'specs.tries.slow.*': 'apps/web/src/specs/connection-tries/TryPlacePage.tsx',
+  'specs.tries.step.*': 'apps/web/src/specs/connection-tries/tries-model.ts',
+  'specs.tries.stepState.*': 'apps/web/src/specs/connection-tries/tries-model.ts',
+  'specs.tries.system.*': 'apps/web/src/specs/connection-tries/tries-model.ts',
+  'specs.tries.there.*': 'apps/web/src/specs/connection-tries/tries-model.ts',
+  'specs.tries.why.*': 'apps/web/src/specs/connection-tries/tries-model.ts',
+  'specs.tries.wrong.*': 'apps/web/src/specs/connection-tries/tries-model.ts',
   // DSI-7: what is open about a feature that uses AI, by the finding.
   'specs.ai.checks.*': 'packages/spec-model/src/checks.ts',
   // SCP-14: the buttons for one requirement, for those that are ticked and for all, by the action, and what was done.

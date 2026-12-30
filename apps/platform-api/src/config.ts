@@ -318,6 +318,8 @@ export interface PlatformConfig {
   hosted: HostedConfig | null
   /** Email addresses of the people at Nexgile who check projects before other organisations get them (LIB-4, STUDIO_GIVEN_CHECKERS). None: no organisation gives any, whatever the switch says. */
   givenCheckers: readonly string[]
+  /** Email addresses of the people who run the product (SWI-2, PLATFORM_OPERATORS): they try connections with a real account and switch them on. Nobody: that page is 404 for everybody. */
+  operators: readonly string[]
   /** GitLab and other Git hosts through access tokens (PLT-06, docs/cloud/git-hosts.md). */
   gitHosts: GitHostsConfig
   /** Single sign-on (PLT-18, docs/cloud/single-sign-on.md): how verified domains are looked up in DNS. */
@@ -1328,6 +1330,7 @@ export const KNOWN_PLATFORM_VARIABLES: readonly string[] = [
   'PLATFORM_SSO_DNS_SERVERS',
   'PLATFORM_SSO_ENFORCEMENT_OFF',
   'STUDIO_GIVEN_CHECKERS',
+  'PLATFORM_OPERATORS',
   ...SECRET_VARIABLES.filter((name) => name.startsWith('PLATFORM_')).map((name) => `${name}_FILE`),
 ]
 
@@ -1646,6 +1649,7 @@ const EnvSchema = z.object({
   PLATFORM_SSO_DNS_RESOLVER: z.enum(SSO_DNS_RESOLVERS, { message: `must be one of ${SSO_DNS_RESOLVERS.join(', ')}` }).default('system'),
   PLATFORM_SSO_DNS_SERVERS: z.string().max(4096).optional(),
   STUDIO_GIVEN_CHECKERS: z.string().max(4096).optional(),
+  PLATFORM_OPERATORS: z.string().max(4096).optional(),
   PLATFORM_SSO_ENFORCEMENT_OFF: z.enum(['0', '1'], { message: 'must be 0 or 1' }).default('0'),
   OAUTH_ACCESS_TOKEN_TTL_SECONDS: int(60, 86_400).default(3600),
   OAUTH_REFRESH_IDLE_DAYS: int(1, 365).default(30),
@@ -3109,8 +3113,13 @@ export function loadConfig(rawEnv: Env = process.env): PlatformConfig {
   const inboundMail = parseInboundMail(e, problems)
   const billing = parseBilling(e, problems, publicOrigin)
   const hostedModel = parseHostedModel(e, problems)
-  const givenCheckers = [...new Set((e.STUDIO_GIVEN_CHECKERS ?? '').split(',').map((one) => one.trim().toLowerCase()).filter(Boolean))]
-  if (givenCheckers.some((one) => !/^[^\s@]+@[^\s@]+$/.test(one))) problems.push('STUDIO_GIVEN_CHECKERS: has something that is not an email address')
+  const addressesOf = (name: 'STUDIO_GIVEN_CHECKERS' | 'PLATFORM_OPERATORS'): string[] => {
+    const all = [...new Set((e[name] ?? '').split(',').map((one) => one.trim().toLowerCase()).filter(Boolean))]
+    if (all.some((one) => !/^[^\s@]+@[^\s@]+$/.test(one))) problems.push(`${name}: has something that is not an email address`)
+    return all
+  }
+  const givenCheckers = addressesOf('STUDIO_GIVEN_CHECKERS')
+  const operators = addressesOf('PLATFORM_OPERATORS')
   // the machines of the trials have settings of their own, which are read as those of the workspaces are
   const trials = parseTrials({ env: resolved, nexgileEnv: e.NEXGILE_ENV, publicOrigin, runnersOf: (own) => loadConfig(own).runners }, problems)
   const hosted = parseHosted({ env: resolved, nexgileEnv: e.NEXGILE_ENV, publicOrigin, runnersOf: (own) => loadConfig(own).runners, readFile: (path) => readFileSync(path, 'utf8') }, problems)
@@ -3261,6 +3270,7 @@ export function loadConfig(rawEnv: Env = process.env): PlatformConfig {
     trials,
     hosted,
     givenCheckers,
+    operators,
     gitHosts,
     sso,
     oauth,

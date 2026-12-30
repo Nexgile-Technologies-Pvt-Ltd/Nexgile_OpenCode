@@ -41,6 +41,8 @@ const RESERVED: Array<[path: string, name: string, params: Record<string, string
   ['/run/00000000-0000-4000-8000-000000000001', 'runLink', { runId: '00000000-0000-4000-8000-000000000001' }],
   ['/try-models', 'tryLink', {}],
   ['/given-projects', 'givenProjects', {}],
+  ['/operate/connections', 'connectionTries', {}],
+  ['/operate/connections/zoom_meetings', 'connectionTry', { place: 'zoom_meetings' }],
   ['/account', 'account', {}],
   ['/account/security', 'accountTab', { tab: 'security' }],
   ['/inbox', 'inbox', {}],
