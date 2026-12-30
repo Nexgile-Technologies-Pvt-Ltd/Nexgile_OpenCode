@@ -25,7 +25,7 @@ test('neither the report nor a test holds anything of the account', async () => 
   const { report } = await run()
   const texts = [reportText(report, APPS.todoist!, { way: 'with a key' }), testText(report)!]
   expect(report.results.filter(({ state }) => state === 'differs').map(({ name }) => name).sort()).toEqual(['find-tasks', 'read-task'])
-  const { secret } = (await import('./copies.ts')).COPIES.todoist!
+  const { secret } = (await import('../../../infra/dev/connection-copies/accounts.ts')).COPIES.todoist!
   const hidden = [...PRIVATE, 'kim', 'kunde', secret!, 'Bearer', account.name, account.id, 'http://', 'https://', '@']
   for (const text of [...texts, JSON.stringify(report)]) for (const one of hidden) expect(text.toLowerCase().replace("from '../settled-by-now.ts'", '')).not.toContain(one.toLowerCase())
   // whoever sits there does see the words of the system

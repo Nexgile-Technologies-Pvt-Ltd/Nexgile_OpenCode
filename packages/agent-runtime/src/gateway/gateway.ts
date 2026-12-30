@@ -24,6 +24,7 @@
  * A read goes through 1 to 6, and what it saw is kept. A person with the role of an operator can take an action back
  * (`undo`): that is an action of its own, and it goes through the same checks.
  */
+import type { DoorsOf } from '@nexgile/agent-connectors/proof'
 import { evaluate, evaluateCondition, evaluateTemplate, type ExprValues, type RunPerson } from '@nexgile/agent-spec/expr'
 import { durationMs, holdsOn, sentData } from '@nexgile/agent-spec/schema'
 import { answeredBy, ANSWERS_QUESTION, howToAnswer } from '@nexgile/agent-spec/a2a'
@@ -56,6 +57,7 @@ import { moneyIn } from './said-amounts.ts'
 import { type AttemptNote, askedEvent, askedKey, BY_GATEWAY, BY_STOP, BY_SYSTEM, endKey, endOf, mayQuoteSystem, MOST_CHANGES, saidBy, stepOf } from './events.ts'
 import type { Accounts, AskedAbout, DocumentRead, DocumentReads, GatewayParts, PersonFacts, Repairs, RunFacts } from './parts.ts'
 import { asRunPerson, lacksOf, personNow, shownPerson, toldOf, withPersonIn } from './of-person.ts'
+import { type CheckWay, doorsOfCheck } from './of-check.ts'
 import { inputPutBack } from './put-back.ts'
 import { checkedFile, contentEvent, foundIn, heldInFiles } from './in-files.ts'
 import { AccessMissing, Refused, RefusedForNow, SystemAsks, SystemBusy, SystemSilent, WorkerMissing } from './refused.ts'
@@ -200,6 +202,11 @@ export class Gateway implements ActionGateway {
   /** Ends when no request is at work any more. */
   async idle(): Promise<void> {
     while (this.working.size > 0) await Promise.allSettled(this.working)
+  }
+
+  /** How a check of a ready connection asks its system (RDY-3). Nothing else goes this way. */
+  forCheck(way: CheckWay): DoorsOf {
+    return (needs) => doorsOfCheck(this.parts, this.systems, way, needs)
   }
 
   act(request: ActionRequest, signal?: AbortSignal, enough?: AbortSignal): Promise<ActionResult> {

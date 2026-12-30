@@ -37,6 +37,7 @@ const OVER_ALL_AREAS: Record<string, string> = {
   renewStudioKey: 'as countKeyUsesBesides',
   closeArea: 'as putArea',
   listAreas: 'the program works through all areas: schedules, health, cleaning up',
+  listConnectionChecksToTake: 'as listAreas: a program works on the checks of all areas, and takes one in its own area',
   areaOfRun: 'the durable engine knows a run by its id alone',
   areaOfAskedTests: 'an order of Studio has the id of what an area has asked for, and names the area for tests alone',
   putPerson: 'a person signs in once for all areas',
@@ -181,6 +182,8 @@ const ACCESS = { connection: 'service-desk', personId: PERSON }
 const SEALED = { ciphertext: new Uint8Array([3]), keyId: 'k1' }
 const LOOK = { connection: ACCESS.connection, of: 'a'.repeat(64), problem: null, account: { id: '1', name: 'Agents' }, granted: 'read', at }
 const TESTED = { connection: 'service-desk', of: 'theirs', test: { ok: false, version: null, steps: [], warnings: [], code: 'no_secret', message: 'Theirs.' }, by: null, at, isRefused: true, lookAt: at, looks: 0 }
+const CHECK = { connection: TESTED.connection, id: '01950000-0000-7000-8000-0000000c4ec0', app: 'todoist', of: 'theirs', what: 'changes' as const, lasts: false, by: PERSON, at, ...SEALED }
+const CHECKER = { connection: CHECK.connection, id: CHECK.id, holder: 'program-there' }
 const WANTED = { connection: 'service-desk', kind: 'http', isMissing: false }
 const THERE = { kind: 'teams', place: 'dm', channelPersonId: 'sam-there' }
 /** The card of `GONE` about the approval. */
@@ -307,6 +310,8 @@ const GROUP_THERE = { kind: 'group', externalId: 'group' } as const
 const PAGE_TEXT: NonNullable<store.SavedPage['text']> = { title: 'Home', canonical: null, digest: 'd', mark: 'm', etag: null, modified: null, changedOn: null, file: null, marks: [], about: {} }
 const FOUND: Omit<store.MeasuredRow, 'question'> = { way: 0, place: 1, wrongPlace: null, why: null, lacks: 'meaning: away', ms: 5, found: [{ d: RULE, n: 1, s: 0.9, is: 'right' }] }
 const comes = (name: 'rule' | 'next' | 'scan'): store.NewItem => ({ what: 'put', name, title: null, address: null, changedOn: null, source: null, readers: null, fields: {}, file: FILE[name] })
+/** A call of a model that is on its way. */
+const CALL_AT_WORK = { key: 'step/model', eventKey: 'step/model/called', actor: { kind: 'agent', id: 'refund-agent' }, most: { type: 'model.called' } } as const
 const callOf = (runId: string, id: string): store.NewCall => ({ ...TAX, id, runId, question: id, step: id, connection: 'prices', input: SEALED, outputSchema: null, endsWithRun: true, files: null, at })
 const NOBODY: store.CallError = { code: 'no_worker', message: 'x', again: true, nothingHappened: true }
 const TIMES = { repeatKey: 'k', timeoutMs: 60_000, beginBy: null }
@@ -914,6 +919,22 @@ const ATTEMPTS: Record<string, { call(tx: AreaTx, ids: Ids): Promise<unknown>; a
   getConnectionTest: { call: (tx) => store.getConnectionTest(tx, TESTED.connection), answer: null },
   listConnectionTests: { call: (tx) => store.listConnectionTests(tx), answer: [] },
   takeConnectionLook: { call: (tx) => store.takeConnectionLook(tx, TESTED, { until: at, of: 'mine', isOver: true }), answer: false },
+  // connection-checks.ts
+  getConnectionCheck: { call: (tx) => store.getConnectionCheck(tx, CHECK.connection), answer: null },
+  holdConnectionCheck: { call: (tx) => store.holdConnectionCheck(tx, CHECK.connection), answer: null },
+  // the area has no such connection
+  beginConnectionCheck: { call: (tx) => store.beginConnectionCheck(tx, CHECK), answer: false },
+  takeConnectionCheck: { call: (tx) => store.takeConnectionCheck(tx, CHECK.connection, 'program-here', { now: new Date('2030-01-01'), until: new Date('2031-01-01') }), answer: null },
+  isConnectionCheckAtWork: { call: (tx) => store.isConnectionCheckAtWork(tx, CHECK.connection, at), answer: false },
+  saveConnectionCheck: { call: (tx) => store.saveConnectionCheck(tx, CHECKER, { report: null, question: null, ...SEALED }, new Date('2031-01-01')), answer: null },
+  letGoConnectionCheck: { call: (tx) => store.letGoConnectionCheck(tx, CHECKER, null), answer: undefined },
+  endConnectionCheck: { call: (tx) => store.endConnectionCheck(tx, CHECKER, { state: 'done', why: null, report: null, ...SEALED, isTried: true }, at), answer: false },
+  stopConnectionCheck: { call: (tx) => store.stopConnectionCheck(tx, CHECK.connection, CHECK.id), answer: false },
+  cleanUpConnectionCheck: { call: (tx) => store.cleanUpConnectionCheck(tx, CHECK.connection, CHECK.id), answer: false },
+  answerConnectionCheck: { call: (tx) => store.answerConnectionCheck(tx, CHECK.connection, CHECK.id, { question: 1, does: true }), answer: false },
+  listConnectionsTried: { call: (tx) => store.listConnectionsTried(tx), answer: [] },
+  takeEncryptedChecks: { call: (tx) => store.takeEncryptedChecks(tx, { ...OLD_KEY, after: null }), answer: [] },
+  putCheckKey: { call: (tx) => store.putCheckKey(tx, { connection: CHECK.connection, ...SEALED }), answer: undefined },
   waitForConnection: { call: (tx, ids) => store.waitForConnection(tx, WANTED, { runId: ids.runId, requestKey: 'read/1' }, 'mine', at), answer: null },
   takeConnectionWaits: { call: (tx) => store.takeConnectionWaits(tx, WANTED, { at, tellAgain: new Date('2029-01-01'), limit: 10 }), answer: [] },
   endConnectionWaits: { call: (tx) => store.endConnectionWaits(tx, ['connection-there']), answer: undefined },
@@ -1230,6 +1251,7 @@ const ATTEMPTS: Record<string, { call(tx: AreaTx, ids: Ids): Promise<unknown>; a
   stateOfOwnIndex: { call: (tx) => store.stateOfOwnIndex(tx, OWN_INDEX.id), answer: null },
   startOwnIndexAnew: { call: (tx) => store.startOwnIndexAnew(tx, OWN_INDEX.id, at), answer: undefined },
   ownIndexesAreBehind: { call: (tx) => store.ownIndexesAreBehind(tx, SHELF), answer: undefined },
+  sayCallAtWork: { call: (tx, { runId }) => store.sayCallAtWork(tx, runId, CALL_AT_WORK.key, []), answer: false },
   sayHowOwnIndexIs: { call: (tx) => store.sayHowOwnIndexIs(tx, OWN_INDEX.id, { problem: 'Mine.', nextAt: at }), answer: undefined },
   hurryOwnIndexes: { call: (tx) => store.hurryOwnIndexes(tx, 'rules'), answer: undefined },
   ownIndexIsGone: { call: (tx) => store.ownIndexIsGone(tx, OWN_INDEX.id, at), answer: undefined },
@@ -1296,6 +1318,7 @@ const ATTEMPTS: Record<string, { call(tx: AreaTx, ids: Ids): Promise<unknown>; a
   listUnreadable: { call: (tx) => store.listUnreadable(tx, { ...BASE, latest: 1 }), answer: [] },
   forgetUnreadable: { call: (tx) => store.forgetUnreadable(tx, 'rules', null), answer: undefined },
   getBaseDocument: { call: (tx) => store.getBaseDocument(tx, BASE_SHELF, { name: 'rule', edition: 1 }), answer: null },
+  beginCallAtWork: { call: (tx, { runId }) => store.beginCallAtWork(tx, { ...CALL_AT_WORK, runId, at }), answer: false },
   beginChange: { call: (tx) => store.beginChange(tx, 'rules', BY_PERSON, at), answer: null },
   // knowledge-lists.ts
   listBaseDocuments: { call: (tx) => store.listBaseDocuments(tx, BASE_SHELF, { edition: 1 }), answer: [] },
@@ -1446,6 +1469,7 @@ const ATTEMPTS: Record<string, { call(tx: AreaTx, ids: Ids): Promise<unknown>; a
   // an area without this base cannot have its kinds either
   setFactMap: { call: (tx) => store.setFactMap(tx, BASE, { kinds: [], links: [], trusted: [], version: 1, by: PERSON }, at), answer: false },
   countByLink: { call: (tx) => store.countByLink(tx, 'rules'), answer: new Map() },
+  countCallsAtWork: { call: (tx, { runId }) => store.countCallsAtWork(tx, runId), answer: { calls: 0, unsaid: 0 } },
   putThings: { call: async (tx) => (await store.putThings(tx, 'rules', [NAMES[0]], at))(NAMES[0]), answer: 'refused' },
   proposePairs: { call: (tx, ids) => store.proposePairs(tx, 'rules', [[ids.thing, ids.otherThing]]), answer: 'refused' },
   addFacts: { call: (tx, ids) => store.addFacts(tx, 'rules', RULE, [{ ...SAID, from: ids.thing, to: ids.otherThing }], { reading: null, rule: null }, at), answer: 'refused' },
@@ -1669,6 +1693,7 @@ const ATTEMPTS: Record<string, { call(tx: AreaTx, ids: Ids): Promise<unknown>; a
   takeWrongRuns: { call: (tx) => store.takeWrongRuns(tx, JUDGED, { from: '2026-12-01', to: '2030-01-01', most: 10, at }), answer: 0 },
   takeTalks: { call: (tx) => store.takeTalks(tx, JUDGED, '2026-12-05', { percent: 100, atLeast: 0, atMost: 10, quietMinutes: 30 }, at), answer: { runs: 0, chosen: 0, again: 0 } },
   takeCalls: { call: (tx) => store.takeCalls(tx, JUDGED, '2026-12-05', { percent: 100, atLeast: 0, atMost: 10, only: 'all' }, at), answer: { runs: 0, chosen: 0 } },
+  takeCallsAtWork: { call: (tx, { runId }) => store.takeCallsAtWork(tx, runId), answer: [] },
   takeWorkToJudge: { call: (tx) => Promise.all([store.takeWorkToJudge(tx, JUDGED, { ...JUDGING, at: new Date('2030-01-01') }), store.takeWorkToJudge(tx, JUDGED, { ...JUDGING, at: new Date('2030-01-01'), lot: { kind: 'call', covers: ['call'] } })]), answer: [null, null] },
   holdJudgingMoney: { call: (tx, ids) => Promise.all([JUDGED_RUN(ids), JUDGED_CALL(ids)].map((work) => store.holdJudgingMoney(tx, work, { ...JUDGING, most: '1', limit: '100' }))), answer: [false, false] },
   payForJudging: { call: (tx, ids) => Promise.all([JUDGED_RUN(ids), JUDGED_CALL(ids)].map((work) => store.payForJudging(tx, work, { ...JUDGING, held: '1', spent: '1' }))), answer: [undefined, undefined] },
@@ -2488,6 +2513,8 @@ beforeAll(async () => {
     await store.putConnectionLook(tx, LOOK)
     await store.noteConnectionUse(tx, LOOK.connection, at)
     await store.putConnectionTest(tx, TESTED)
+    await store.beginConnectionCheck(tx, CHECK)
+    await store.takeConnectionCheck(tx, CHECK.connection, CHECKER.holder, { now: at, until: new Date('2029-01-01') })
     await store.waitForConnection(tx, WANTED, { runId, requestKey: 'read/1' }, 'connection-there', at)
     await store.addAccessQuestion(tx, { ...ACCESS, questionId: 'question' })
     await store.addAskedRound(tx, { ...ASKS, runId }, { round: 1, asks: ROUND, at })
@@ -2545,6 +2572,7 @@ beforeAll(async () => {
     await store.setOfferCallers(tx, OFFER.address, [OWNER.key])
     await store.noteRefusal(tx, { address: OFFER.address, key: OWNER.key, code: 'INVALID_PARAMS', message: 'x', at })
     await store.addAskedTask(tx, { ...ASKED_TASK, runId })
+    await store.beginCallAtWork(tx, { ...CALL_AT_WORK, runId, at })
     await store.setTaskAnswers(tx, runId, [{ message: 'answer', to: 'question' }])
     await store.addContext(tx, CONTEXT, { conversationId: 'talk-with-them', at })
     await store.putCallBack(tx, { runId, id: 'back', webhookId: HOST.id, url: 'https://erp.acme.test/z', secrets: SEALED }, at)
@@ -2927,8 +2955,9 @@ describe('no function reaches a row of another area', () => {
       await store.noteOutsideWord(tx, { id: 'jonas', runId: ids.runId }, { said: 'no', answer: { inline: 'theirs' } })
       expect(await store.listOutsideWords(tx, 'question', 'question', ids.runId)).toMatchObject([{ id: 'jonas', said: 'no', answer: { inline: 'theirs' } }])
       expect(await store.listNamedObjects(tx, { after: '', limit: 20 })).toHaveLength(6 + 3 + 2 + 2 + 1)
-      expect(await store.countKeyUses(tx)).toEqual([{ keyId: 'k', use: 'event_message', count: 1 }, { keyId: 'k', use: 'secret', count: 1 }, { keyId: 'k1', use: 'account', count: 3 }, { keyId: 'k1', use: 'channel_text', count: 5 }, { keyId: 'k1', use: 'file', count: 11 }, { keyId: 'k1', use: 'hidden_value', count: 1 }, { keyId: 'k1', use: 'outside_link', count: 1 }, { keyId: 'k1', use: 'run_file', count: 1 }, { keyId: 'k1', use: 'run_question', count: 1 }, { keyId: 'k1', use: 'secret', count: 8 }, { keyId: 'k1', use: 'setting', count: 1 }, { keyId: 'k1', use: 'source_marker', count: 2 }, { keyId: 'k1', use: 'worker_call', count: 5 }])
+      expect(await store.countKeyUses(tx)).toEqual([{ keyId: 'k', use: 'event_message', count: 1 }, { keyId: 'k', use: 'secret', count: 1 }, { keyId: 'k1', use: 'account', count: 3 }, { keyId: 'k1', use: 'channel_text', count: 5 }, { keyId: 'k1', use: 'connection_check', count: 1 }, { keyId: 'k1', use: 'file', count: 11 }, { keyId: 'k1', use: 'hidden_value', count: 1 }, { keyId: 'k1', use: 'outside_link', count: 1 }, { keyId: 'k1', use: 'run_file', count: 1 }, { keyId: 'k1', use: 'run_question', count: 1 }, { keyId: 'k1', use: 'secret', count: 8 }, { keyId: 'k1', use: 'setting', count: 1 }, { keyId: 'k1', use: 'source_marker', count: 2 }, { keyId: 'k1', use: 'worker_call', count: 5 }])
       expect(await store.readStudioArea(tx)).toEqual({ open: 2, active: [{ package: 'refunds', version: '1.0.0', digest: expect.any(String) }], troubles: { 'model.gone': 1 } })
+      expect(await store.countCallsAtWork(tx, ids.runId)).toEqual({ calls: 1, unsaid: 1 })
       // nobody but a person can look at this server, so its age says nothing
       await store.putConnection(tx, { name: 'service-desk', kind: 'mcp', settings: { sign_in: { person: { client_id: 'x' } } }, secret: 'desk-key', by: 'p', at })
       expect((await store.readAreaStanding(tx, at)).sinceWatch).toBeNull()
@@ -2963,6 +2992,14 @@ describe('no function reaches a row of another area', () => {
       expect(await store.listConnectionUses(tx)).toEqual(new Map([[LOOK.connection, at]]))
       expect(await store.listConnectionTests(tx)).toEqual([{ connection: TESTED.connection, of: 'theirs', test: TESTED.test, by: null, at, goodAt: null, refusedSince: at }])
       expect(await store.countConnectionWaits(tx)).toEqual(new Map([[WANTED.connection, 1]]))
+      // one is at work on the check of the connection, and the calls above reach it here
+      expect([await store.getConnectionCheck(tx, CHECK.connection), await store.isConnectionCheckAtWork(tx, CHECK.connection, at), await store.beginConnectionCheck(tx, CHECK), (await store.takeEncryptedChecks(tx, { ...OLD_KEY, after: null })).length]).toMatchObject([{ ...CHECK, state: 'open', takes: 1 }, true, false, 1])
+      expect(await store.saveConnectionCheck(tx, CHECKER, { report: { a: 1 }, question: { number: 1 }, ...SEALED }, at)).toEqual({ isStopAsked: false, answer: null })
+      expect([await store.answerConnectionCheck(tx, CHECK.connection, CHECK.id, { question: 1, does: true }), await store.stopConnectionCheck(tx, CHECK.connection, CHECK.id)]).toEqual([true, true])
+      expect(await store.holdConnectionCheck(tx, CHECK.connection)).toMatchObject({ isStopAsked: true, report: { a: 1 }, answer: { question: 1, does: true } })
+      expect(await store.endConnectionCheck(tx, CHECKER, { state: 'done', why: null, report: { a: 2 }, ...SEALED, isTried: true }, at)).toBe(true)
+      expect([await store.listConnectionsTried(tx), await store.cleanUpConnectionCheck(tx, CHECK.connection, CHECK.id)]).toEqual([[{ connection: CHECK.connection, of: 'theirs', at }], true])
+      expect(await store.takeConnectionCheck(tx, CHECK.connection, 'another', { now: at, until: new Date('2029-01-01') })).toMatchObject({ state: 'leaving', takes: 1, endedAt: null, triedAt: at })
       expect(await store.countPersonAccess(tx)).toEqual(new Map([['service-desk', 2]]))
       expect([await store.listAskedRounds(tx, { ...ASKS, runId: ids.runId }), await store.getAskedWork(tx, 'asked-read')]).toEqual([[{ round: 1, asks: ROUND }], { ...ASKS, runId: ids.runId }])
       expect(await store.listAccessQuestionsOfGone(tx)).toEqual([])

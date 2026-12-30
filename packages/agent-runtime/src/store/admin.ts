@@ -1202,6 +1202,17 @@ export async function listRefusedConnections(tx: AdminTx): Promise<RefusedConnec
   )
 }
 
+/** The checks of ready connections in these areas on which nobody works now, the oldest first. */
+export async function listConnectionChecksToTake(tx: AdminTx, areas: readonly string[], now: Date, limit: number): Promise<Array<{ areaId: string; connection: string }>> {
+  return all(
+    await sqlOf(tx)<{ areaId: string; connection: string }>`
+      select area_id as "areaId", connection from connection_checks c
+      where state in ('open', 'leaving') and area_id in (select jsonb_array_elements_text(${JSON.stringify(areas)}::text::jsonb)) and (held_until is null or held_until <= ${now})
+        and not exists (select 1 from recoveries r where r.area_id = c.area_id and r.opened_at is null)
+      order by asked_at, area_id, connection limit ${limit}`,
+  )
+}
+
 /**
  * For which connections runs wait that nothing holds up: none of them is refused. Whether the settings have it now is for the caller to say. Before
  * that, the waits of runs that are over go. `tellAgain`: a signal that was on its way before then and never came counts as not sent.

@@ -9,9 +9,10 @@ import { APPS } from '@nexgile/agent-connectors/all'
 import { AppDescriptionSchema } from '@nexgile/agent-connectors/schema'
 import { parse } from 'yaml'
 import { hasOpenssl, openCompany } from '../../../packages/agent-runtime/src/testing/index.ts'
-import { between } from './between.ts'
+import { between } from '../../../infra/dev/connection-copies/between.ts'
 import { programs, type Running } from './program.ts'
-import { answers, marksIn, placesIn } from './whoever-sits-there.ts'
+import { marksIn, placesIn } from '../../../infra/dev/connection-copies/marks.ts'
+import { answers } from './whoever-sits-there.ts'
 
 const apps: FakeApps = await startFakeApps({ port: 0 })
 afterAll(() => apps.stop())

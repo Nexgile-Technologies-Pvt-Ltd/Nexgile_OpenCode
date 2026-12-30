@@ -25,7 +25,7 @@ import { currentSigner, marksOf, signersOf } from '../../record/signing.ts'
 import { openSecret, sealSecret, type SealedPlace } from '../../secrets/stored.ts'
 import { SecretUnreadable } from '../../secrets/unreadable.ts'
 import {
-  addAskedTask, addAttempt, addBase, addChannelMessage, addEventMessage, addOffer, addOutside, addQuestion, addRunFile, addRunQuestion, addSetting, addSignIn, addSource, addStudioLink, addWebhook, askWorkers, getAreaAccess, getChannelSecret, getEventMessage, getNewestSetting, getPersonAccess, getSecret, getStudioLink, holdSettings, keepChannelEvent, getFile, listCallBacks, listEventSecrets, listKnownKeys, markerOfSource, putAlertSecret, putAreaAccess, putCallBack, putChannelSecret, putConnection, putEventSecret, putPerson, putPersonAccess, putSecret, putTrigger, putWebhookSecret, setChannels, type Store,
+  addAskedTask, addAttempt, addBase, addChannelMessage, addEventMessage, addOffer, addOutside, addQuestion, addRunFile, addRunQuestion, addSetting, addSignIn, addSource, addStudioLink, addWebhook, askWorkers, beginConnectionCheck, getAreaAccess, getChannelSecret, getConnectionCheck, getEventMessage, getNewestSetting, getPersonAccess, getSecret, getStudioLink, holdSettings, keepChannelEvent, getFile, listCallBacks, listEventSecrets, listKnownKeys, markerOfSource, putAlertSecret, putAreaAccess, putCallBack, putChannelSecret, putConnection, putEventSecret, putPerson, putPersonAccess, putSecret, putTrigger, putWebhookSecret, setChannels, type Store,
 } from '../../store/index.ts'
 import { checkKeys, isKeyAway, keyNotHere, type KeyInUse, keysInUse, type NotOpened, renewOnce, takeFirstKey, useKeyOfPrograms } from '../index.ts'
 
@@ -93,6 +93,7 @@ async function everything(keys: RuntimeKeys): Promise<RunScope> {
     await putSecret(tx, { name: 'desk-key', source: 'stored', ...sealSecret(keys, ['secret', 'finance', 'desk-key'], 'the password of the desk'), by: 'otto', at })
     await putSecret(tx, { name: 'file-key', source: 'file', reference: '/run/secrets/x', by: 'otto', at })
     await putConnection(tx, { name: 'desk', kind: 'mcp', settings: {}, secret: 'desk-key', by: 'otto', at })
+    await beginConnectionCheck(tx, { connection: 'desk', id: '01950000-0000-7000-8000-0000000c4ec0', app: 'todoist', of: 'x', what: 'changes', lasts: false, by: 'ada', at, ...sealSecret(keys, ['connection_check', 'finance', 'desk'], 'what a check has made') })
     await putPersonAccess(tx, { connection: 'desk', personId: 'ada', sealed: sealSecret(keys, ['access', 'finance', 'desk', 'ada'], 'the tokens of Ada'), at })
     await putAreaAccess(tx, { connection: 'desk', agreedBy: 'ada', sealed: sealSecret(keys, ['area_access', 'finance', 'desk'], 'the tokens of the area'), at })
     await addWebhook(tx, { id: 'hook', kind: 'address', address: 'https://erp.acme.test/agents', events: ['run.done'], workflows: null, withOutput: false, by: 'ada', at })
@@ -128,7 +129,7 @@ async function everything(keys: RuntimeKeys): Promise<RunScope> {
   if (file.kind === 'begun') await files.receive({ areaId: 'finance', id: file.file.id, by: ADA, from: 0, bytes: (async function* () { yield text })() })
   return scope
 }
-const ONE_OF_EACH = { case: 1, hidden_value: 1, secret: 6, account: 2, worker_call: 1, channel_text: 2, file: 1, outside_link: 1, session: 1, studio: 1, setting: 1, run_question: 1, run_file: 1, event_message: 1, source_marker: 1 }
+const ONE_OF_EACH = { case: 1, hidden_value: 1, secret: 6, account: 2, worker_call: 1, channel_text: 2, file: 1, outside_link: 1, session: 1, studio: 1, setting: 1, run_question: 1, run_file: 1, event_message: 1, source_marker: 1, connection_check: 1 }
 
 /** What a program with these keys reads of all that. */
 async function readAll(scope: RunScope, keys: RuntimeKeys): Promise<unknown[]> {
@@ -145,6 +146,7 @@ async function readAll(scope: RunScope, keys: RuntimeKeys): Promise<unknown[]> {
   const [invited] = (await w.sql`select link as ciphertext, key_id as "keyId" from outside_people`) as [{ ciphertext: Uint8Array; keyId: string }]
   const [{ id: fileId }] = (await w.sql`select id from files`) as [{ id: string }]
   const file = (await store.inArea('finance', (tx) => getFile(tx, fileId)))!
+  const checked = (await store.inArea('finance', (tx) => getConnectionCheck(tx, 'desk')))!
   const pieces: Uint8Array[] = []
   for await (const piece of new FileParts({ objects: store.objects, keys }).read('finance', file)) pieces.push(piece)
   const [{ token }] = (await w.sql`select refresh_token as token from sign_ins`) as [{ token: Uint8Array }]
@@ -158,10 +160,10 @@ async function readAll(scope: RunScope, keys: RuntimeKeys): Promise<unknown[]> {
     Buffer.concat(pieces).toString(), openSecret(keys, ['outside_link', 'finance', 'jonas'], invited), openSecret(keys, ['webhook', 'finance', 'hook', '1'], signs), openSecret(keys, ['task_call_back', 'finance', scope.runId, 'back'], back!.secrets!), openSecret(keys, ['alert', 'finance', 'away', 'webhook:1', '1'], tells), openSecret(keys, ['run_question', 'finance', 'asked-1'], ofRuns),
     Buffer.from(token).toString(),
     createSealer(keys).open((await store.inArea('finance', (tx) => markerOfSource(tx, GUIDES)))!, aboutMarker('finance', GUIDES)),
-    checkSeal(keys, 'finance', (await store.inArea('finance', (tx) => getNewestSetting(tx, 'content')))!), openSecret(keys, ['event_secret', 'finance', 'shop', '1'], forEvents!), openMessage(keys, 'finance', message), openSecret(keys, ['run_file', 'finance', saved.id], saved),
+    checkSeal(keys, 'finance', (await store.inArea('finance', (tx) => getNewestSetting(tx, 'content')))!), openSecret(keys, ['event_secret', 'finance', 'shop', '1'], forEvents!), openMessage(keys, 'finance', message), openSecret(keys, ['run_file', 'finance', saved.id], saved), openSecret(keys, ['connection_check', 'finance', 'desk'], checked),
   ]
 }
-const readWith = (key: string) => [['Ada Example'], '[iban 1]', ['DE89 3704 0044 0532 0130 00'], 'the password of the desk', 'the tokens of Ada', 'the tokens of the area', 'the key for Studio', 'the input', 'the secret of the bot', 'the question', 'the answer', 'the text of a file', 'the secret in a link', 'what signs a call', 'what the receiver knows it by', 'what signs an alert', 'what somebody has asked', `${key}\0refresh`, 'where a listing goes on', 'right', 'what signs an event', MESSAGE, 'the key of a list']
+const readWith = (key: string) => [['Ada Example'], '[iban 1]', ['DE89 3704 0044 0532 0130 00'], 'the password of the desk', 'the tokens of Ada', 'the tokens of the area', 'the key for Studio', 'the input', 'the secret of the bot', 'the question', 'the answer', 'the text of a file', 'the secret in a link', 'what signs a call', 'what the receiver knows it by', 'what signs an alert', 'what somebody has asked', `${key}\0refresh`, 'where a listing goes on', 'right', 'what signs an event', MESSAGE, 'the key of a list', 'what a check has made']
 
 /** An action whose case was forgotten: its name was made with this key. */
 async function forgottenAction(scope: RunScope, key: string): Promise<void> {
@@ -191,7 +193,7 @@ describe('everything goes over to the first key', () => {
   test('after that the old one opens nothing and is not needed, and nothing is lost', async () => {
     const scope = await everything(OLD)
     expect(await renew(OLD)).toEqual({ renewed: 0, notOpened: [] })
-    expect(await renew(BOTH)).toEqual({ renewed: 22, notOpened: [] })
+    expect(await renew(BOTH)).toEqual({ renewed: 23, notOpened: [] })
 
     expect(await inUse(BOTH)).toEqual([['next', 'first', ONE_OF_EACH], ['test', 'behind', {}]])
     expect(await readAll(scope, NEW)).toEqual(readWith('next'))
@@ -206,9 +208,9 @@ describe('everything goes over to the first key', () => {
     const scope = await everything(OLD)
     const later = await w.newRun()
     await write(later, BOTH, 'Bo Other')
-    expect((await renew(keysOf('third', 'next', 'test'))).renewed).toBe(23)
+    expect((await renew(keysOf('third', 'next', 'test'))).renewed).toBe(24)
     expect([await textsOf(later, keysOf('third')), await readAll(scope, keysOf('third'))]).toEqual([['Bo Other'], readWith('third')])
-    expect((await renew(keysOf('test', 'third'))).renewed).toBe(23)
+    expect((await renew(keysOf('test', 'third'))).renewed).toBe(24)
     expect(await readAll(scope, OLD)).toEqual(readWith('test'))
   })
 
@@ -254,7 +256,7 @@ describe('everything goes over to the first key', () => {
 
     const { renewed, notOpened } = await renew(BOTH)
     expect(notOpened).toEqual([{ areaId: 'finance', use: 'case', id: 'many-0700' }, { areaId: 'finance', use: 'secret', id: 'desk-key' }, { areaId: null, use: 'session', id: 'sign-in-1' }])
-    expect(renewed).toBe(1_202 + 20)
+    expect(renewed).toBe(1_202 + 21)
     expect(await inUse(BOTH)).toMatchObject([['next', 'first', { case: 1_203 }], ['test', 'behind', { case: 1, secret: 1, session: 1 }]])
     expect(await w.sql`select encode(ciphertext, 'hex') as bytes, key_id from secrets where name = 'desk-key'`).toEqual([{ bytes: '0102', key_id: 'test' }] as never)
     expect(await textsOf(scope, NEW)).toEqual(['Ada Example'])
@@ -272,7 +274,7 @@ describe('everything goes over to the first key', () => {
       await putPersonAccess(tx, { connection: 'desk', personId: 'ada', sealed: sealSecret(OLD, ['access', 'finance', 'desk', 'ada'], 'newer tokens of Ada'), at })
     })
     await isHeld
-    expect((await renew(BOTH)).renewed).toBe(21)
+    expect((await renew(BOTH)).renewed).toBe(22)
     letGo()
     await holding
     expect((await inUse(BOTH))[1]).toEqual(['test', 'behind', { account: 1 }])

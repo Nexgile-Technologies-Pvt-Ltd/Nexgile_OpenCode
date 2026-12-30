@@ -3,7 +3,7 @@ import { afterAll, beforeEach, describe, expect, test } from 'bun:test'
 import { APPS } from '@nexgile/agent-connectors/all'
 import { type CheckReport, reportText } from '@nexgile/agent-connectors/proof'
 import { copyWorld, START } from './copies-world.ts'
-import { marksIn } from './whoever-sits-there.ts'
+import { marksIn } from '../../../infra/dev/connection-copies/marks.ts'
 
 const world = await copyWorld()
 afterAll(() => world.stop())

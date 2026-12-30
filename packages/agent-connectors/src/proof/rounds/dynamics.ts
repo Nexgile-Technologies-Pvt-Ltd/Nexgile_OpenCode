@@ -41,6 +41,7 @@ export const dynamics: Round = {
     await start('opportunity-changed', {}, { opportunity })
 
     const { case: one } = await make('make-case', { subject: name('a case'), text: 'Please help.', customer: contact, more: neededFields(await fields('incidents'), here, ['title', 'customerid']) })
+    await read('read-case-messages', { case: one })
     await read('read-case', { case: one }, { has: { subject: name('a case'), state: 'open' } })
     await change('change-case', { case: one, text: name('changed') })
     await part(async () => void (await change('change-case', { case: one, more: ownField(await fields('incidents'), here, ({ name }) => /^[a-z]+_/.test(name)) })))

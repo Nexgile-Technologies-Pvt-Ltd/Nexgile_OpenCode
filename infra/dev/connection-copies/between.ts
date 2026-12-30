@@ -5,6 +5,7 @@ export function between(copy: string) {
   let when: 'before' | 'after' = 'before'
   let act: (() => void) | null = null
   let slowMs = 0
+  let isQuick = Promise.withResolvers<void>()
   const server: Bun.Server<undefined> = Bun.serve({
     port: 0, hostname: '127.0.0.1', idleTimeout: 60,
     async fetch(request) {
@@ -13,11 +14,13 @@ export function between(copy: string) {
         act!()
         await Bun.sleep(30)
       }
-      if (slowMs > 0) await Bun.sleep(slowMs)
+      if (slowMs > 0) await Promise.race([Bun.sleep(slowMs), isQuick.promise])
       const { pathname, search } = new URL(request.url)
       const headers = new Headers(request.headers)
       headers.delete('host')
-      const answer = await fetch(`${copy}${pathname}${search}`, { method: request.method, headers, body: ['GET', 'HEAD'].includes(request.method) ? undefined : await request.arrayBuffer(), redirect: 'manual' })
+      const answer = await fetch(`${copy}${pathname}${search}`, { method: request.method, headers, body: ['GET', 'HEAD'].includes(request.method) ? undefined : await request.arrayBuffer(), redirect: 'manual' }).catch(() => null)
+      // the copy hangs up without an answer, and whoever stands in between says so
+      if (answer === null) return new Response(null, { status: 502 })
       // a copy says at which address of its own something is to be fetched or sent
       const isText = /json|text|xml/.test(answer.headers.get('content-type') ?? '')
       const body = isText ? (await answer.text()).replaceAll(copy, `http://127.0.0.1:${server.port}`) : await answer.arrayBuffer()
@@ -39,7 +42,13 @@ export function between(copy: string) {
       ;[count, at, when, act] = [0, request, moment, what]
     },
     rests() { act = null },
-    slow(ms: number) { slowMs = ms },
+    /** Each answer takes so long from now on. With 0, those that wait go on at once too. */
+    slow(ms: number) {
+      slowMs = ms
+      if (ms > 0) return
+      isQuick.resolve()
+      isQuick = Promise.withResolvers()
+    },
     get count() { return count },
     stop: () => server.stop(true),
   }

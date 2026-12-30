@@ -631,6 +631,7 @@ export interface ApiRoutes {
         from?: "file" | "page"
         test?: boolean
         system?: string | null
+        checkedAt?: string | null
         usedBy?: Array<string>
       }>
       unused: Array<{
@@ -1092,7 +1093,7 @@ export interface ApiRoutes {
     answer: {
       changes: Array<{
         number: number
-        what: "account_connected" | "account_taken_back" | "secret_stored" | "secret_removed" | "secret_end_set" | "old_secret_ended" | "added" | "changed" | "removed" | "taken_over" | "given_back"
+        what: "account_connected" | "account_taken_back" | "secret_stored" | "secret_removed" | "secret_end_set" | "old_secret_ended" | "check_started" | "added" | "changed" | "removed" | "taken_over" | "given_back"
         by: {
           id: string
           name: string | null
@@ -1662,6 +1663,179 @@ export interface ApiRoutes {
       answer: "yes" | "no"
     }
     answer: Record<string, never>
+  }
+  /** What a check of this ready connection could do, and how the last one stands: it tries each action and each start with the account of the connection. */
+  'connections.check.look': {
+    params: {
+      area: string
+      connection: string
+    }
+    query: undefined
+    body: undefined
+    answer: {
+      can: {
+        app: string
+        isMadeUp: boolean
+        isOfPeople: boolean
+        whyNoChanges: "area_not_for_tests" | "connection_not_for_tests" | null
+        asks: Array<{
+          name: string
+          title: {
+            en: string
+            de: string
+          }
+          example: string
+        }>
+        lasts: Array<string>
+      } | null
+      last: {
+        id: string
+        what: "reads" | "changes"
+        lasts: boolean
+        by: {
+          id: string
+          name: string | null
+        }
+        at: string
+        endedAt: string | null
+        state: "open" | "leaving" | "done" | "stopped" | "failed"
+        why: "asked" | "stop" | "no_role" | "not_for_tests" | "changed" | "gone" | "sign_in" | "away" | "other_account" | "tries" | "key_lost" | null
+        isStopAsked: boolean
+        account: string | null
+        now: {
+          number: number
+          version: string | null
+          ms: number
+          results: Array<{
+            kind: "account" | "action" | "start" | "choice" | "fields" | "channel"
+            name: string
+            state: "works" | "refused" | "differs" | "not_tried"
+            why: "right_missing" | "settings" | "person_needed" | "plan" | "not_allowed" | "before" | "lasts" | "thing_missing" | "odd" | "not_reached" | "not_told" | "not_done" | "busy" | "away" | "sign_in" | "stopped" | null
+            about: string | null
+            differences: Array<{
+              what: "missing" | "kind" | "empty" | "status" | "refusal" | "taken" | "result" | "late" | "slow" | "unreadable" | "not_found_again" | "not_told"
+              line: string | null
+              at: string | null
+              ours: string
+              theirs: string
+            }>
+            ms: number | null
+            isOnlyAsked?: boolean
+          }>
+          made: number
+          takenAway: number
+          doing: string | null
+          waits: "busy" | "away" | "late" | null
+        } | null
+        question: {
+          number: number
+          words: {
+            en: string
+            de: string
+          }
+          link: string | null
+          isAgreed: boolean
+        } | null
+        left: Array<{
+          action: string
+          name: string
+          at: string | null
+          isForGood: boolean
+          account: string
+        }>
+        isOld: boolean
+      } | null
+      triedAt: string | null
+      timeZone: string
+    }
+  }
+  /** Begins a check, and answers before it is done. It only reads, unless `what` says otherwise: that needs an area and a connection for tests, and the name of the account. The same id once more is the same check. */
+  'connections.check.begin': {
+    params: {
+      area: string
+      connection: string
+    }
+    query: undefined
+    body: {
+      id: string
+      what: "reads" | "changes"
+      lasts?: boolean
+      given?: Record<string, string>
+      account?: string | null
+    }
+    answer: {
+      id: string
+    }
+  }
+  /** Asks the system whose account a check would work with. Whoever lets a check change something types this name. */
+  'connections.check.account': {
+    params: {
+      area: string
+      connection: string
+    }
+    query: undefined
+    body: undefined
+    answer: {
+      name: string
+    }
+  }
+  /** Stops a check after the call that runs. What it has made is taken away. */
+  'connections.check.stop': {
+    params: {
+      area: string
+      connection: string
+    }
+    query: undefined
+    body: {
+      id: string
+    }
+    answer: null
+  }
+  /** Says whether somebody does what a check needs from a person over there. Without an answer within ten minutes, the check goes on without it. */
+  'connections.check.answer': {
+    params: {
+      area: string
+      connection: string
+    }
+    query: undefined
+    body: {
+      id: string
+      question: number
+      does: boolean
+    }
+    answer: null
+  }
+  /** Tries once more to take away what a check has left. */
+  'connections.check.clean_up': {
+    params: {
+      area: string
+      connection: string
+    }
+    query: undefined
+    body: {
+      id: string
+    }
+    answer: null
+  }
+  /** What a check has found, as a text for an issue, and a test that shows what differs from our copy. Neither holds anything of the account. */
+  'connections.check.files': {
+    params: {
+      area: string
+      connection: string
+      check: string
+    }
+    query: undefined
+    body: undefined
+    answer: {
+      report: {
+        name: string
+        text: string
+      }
+      test: {
+        name: string
+        text: string
+      } | null
+    }
   }
   /** The connections of the area to MCP servers, and the well-known servers that it can add. */
   'mcp_servers.list': {
@@ -24502,6 +24676,13 @@ secrets.use POST ~/secrets/{secret}/use administrator
 connections.tries.start POST ~/connections/{connection}/tries builder,operator,administrator
 connections.tries.look GET ~/connections/{connection}/tries/{try} builder,operator,administrator
 connections.tries.answer POST ~/connections/{connection}/tries/{try}/answer builder,operator,administrator
+connections.check.look GET ~/connections/{connection}/check administrator
+connections.check.begin POST ~/connections/{connection}/check administrator
+connections.check.account POST ~/connections/{connection}/check/account administrator
+connections.check.stop POST ~/connections/{connection}/check/stop administrator
+connections.check.answer POST ~/connections/{connection}/check/answer administrator
+connections.check.clean_up POST ~/connections/{connection}/check/clean-up administrator
+connections.check.files GET ~/connections/{connection}/check/{check}/files administrator
 mcp_servers.list GET ~/mcp-servers builder,operator,auditor,administrator
 mcp_servers.look POST ~/mcp-servers/look administrator
 mcp_servers.look_again POST ~/mcp-servers/{connection}/look builder,administrator

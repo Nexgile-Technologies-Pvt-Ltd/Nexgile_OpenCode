@@ -2,7 +2,7 @@
 import type { AppDescription } from '@nexgile/agent-connectors/schema'
 import { hasApp, loadApp } from '@nexgile/agent-connectors/late'
 import { type ComponentType, useMemo, useState } from 'react'
-import type { TextKey } from '../../i18n/index.ts'
+import { type TextKey, withLateTexts } from '../../i18n/index.ts'
 import type { AreaOfMe } from '../../pages/index.ts'
 import { OpenPage } from '../../shell/OpenPage.tsx'
 import { useAnswer, useConsole, usePlace, useTexts, type Shown } from '../../state/console.tsx'
@@ -10,19 +10,20 @@ import { Lost } from '../../state/lost.ts'
 import { AreaClock } from '../../ui/AreaClock.tsx'
 import { Button } from '../../ui/Button.tsx'
 import { FIELD } from '../../ui/field.ts'
-import { Link } from '../../ui/Link.tsx'
+import { Link, LinkButton } from '../../ui/Link.tsx'
 import { Notice } from '../../ui/Notice.tsx'
 import { Page } from '../../ui/Page.tsx'
 import { Pill } from '../../ui/Pill.tsx'
 import { Tabs as OnePageInParts } from '../../ui/Tabs.tsx'
 import { Said, useHeard } from '../../ui/Voice.tsx'
-import { cataloguePath, isTab, systemPath, type Tab, TABS } from '../address.ts'
+import { cataloguePath, checkPath, isTab, systemPath, type Tab, TABS } from '../address.ts'
 import { StatePill, Tried } from '../parts.tsx'
 import { type Connected, connectedIn, systemState } from '../state.ts'
 import { mayTest } from '../TestConnection.tsx'
 import { Accounts } from './Accounts.tsx'
 import { Actions } from './Actions.tsx'
 import { History } from './History.tsx'
+import { NoConnection } from './NoConnection.tsx'
 import { Tests } from './Tests.tsx'
 import { UsedBy } from './UsedBy.tsx'
 
@@ -43,6 +44,9 @@ export interface OfSystemProps {
   isForTests: boolean
 }
 
+/** Its texts are as many as those of a page, and few people open it. */
+const CHECK = async () => (await withLateTexts(import('../check/CheckPage.tsx'), 'connections', 'connections.check', 'connections.setUp')).CheckPage
+
 export function SystemPage({ area, app, tab }: { area: AreaOfMe; app: string; tab: string }) {
   const { t } = useTexts()
   // the description is loaded when somebody opens the page, as the code of a page is
@@ -50,6 +54,11 @@ export function SystemPage({ area, app, tab }: { area: AreaOfMe; app: string; ta
     const description = await loadApp(app)
     return (props) => (description ? <Known app={description} {...props} /> : null)
   } }), [app])
+  const check = useMemo(() => ({ path: `connections/ready/${app}/check`, load: async (): Promise<ComponentType<{ area: AreaOfMe }>> => {
+    const [description, CheckPage] = await Promise.all([loadApp(app), CHECK()])
+    return (props) => (description ? <CheckPage app={description} {...props} /> : null)
+  } }), [app])
+  if (hasApp(app) && tab === 'check') return <OpenPage page={check} area={area} />
   if (!hasApp(app) || !isTab(tab))
     return (
       <Page title={t('connections.none.here')} above={<Back area={area.id} />}>
@@ -87,6 +96,7 @@ function Known({ app, area, tab }: { app: AppDescription; area: AreaOfMe; tab: T
       actions={
         <div className="flex flex-wrap items-center gap-3">
           {known.data && <StatePill state={systemState(connections)} />}
+          {chosen !== null && area.roles.includes('administrator') && <LinkButton to={checkPath(area.id, app.id, chosen.name)}>{t('connections.check')}</LinkButton>}
           {mayTest(area.roles) && <TestAll area={area.id} connections={connections} refresh={known.refresh} />}
         </div>
       }
@@ -113,17 +123,6 @@ function Known({ app, area, tab }: { app: AppDescription; area: AreaOfMe; tab: T
 }
 
 const inAddress = (query: URLSearchParams): { action: string | null; start: string | null } => ({ action: query.get('action'), start: query.get('start') })
-
-export function NoConnection({ area, app }: { area: string; app: Pick<AppDescription, 'id' | 'name'> }) {
-  const { t } = useTexts()
-  return (
-    <Notice title={t('connections.none', { system: app.name })}>
-      <Link to={systemPath(area, app.id, { tab: 'accounts' })} className="underline underline-offset-2">
-        {t('connections.setUp.title')}
-      </Link>
-    </Notice>
-  )
-}
 
 function Tabs({ area, app, tab, connection }: { area: string; app: string; tab: Tab; connection: string | null }) {
   const { t } = useTexts()

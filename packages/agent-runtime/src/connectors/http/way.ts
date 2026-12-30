@@ -45,6 +45,8 @@ export interface HttpWayOptions {
   /** `Network.fetch` of the program: with its proxy and the company's certificates. */
   fetch?: Fetch
   now?: () => Date
+  /** How many calls go out at once and within a second, by the connection. Two ways with the same ones stay below its limits together. */
+  gates?: Map<string, Gate>
 }
 
 /** What the settings of every kind of connection over HTTP say. */
@@ -134,7 +136,7 @@ type Asked = Pick<ToolCall, 'areaId' | 'connection' | 'forPerson' | 'timeoutMs' 
 }
 
 export class HttpWay<S extends WaySettings> {
-  private readonly gates = new Map<string, Gate>()
+  private readonly gates: Map<string, Gate>
   private readonly signIns: SignIns
   private readonly lines: KnownLines
   private readonly fetch: Fetch
@@ -146,6 +148,7 @@ export class HttpWay<S extends WaySettings> {
   ) {
     this.fetch = options.fetch ?? globalThis.fetch
     this.now = options.now ?? (() => new Date())
+    this.gates = options.gates ?? new Map()
     this.signIns = new SignIns(this.fetch, this.now)
     this.lines = new KnownLines(this.now)
   }

@@ -18,6 +18,10 @@ export const github: Round = {
     workflow: { title: { en: 'The file of a workflow there that somebody may start by hand and that does no harm. Leave it empty when there is none', de: 'Die Datei eines Workflows dort, den man von Hand starten darf und der nichts anrichtet. Leer lassen, wenn es keinen gibt' }, example: 'check.yml', pattern: '^[\\w.-]+\\.ya?ml$' },
     newRepository: { title: { en: 'The name of a repository that is not there yet, with its owner. The check makes it and deletes it. Leave it empty when the account may not delete repositories', de: 'Der Name eines Repositorys, das es noch nicht gibt, mit Eigentümer. Die Prüfung legt es an und löscht es. Leer lassen, wenn das Konto keine Repositorys löschen darf' }, example: 'acme/nexgile-check', pattern: '^[\\w.-]+/[\\w.-]+$' },
   },
+  there: {
+    'find-projects': ({ repo }) => ({ owner: repo?.split('/')[0] }),
+    compare: ({ repo, branch }) => ({ repo, from: branch, to: branch }),
+  },
   back: {
     'make-issue': ({ repo, issue }) => ['close-issue', { repo, issue, reason: 'not_planned' }],
     'make-branch': ({ repo, branch }) => ['delete-own-branch', { repo, branch }],
@@ -168,10 +172,11 @@ export const github: Round = {
       await read('read-artifact', { repo, artifact: await firstArtifact(here, repo, runs) })
       const { run } = await change('start-workflow', { repo, workflow: given('workflow') })
       const found = run ?? (pick(await read('list-workflow-runs', { repo, workflow: given('workflow') }, { within: '1m', has: (all: any[]) => all.some((one) => one.because === 'workflow_dispatch') }), (one: any) => one.because === 'workflow_dispatch', 'the run that was started')).run
-      await change('stop-workflow-run', { repo, run: found })
+      await change('stop-workflow-run', { repo, run: found }, { mayBeOver: true })
       await read('read-workflow-run', { repo, run: found }, { within: '5m', has: { result: (result: string) => result !== 'runs' && result !== 'waits' } })
-      await change('run-again', { repo, run: found })
-      await change('stop-workflow-run', { repo, run: found })
+      await read('list-workflow-runs', { repo, workflow: given('workflow') })
+      await change('run-again', { repo, run: found, all: true })
+      await change('stop-workflow-run', { repo, run: found }, { mayBeOver: true })
     })
     await start('workflow-run-failed', { repo, alsoOwn: true }, null)
 

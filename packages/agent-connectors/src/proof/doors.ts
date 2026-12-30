@@ -1,6 +1,6 @@
 /**
  * How a check gets to the system. The check itself calls nobody: whoever starts it hands in a way. The command has a connector for itself, because no
- * Runtime is there; within a Runtime, the way goes through the gateway like every other call.
+ * Runtime is there; within a Runtime, the way goes through the gateway like every other call (`Gateway.forCheck`).
  */
 import type { Json, JsonObject } from '../json.ts'
 import type { AppDescription } from '../schema/index.ts'
@@ -38,6 +38,8 @@ export interface Order {
   agreed?: Json
   /** The values that the settings would have to allow by name for exactly this call. */
   allowed: Record<string, string[]>
+  /** It belongs to taking away what this check has made, so it names nothing else. */
+  takesAway?: true
 }
 export interface StartOrder {
   start: string

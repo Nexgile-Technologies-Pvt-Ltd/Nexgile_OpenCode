@@ -7,13 +7,13 @@ import { type Checked, type CheckReport, type CheckState, countsOf, type Differe
 export const STATE_WORDS: Readonly<Record<CheckState, string>> = { works: 'works', refused: 'refused, and right so', differs: 'differs from our copy', not_tried: 'not tried' }
 const KIND_WORDS: Readonly<Record<Checked['kind'], string>> = { account: 'sign-in', action: 'action', start: 'start', choice: 'list to choose from', fields: 'own fields', channel: 'channel' }
 
-/** `way`: how the check signed in, such as "with a key". */
-export function reportText(report: CheckReport, app: { name: string }, { way }: { way: string }): string {
+/** `way`: how the check signed in, such as "with a key". `isMadeUp`: it was no real account. */
+export function reportText(report: CheckReport, app: { name: string }, { way, isMadeUp = false }: { way: string; isMadeUp?: boolean }): string {
   const { results, isWhole, isStopped, left, made, takenAway, version, day, ms } = report
   const counts = countsOf(results)
   const of = (state: CheckState) => results.filter((one) => one.state === state)
   const lines = [
-    `# ${app.name}, checked with a real account`, '',
+    `# ${app.name}, checked with ${isMadeUp ? 'a made-up copy' : 'a real account'}`, '', ...(isMadeUp ? ['It says nothing about the real system.', ''] : []),
     `On ${sayDay(day)}${version === null ? '' : `, with version ${version} of its interface`}, signed in ${way}. It took ${sayLength(ms)}. ${isWhole ? 'What changes something was tried too, on things that the check had made itself.' : 'Only what reads was tried.'}${isStopped ? ' **Somebody stopped it before its end.**' : ''}`, '',
     `**${counts.works} work, ${counts.refused} refused and right so, ${counts.differs} differ from our copy, ${counts.not_tried} not tried.**`, '',
   ]

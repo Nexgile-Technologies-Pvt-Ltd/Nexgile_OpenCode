@@ -13,12 +13,17 @@ const ROOT = join(import.meta.dir, '../..')
 const RUNTIME = 'packages/agent-runtime/src'
 
 /** Which methods lead to a business system, by the interface that declares them, and the files that may call them. */
-const WAYS: Record<string, { methods: string[]; by: string[] }> = {
-  ToolConnector: { methods: ['read', 'write', 'document'], by: [`${RUNTIME}/gateway/systems.ts`] },
-  Systems: { methods: ['read', 'write', 'look', 'document'], by: [`${RUNTIME}/gateway/gateway.ts`, `${RUNTIME}/gateway/systems.ts`] },
+const WAYS: Record<string, Array<{ methods: string[]; by: string[] }>> = {
+  ToolConnector: [{ methods: ['read', 'write', 'document'], by: [`${RUNTIME}/gateway/systems.ts`] }],
+  Systems: [
+    { methods: ['read', 'write', 'look', 'document'], by: [`${RUNTIME}/gateway/gateway.ts`, `${RUNTIME}/gateway/systems.ts`] },
+    // No run stands behind the check of a ready connection (RDY-3), so of-check.ts asks before each call what the gateway asks for a run
+    { methods: ['ofCheck'], by: [`${RUNTIME}/gateway/of-check.ts`] },
+  ],
+  Gateway: [{ methods: ['forCheck'], by: [`${RUNTIME}/connection-checks/checker.ts`] }],
   // What the gateway hands to the ledger, to repeat a call or to look
-  AttemptTools: { methods: ['call', 'look'], by: [`${RUNTIME}/ledger/resolve.ts`, `${RUNTIME}/gateway/gateway.ts`] },
-  ConnectorSource: { methods: ['of'], by: [`${RUNTIME}/gateway/systems.ts`] },
+  AttemptTools: [{ methods: ['call', 'look'], by: [`${RUNTIME}/ledger/resolve.ts`, `${RUNTIME}/gateway/gateway.ts`] }],
+  ConnectorSource: [{ methods: ['of'], by: [`${RUNTIME}/gateway/systems.ts`] }, { methods: ['ofCheck'], by: [`${RUNTIME}/gateway/of-check.ts`] }],
 }
 
 /** The interface or class that declares a method, with everything that a class says it implements. */
@@ -44,7 +49,7 @@ function callsOf(files: string[], options: ts.CompilerOptions, host?: ts.Compile
         for (const declaration of symbols.flatMap((symbol) => symbol.declarations ?? []))
           for (const owner of ownersOf(declaration)) {
             const method = declaration && 'name' in declaration ? (declaration as ts.MethodDeclaration).name.getText() : ''
-            if (Object.hasOwn(WAYS, owner) && WAYS[owner]!.methods.includes(method)) found.push(`${path}:${source.getLineAndCharacterOfPosition(node.getStart()).line + 1} ${owner}.${method}`)
+            if (Object.hasOwn(WAYS, owner) && WAYS[owner]!.some(({ methods }) => methods.includes(method))) found.push(`${path}:${source.getLineAndCharacterOfPosition(node.getStart()).line + 1} ${owner}.${method}`)
           }
       }
       ts.forEachChild(node, visit)
@@ -77,7 +82,8 @@ const OTHERS: Record<string, string> = {
 const allowed = (call: string): boolean => {
   const [place, way] = call.split(' ') as [string, string]
   if (Object.hasOwn(OTHERS, `${place.slice(0, place.lastIndexOf(':'))} ${way}`)) return true
-  return WAYS[way.split('.')[0]!]!.by.includes(place.slice(0, place.lastIndexOf(':')))
+  const [owner, method] = way.split('.') as [string, string]
+  return WAYS[owner]!.some(({ methods, by }) => methods.includes(method) && by.includes(place.slice(0, place.lastIndexOf(':'))))
 }
 
 describe('no way around the gateway', () => {
@@ -87,7 +93,7 @@ describe('no way around the gateway', () => {
     const calls = callsOf(files, config.options)
     expect(calls.filter((call) => !allowed(call))).toEqual([])
     // and it found the calls that are there
-    for (const way of ['ToolConnector.read', 'ToolConnector.write', 'ToolConnector.document', 'Systems.write', 'Systems.document', 'AttemptTools.call', 'ConnectorSource.of']) expect(calls.some((call) => call.endsWith(` ${way}`))).toBe(true)
+    for (const way of ['ToolConnector.read', 'ToolConnector.write', 'ToolConnector.document', 'Systems.write', 'Systems.document', 'Systems.ofCheck', 'Gateway.forCheck', 'AttemptTools.call', 'ConnectorSource.of', 'ConnectorSource.ofCheck']) expect(calls.some((call) => call.endsWith(` ${way}`))).toBe(true)
     // TypeScript reads the whole Runtime for it: half a minute on a quiet machine, twice that beside other work
   }, 180_000)
 
@@ -112,6 +118,6 @@ describe('no way around the gateway', () => {
   }, 60_000)
 
   test('the only place that names a connector by itself is the one that may', () => {
-    expect(readFileSync(join(ROOT, WAYS.ToolConnector!.by[0]!), 'utf8')).toContain('connector[way]')
+    expect(readFileSync(join(ROOT, WAYS.ToolConnector![0]!.by[0]!), 'utf8')).toContain('connector[way]')
   })
 })

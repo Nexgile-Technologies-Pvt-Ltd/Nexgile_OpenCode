@@ -7,6 +7,7 @@ import { filesOfDelivery, zipOf } from '../../../../infra/dev/made-up-data-clerk
 import { API_ROUTES, type RouteId } from '../../src/api/routes.ts'
 import { BASE_AREA, type GivenBase, type GivenText, handIn, madeBase, rule } from './bases.ts'
 import type { Bench } from './bench.ts'
+import { endCheck, type LastCheck } from './checks.ts'
 import { DOCUMENT_AREA, documentBase, madeLibrary } from './documents.ts'
 import { FACT_AREA, KINDS, PLANT, PLANT_FACTS } from './facts.ts'
 import { type GivenIndex, INDEX_AREA, testedWell, typeIndex, typeProject, type AtGoogle } from './indexes.ts'
@@ -134,6 +135,25 @@ async function toTry(bench: Bench, context: BrowserContext, action: string, fiel
   await settled(page)
   const tries = async (): Promise<Array<{ state: string }>> => (await get('runs?limit=100')).runs.filter((run: any) => run.startedBy.id === id && run.workflow === `action:${action}`)
   return { page, form, words, tries, ...(field && { written }) }
+}
+
+/**
+ * The page "Check everything" of a connection of `assay`, on which nothing is at work any more. `begin`: a new check runs. Whoever stops one has seen the page of it before.
+ * `before`: which one was the last.
+ */
+async function toCheck(bench: Bench, context: BrowserContext, system: string, connection: string, begin?: { what: 'reads' | 'changes'; account: string | null; lasts?: boolean }, meanwhile?: () => Promise<unknown>) {
+  const path = `connections/${connection}/check`
+  const { page, get } = await at(bench, context, 'assay', `connections/ready/${system}/check?connection=${connection}`, ['administrator'], {
+    async first(send) {
+      await endCheck(bench, context, connection)
+      await bench.tell('wholeChecks', { slowMs: 60 })
+      if (begin) await send('POST', path, { id: crypto.randomUUID(), given: {}, lasts: false, ...begin })
+      await meanwhile?.()
+    },
+  })
+  await settled(page)
+  const last = async (): Promise<LastCheck> => (await get(path)).last
+  return { page, last, before: (await last())?.id ?? null }
 }
 
 /** The panel "Ask about runs", for somebody with a conversation of their own. `isAsked`: with one question. */
@@ -1664,6 +1684,50 @@ export const BUTTONS: Record<string, PressedButton> = {
       const { page, connection, isThere } = await database(bench, context, { isTested: true })
       const form = await inDialog(page, main(page).getByRole('button', { name: 'Keep it' }), 'Reason, for the record', 'Save now')
       return { page, ...form, shows: () => expect(page.getByRole('heading', { name: connection, exact: true })).toBeVisible(), count: async () => ((await isThere()) ? 1 : 0) }
+    },
+  },
+  'a check of everything with a connection': {
+    route: 'connections.check.begin',
+    hears: /^The check has begun\./,
+    async open(bench, context) {
+      const { page, last, before } = await toCheck(bench, context, 'todoist', 'tasks')
+      const again = main(page).getByRole('button', { name: 'Check once more' })
+      if (before !== null) await again.click()
+      const shows = () => expect(again.or(main(page).getByRole('button', { name: 'Stop', exact: true }))).toBeVisible()
+      return { page, shows, button: () => main(page).getByRole('button', { name: 'Begin', exact: true }), count: async () => Number(((await last())?.id ?? null) !== before) }
+    },
+  },
+  'the end of a check': {
+    route: 'connections.check.stop',
+    hears: /^It stops after the request that is on its way/,
+    async open(bench, context) {
+      const { page, last } = await toCheck(bench, context, 'linear', 'issues', { what: 'reads', account: null }, () => bench.tell('wholeChecks', { slowMs: 20_000 }))
+      return { page, button: () => main(page).getByRole('button', { name: 'Stop', exact: true }), shows: says(page, /It stops after the request that is on its way/), count: async () => Number((await last())!.isStopAsked) }
+    },
+  },
+  'the yes to what a check asks': {
+    route: 'connections.check.answer',
+    hears: /^The check looks for it, for ten minutes at most\./,
+    async open(bench, context) {
+      const { page, last } = await toCheck(bench, context, 'calendly', 'bookings', { what: 'changes', account: 'Mia Member', lasts: true })
+      return { page, button: () => main(page).getByRole('button', { name: 'I do it now' }), shows: says(page, 'The check looks for it, for ten minutes at most.'), count: async () => Number((await last())!.question!.isAgreed) }
+    },
+  },
+  'taking away what a check has left': {
+    route: 'connections.check.clean_up',
+    hears: /^The check tries once more to take it away\./,
+    async open(bench, context) {
+      const { page, last } = await toCheck(bench, context, 'zendesk', 'tickets', { what: 'changes', account: 'Adam Admin' }, async () => {
+        // slow enough to do something between two of its requests
+        await bench.tell('wholeChecks', { slowMs: 400 })
+        await expect.poll(async () => (await bench.tell('marksOfChecks', { name: 'tickets' })).marks.length, { timeout: 30_000, intervals: [50] }).toBeGreaterThan(0)
+        await bench.tell('wholeChecks', { slowMs: 0, isSignInOver: true })
+      })
+      const left = main(page).getByRole('region', { name: /left over there$/ })
+      await expect(left).toBeVisible({ timeout: 30_000 })
+      await bench.tell('wholeChecks', { slowMs: 1_500, isSignInOver: false })
+      const isTaken = ({ state, left }: NonNullable<LastCheck>): boolean => state === 'leaving' || left.length === 0
+      return { page, button: () => left.getByRole('button', { name: 'Try again' }), shows: says(page, 'The check takes away what it has made'), count: async () => Number(isTaken((await last())!)) }
     },
   },
   'a try of an action of a ready connection': {

@@ -1,7 +1,8 @@
 import type { DataSchema, ObjectData } from '@nexgile/agent-spec/schema'
-import type { Look, Round } from '../round.ts'
+import type { JsonObject } from '../../json.ts'
+import { about, type Look, type Round } from '../round.ts'
 import { excelRound } from './excel.ts'
-import { filesRound, GUEST, MAILBOX } from './files.ts'
+import { filesRound, GUEST, MAILBOX, whom } from './files.ts'
 import { always, has } from './help.ts'
 import { TEAMS_ACTIONS, TEAMS_ASKS, TEAMS_BACK, TEAMS_LAST, teamsRound } from './teams.ts'
 
@@ -20,6 +21,10 @@ const bothOf = ({ mail }: { mail: string }, { mailbox, text }: { mailbox?: strin
 }
 const LINE = '^[^\\n]{1,200}$'
 
+/** A program has no files of its own, so it waits for a library of the site. */
+const library = ({ library, mailbox }: Readonly<Record<string, any>>): JsonObject | null => (library !== undefined ? { library } : mailbox === undefined ? {} : null)
+const workbook = ({ name, file, library }: Readonly<Record<string, any>>): JsonObject | null => (typeof file === 'string' && /\.xlsx$/i.test(name ?? '') ? { file, ...(library !== undefined && { library }) } : null)
+
 /** The mails go to the account itself, and into its bin at the end. */
 export const microsoft365: Round = {
   asks: {
@@ -31,6 +36,17 @@ export const microsoft365: Round = {
     ...TEAMS_ASKS,
   },
   lasts: TEAMS_LAST,
+  mailboxIn: 'mailbox',
+  there: {
+    'find-events': (_, { day }) => ({ from: day(-30), until: day(60) }),
+    'find-free-times': ({ mailbox, colleague, mail }, { day }) => ({ people: whom(mailbox, colleague, mail) && [whom(mailbox, colleague, mail)], minutes: 30, from: day(1), until: day(3), zone: 'UTC' }),
+    'find-files': [(one) => library(one) && { ...library(one), words: 'xlsx', kind: 'file' }, (one) => library(one) && { ...library(one), kind: 'file' }, library],
+    ...Object.fromEntries(['list-tables', 'read-rows', 'list-sheets', 'list-named-ranges', 'list-notes-in-workbook', 'read-cells', 'list-charts', 'read-chart-as-picture', 'row-added', 'workbook-changed'].map((name) => [name, workbook])),
+    calculate: (one) => workbook(one) && { ...workbook(one)!, function: 'count_filled', range: 'A1:B5' },
+    'read-message': [({ picture }) => ({ message: picture }), ({ message, channel, chat }) => ({ message, ...(channel ? { channel } : { chat }) })],
+    'read-message-picture': ({ message, channel, chat, answerTo, pictures }) => ({ message, ...(channel ? { channel } : { chat }), ...(answerTo && { answerTo }), picture: pictures?.[0] }),
+    'find-row': (one) => workbook(one) && { ...workbook(one)!, column: 'A', value: 'Nexgile check' },
+  },
   back: {
     ...TEAMS_BACK,
     'make-folder': ({ file, library }) => ['delete-file', { file, library }],
@@ -62,7 +78,7 @@ export const microsoft365: Round = {
     await read('read-mail', { mail, withFiles: true, ...who }, { within: '1m', has: { subject: name('a mail'), text: (text: string) => text.trim() === name('a mail & more <b>'), files: (all: any[]) => all.length === 1 } })
     await read('find-folders', { ...who })
     await part(async () => {
-      const inbox = await read('find-mails', { subject: name('a mail'), folder: 'inbox', ...who }, { within: '2m', has: (all: any[]) => all.length === 1 })
+      const inbox = await read('find-mails', { subject: name('a mail'), folder: 'inbox', ...who }, { within: '2m', has: about(mail, (all: any[]) => all.length === 1) })
       const came = ours(pick(inbox, always, 'the mail to itself'), 'mail')
       await start('mail-came', { subject: mark, ...who }, { mail: came }, { within: '2m' })
       const marks = await change('mark-mail', { mail: came, isRead: true, isFlagged: true, ...who })
@@ -72,7 +88,7 @@ export const microsoft365: Round = {
       await change('return-mail', { mail: came, folder, ...who })
       const answer = await make('answer-mail', { mail: came, to: [me], text: name('an answer'), ...who })
       await read('read-conversation', { conversation, ...who }, { within: '1m', has: has('mail', answer.mail) })
-      await read('find-mails', { subject: mark, folder: 'inbox', ...who }, { within: '1m', has: (all: any[]) => all.length === 2 })
+      await read('find-mails', { subject: mark, folder: 'inbox', ...who }, { within: '1m', has: about([mail, came, answer], (all: any[]) => all.length === 2) })
     })
 
     const { event } = await make('make-event', { title: name('an event'), from: at(1_440), until: at(1_500), where: 'Room 1', text: 'A check.', isMeeting: true, ...who })

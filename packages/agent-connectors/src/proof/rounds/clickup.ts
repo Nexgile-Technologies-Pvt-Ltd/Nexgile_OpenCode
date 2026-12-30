@@ -4,7 +4,7 @@ import { always, has, ownField, TEXT } from './help.ts'
 export const clickup: Round = {
   back: { 'make-task': ({ task }) => ['delete-task', { task }] },
   async run(here) {
-    const { account, read, make, change, start, choices, fields, refused, pick, part, name, at, file } = here
+    const { account, read, make, change, start, choices, fields, refused, pick, part, name, at, file, wait } = here
     const lists = await choices('list')
     const { value: list } = pick(lists, always, 'a list')
     const states = await choices('state', { list })
@@ -16,6 +16,8 @@ export const clickup: Round = {
     const { task } = await make('make-task', { list, title: name('a task'), text: 'A **bold** word.', priority: 'high', due: at(3 * 1_440) })
     await read('read-task', { task }, { has: { title: name('a task'), priority: 'high' } })
     await start('task-made', { list, alsoOwn: true }, { task })
+    // what is changed in the first two seconds belongs to the new task, and nothing tells it
+    await wait(3)
     await change('change-task', { task, title: name('a task, changed'), addText: 'One more line.', state: pick(states, always, 'a state').value, addPeople: [account.id], priority: 'low' })
     await read('read-task', { task }, { has: { title: name('a task, changed'), priority: 'low', people: (all: unknown[]) => all.length === 1 } })
     await start('task-changed', { list }, { task })

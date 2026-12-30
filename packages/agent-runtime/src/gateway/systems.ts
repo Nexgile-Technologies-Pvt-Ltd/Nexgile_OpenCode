@@ -454,7 +454,7 @@ export class Systems {
    * A key of the installation is not taken any more. A try says it to whoever tries. For a person, only what never reached the system is about
    * the client of the installation: when the system itself turns them away, it may be about them alone.
    */
-  private async tellIfRefused({ onlyForTests }: Asking, { areaId, connection, forPerson }: ToolCall, outcome: ToolOutcome): Promise<void> {
+  private async tellIfRefused({ onlyForTests }: Pick<Asking, 'onlyForTests'>, { areaId, connection, forPerson }: ToolCall, outcome: ToolOutcome): Promise<void> {
     if (outcome.kind === 'done' || onlyForTests || !isSignInRefused(outcome.code)) return
     if (forPerson !== null && outcome.kind !== 'not_sent') return
     await this.parts.signIns?.tell(areaId, connection, forPerson === null ? 'key' : 'client')
@@ -500,6 +500,17 @@ export class Systems {
     await this.tellIfRefused(asking, to.call, outcome)
     if (outcome.kind !== 'done') return { ...outcome, message: await this.wordsOf(asking, outcome) }
     return { kind: 'done', output: outcome.output as unknown as ShownBefore, shown: ((await this.shown(asking, outcome.output))?.value as unknown as ShownBefore | undefined) ?? null }
+  }
+
+  /**
+   * One call of a check of a ready connection, whose way `of-check.ts` has looked at: nobody but the check gets its answer, so nothing of it is hidden for
+   * anybody. Like every call it ends in its time, brings nobody down, and whoever looks after the sign-ins hears when the system refuses this one.
+   */
+  async ofCheck(way: 'read' | 'write' | 'shows', connector: ToolConnector, call: ToolCall, signal: AbortSignal): Promise<ToolOutcome> {
+    const about = { id: String(call.operation.action), connection: { name: call.connection } }
+    const outcome = await this.inTime({ signal }, about, call, async () => (way === 'shows' ? (await connector.shows?.(call, signal)) ?? { kind: 'not_sent' as const, code: 'no_action', message: '' } : connector[way](call, signal)), way === 'write')
+    await this.tellIfRefused({ onlyForTests: false }, call, outcome)
+    return outcome
   }
 
   /** The connector as it is now. Whatever was said or changed before does not count. */
@@ -559,7 +570,7 @@ export class Systems {
   }
 
   /** No connector holds a run up, and none brings it down. */
-  private async inTime<T>({ signal }: Asking, tool: PreparedRead | PreparedAction, { timeoutMs, wakeMs = 0, heldMs = () => 0 }: Pick<ToolCall, 'timeoutMs' | 'wakeMs' | 'heldMs'>, work: () => Promise<T>, changesSomething = false): Promise<T | Extract<ToolOutcome, { kind: 'not_known' }>> {
+  private async inTime<T>({ signal }: Pick<Asking, 'signal'>, tool: Pick<PreparedRead, 'id'> & { connection: Pick<PreparedRead['connection'], 'name'> }, { timeoutMs, wakeMs = 0, heldMs = () => 0 }: Pick<ToolCall, 'timeoutMs' | 'wakeMs' | 'heldMs'>, work: () => Promise<T>, changesSomething = false): Promise<T | Extract<ToolOutcome, { kind: 'not_known' }>> {
     let timer: ReturnType<typeof setTimeout> | undefined
     const silence = new Promise<Extract<ToolOutcome, { kind: 'not_known' }>>((resolve) => {
       const from = performance.now()

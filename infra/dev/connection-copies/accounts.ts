@@ -4,18 +4,18 @@ import type { PersonDoes } from '@nexgile/agent-connectors/proof'
 import type { JsonObject } from '../../../packages/agent-runtime/src/contracts/index.ts'
 import {
   apolloKey, asanaToken, boxToken, calendlyToken, CLICKUP_WORKSPACE, clickupToken, confluenceToken, DEV_ASANA, DEV_BOX, DEV_CONFLUENCE, DEV_DISCORD_BOT, DEV_DOCUSIGN, DEV_DROPBOX, DEV_ENTRA, DEV_GITHUB_SERVER, DEV_GOOGLE_MAPS, DEV_JIRA, DEV_LINKEDIN, DEV_SHOPIFY, DEV_SLACK_APP, DEV_STRIPE, DEV_TELEGRAM_BOT, DEV_TODOIST, DEV_TRELLO,
-  DISCORD_CHANNELS, docusignToken, docusignUser, dropboxToken, type FakeApps, githubToken, googleMapsKey, jiraToken, linearKey, linkedInPage, linkedInToken, notionToken, PEOPLE, shopifyToken, stripeKey, telegramUser, trelloToken,
-} from '../../../infra/dev/fake-apps.ts'
-import { idOf } from '../../../infra/dev/fake-apps/core.ts'
-import { DEV_SAP } from '../../../infra/dev/fake-apps/sap.ts'
-import { DEV_DYNAMICS } from '../../../infra/dev/fake-apps/dynamics.ts'
-import { DEV_SALESFORCE } from '../../../infra/dev/fake-apps/salesforce.ts'
-import { DEV_SUCCESSFACTORS } from '../../../infra/dev/fake-apps/successfactors.ts'
-import { DEV_WORKDAY } from '../../../infra/dev/fake-apps/workday.ts'
-import { selfSignedClient } from '../../../infra/dev/certificates.ts'
-import { graphOf } from '../../../infra/dev/__tests__/fake-apps/graph-help.ts'
-import { googleOf } from '../../../infra/dev/__tests__/fake-apps/google-help.ts'
-import { deskToken } from '../../../infra/dev/fake-apps/desk.ts'
+  DISCORD_CHANNELS, docusignToken, docusignUser, dropboxToken, type Apps, githubToken, googleMapsKey, jiraToken, linearKey, linkedInPage, linkedInToken, notionToken, PEOPLE, shopifyToken, stripeKey, telegramUser, trelloToken,
+} from '../fake-apps.ts'
+import { idOf } from '../fake-apps/core.ts'
+import { DEV_SAP } from '../fake-apps/sap.ts'
+import { DEV_DYNAMICS } from '../fake-apps/dynamics.ts'
+import { DEV_SALESFORCE } from '../fake-apps/salesforce.ts'
+import { DEV_SUCCESSFACTORS } from '../fake-apps/successfactors.ts'
+import { DEV_WORKDAY } from '../fake-apps/workday.ts'
+import { selfSignedClient } from '../certificates.ts'
+import { graphOf } from '../__tests__/fake-apps/graph-help.ts'
+import { googleOf } from '../__tests__/fake-apps/google-help.ts'
+import { deskToken } from '../fake-apps/desk.ts'
 
 export interface CopySignIn {
   /** When this is another way to sign in to a system that stands here already. */
@@ -25,13 +25,13 @@ export interface CopySignIn {
   fields?: Record<string, string>
   given?: Record<string, string>
   /** Where a token is only made when somebody asks for it. */
-  token?(apps: FakeApps): Promise<string>
+  token?(apps: Apps): Promise<string>
   /** What has to be there first. */
-  before?(apps: FakeApps): Promise<unknown>
+  before?(apps: Apps): Promise<unknown>
   /** More of `given`, where it is only known once the copy runs. */
-  finds?(apps: FakeApps): Promise<Record<string, string>>
+  finds?(apps: Apps): Promise<Record<string, string>>
   /** What a person does over there when the check asks them to. */
-  person?(apps: FakeApps, does: PersonDoes): Promise<unknown>
+  person?(apps: Apps, does: PersonDoes): Promise<unknown>
   /** What the copy is called in `apps.state`, when it is not the name of the system. */
   service?: string
 }
@@ -40,13 +40,13 @@ const personOf = (key: string) => PEOPLE.find((one) => one.key === key)!
 
 const OFFICE_RIGHTS = APPS['microsoft-365']!.rights
 const OFFICE = { colleague: 'editor@acme.test', site: 'https://fabrikam.sharepoint.com/sites/finance', list: 'Approvals', plan: 'Month end' }
-async function officeBefore(apps: FakeApps): Promise<void> {
+async function officeBefore(apps: Apps): Promise<void> {
   await apps.do('microsoft', 'site', { site: 'Finance', app: 'write', members: ['mia'] })
   await apps.do('microsoft', 'app', { agreed_for_everybody: Object.keys(OFFICE_RIGHTS).filter((right) => OFFICE_RIGHTS[right]!.by_administrator) })
 }
 /** One white point. */
 const PICTURE = 'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk+M8AAAMBAQDJ/pLvAAAAAElFTkSuQmCC'
-async function officeFinds(apps: FakeApps): Promise<Record<string, string>> {
+async function officeFinds(apps: Apps): Promise<Record<string, string>> {
   const [{ group }] = (apps.state('microsoft') as { plans: Array<{ group: string }> }).plans as [{ group: string }]
   const graph = graphOf(() => apps)
   const token = await graph.asPerson('mia', 'Channel.ReadBasic.All', 'ChannelMessage.Read.All', 'OnlineMeetings.ReadWrite')
@@ -64,7 +64,7 @@ const markOf = ({ words }: PersonDoes): string => /Nexgile check \d+/.exec(words
 
 export const COPIES: Readonly<Record<string, CopySignIn>> = {
   asana: { secret: asanaToken('eddie'), fields: { workspace: DEV_ASANA.workspace } },
-  calendly: { secret: calendlyToken('mia'), person: (apps, does) => apps.do('calendly', 'book', { link: does.link, guest: 'otto', starts: '2027-04-02T13:00:00Z', as: markOf(does) }) },
+  calendly: { secret: calendlyToken('mia'), person: (apps, does) => apps.do('calendly', 'book', { link: does.link, guest: 'otto', as: markOf(does) }) },
   clickup: { secret: clickupToken('eddie'), fields: { workspace: CLICKUP_WORKSPACE } },
   confluence: { secret: confluenceToken('mia', true), fields: { cloud: DEV_CONFLUENCE.cloud, site: DEV_CONFLUENCE.site } },
   'confluence-data-center': { service: 'confluence_data_center', secret: confluenceToken('mia', false), fields: { host: DEV_CONFLUENCE.host } },
@@ -111,8 +111,8 @@ export const COPIES: Readonly<Record<string, CopySignIn>> = {
     secret: docusignToken('mia'), sign_in: { area: { client_id: DEV_DOCUSIGN.clientId } }, fields: { host: DEV_DOCUSIGN.host, sign_in: DEV_DOCUSIGN.signIn, account: DEV_DOCUSIGN.account },
     given: { signer: personOf('mia').email },
   },
-  jira: { secret: jiraToken('mia', true), fields: { cloud: DEV_JIRA.cloud, site: DEV_JIRA.site }, given: { project: 'PAY', service: 'HELP' } },
-  'jira-data-center': { service: 'jira_data_center', secret: jiraToken('mia', false), fields: { host: DEV_JIRA.host }, given: { project: 'PAY', service: 'HELP' } },
+  jira: { secret: jiraToken('mia', true), fields: { cloud: DEV_JIRA.cloud, site: DEV_JIRA.site } },
+  'jira-data-center': { service: 'jira_data_center', secret: jiraToken('mia', false), fields: { host: DEV_JIRA.host } },
   github: { secret: githubToken('olivia'), given: { repo: 'acme/tools', newRepository: 'acme/nexgile-check', workflow: 'ci.yml' } },
   'github-server': { system: 'github', service: 'github_enterprise_server', secret: githubToken('olivia', true), fields: { ...DEV_GITHUB_SERVER }, given: { repo: 'acme/tools', newRepository: 'acme/nexgile-check', workflow: 'ci.yml' } },
   'box-program': { system: 'box', secret: DEV_BOX.clientSecret, sign_in: { program: { client_id: DEV_BOX.clientId } }, fields: { enterprise: DEV_BOX.enterprise }, given: { colleague: 'editor@acme.test' } },

@@ -1,4 +1,5 @@
-import type { Round } from '../round.ts'
+import { about, type Round } from '../round.ts'
+import { has } from './help.ts'
 
 export const asana: Round = {
   back: { 'make-task': ({ task }) => ['delete-task', { task }] },
@@ -19,7 +20,7 @@ export const asana: Round = {
 
     await part(async () => {
       const { comment } = await change('write-comment', { task, text: name('a comment') })
-      await read('read-comments', { task }, { has: (all: any[]) => all.some((one) => one.comment === comment && one.text === name('a comment')) })
+      await read('read-comments', { task }, { has: about(comment, (all: any[]) => all.some((one) => one.comment === comment && one.text === name('a comment'))) })
       await start('comment-written', { project, alsoOwn: true }, { comment })
       await change('delete-comment', { comment })
     })
@@ -39,7 +40,7 @@ export const asana: Round = {
       await start('task-moved', { project, alsoOwn: true }, { task: part.task })
       await change('take-out-of-project', { task: part.task, project })
     })
-    await read('find-tasks', { words: name('a task'), project }, { within: '2m', has: (all: any[]) => all.some((one) => one.task === task) })
+    await read('find-tasks', { words: name('a task'), project }, { within: '2m', has: has('task', task) })
     await start('task-made', { project, alsoOwn: true }, { task })
     await start('task-changed', { project, alsoOwn: true }, { task })
 

@@ -6,8 +6,9 @@
  * What a step gives can be missing, because the system said no. Then `missing` stands in its place, and each step that needs it says by itself which one
  * did not work before. So a round has no word about failures.
  */
-import type { Json } from '../json.ts'
+import type { Json, JsonObject } from '../json.ts'
 import type { ActionDescription, Words } from '../schema/index.ts'
+import type { Thing } from '../things/index.ts'
 import type { Why } from './results.ts'
 
 /** What a round fills in. A field that is undefined is left out. */
@@ -44,6 +45,8 @@ export interface StepHow {
   unnamed?: string
   /** The system shows what this makes to no program, so after a lost answer nobody but a person can tell. The action has to say so itself. */
   isUnseen?: true
+  /** It can end by itself before somebody stops it. Then there is nothing to try this with. */
+  mayBeOver?: true
 }
 export type JsonLike = Json | ((value: any) => boolean) | readonly JsonLike[] | { readonly [name: string]: JsonLike }
 
@@ -105,9 +108,9 @@ export interface Here {
   /** What has to be refused, and with which code of ours: a number that nobody has. */
   refused(action: string, input: Input, code: string): Promise<void>
   /** These are not tried, and why. */
-  skip(actions: readonly string[], why: Why, about?: string): void
+  skip(actions: readonly string[], why: Why, about?: Thing): void
   /** The first one for which it holds, or `missing` with the reason that the account has none. */
-  pick<T>(list: readonly T[], is: (one: T) => boolean, what: string): any
+  pick<T>(list: readonly T[], is: (one: T) => boolean, what: Thing): any
   wait(seconds: number): Promise<void>
 }
 
@@ -124,6 +127,21 @@ export interface Ask {
   isForProgram?: true
 }
 
+/**
+ * What an action or a start is asked with, where the names of the fields do not say it: `{ filter: 'all' }`. As a function it gets one thing after the
+ * other that the account has, with what somebody has named for the check. Null, or a value that is not there: it does not fit, such as a picture where a
+ * workbook is needed. Of several, the next one is asked when nothing came with the one before.
+ */
+export type There = AskWith | readonly AskWith[]
+type AskWith = JsonObject | ((thing: Readonly<Record<string, any>>, more: {
+  /** So many days from now, as `2027-01-04T09:00:00.000Z`. */
+  day(days: number): string
+  /** The first value of such a field in anything that the account has. */
+  any(field: string): Json | undefined
+  /** Whose account it is. */
+  account: { name: string; id: string }
+}) => Readonly<Record<string, any>> | null)
+
 export interface Round {
   /** What nobody can find out without a person, such as the channel in which the check may write. */
   asks?: Readonly<Record<string, Ask>>
@@ -136,6 +154,10 @@ export interface Round {
    * takes. The check can end before it has seen them, so whoever takes things away looks for them too.
    */
   finds?: Readonly<Record<string, (asks: Asks) => Promise<readonly any[]>>>
+  /** For a check that changes nothing, and looks at what is there (`around.ts`). By the names of actions and starts. */
+  there?: Readonly<Record<string, There>>
+  /** The field that says in which mailbox a program works. */
+  mailboxIn?: string
   /** Requests that take something away and that no package can use, because the catalogue does not offer them. */
   tidies?: Readonly<Record<string, Pick<ActionDescription, 'right' | 'request' | 'input'> & Partial<ActionDescription>>>
   /** Where a company gives the fields their names itself, and how those begin that it adds beside the others. See `apart`. */
@@ -177,6 +199,9 @@ export function missing(from: Lack): any {
 const NEEDS = Symbol('needs')
 /** A question about an answer that names something from a step before. When that is missing, the step is not asked at all. */
 export const about = <T extends (value: any) => boolean>(needed: unknown, is: T): T => Object.assign(is, { [NEEDS]: needed })
+
+/** What such a question names. */
+export const needsOf = (is: unknown): unknown => (typeof is === 'function' ? (is as unknown as Record<symbol, unknown>)[NEEDS] : undefined)
 
 /** Why something in this value is missing. Null: nothing is. */
 export function lacks(value: unknown): Lack | null {

@@ -15,8 +15,8 @@ import { openSecret, sealSecret, type SealedPlace, type SealedSecret } from '../
 import { SecretUnreadable } from '../secrets/unreadable.ts'
 import { checkTrustSeal, sealTrust } from '../studio-trust/seal.ts'
 import {
-  type AdminTx, type AreaTx, type CallPart, type EncryptedAlertSecret, type EncryptedCallBack, type EncryptedChannelSecret, type EncryptedChannelText, type EncryptedEventSecret, type EncryptedMarker, type EncryptedSecret, type EncryptedValue, type EncryptedWebhookSecret, getStudioLink, holdStudioTrust, type KeyUse, listAreas, listStudioTrust, putAlertSecretKey, putCallBackKey, putAccount, putAreaAccount, putCaseKeys, putChannelSecretKey, putChannelText, putEncryptedCall, putEncryptedSessions, putEventMessageKey, putEventSecretKey, putFileKey, putHiddenValues, putMarker, putOutsideLink, putQuestionKey, putRunFileKey, putSettingSeal, putStoredSecret, putTrustSeal, putWebhookSecretKey, renewStudioKey, type Store,
-  takeAccounts, takeAlertSecrets, takeAreaAccounts, takeCallBackSecrets, takeCaseKeys, takeChannelSecrets, takeChannelTexts, takeEncryptedCalls, takeEncryptedQuestions, takeEncryptedSessions, takeEventMessageKeys, takeEventSecrets, takeFileKeys, takeHiddenValues, takeMarkers, takeOutsideLinks, takeRunFileKeys, takeSealedSettings, takeStoredSecrets, takeWebhookSecrets,
+  type AdminTx, type AreaTx, type CallPart, type EncryptedAlertSecret, type EncryptedCallBack, type EncryptedChannelSecret, type EncryptedChannelText, type EncryptedEventSecret, type EncryptedMarker, type EncryptedSecret, type EncryptedValue, type EncryptedWebhookSecret, getStudioLink, holdStudioTrust, type KeyUse, listAreas, listStudioTrust, putAlertSecretKey, putCallBackKey, putAccount, putAreaAccount, putCaseKeys, putChannelSecretKey, putChannelText, putCheckKey, putEncryptedCall, putEncryptedSessions, putEventMessageKey, putEventSecretKey, putFileKey, putHiddenValues, putMarker, putOutsideLink, putQuestionKey, putRunFileKey, putSettingSeal, putStoredSecret, putTrustSeal, putWebhookSecretKey, renewStudioKey, type Store,
+  takeAccounts, takeAlertSecrets, takeAreaAccounts, takeCallBackSecrets, takeCaseKeys, takeChannelSecrets, takeChannelTexts, takeEncryptedCalls, takeEncryptedChecks, takeEncryptedQuestions, takeEncryptedSessions, takeEventMessageKeys, takeEventSecrets, takeFileKeys, takeHiddenValues, takeMarkers, takeOutsideLinks, takeRunFileKeys, takeSealedSettings, takeStoredSecrets, takeWebhookSecrets,
 } from '../store/index.ts'
 
 export interface RenewOptions {
@@ -154,6 +154,10 @@ export async function renewOnce({ store, keys, renewSession }: RenewOptions, lis
     await inArea(areaId, 'run_file', (tx, after: string | null) => takeRunFileKeys(tx, { ...from, after }), {
       cursor: ({ id }) => id, id: ({ id }) => id, put: each(putRunFileKey),
       anew: (row) => ({ ...row, ...anew(['run_file', areaId, row.id], row) }),
+    })
+    await inArea(areaId, 'connection_check', (tx, after: string | null) => takeEncryptedChecks(tx, { ...from, after }), {
+      cursor: ({ connection }) => connection, id: ({ connection }) => connection, put: each(putCheckKey),
+      anew: (row) => ({ ...row, ...anew(['connection_check', areaId, row.connection], row) }),
     })
     await inArea(areaId, 'secret', (tx, after: Pick<EncryptedEventSecret, 'triggerId' | 'number'> | null) => takeEventSecrets(tx, { ...from, after }), {
       cursor: ({ triggerId, number }) => ({ triggerId, number }), id: ({ triggerId }) => `the events of ${triggerId}`, put: each(putEventSecretKey),

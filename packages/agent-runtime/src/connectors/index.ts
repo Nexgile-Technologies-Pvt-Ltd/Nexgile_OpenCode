@@ -2,6 +2,7 @@
  * The connectors to business systems, and which one belongs to a connection of an area. Only the gateway and the program may import from
  * this folder: nothing else calls a business system.
  */
+import type { DoorNeeds } from '@nexgile/agent-connectors/proof'
 import { skillKey } from '@nexgile/agent-spec/a2a'
 import type { ConnectionTest, TestAsked, ToolConnector } from '../contracts/index.ts'
 import type { DocumentReader } from '../documents/index.ts'
@@ -10,7 +11,7 @@ import { SecretUnreadable } from '../secrets/unreadable.ts'
 import { type A2aConnector, type A2aConnectorOptions, type A2aSettings, createA2aConnector, notAllowed as skillNotAllowed, skillsSeen, StoredTalks, type TalkBook } from './a2a/index.ts'
 import { confirmedToolDigests, getConnection, getPersonInArea, type ConnectionRow, type Store } from '../store/index.ts'
 import { type ComingFile, createFileFetcher, createHttpConnector, type FetchedFile, headersOfSite, type HeadersOfSite, type HttpConnector, isBelow } from './http/index.ts'
-import { type AppConnector, type AppConnectorOptions, asksNobodyIn, createAppConnector, type DayLimitsHeard } from './app/index.ts'
+import { type AppConnector, type AppConnectorOptions, asksNobodyIn, createAppConnector, type DayLimitsHeard, timed } from './app/index.ts'
 import type { AreaAccess } from './area/index.ts'
 import type { PersonAccess } from './person/index.ts'
 import { CallFailure } from './failure.ts'
@@ -21,7 +22,7 @@ import { createServiceNowConnector } from './servicenow/index.ts'
 import { createSftpConnector } from './sftp/index.ts'
 import { createSharePointConnector } from './sharepoint/index.ts'
 import { needsNoSecret } from './settings.ts'
-import { areaSignInOf, personSignInOf, settingsAt } from './sign-in.ts'
+import { areaSignInOf, digestOf, personSignInOf, settingsAt } from './sign-in.ts'
 import { createSqlConnector, type SqlConnector } from './sql/index.ts'
 import { createWebConnector, USUALLY_HIDDEN, type WebConnectorOptions, type WebSettings } from './web/index.ts'
 
@@ -80,6 +81,16 @@ export interface ConnectorsParts {
   urlOf?(connection: string): string | null
 }
 
+/** What a check needs of the connector of the catalogue (RDY-3). */
+export interface ConnectorOfCheck extends Pick<DoorNeeds, 'app' | 'hears' | 'took'> {
+  /** `digestOf` the connection for which somebody wanted the check. Leads it somewhere else by now, nothing goes there. */
+  of: string
+  /** For what takes away again what the check has made: the settings may allow others to make something there, and nobody to delete it. */
+  takesAway: boolean
+}
+/** What a call of a check hears when its connection is another one by now. */
+export const CHANGED_SINCE = 'changed_since'
+
 export interface Connectors {
   /** The connector for a connection of the area, or null when there is no such connection or nobody can speak with its kind. */
   of(areaId: string, connection: string): Promise<ToolConnector | null>
@@ -103,6 +114,8 @@ export interface Connectors {
   choicesOf: AppConnector['choices']
   /** What has happened since a time, for a start of the kind `app`. It changes nothing. */
   happened: AppConnector['happened']
+  /** For a check of a ready connection, whose calls the gateway makes (`gateway/of-check.ts`). */
+  ofCheck(needs: ConnectorOfCheck): AppConnector
   /** For the watch: all tools that a server offers now, or the skills on the card of another agent. */
   lookAtTools: McpConnector['look']
   /** The agents of other platforms: for the page that adds one, and for the program that follows their tasks. */
@@ -163,9 +176,10 @@ export function connectorsOf({ store, secretOf, botOf, people, accounts, toolCha
     fetch,
     now,
   })
-  const connectionsOf = (kind: 'http' | 'mcp' | 'a2a' | 'servicenow' | 'sharepoint' | 'app' | 'web') => async (areaId: string, name: string, forPerson: string | null) => {
+  const connectionsOf = (kind: 'http' | 'mcp' | 'a2a' | 'servicenow' | 'sharepoint' | 'app' | 'web', isRight: (row: ConnectionRow) => void = () => {}) => async (areaId: string, name: string, forPerson: string | null) => {
     const row = await rowOf(areaId, name)
     if (row?.kind !== kind) return null
+    isRight(row)
     const { settings } = row
     if (personSignInOf(settings) || forPerson !== null) {
       // the account of the connection never stands in for a person. The connector refuses a call that mixes the two ways
@@ -233,7 +247,23 @@ export function connectorsOf({ store, secretOf, botOf, people, accounts, toolCha
     fetch,
     now,
   })
-  const app = createAppConnector({ connectionOf: connectionsOf('app'), fetch, now, dayLimits, eventsOf })
+  // a check goes beside the other calls to the same system, and all of them together keep its limits
+  const ofApps = { gates: new Map(), now, dayLimits }
+  const app = createAppConnector({ ...ofApps, connectionOf: connectionsOf('app'), fetch, eventsOf })
+  const ofCheck = ({ app: description, hears, took, of, takesAway }: ConnectorOfCheck): AppConnector => {
+    const theSame = connectionsOf('app', (row) => {
+      if (digestOf(row) !== of) throw new CallFailure('not_sent', CHANGED_SINCE, `Somebody has changed the connection "${row.name}" since the check began.`)
+    })
+    return createAppConnector({
+      ...ofApps, hears, apps: { [description.id]: description }, fetch: timed(fetch ?? globalThis.fetch, now ?? (() => new Date()), took),
+      async connectionOf(areaId, name, forPerson) {
+        const connection = await theSame(areaId, name, forPerson)
+        if (!connection || !takesAway) return connection
+        const { only: _only, ...settings } = connection.settings
+        return { ...connection, settings: { ...settings, actions: Object.keys(description.actions) } }
+      },
+    })
+  }
   const byKind = new Map<string, ToolConnector>([...Object.entries(others).flatMap(([kind, connector]) => (connector ? [[kind, connector] as const] : [])), ['http', http], ['sql', sql], ['mcp', mcp], ['servicenow', servicenow], ['sftp', sftp], ['sharepoint', sharepoint], ['app', app], ['web', web]])
   return {
     async of(areaId, connection) {
@@ -269,6 +299,7 @@ export function connectorsOf({ store, secretOf, botOf, people, accounts, toolCha
     fieldsOf: app.fields,
     choicesOf: app.choices,
     happened: app.happened,
+    ofCheck,
     async lookAtTools(areaId, connection, signal, prompts) {
       const row = await rowOf(areaId, connection)
       if (row?.kind !== 'a2a') return mcp.look(areaId, connection, signal, prompts)

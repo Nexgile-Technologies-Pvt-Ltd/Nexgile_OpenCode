@@ -12,7 +12,7 @@ import { all, sqlOf, type AreaTx } from './internal.ts'
  * What needs a key. Encrypted with it: the key of a `case`, a `hidden_value`, a `secret` that an administrator gave or that signs the calls to an address, the `account` of a person or of
  * the area at a business system, the `worker_call` of a function, a `channel_text` that waits, the key of a `file`, the `outside_link` of somebody who is asked by email, a `run_question` of a person, the key of a `run_file` that somebody saves, the key of an `event_message`, the `source_marker` where a listing of a document system goes on, the `session` of a person and the key for `studio`. A `setting` of the Console and what people decided about Studio (`studio_trust`) are sealed with it, and a `forgotten_action` is known only with it.
  */
-export type KeyUse = 'case' | 'hidden_value' | 'secret' | 'account' | 'worker_call' | 'channel_text' | 'file' | 'outside_link' | 'run_question' | 'run_file' | 'source_marker' | 'session' | 'studio' | 'studio_trust' | 'setting' | 'event_message' | 'forgotten_action'
+export type KeyUse = 'case' | 'hidden_value' | 'secret' | 'account' | 'worker_call' | 'channel_text' | 'file' | 'outside_link' | 'run_question' | 'run_file' | 'connection_check' | 'source_marker' | 'session' | 'studio' | 'studio_trust' | 'setting' | 'event_message' | 'forgotten_action'
 
 export interface KeyUseRow {
   keyId: string
@@ -59,6 +59,7 @@ export async function countKeyUses(tx: AreaTx): Promise<KeyUseRow[]> {
         union all select key_id, 'setting' from area_settings where area_id = ${tx.area}
         union all select key_id, 'run_question' from run_questions where area_id = ${tx.area}
         union all select key_id, 'run_file' from run_files where area_id = ${tx.area}
+        union all select key_id, 'connection_check' from connection_checks where area_id = ${tx.area}
         union all select marker_key, 'source_marker' from knowledge_sources where area_id = ${tx.area} and marker_key is not null
         union all select marker_key, 'source_marker' from knowledge_readings where area_id = ${tx.area} and marker_key is not null
         union all select key_id, 'outside_link' from outside_people where area_id = ${tx.area} and key_id is not null

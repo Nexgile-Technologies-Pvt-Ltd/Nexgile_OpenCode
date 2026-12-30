@@ -45,6 +45,7 @@ import type { StoredReleases } from '@nexgile/agent-runtime/releases'
 import type { AreaSecrets, KeptSecrets } from '@nexgile/agent-runtime/secrets'
 import type { StopSwitches, StoredStops } from '@nexgile/agent-runtime/stops'
 import type { AddressDesk, AddressDoor } from '@nexgile/agent-runtime/event-addresses'
+import type { ConnectionChecks } from '@nexgile/agent-runtime/connection-checks'
 import type { Tries } from '@nexgile/agent-runtime/tries'
 import type { AppAsker, AppEventDoor, EventDoor, ScheduleDesk, Starts } from '@nexgile/agent-runtime/triggers'
 import type { Store } from '@nexgile/agent-runtime/store'
@@ -150,6 +151,8 @@ export interface Runtime {
   readonly readyConnections: ReadyConnections
   /** One action of such a system that a person tries on its page. */
   readonly tries: Pick<Tries, 'start' | 'look' | 'say'>
+  /** All of them, one after the other, with the account that the connection has (RDY-3). */
+  readonly connectionChecks: ConnectionChecks
   /** Runs that wait for a broken connection. */
   readonly repairs: ConnectionRepairs
   /** The only way to a business system, for runs (`act`) and for an operator who takes something back (`undo`). */

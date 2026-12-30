@@ -13,6 +13,10 @@ export const linkedin: Round = {
       example: '5515715', pattern: '^\\d{1,20}$',
     },
   },
+  there: {
+    'read-numbers-of-page': ({ page }) => (page === undefined ? null : { page, posts: 10 }),
+    'read-company': ({ page }) => (page === undefined ? null : { company: page, withFollowers: true }),
+  },
   back: {
     'write-post': ({ post }, { page }) => ['delete-post', { post, page }],
     'answer-comment': ({ comment }, { page }) => ['delete-comment', { comment, page }],

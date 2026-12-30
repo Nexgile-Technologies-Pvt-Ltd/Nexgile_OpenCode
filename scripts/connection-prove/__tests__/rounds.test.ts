@@ -4,7 +4,7 @@ import { copyOf, Recorder, sayRecord } from '@nexgile/agent-connectors/proof'
 import { COPY_RECORDS } from '@nexgile/agent-connectors/proof/copies'
 import { ROUNDS } from '@nexgile/agent-connectors/proof/rounds'
 import { afterAll, describe, expect, test } from 'bun:test'
-import { COPIES } from './copies.ts'
+import { COPIES } from '../../../infra/dev/connection-copies/accounts.ts'
 import { copyWorld } from './copies-world.ts'
 
 /** What the check cannot take away, because nobody can. The report names it. */
@@ -24,6 +24,13 @@ const ONLY_ASKED: Readonly<Record<string, readonly string[]>> = {
 const ONLY_A_PERSON = /cell|sheet|table|chart|row|column|calculate|named-ranges|notes-in-workbook|to-do|channel|chat|team|message|member|meeting|answers$|thread|reaction/
 /** The bot of Slack may not search. */
 const NOT_FOR: Readonly<Record<string, (name: string) => boolean>> = { slack: (name) => name === 'find-messages', 'microsoft-365-program': (name) => ONLY_A_PERSON.test(name) }
+
+/** What a check that only reads finds nothing for in the made-up account. */
+const NOT_THERE: Readonly<Record<string, readonly string[]>> = {
+  ...Object.fromEntries(['asana', 'clickup', 'confluence', 'confluence-data-center', 'dropbox', 'dynamics', 'jira', 'jira-data-center', 'linear', 'notion', 'salesforce'].map((name) => [name, ['read-file']])),
+  apollo: ['read-mobile-phone'], 'box-program': ['read-file-facts', 'read-file'], github: ['read-release-file', 'read-artifact'], 'github-server': ['read-release-file', 'read-artifact'],
+  'microsoft-365': ['find-row', 'read-chart-as-picture', 'row-added'], successfactors: ['read-request'], workday: ['read-request'],
+}
 
 const world = await copyWorld()
 afterAll(() => world.stop())
@@ -49,6 +56,26 @@ describe.each(Object.keys(APPS).sort())('%s', (id) => {
     expect(report.takenAway).toBe(report.made - report.left.length)
     expect(report.results.filter(({ isOnlyAsked }) => isOnlyAsked).map(({ name }) => name).sort()).toEqual([...(ONLY_ASKED[name] ?? [])].sort())
     for (const { kind, name, state } of report.results) if (state === 'works') worked.add(`${kind} ${name}`)
+  }, 20_000)
+  // some starts tell a change only when it comes some time after what was made
+  test.each(Object.entries(COPIES).filter(([name, { system = name }]) => system === id).map(([name]) => name))('%s answers at once, or needs a second and a half for everything: that is no difference', async (name) => {
+    world.reset()
+    // how many calls a minute allows is tried elsewhere
+    world.apps.limits(false)
+    for (const takesMs of [1, 1_500]) {
+      const { report } = await (await world.check(name, { takesMs, copy: copyOf(await COPY_RECORDS[id]!()) })).run()
+      expect([takesMs, report.results.filter((one) => one.state !== 'works' && !NOT_FOR[name]?.(one.name)).map((one) => [one.name, one.state, one.why, one.differences])]).toEqual([takesMs, []])
+      world.reset()
+    }
+    world.apps.limits(true)
+  }, 20_000)
+  test.each(Object.entries(COPIES).filter(([name, { system = name }]) => system === id).map(([name]) => name))('%s: a check that only reads looks at what is there, and changes nothing', async (name) => {
+    const { report, hasChanged } = await world.look(name, { recorder, copy: copyOf(await COPY_RECORDS[id]!()) })
+    expect([hasChanged, report.made, report.left]).toEqual([false, 0, []])
+    const [changes, reads] = [report.results.filter(({ kind, name: action }) => kind === 'action' && app.actions[action]!.changes), report.results.filter(({ kind, name: action }) => kind !== 'action' || !app.actions[action]!.changes)]
+    expect(changes.filter(({ state, why }) => state !== 'not_tried' || why !== 'not_allowed')).toEqual([])
+    expect(reads.filter(({ state }) => state === 'differs').map(({ name: action, differences }) => [action, differences])).toEqual([])
+    expect(reads.filter(({ state, name: action }) => state !== 'works' && !NOT_FOR[name]?.(action)).map(({ name: action, why }) => `${action}: ${why}`)).toEqual((NOT_THERE[name] ?? []).map((action) => `${action}: thing_missing`))
   }, 20_000)
   test('nothing of the catalogue is left out', () => {
     const all = [...Object.keys(app.actions).map((name) => `action ${name}`), ...Object.keys(app.starts ?? {}).map((name) => `start ${name}`), ...Object.keys(app.choices ?? {}).map((name) => `choice ${name}`)]

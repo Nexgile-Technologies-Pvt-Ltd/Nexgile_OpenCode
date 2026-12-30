@@ -20,6 +20,8 @@ export interface OfSystem {
   start?: string | null
 }
 export const systemPath = (area: string, app: string, { tab = '', ...query }: OfSystem = {}): string => withQuery(areaPath(area, 'connections', 'ready', app, ...(tab ? [tab] : [])), query)
+/** The page that checks everything with the account of a connection. */
+export const checkPath = (area: string, app: string, connection: string): string => withQuery(areaPath(area, 'connections', 'ready', app, 'check'), { connection })
 
 /** The page of the Runtime on which somebody agrees at the system. It is a document of its own, and `to` is the page to come back to. */
 export const connectHref = (base: string, { area, connection, whose, to }: { area: string; connection: string; whose: 'area' | 'person'; to: string }): string =>

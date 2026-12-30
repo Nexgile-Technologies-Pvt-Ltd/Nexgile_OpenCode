@@ -1,8 +1,9 @@
-import type { Round } from '../round.ts'
+import { about, type Round } from '../round.ts'
 import { always, has, neededFields, ownField, TEXT } from './help.ts'
 
 /** A mail of a customer needs a mailbox, so that start is only asked. */
 export const salesforce: Round = {
+  there: { 'ask-in-soql': { kinds: ['Contact'], question: 'SELECT Id, LastName FROM Contact LIMIT 5' } },
   back: {
     'make-case': (made) => ['delete-case', { case: made.case }],
     'make-contact': ({ contact }) => ['delete-contact', { contact }],
@@ -60,9 +61,9 @@ export const salesforce: Round = {
       await read('list-line-items', { opportunity }, { has: has('item', item) })
       await change('change-line-item', { item, quantity: '3' }, { has: { quantity: '3', before: { quantity: '2' } } })
       const copy = await make('copy-opportunity', { opportunity, name: name('a copy of the opportunity'), closesOn: day(40) }, { has: { products: 1 } })
-      await read('list-line-items', { opportunity: copy.opportunity }, { has: (all: any[]) => all.length === 1 })
+      await read('list-line-items', { opportunity: copy.opportunity }, { has: about([copy, item], (all: any[]) => all.length === 1) })
       await change('take-line-item-out', { item })
-      await read('list-line-items', { opportunity }, { has: (all: any[]) => all.length === 0 })
+      await read('list-line-items', { opportunity }, { has: about(item, (all: any[]) => all.length === 0) })
     })
 
     const { lead } = await make('make-lead', { firstName: 'Lee', lastName: name('a lead'), companyName: name('a new company'), mail: mail('lead'), more: neededFields(await fields('Lead'), here, ['LastName', 'Company']) })

@@ -38,6 +38,7 @@ const NAMES: Record<KeyNeed, [one: string, more: string]> = {
   case: ['case', 'cases'],
   hidden_value: ['hidden value', 'hidden values'],
   secret: ['secret of a connection', 'secrets of connections'],
+  connection_check: ['check of a connection', 'checks of connections'],
   account: ['account that a person has connected', 'accounts that people have connected'],
   worker_call: ['call of a function', 'calls of functions'],
   channel_text: ['message of a chat program', 'messages of chat programs'],

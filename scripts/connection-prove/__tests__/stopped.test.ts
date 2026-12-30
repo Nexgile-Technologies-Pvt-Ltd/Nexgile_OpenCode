@@ -1,9 +1,10 @@
 /** A check that comes to an end at any request, against the copy of every system (RDY-3): nothing of it is left there, or it is named. */
 import { afterAll, describe, expect, test } from 'bun:test'
+import { APPS } from '@nexgile/agent-connectors/all'
 import type { LeftBehind, Made } from '@nexgile/agent-connectors/proof'
-import { COPIES } from './copies.ts'
+import { COPIES } from '../../../infra/dev/connection-copies/accounts.ts'
 import { copyWorld } from './copies-world.ts'
-import { placesIn } from './whoever-sits-there.ts'
+import { placesIn } from '../../../infra/dev/connection-copies/marks.ts'
 
 const world = await copyWorld()
 afterAll(() => world.stop())
@@ -73,13 +74,31 @@ async function stopped(name: string, at: number, usual: AsUsual): Promise<string
   return unsaid(name, report.left, usual)
 }
 
+/** The system does what this request asks for, and answers with a failure of its own. It goes on, and nothing of that is said to be a difference. */
+async function broke(name: string, at: number, usual: AsUsual): Promise<string[]> {
+  world.reset()
+  let count = -1_000
+  const { run } = await world.check(name, {
+    around: async (go) => {
+      const isIt = ++count === at
+      const answer = await go()
+      return isIt ? new Response('{"error":"Interner Fehler"}', { status: 500, headers: { 'content-type': 'application/json' } }) : answer
+    },
+  })
+  count = 0
+  const { report } = await run()
+  // nobody can say whether these are done, so nobody asks for them again
+  const isOnce = (action: string) => APPS[COPIES[name]!.system ?? name]!.actions[action]?.repeat === 'never'
+  return [...unsaid(name, report.left, usual), ...report.results.filter((one) => one.state === 'differs' && !isOnce(one.name)).map((one) => `${one.name}: ${JSON.stringify(one.differences)}`)]
+}
+
 describe.each(Object.keys(COPIES))('%s', (name) => {
   test('ended at any request, nothing is there that nobody names', async () => {
     const { requests, usual } = await whole(name)
     const step = Math.max(1, Math.ceil(requests / MOST))
     const found: Record<string, string[]> = {}
     for (let at = 1; at <= requests; at += step) {
-      for (const [how, does] of [['killed before', () => killed(name, at, 'before', usual)], ['killed after', () => killed(name, at, 'after', usual)], ['stopped', () => stopped(name, at, usual)]] as const) {
+      for (const [how, does] of [['killed before', () => killed(name, at, 'before', usual)], ['killed after', () => killed(name, at, 'after', usual)], ['stopped', () => stopped(name, at, usual)], ['broke', () => broke(name, at, usual)]] as const) {
         if (process.env.SAYS) console.log(name, how, at)
         const there = await does()
         if (there.length > 0) found[`${how} request ${at} of ${requests}`] = there

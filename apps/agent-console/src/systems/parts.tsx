@@ -3,12 +3,18 @@ import type { AppDescription } from '@nexgile/agent-connectors/schema'
 import { Fragment } from 'react'
 import { useTexts } from '../state/console.tsx'
 import { Pill } from '../ui/Pill.tsx'
-import { dayIn } from '../ui/time.ts'
+import { dayIn, longDateIn } from '../ui/time.ts'
 import { type State, type SystemState, TONES } from './state.ts'
 
 export function StatePill({ state }: { state: State | SystemState }) {
   const { t } = useTexts()
   return <Pill tone={TONES[state]}>{t(`connections.state.${state}`)}</Pill>
+}
+
+/** That a check of everything came to its end with this account, and with the connection as it is now. Nothing without one. */
+export function Checked({ at, timeZone }: { at: string | null | undefined; timeZone: string | undefined }) {
+  const { t, language } = useTexts()
+  return at ? <Pill tone="good">{t('connections.checked', { day: longDateIn(language, Date.parse(at), timeZone) })}</Pill> : null
 }
 
 /** The first letter of a system in a box, as a picture that costs nothing. The name stands beside it. */

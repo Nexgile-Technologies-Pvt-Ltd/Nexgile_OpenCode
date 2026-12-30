@@ -1,7 +1,7 @@
 /** What a check says about an answer, without a word of what stands in it (RDY-3). */
 import { describe, expect, test } from 'bun:test'
 import { about } from '../round.ts'
-import { apart, type Checked, copyOf, countsOf, DIFFERENCES, isKnown, joined, lacks, missing, readBack, Recorder, sayDifference, sayRecord, shapeOf, together, unlike, written } from '../index.ts'
+import { apart, type Checked, copyOf, countsOf, DIFFERENCES, isKnown, joined, lacks, missing, readBack, Recorder, sayDifference, sayRecord, shapeOf, together, unlike, unlikeCopy, written } from '../index.ts'
 
 const TASK = { id: 7, title: 'Call Kim', done: false, due: null, tags: ['a'], owner: { name: 'Mia', mail: 'mia@acme.test' }, notes: [] }
 
@@ -63,6 +63,14 @@ describe('the record of a copy', () => {
     const copy = copyOf(JSON.parse(sayRecord(recorder.record)))
     expect([copy.statusesOf('GET /tasks/{task}'), copy.endsOf('read-task'), copy.endsOf('other')]).toEqual([[200, 404], ['done', 'not_found'], []])
     expect([copy.shapeOf('DELETE /tasks/{task}', 204), copy.shapeOf('DELETE /tasks/{task}', 200), copy.shapeOf('GET /tasks/{task}', 200)]).toEqual([null, undefined, shapeOf(TASK)])
+  })
+  test('what is different in each page of a list is one difference', () => {
+    const recorder = new Recorder()
+    recorder.hears({ line: 'GET /tasks', status: 200, value: { tasks: [TASK] } })
+    const { owner: _, ...without } = TASK
+    const page = { line: 'GET /tasks', status: 200, value: { tasks: [without] } }
+    const copy = copyOf(recorder.record)
+    expect(unlikeCopy(copy, [page, page, { ...page, line: 'GET /others' }])).toEqual([{ what: 'missing', line: 'GET /tasks', at: 'tasks.*.owner', ours: 'object', theirs: '' }])
   })
   test('an answer that is empty now and then can be empty, whichever came first', () => {
     for (const values of [[undefined, { a: 1 }], [{ a: 1 }, undefined]]) {

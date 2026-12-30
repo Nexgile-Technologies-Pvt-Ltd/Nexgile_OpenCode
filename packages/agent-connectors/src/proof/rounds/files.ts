@@ -19,6 +19,9 @@ export const MAILBOX = {
   example: 'test@example.com', pattern: '^\\S+@\\S+$', isForProgram: true as const,
 }
 
+/** The first of these that is the mail address of somebody. */
+export const whom = (...all: unknown[]): string | undefined => all.find((one): one is string => typeof one === 'string' && /^\S+@\S+$/.test(one))
+
 /** What each request about a file says too, such as its kind, and how the store differs from the others. */
 export interface Store {
   more?: Record<string, any>

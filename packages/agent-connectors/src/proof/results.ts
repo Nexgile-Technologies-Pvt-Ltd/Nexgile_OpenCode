@@ -20,6 +20,7 @@ export const WHYS = {
   odd: 'an answer was so odd that the check could not go on',
   not_reached: 'the check does not come to it',
   not_told: 'you did not say with what',
+  not_done: 'nobody has done over there what the check asked for',
   busy: 'the system took no more calls',
   away: 'the system did not answer',
   sign_in: 'the sign-in ended',
@@ -90,12 +91,13 @@ export interface CheckReport {
 }
 
 const RANK: readonly CheckState[] = ['not_tried', 'works', 'refused', 'differs']
+/** Each difference once: a list that came in two pages has the same one in both. */
+export const onceEach = (differences: readonly Difference[]): Difference[] => [...new Map(differences.map((each) => [JSON.stringify([each.what, each.line, each.at]), each])).values()]
 /** What several tries of the same say together: a difference counts more than a no, and that more than a yes. */
 export function together(one: Checked, other: Checked): Checked {
   const [more, less] = RANK.indexOf(other.state) > RANK.indexOf(one.state) ? [other, one] : [one, other]
-  const said = new Map([...one.differences, ...other.differences].map((each) => [JSON.stringify([each.what, each.line, each.at]), each]))
   const { isOnlyAsked: _, ...said1 } = more
-  return { ...said1, ...(one.isOnlyAsked && other.isOnlyAsked && { isOnlyAsked: true as const }), differences: [...said.values()], ms: one.ms === null && other.ms === null ? null : Math.max(one.ms ?? 0, other.ms ?? 0), times: more.times + less.times }
+  return { ...said1, ...(one.isOnlyAsked && other.isOnlyAsked && { isOnlyAsked: true as const }), differences: onceEach([...one.differences, ...other.differences]), ms: one.ms === null && other.ms === null ? null : Math.max(one.ms ?? 0, other.ms ?? 0), times: more.times + less.times }
 }
 
 export const countsOf = (results: readonly Checked[]): Record<CheckState, number> => Object.fromEntries(STATES.map((state) => [state, results.filter((one) => one.state === state).length])) as Record<CheckState, number>
