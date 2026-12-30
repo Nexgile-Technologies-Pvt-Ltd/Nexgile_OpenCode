@@ -35,7 +35,7 @@ export async function placeOf({ ask, note }: Asks & Partial<Pick<FunctionParts, 
 }
 /** Before a change of the files. */
 export function canBeChanged({ repo, isArchived }: Place): void {
-  if (isArchived) throw new BadInput(`${nameOf(repo)} is archived, so nobody can change it. Somebody who looks after it can open it again.`)
+  if (isArchived) throw new BadInput(`"${nameOf(repo)}" is archived, so nobody can change it. Somebody who looks after it can open it again.`)
 }
 
 /** `tree/agent/new-price`: each part by itself, so that a slash stays one. */

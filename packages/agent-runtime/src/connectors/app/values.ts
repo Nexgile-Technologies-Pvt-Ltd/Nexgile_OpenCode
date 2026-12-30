@@ -52,8 +52,10 @@ function possible(schema: DataSchema | undefined, value: unknown): string {
   const isTooLong = schema?.type === 'string' && schema.maxLength !== undefined && String(value).length > schema.maxLength
   if (schema?.type === 'string' && schema.format && !isTooLong && Object.hasOwn(FORMS, schema.format)) return `has to be ${FORMS[schema.format as keyof typeof FORMS]}`
   if (schema?.type === 'string' && schema.enum) return `has to be one of ${schema.enum.slice(0, 20).map((one) => `"${one}"`).join(', ')}`
-  if (schema?.type === 'string' && schema.maxLength !== undefined) return `${other}. It can have at most ${schema.maxLength} characters`
-  if (schema?.type === 'array' && schema.maxItems !== undefined) return `${other}. It can have at most ${schema.maxItems} entries`
+  const [size, least, most, one, things] =
+    schema?.type === 'string' ? [String(value).length, schema.minLength, schema.maxLength, 'character', 'characters'] : schema?.type === 'array' && Array.isArray(value) ? [value.length, schema.minItems, schema.maxItems, 'entry', 'entries'] : [0]
+  if (least !== undefined && size < least) return `${other}. It has to have at least ${least} ${least === 1 ? one : things}`
+  if (most !== undefined && size > most) return `${other}. It can have at most ${most} ${things}`
   return other
 }
 

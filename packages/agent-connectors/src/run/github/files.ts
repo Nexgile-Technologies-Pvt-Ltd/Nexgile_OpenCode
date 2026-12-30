@@ -155,7 +155,7 @@ const onOwnBranch = (change: AppFunction): AppFunction => async (parts) => {
   const { place, found } = await placeOf({ ask, note }, repoOf(input.repo), { fields: 'ref(qualifiedName: $ref) { target { oid } }', takes: '$ref: String!', values: { ref: `refs/heads/${branch}` } })
   notMain(settings, branch, place.main)
   canBeChanged(place)
-  if (!isObject(found.ref)) throw new BadInput(`${nameOf(place.repo)} has no branch "${branch}". Make it first.`)
+  if (!isObject(found.ref)) throw new BadInput(`"${nameOf(place.repo)}" has no branch "${branch}". Make it first.`)
   return change({ ...parts, input: { ...input, repo: nameOf(place.repo) } })
 }
 /**

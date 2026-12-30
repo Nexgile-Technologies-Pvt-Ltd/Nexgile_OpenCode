@@ -34,12 +34,12 @@ interface Category { id: string; name: string; about: string | null }
 const categoriesIn = (repository: JsonObject): Category[] => nodesIn(repository.discussionCategories).map(({ id, name, description }) => ({ id: String(id), name: String(name), about: isText(description) ? description : null }))
 async function talksOf(parts: Asks & Partial<Pick<FunctionParts, 'note'>>, named: Repo): Promise<{ place: Place; id: string; categories: Category[] }> {
   const { place, found } = await placeOf(parts, named, { fields: `id hasDiscussionsEnabled ${CATEGORIES}` })
-  if (found.hasDiscussionsEnabled !== true) throw new BadInput(`${nameOf(place.repo)} has no discussions. Somebody who looks after it can switch them on in its settings.`)
+  if (found.hasDiscussionsEnabled !== true) throw new BadInput(`"${nameOf(place.repo)}" has no discussions. Somebody who looks after it can switch them on in its settings.`)
   return { place, id: String(found.id), categories: categoriesIn(found) }
 }
 function categoryIn(value: Json | undefined, all: readonly Category[], repo: Repo): Category {
   const one = all.find(({ name }) => name.toLowerCase() === String(value).trim().toLowerCase())
-  if (!one) throw new BadInput(`${nameOf(repo)} has no category "${String(value)}". Its categories: ${named(all.map(({ name }) => name))}.`)
+  if (!one) throw new BadInput(`"${nameOf(repo)}" has no category "${String(value)}". Its categories: ${named(all.map(({ name }) => name))}.`)
   return one
 }
 export const categoriesOf: ChoicesOf[string] = async (parts) => (await talksOf(parts, repoOf(withinOne(parts, 'repo')))).categories.map(({ name, about }) => ({ value: name, title: name, ...(about !== null && { about }) }))

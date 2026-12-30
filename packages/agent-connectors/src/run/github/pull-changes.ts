@@ -33,9 +33,9 @@ const makePull: AppFunction = async ({ input, ask, note, writeDown }) => {
   })
   canBeChanged(place)
   const [into, repo] = [wanted ?? place.main, nameOf(place.repo)]
-  if (into === null) throw new BadInput(`${repo} is empty, so there is nothing that a pull request could change.`)
-  if (!isObject(found.from)) throw new BadInput(`${repo} has no branch "${from}".`)
-  if (!isObject(found.into)) throw new BadInput(`${repo} has no branch "${into}".`)
+  if (into === null) throw new BadInput(`"${repo}" is empty, so there is nothing that a pull request could change.`)
+  if (!isObject(found.from)) throw new BadInput(`"${repo}" has no branch "${from}".`)
+  if (!isObject(found.into)) throw new BadInput(`"${repo}" has no branch "${into}".`)
   if (from === into) throw new BadInput(`"from" and "into" are both "${into}". Make a branch for the change first.`)
   const open = nodesIn(found.from.associatedPullRequests).find(({ baseRefName }) => baseRefName === into)
   if (open) throw new BadInput(`Pull request #${String(open.number)} from "${from}" into "${into}" is open already. What is written into the branch goes into it by itself. To change its title or its text, change that one.`)

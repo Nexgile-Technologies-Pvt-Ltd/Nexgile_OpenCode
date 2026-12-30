@@ -107,7 +107,7 @@ test('the lines to copy keep the number a text', () => {
 test('a description that signs in like this says where the access stands, and as whom it works', () => {
   const { certificate } = APPS.github!.sign_in
   const said = (change: object) => {
-    const found = AppDescriptionSchema.safeParse({ ...APPS.github!, sign_in: { certificate: { ...certificate!, ...change } } })
+    const found = AppDescriptionSchema.safeParse({ ...APPS.github!, sign_in: { ...APPS.github!.sign_in, certificate: { ...certificate!, ...change } } })
     return found.success ? null : JSON.stringify(found.error.issues.map(({ message }) => message))
   }
   expect(said({})).toBeNull()
