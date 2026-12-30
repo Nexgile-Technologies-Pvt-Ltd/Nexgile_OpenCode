@@ -58,7 +58,7 @@ const HOW: ReadonlyMap<string, How> = new Map<string, How>([
   // texts for people and for models
   ...all('agent.description agent.instructions agent.role class.description connection.description data.description entry.description form_field.help manifest.description', TEXT),
   ...all('agent.memory.what agent.sign_of_life.question kept.description', TEXT),
-  ...all('agent_call.message call.xml model.description policy policy.statement row.note document.body fact.words script skill.body skill.description step.by step.content step.description step.goal step.message step.question test.description', TEXT),
+  ...all('agent_call.message call.xml model.description policy policy.statement row.note document.body fact.words script skill.body skill.description step.by step.content step.description step.goal step.message step.question step.text test.description', TEXT),
   ...all('action.limit.reason approval.reason workflow.description', TEXT),
   ...all('mail.subject mail.text mail.page', TEXT),
   ...all('call.answer call.body call.soap mail.fields test.expect.alike test.start wish.start', DATA),
@@ -83,9 +83,15 @@ const HOW: ReadonlyMap<string, How> = new Map<string, How>([
   ...all('agent.sources.every_sentence step.sources.every_sentence agent.memory.propose.ask data.nullable form_field.required object_field.ignore_changes object_field.personal test.must', { as: v.yesNo }),
   // conditions, and values with references in them
   ...all('branch.when call.is_error check.expect rule.expressions step.items step.until step.when test.expect.output', { as: v.condition }),
-  ...all('agent_call.data call.headers call.query call.record call.search call.facts call.ask_facts call.to call.values document.fields check.times check.with prompt.values row.then step.key step.output step.with table.otherwise test.input', { as: v.any }),
+  ...all('agent_call.data call.headers call.query call.record call.search call.facts call.ask_facts call.to call.values document.fields check.times check.with prompt.values row.then step.fields step.key step.output step.with table.otherwise test.input', { as: v.any }),
   ...all('class.examples kept.begin kept.key step.add step.name step.of step.only_if step.put step.rows step.set', { as: v.any }),
   ...all('step.forget step.look', { as: v.keptEntry }),
+  // a document for a knowledge base
+  ...all('step.file', { as: v.any }),
+  ...all('step.take_out', { as: v.yesNo }),
+  ...all('step.readers step.readers.value', { as: v.whoAll }),
+  ...all('step.hide step.hide.value', { as: v.contentKinds }),
+  ...all('step.then', { as: v.word('keeping') }),
   ...all('kept.entries kept.schema', { as: v.dataType }),
   ...all('test.kept test.expect.kept', { as: v.keptInTest }),
   ...all('trigger.case_key trigger.input trigger.with workflow.case.key workflow.output', { as: v.any }),

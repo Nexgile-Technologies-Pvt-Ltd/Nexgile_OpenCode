@@ -673,13 +673,13 @@ For `agent`, `read`, `action`, `code`, `classify`, `rank`:
 | `retry.errors` |  | `before_effect`, `any_error` | "before_effect": only when it is proven that nothing has happened. This holds when nothing is written. |
 | `timeout` |  | text | The longest time of one attempt. |
 
-For `agent`, `read`, `rule`, `ask`, `choose`, `parallel`, `each`, `repeat`, `wait`, `data`, `script`, `write-file`, `code`, `classify`, `rank`, `improve`, `plan`, `computer`, `remember`, `workflow`:
+For `agent`, `read`, `rule`, `ask`, `choose`, `parallel`, `each`, `repeat`, `wait`, `data`, `script`, `write-file`, `code`, `classify`, `rank`, `improve`, `plan`, `computer`, `remember`, `keep-in-knowledge`, `workflow`:
 
 | Field | Needed | What stands there | Meaning |
 | --- | --- | --- | --- |
 | `on_failure` |  | `stop`, `continue` or fields | What happens when this step fails: "stop", "continue", or steps of its own and then one of the two. |
 
-For `agent`, `read`, `rule`, `action`, `ask`, `choose`, `parallel`, `each`, `repeat`, `wait`, `data`, `script`, `write-file`, `code`, `classify`, `rank`, `improve`, `plan`, `computer`, `remember`, `workflow`:
+For `agent`, `read`, `rule`, `action`, `ask`, `choose`, `parallel`, `each`, `repeat`, `wait`, `data`, `script`, `write-file`, `code`, `classify`, `rank`, `improve`, `plan`, `computer`, `remember`, `keep-in-knowledge`, `workflow`:
 
 | Field | Needed | What stands there | Meaning |
 | --- | --- | --- | --- |
@@ -985,6 +985,24 @@ For `classify`, `rank`, `improve`, `plan`, `computer`:
 | `put` |  | any value | Puts this into a list when it is not there. The step then says in "wasThere" whether it was. |
 | `look` |  | any value | true: gives the value as it is now. For a list: says whether this is in it, "${item.number}". |
 | `forget` |  | any value | true: deletes the value. For a list: takes this out of it. |
+
+**`kind: keep-in-knowledge`**
+
+| Field | Needed | What stands there | Meaning |
+| --- | --- | --- | --- |
+| `connection` | yes | text | The knowledge base: a connection of the kind "knowledge" in connections.yaml. |
+| `items` |  | text | A list, when there is more than one document: "${steps.minutes.output.topics}". The other fields then use "${item}" and "${index}". At most 200 entries. |
+| `key` | yes | text | What the document is, under a name that stays: "ticket-${input.number}". The next one with the same key replaces it. |
+| `name` |  | text | What people call the document: "Solution of ticket ${input.number}". Without it, the name of the file or the key. |
+| `file` |  | text | A file of the case: "${steps.contract.output.file}". |
+| `text` |  | text | What stands in the document, in Markdown: "${steps.solution.output.text}". |
+| `look` |  | `true` | true: only looks whether the document is there. |
+| `take_out` |  | `true` | true: takes the document out of the base. |
+| `fields` |  | by name: any value | What is known about the document beside its text, for a search that takes only some documents: { country: "${input.country}" }. |
+| `readers` |  | list: text | Who may find it: ["role:legal"]. Without it, everybody who may search in the base. |
+| `hide` |  | list: `card`, `iban`, `us_ssn`, `email`, `phone`, `secret`, `name`, `address`, `birth_date`, `user_name`, `tax_id`, `national_id`, `health_id`, `passport`, `driving_licence`, `number_plate`, `bank_code`, `ip_address`, `mac_address`, `location` | What is hidden before the document is kept: [name, email]. Of a file, its text is then kept, and not the file. |
+| `then` |  | `wait`, `go_on` | "wait": the run waits until the document can be found, also when the owner of the base has to say yes first. "go_on": it goes on at once. "wait" when nothing is written. |
+| `deadline` |  | text | How long it waits at most. After it the step fails, and the document still comes into the base. Without it, the time of the run counts. |
 
 **`kind: workflow`**
 
@@ -2482,6 +2500,7 @@ For a connection of the kind `knowledge`, a document says less. A base is approv
 | `text` | yes | text | Its text. A line with "#" is a heading, and lines with "> " are quoted from elsewhere. |
 | `changed_at` |  | moment | When this version was made. When the test begins, if nothing is written. |
 | `seen_by` |  | list: text | Who may read it, by the name in "person.account" of a test. Everybody when nothing is written, and nobody for an empty list. |
+| `key` |  | text | Its key, when a step "keep-in-knowledge" of this package has brought it before: "ticket-2091". The step finds it by that, and may replace it. |
 | `fields` |  | by name: text or number or `true`, `false` or list: text or number or `true`, `false` | What is known about it beside its text, for a read with "where": "country: [DE, AT]". |
 | `facts` |  | list: fields | What it says about the things of the company, for a read with "ask_facts". A person has approved all of it. Its kinds of things and links are those of the base in this test. |
 | `facts[].from` | yes | text | A thing, as the document calls it: "P-20". |

@@ -3858,7 +3858,7 @@ export interface ApiRoutes {
             }>
           }
         }
-        notes: Array<"waited_for_event" | "no_known_end" | "file_without_text" | "long_file">
+        notes: Array<"waited_for_event" | "no_known_end" | "file_without_text" | "long_file" | "not_kept">
         judges: Array<{
           judge: string
           title: string
@@ -4107,7 +4107,7 @@ export interface ApiRoutes {
       missingBases?: Array<{
         base: string
         connections: Array<string>
-        why: "not_there" | "not_open" | "not_approved" | "not_for_them"
+        why: "not_there" | "not_open" | "not_approved" | "not_for_them" | "takes_nothing"
         roles?: Array<string>
       }>
       missingPackages?: Array<{
@@ -4208,7 +4208,7 @@ export interface ApiRoutes {
       missingBases?: Array<{
         base: string
         connections: Array<string>
-        why: "not_there" | "not_open" | "not_approved" | "not_for_them"
+        why: "not_there" | "not_open" | "not_approved" | "not_for_them" | "takes_nothing"
         roles?: Array<string>
       }>
       missingPackages?: Array<{
@@ -4410,7 +4410,7 @@ export interface ApiRoutes {
       missingBases?: Array<{
         base: string
         connections: Array<string>
-        why: "not_there" | "not_open" | "not_approved" | "not_for_them"
+        why: "not_there" | "not_open" | "not_approved" | "not_for_them" | "takes_nothing"
         roles?: Array<string>
       }>
       missingPackages?: Array<{
@@ -5896,7 +5896,7 @@ export interface ApiRoutes {
       missingBases?: Array<{
         base: string
         connections: Array<string>
-        why: "not_there" | "not_open" | "not_approved" | "not_for_them"
+        why: "not_there" | "not_open" | "not_approved" | "not_for_them" | "takes_nothing"
         roles?: Array<string>
       }>
       missingPackages?: Array<{
@@ -6228,6 +6228,7 @@ export interface ApiRoutes {
         editors: Array<string>
         searchers: Array<string>
         agents: Array<string>
+        writers: Array<string>
         needsApproval: boolean
         forTests: boolean
         keepDays: number
@@ -6271,6 +6272,7 @@ export interface ApiRoutes {
           kind: "agent" | "workflow" | "package"
           id: string
           title: string
+          brings?: true
         }>
         madeBy: {
           kind: "person" | "access_key" | "system"
@@ -6298,6 +6300,7 @@ export interface ApiRoutes {
       editors?: Array<string>
       searchers?: Array<string>
       agents?: Array<string>
+      writers?: Array<string>
       needsApproval?: boolean
       forTests?: boolean
       keepDays?: number
@@ -6310,6 +6313,7 @@ export interface ApiRoutes {
       editors: Array<string>
       searchers: Array<string>
       agents: Array<string>
+      writers: Array<string>
       needsApproval: boolean
       forTests: boolean
       keepDays: number
@@ -6353,6 +6357,7 @@ export interface ApiRoutes {
         kind: "agent" | "workflow" | "package"
         id: string
         title: string
+        brings?: true
       }>
       madeBy: {
         kind: "person" | "access_key" | "system"
@@ -6380,6 +6385,7 @@ export interface ApiRoutes {
       editors: Array<string>
       searchers: Array<string>
       agents: Array<string>
+      writers: Array<string>
       needsApproval: boolean
       forTests: boolean
       keepDays: number
@@ -6423,6 +6429,7 @@ export interface ApiRoutes {
         kind: "agent" | "workflow" | "package"
         id: string
         title: string
+        brings?: true
       }>
       madeBy: {
         kind: "person" | "access_key" | "system"
@@ -6449,6 +6456,7 @@ export interface ApiRoutes {
       editors?: Array<string>
       searchers?: Array<string>
       agents?: Array<string>
+      writers?: Array<string>
       needsApproval?: boolean
       forTests?: boolean
       keepDays?: number
@@ -6462,6 +6470,7 @@ export interface ApiRoutes {
       editors: Array<string>
       searchers: Array<string>
       agents: Array<string>
+      writers: Array<string>
       needsApproval: boolean
       forTests: boolean
       keepDays: number
@@ -6505,6 +6514,7 @@ export interface ApiRoutes {
         kind: "agent" | "workflow" | "package"
         id: string
         title: string
+        brings?: true
       }>
       madeBy: {
         kind: "person" | "access_key" | "system"
@@ -6572,6 +6582,18 @@ export interface ApiRoutes {
           title: string
           kind: string
           folder: string | null
+        } | null
+        cameFrom: {
+          package: string
+          packageTitle: string | null
+          workflow: string | null
+          workflowTitle: string | null
+          run: {
+            id: string
+            caseKey: string
+            subject: string | null
+            createdAt: string
+          } | null
         } | null
         version: number
         type: string
@@ -6660,6 +6682,18 @@ export interface ApiRoutes {
         title: string
         kind: string
         folder: string | null
+      } | null
+      cameFrom: {
+        package: string
+        packageTitle: string | null
+        workflow: string | null
+        workflowTitle: string | null
+        run: {
+          id: string
+          caseKey: string
+          subject: string | null
+          createdAt: string
+        } | null
       } | null
       version: number
       type: string
@@ -16764,6 +16798,23 @@ export interface ApiRoutes {
         }>
       }
       searches?: Record<string, string>
+      knowledge?: Array<{
+        step: string
+        at: string
+        base: string
+        baseTitle: string | null
+        state: "reads" | "waits" | "answers" | "refused" | "unreadable" | "replaced" | "gone"
+        version: number | null
+        count: number
+        documents: Array<{
+          name: string
+          title: string | null
+          what: "put" | "remove"
+          wasThere: boolean
+          why: string | null
+        }>
+        mayOpen: boolean
+      }>
       facts?: {
         version: string
         tookMs: number | null

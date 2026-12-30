@@ -2397,6 +2397,29 @@
       },
       "private": "AAGuS9mwb4h3jlDPe0B5FxScV60MQ2pq9S5pvmIKwr77pgVHbVyjy2mrVW0JaaLnEa0xM5HvrivngwxPsvIjqpAClT3BPFubIUWmSDfPu5P+PK5tpWpEn8XC6dWHu8rM9A==",
       "digest": "cd78c53780ff2b99e6a9b3e2e5da12c421d52214f9017fc0a9154dd128e71838"
+    },
+    {
+      "number": 92,
+      "key": "example-92",
+      "at": "2026-12-04T10:01:32.000Z",
+      "actor": {
+        "kind": "agent",
+        "id": "refund-agent"
+      },
+      "type": "knowledge.kept",
+      "v": 1,
+      "previousDigest": "cd78c53780ff2b99e6a9b3e2e5da12c421d52214f9017fc0a9154dd128e71838",
+      "details": {
+        "type": "knowledge.kept",
+        "v": 1,
+        "step": "keep",
+        "base": "solutions",
+        "what": "put",
+        "count": 1,
+        "change": 7
+      },
+      "private": "AAGCfXDRecYV62iCNHRI9xYQLvmCa+Y4Yt6LjH+7O4j9mNciiJRMLSilVJqKZjMsJJqzW1Mh9vmcV66BtrUlaHOKH1oisB0Vhmp2Y+bZUupnTeZ0sz1PO8DkE1VoXTsVoIRxOKtcFq7ZEtnPFlOqRO3qdA==",
+      "digest": "08040bc9f6b78a9740b7d3cb866aec62e83ba09ef5f432e798528bd4a6566983"
     }
   ]
 }

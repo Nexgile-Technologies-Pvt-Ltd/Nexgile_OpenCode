@@ -10,7 +10,7 @@ import { type InboxClockwork, personIn, StoredCaseFiles } from '@nexgile/agent-r
 import { type AskedKept, type KeptAtTheEnd, keptAtTheEnd } from '@nexgile/agent-runtime/kept-values'
 import { eventSignal, lookAtEvent } from '@nexgile/agent-runtime/interpreter'
 import { innerRunId } from '@nexgile/agent-runtime/runs'
-import { type ApprovalRow, type AreaTx, countLevels, type EventWaitRow, FINAL_RUN_STATES, getApproval, getPersonInArea, getQuestion, getRun, getTurnOfRun, giveFilesToRun, type Kept, listAskedRuns, listAttempts, listEventWaitsOf, listLiveApprovals, listOpenCalls, listOpenQuestions, listOpenTalks, listOutside, listRuns, listSteps, NO_WORKER, nextOfInbox, type QuestionRow, type RunSummary } from '@nexgile/agent-runtime/store'
+import { type ApprovalRow, type AreaTx, countLevels, doWaitForBases, type EventWaitRow, FINAL_RUN_STATES, getApproval, getPersonInArea, getQuestion, getRun, getTurnOfRun, giveFilesToRun, type Kept, listAskedRuns, listAttempts, listEventWaitsOf, listLiveApprovals, listOpenCalls, listOpenQuestions, listOpenTalks, listOutside, listRuns, listSteps, NO_WORKER, nextOfInbox, type QuestionRow, type RunSummary } from '@nexgile/agent-runtime/store'
 import { CHAT_STEP, chatAgentOf } from '@nexgile/agent-spec/chats'
 import { withoutSigns } from '@nexgile/agent-runtime/agent-step'
 import { type AgentPackage, agentOfStep, CASE_OF_TEST, mediaTypeOf, type ObjectData, readPart, type TestFile, TestFileSchema, walkSteps, withFilesAs } from '@nexgile/agent-spec/schema'
@@ -172,10 +172,10 @@ export class ProgramRoom implements Room {
 
   async look(runId: string): Promise<Look> {
     const { runtime: { store, engine, tasks }, areaId, time: { clock }, workers } = this.parts
-    const { runs, inbox, calls, talks } = await store.inArea(areaId, async (tx) => {
+    const { runs, inbox, calls, talks, isRead } = await store.inArea(areaId, async (tx) => {
       const runs = await openRunsOf(tx)
       const talks = await Promise.all(runs.map(({ id }) => listOpenTalks(tx, id)))
-      return { runs, inbox: await nextOfInbox(tx), calls: workers ? await listOpenCalls(tx) : [], talks: talks.flat() }
+      return { runs, inbox: await nextOfInbox(tx), calls: workers ? await listOpenCalls(tx) : [], talks: talks.flat(), isRead: await doWaitForBases(tx, runs.map(({ id }) => id)) }
     }, 'tests.look')
     // a run ends after the actions that it asked for, or after their time is over
     if (!runs.some(({ id }) => id === runId)) return { kind: 'over' }
@@ -183,6 +183,8 @@ export class ProgramRoom implements Room {
       await workers!.assertGoOn(calls)
       return BUSY
     }
+    // a knowledge base reads the documents of a step now
+    if (isRead) return BUSY
     const waits: Date[] = []
     const seen = async (): Promise<string | null> => {
       const states: string[] = []

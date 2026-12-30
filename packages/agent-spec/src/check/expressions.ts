@@ -101,7 +101,7 @@ export class Consequences {
       const unknown = this.unknown.get(file)!
       if (names(text, unknown)) return true
       if (code === 'unknown_reference' && names(text, this.brokenOrders.get(workflow.id) ?? new Set())) return true
-      if (/\$\{\s*item\b/.test(text)) return this.known.stepsOf(workflow).some(({ step, path: at }) => ((step.kind === 'each' && names(step.items, unknown)) || (step.kind === 'data' && unknown.has(step.id))) && at.every((part, index) => part === path[index]))
+      if (/\$\{\s*item\b/.test(text)) return this.known.stepsOf(workflow).some(({ step, path: at }) => (((step.kind === 'each' || step.kind === 'keep-in-knowledge') && names(step.items ?? '', unknown)) || (step.kind === 'data' && unknown.has(step.id))) && at.every((part, index) => part === path[index]))
       return false
     }
     if (!/\$\{\s*output\b/.test(text)) return false

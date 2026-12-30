@@ -13,7 +13,7 @@ import { AnsweredBySchema } from '../schema/tests.ts'
 import { FIELD_NAME_PATTERN, ID_PATTERN, RoleSchema, OwnerSchema } from '../schema/text.ts'
 import { DecimalSchema, DurationSchema, PositiveDecimalSchema, WholeDaysSchema } from '../schema/values.ts'
 import type { Json } from '../schema/values.ts'
-import { REMEMBER_WAYS, type StepPath } from '../schema/workflows.ts'
+import { KEEPING_WAYS, REMEMBER_WAYS, type StepPath } from '../schema/workflows.ts'
 import { XML_PATTERN } from '../schema/xml.ts'
 import { namedAt } from './names.ts'
 import { choicesOf, formsOf, inWay, wayOf, waysOf, type Way } from './ways.ts'
@@ -160,6 +160,14 @@ function idleIn(part: PartName, path: StepPath, value: Readonly<Record<string, u
   if (value.kind === 'remember') {
     const ways: readonly string[] = REMEMBER_WAYS
     return [...(ways.some((name) => has(value, name)) ? ways.filter((name) => !has(value, name)) : []), ...(has(value, 'set') ? [] : ['only_if'])]
+  }
+  if (value.kind === 'keep-in-knowledge') {
+    const ways: readonly string[] = KEEPING_WAYS
+    const isDocument = has(value, 'file') || has(value, 'text')
+    return [
+      ...(ways.some((name) => has(value, name)) ? ways.filter((name) => !has(value, name)) : []), ...(isDocument || !ways.some((name) => has(value, name)) ? [] : ['name', 'fields', 'readers', 'hide']),
+      ...(has(value, 'look') ? ['then', 'deadline'] : value.then === 'go_on' ? ['deadline'] : []),
+    ]
   }
   // only rows have an order
   if (part === 'tests' && path[0] === 'talk' && path.at(-1) === 'answer' && !has(value, 'rows')) return ['in_order']

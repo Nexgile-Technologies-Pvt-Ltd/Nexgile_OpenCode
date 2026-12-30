@@ -13,6 +13,7 @@ import { dataOf, list, objectOf, optional, type DecimalText, type Day, type Desc
 import { DescriptionError, inWords, isGroup, makeEntry, needs, only, said, titleOf, type Compiler, type Entry, type Money, type Ref, type Role } from './entry.ts'
 import { conditionText, describing, expressionText, isExpr, itemsOf, namedValue, passedOn, pathOf, root, runRoot, schemaOfValue, templateText, touch, type AnyExpr, type Condition, type ExprOf, type IntegerExpr, type Language, type ListExpr, type NamedExpr, type ObjectExpr, type RunExpr, type SpecOf, type TextExpr, type UnknownExpr, type ValueFor } from './expr.ts'
 import { isKept, keptOf, WAY_FIELDS, type GivenByWay, type Kept, type KeptWay } from './kept.ts'
+import { givenByKeeping, KEEPING_FIELDS, keepingFields, type KeepEach, type KeepOne, type KeptDocument } from './kept-documents.ts'
 import type { With as WithMore } from './list-types.ts'
 import type { ActionEntry, ReadEntry, RuleEntry, Sent } from './map.ts'
 import { isOther, writtenOther, type OtherWorkflow } from './others.ts'
@@ -40,6 +41,7 @@ export const STEP_FIELDS = {
   column: ['heading', 'column', 'type', 'optional'],
   code: ['connection', 'function', 'version', 'with', 'output'],
   remember: WAY_FIELDS,
+  keepInKnowledge: KEEPING_FIELDS,
   writeFile: WRITTEN_FIELDS,
   classify: CLASSIFY_FIELDS,
   rank: RANK_FIELDS,
@@ -457,6 +459,26 @@ export interface StepBuilder<I extends Shape = Shape> {
    * w.remember('keep-last', lastLetter, { set: w.input.number, onlyIf: now.output.value })
    */
   remember<K extends Kept, const W extends KeptWay<K>>(id: string, what: K, way: W & StepOptions<I>): Step<GivenByWay<K, W>>
+  /**
+   * Puts a document into a knowledge base of the company: a file of the case, or a text. The next run finds it, and the next document with the
+   * same key replaces it. Reading, viruses, hidden orders and the rules for content are checked as by hand, and the owner of the base says yes when
+   * the base asks for it. The page of the base names the packages that may bring documents.
+   *
+   * @example
+   * const solved = w.keepInKnowledge('solved', {
+   *   connection: 'solutions', key: `ticket-${w.input.ticket}`, name: `Solution of ticket ${w.input.ticket}`,
+   *   text: `# What did not work\n\n${w.input.problem}\n\n# What helped\n\n${w.input.solution}`, hide: ['name', 'email'], deadline: '5d',
+   * })
+   * // solved.output.address leads a person to it
+   */
+  keepInKnowledge<const What extends KeepOne>(id: string, what: What & StepOptions<I>): Step<KeptDocument<What>>
+  /**
+   * The same for each entry of a list, in one change of the base: at most 200 documents. A function says the document of one entry.
+   *
+   * @example
+   * w.keepInKnowledge('old-ones', { connection: 'solutions', items: w.input.outdated, document: (ticket) => ({ key: `ticket-${ticket}` }), takeOut: true })
+   */
+  keepInKnowledge<Item extends FieldSpec, const What extends KeepEach<Item>>(id: string, what: What & { items: ListExpr<Item> | UnknownExpr | string } & StepOptions<I>): Step<KeptDocument<What>>
   /**
    * Does another workflow of the package as one step.
    *
@@ -929,6 +951,13 @@ class Builder {
       look: given('look', look),
       forget: given('forget', forget),
     }), () => this.out(id, givenByRemember(what, { put, look, forget }), `what it did with ${named}`), FAILING)
+  }
+
+  keepInKnowledge(id: string, what: Record<string, unknown> & StepOptions) {
+    if (!isGroup(what)) throw new DescriptionError(`The step "${id}" says which document it keeps, and in which base: { connection: 'solutions', key: 'ticket-7', text: '# What helped' }.`)
+    only(what, `The step "${id}" (keep-in-knowledge)`, [...KEEPING_FIELDS, ...FAILING])
+    const options = Object.fromEntries(Object.entries(what).filter(([name]) => !(KEEPING_FIELDS as readonly string[]).includes(name)))
+    return this.add(id, 'keep-in-knowledge', options, () => keepingFields(id, what), () => this.out(id, objectOf(givenByKeeping(what)), 'what it did with the knowledge base'), FAILING)
   }
 
   end(result: string, options: Record<string, unknown> = {}) {

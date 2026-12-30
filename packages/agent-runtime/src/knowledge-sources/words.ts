@@ -1,5 +1,5 @@
 /** Why a page stands where it does in the report of a source, and why a reading came to no good end, in a sentence for people. Programs go by the code. */
-import { whyNotRead } from '../knowledge-bases/keeper.ts'
+import { whyNotRead } from '../knowledge-bases/words.ts'
 import type { ClosedReason } from '@nexgile/document-systems/readers'
 import type { SystemProblemCode } from './document-system.ts'
 import type { NO_ANSWER } from './rights.ts'

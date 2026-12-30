@@ -8,6 +8,7 @@ import { addressOf, ApiError } from '../../api/client.ts'
 import { isNotInText, noticedTexts } from '../../files/holds.ts'
 import { OutsideBox } from '../../inbox/pages/Values.tsx'
 import type { AreaOfMe } from '../../pages/index.ts'
+import { areaPath } from '../../state/address.ts'
 import { useAnswer, useConsole, useTexts, type Shown } from '../../state/console.tsx'
 import { AreaClock } from '../../ui/AreaClock.tsx'
 import { Button, ButtonLink } from '../../ui/Button.tsx'
@@ -16,7 +17,7 @@ import { Notice } from '../../ui/Notice.tsx'
 import { visible } from '../../ui/outside.ts'
 import { KnownPart, Page } from '../../ui/Page.tsx'
 import { ReasonDialog } from '../../ui/ReasonDialog.tsx'
-import { changedDayIn } from '../../ui/time.ts'
+import { changedDayIn, dateIn } from '../../ui/time.ts'
 import { type AskedDocument, basePath, documentPath, sourcePath } from '../address.ts'
 import { desksOf } from '../adding.ts'
 import { type Kept, useKept } from '../kept.ts'
@@ -115,6 +116,26 @@ const Notes = ({ notes }: { notes: readonly string[] }) =>
     </ul>
   )
 
+/** A step of a workflow has brought it: which one, with the way to its run for whoever may open that. */
+function CameFrom({ from: { package: of, packageTitle, workflow, workflowTitle, run }, area, timeZone }: { from: NonNullable<OneDocument['cameFrom']>; area: string; timeZone: string | undefined }) {
+  const { t, language } = useTexts()
+  const named = visible(packageTitle ?? of)
+  if (workflow === null) return <p className="wrap-anywhere">{t('bases.document.cameFrom.corrected', { package: named })}</p>
+  return (
+    <p data-came-from className="wrap-anywhere">
+      {t('bases.document.cameFrom')} {t('bases.document.cameFrom.workflow', { workflow: visible(workflowTitle ?? workflow), package: named })}
+      {run && (
+        <>
+          {' · '}
+          <Link to={areaPath(area, 'runs', run.id)} className="underline underline-offset-2">
+            {t('bases.document.cameFrom.run', { run: visible(run.subject ?? run.caseKey), day: dateIn(language, Date.parse(run.createdAt), timeZone) })}
+          </Link>
+        </>
+      )}
+    </p>
+  )
+}
+
 /** They have a line of their own. */
 const OF_RECOGNITION = ['recognised', 'unsure_words']
 
@@ -123,7 +144,7 @@ function About({ document, of, area, seesReaders, index, timeZone }: { document:
   const texts = useTexts()
   const { t, language } = texts
   const { address: here } = useConsole()
-  const { name, title, address, changedOn, inVersion, version, notes, noticed, isInPart, recognised, fields, hasFile, readers, isReadAsThere, people, source, marks } = document
+  const { name, title, address, changedOn, inVersion, version, notes, noticed, isInPart, recognised, fields, hasFile, readers, isReadAsThere, people, source, cameFrom, marks } = document
   const system = systemOfDocument(name)
   // a document from before there were codes has only the sentences for the agent
   const lacks = noticed === null ? notes.map(visible) : noticedTexts(texts, noticed.filter(isNotInText))
@@ -163,6 +184,7 @@ function About({ document, of, area, seesReaders, index, timeZone }: { document:
           )}
         </p>
       )}
+      {cameFrom && <CameFrom from={cameFrom} area={area} timeZone={timeZone} />}
       {recognised && <p>{recognisedIn(texts, document)}</p>}
       {marks.length > 0 && <Notice title={t('bases.document.marked')}>{t('bases.document.marked.more')}</Notice>}
       {isInPart && (

@@ -975,6 +975,32 @@ public sealed record RunInfoNames
 }
 
 /// <summary>Of <c>runs.get</c>.</summary>
+public sealed record RunInfoKnowledgeDocuments
+{
+    [JsonPropertyName("name")] public string Name { get; init; } = null!;
+    [JsonPropertyName("title")] public string? Title { get; init; }
+    /// <summary>put, remove</summary>
+    [JsonPropertyName("what")] public string What { get; init; } = null!;
+    [JsonPropertyName("wasThere")] public bool WasThere { get; init; }
+    [JsonPropertyName("why")] public string? Why { get; init; }
+}
+
+/// <summary>Of <c>runs.get</c>.</summary>
+public sealed record RunInfoKnowledge
+{
+    [JsonPropertyName("step")] public string Step { get; init; } = null!;
+    [JsonPropertyName("at")] public DateTimeOffset At { get; init; }
+    [JsonPropertyName("base")] public string Base { get; init; } = null!;
+    [JsonPropertyName("baseTitle")] public string? BaseTitle { get; init; }
+    /// <summary>reads, waits, answers, refused, unreadable, replaced, gone</summary>
+    [JsonPropertyName("state")] public string State { get; init; } = null!;
+    [JsonPropertyName("version")] public long? Version { get; init; }
+    [JsonPropertyName("count")] public long Count { get; init; }
+    [JsonPropertyName("documents")] public IReadOnlyList<RunInfoKnowledgeDocuments> Documents { get; init; } = null!;
+    [JsonPropertyName("mayOpen")] public bool MayOpen { get; init; }
+}
+
+/// <summary>Of <c>runs.get</c>.</summary>
 public sealed record RunInfoFactsTools
 {
     [JsonPropertyName("id")] public string Id { get; init; } = null!;
@@ -1060,6 +1086,7 @@ public sealed record RunInfo
     [JsonPropertyName("hasDecisionRecord")] public bool HasDecisionRecord { get; init; }
     [JsonPropertyName("names")] public RunInfoNames Names { get; init; } = null!;
     [JsonPropertyName("searches")] public IReadOnlyDictionary<string, string>? Searches { get; init; }
+    [JsonPropertyName("knowledge")] public IReadOnlyList<RunInfoKnowledge>? Knowledge { get; init; }
     [JsonPropertyName("facts")] public RunInfoFacts? Facts { get; init; }
     [JsonPropertyName("budget")] public RunInfoBudget? Budget { get; init; }
 }

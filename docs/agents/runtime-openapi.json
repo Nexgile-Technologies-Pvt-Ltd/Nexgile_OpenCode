@@ -31452,7 +31452,8 @@
                                   "waited_for_event",
                                   "no_known_end",
                                   "file_without_text",
-                                  "long_file"
+                                  "long_file",
+                                  "not_kept"
                                 ]
                               }
                             },
@@ -33444,7 +33445,8 @@
                               "not_there",
                               "not_open",
                               "not_approved",
-                              "not_for_them"
+                              "not_for_them",
+                              "takes_nothing"
                             ]
                           },
                           "roles": {
@@ -33971,7 +33973,8 @@
                               "not_there",
                               "not_open",
                               "not_approved",
-                              "not_for_them"
+                              "not_for_them",
+                              "takes_nothing"
                             ]
                           },
                           "roles": {
@@ -34617,7 +34620,8 @@
                               "not_there",
                               "not_open",
                               "not_approved",
-                              "not_for_them"
+                              "not_for_them",
+                              "takes_nothing"
                             ]
                           },
                           "roles": {
@@ -35989,7 +35993,8 @@
                               "not_there",
                               "not_open",
                               "not_approved",
-                              "not_for_them"
+                              "not_for_them",
+                              "takes_nothing"
                             ]
                           },
                           "roles": {
@@ -47486,7 +47491,8 @@
                               "not_there",
                               "not_open",
                               "not_approved",
-                              "not_for_them"
+                              "not_for_them",
+                              "takes_nothing"
                             ]
                           },
                           "roles": {
@@ -48013,7 +48019,8 @@
                               "not_there",
                               "not_open",
                               "not_approved",
-                              "not_for_them"
+                              "not_for_them",
+                              "takes_nothing"
                             ]
                           },
                           "roles": {
@@ -50670,6 +50677,12 @@
                               "type": "string"
                             }
                           },
+                          "writers": {
+                            "type": "array",
+                            "items": {
+                              "type": "string"
+                            }
+                          },
                           "needsApproval": {
                             "type": "boolean"
                           },
@@ -50911,6 +50924,10 @@
                                 },
                                 "title": {
                                   "type": "string"
+                                },
+                                "brings": {
+                                  "type": "boolean",
+                                  "const": true
                                 }
                               },
                               "required": [
@@ -50972,6 +50989,7 @@
                           "editors",
                           "searchers",
                           "agents",
+                          "writers",
                           "needsApproval",
                           "forTests",
                           "keepDays",
@@ -51151,6 +51169,15 @@
                       "pattern": "^(\\*|[a-z][a-z0-9-]*)$"
                     }
                   },
+                  "writers": {
+                    "maxItems": 200,
+                    "type": "array",
+                    "items": {
+                      "type": "string",
+                      "maxLength": 200,
+                      "pattern": "^[a-z][a-z0-9-]*$"
+                    }
+                  },
                   "needsApproval": {
                     "default": false,
                     "type": "boolean"
@@ -51209,6 +51236,12 @@
                       }
                     },
                     "agents": {
+                      "type": "array",
+                      "items": {
+                        "type": "string"
+                      }
+                    },
+                    "writers": {
                       "type": "array",
                       "items": {
                         "type": "string"
@@ -51455,6 +51488,10 @@
                           },
                           "title": {
                             "type": "string"
+                          },
+                          "brings": {
+                            "type": "boolean",
+                            "const": true
                           }
                         },
                         "required": [
@@ -51516,6 +51553,7 @@
                     "editors",
                     "searchers",
                     "agents",
+                    "writers",
                     "needsApproval",
                     "forTests",
                     "keepDays",
@@ -51720,6 +51758,12 @@
                         "type": "string"
                       }
                     },
+                    "writers": {
+                      "type": "array",
+                      "items": {
+                        "type": "string"
+                      }
+                    },
                     "needsApproval": {
                       "type": "boolean"
                     },
@@ -51961,6 +52005,10 @@
                           },
                           "title": {
                             "type": "string"
+                          },
+                          "brings": {
+                            "type": "boolean",
+                            "const": true
                           }
                         },
                         "required": [
@@ -52025,6 +52073,7 @@
                     "editors",
                     "searchers",
                     "agents",
+                    "writers",
                     "needsApproval",
                     "forTests",
                     "keepDays",
@@ -52195,6 +52244,15 @@
                       "pattern": "^(\\*|[a-z][a-z0-9-]*)$"
                     }
                   },
+                  "writers": {
+                    "maxItems": 200,
+                    "type": "array",
+                    "items": {
+                      "type": "string",
+                      "maxLength": 200,
+                      "pattern": "^[a-z][a-z0-9-]*$"
+                    }
+                  },
                   "needsApproval": {
                     "type": "boolean"
                   },
@@ -52249,6 +52307,12 @@
                       }
                     },
                     "agents": {
+                      "type": "array",
+                      "items": {
+                        "type": "string"
+                      }
+                    },
+                    "writers": {
                       "type": "array",
                       "items": {
                         "type": "string"
@@ -52495,6 +52559,10 @@
                           },
                           "title": {
                             "type": "string"
+                          },
+                          "brings": {
+                            "type": "boolean",
+                            "const": true
                           }
                         },
                         "required": [
@@ -52556,6 +52624,7 @@
                     "editors",
                     "searchers",
                     "agents",
+                    "writers",
                     "needsApproval",
                     "forTests",
                     "keepDays",
@@ -53122,6 +53191,86 @@
                               }
                             ]
                           },
+                          "cameFrom": {
+                            "anyOf": [
+                              {
+                                "type": "object",
+                                "properties": {
+                                  "package": {
+                                    "type": "string"
+                                  },
+                                  "packageTitle": {
+                                    "type": [
+                                      "string",
+                                      "null"
+                                    ]
+                                  },
+                                  "workflow": {
+                                    "type": [
+                                      "string",
+                                      "null"
+                                    ]
+                                  },
+                                  "workflowTitle": {
+                                    "type": [
+                                      "string",
+                                      "null"
+                                    ]
+                                  },
+                                  "run": {
+                                    "anyOf": [
+                                      {
+                                        "type": "object",
+                                        "properties": {
+                                          "id": {
+                                            "type": "string",
+                                            "minLength": 1,
+                                            "maxLength": 200,
+                                            "pattern": "^[^\\p{Cc}\\p{Cs}]*$"
+                                          },
+                                          "caseKey": {
+                                            "type": "string"
+                                          },
+                                          "subject": {
+                                            "type": [
+                                              "string",
+                                              "null"
+                                            ]
+                                          },
+                                          "createdAt": {
+                                            "type": "string",
+                                            "format": "date-time",
+                                            "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$"
+                                          }
+                                        },
+                                        "required": [
+                                          "id",
+                                          "caseKey",
+                                          "subject",
+                                          "createdAt"
+                                        ],
+                                        "additionalProperties": false
+                                      },
+                                      {
+                                        "type": "null"
+                                      }
+                                    ]
+                                  }
+                                },
+                                "required": [
+                                  "package",
+                                  "packageTitle",
+                                  "workflow",
+                                  "workflowTitle",
+                                  "run"
+                                ],
+                                "additionalProperties": false
+                              },
+                              {
+                                "type": "null"
+                              }
+                            ]
+                          },
                           "version": {
                             "type": "integer",
                             "minimum": -9007199254740991,
@@ -53294,6 +53443,7 @@
                           "address",
                           "changedOn",
                           "source",
+                          "cameFrom",
                           "version",
                           "type",
                           "kind",
@@ -53891,6 +54041,86 @@
                         }
                       ]
                     },
+                    "cameFrom": {
+                      "anyOf": [
+                        {
+                          "type": "object",
+                          "properties": {
+                            "package": {
+                              "type": "string"
+                            },
+                            "packageTitle": {
+                              "type": [
+                                "string",
+                                "null"
+                              ]
+                            },
+                            "workflow": {
+                              "type": [
+                                "string",
+                                "null"
+                              ]
+                            },
+                            "workflowTitle": {
+                              "type": [
+                                "string",
+                                "null"
+                              ]
+                            },
+                            "run": {
+                              "anyOf": [
+                                {
+                                  "type": "object",
+                                  "properties": {
+                                    "id": {
+                                      "type": "string",
+                                      "minLength": 1,
+                                      "maxLength": 200,
+                                      "pattern": "^[^\\p{Cc}\\p{Cs}]*$"
+                                    },
+                                    "caseKey": {
+                                      "type": "string"
+                                    },
+                                    "subject": {
+                                      "type": [
+                                        "string",
+                                        "null"
+                                      ]
+                                    },
+                                    "createdAt": {
+                                      "type": "string",
+                                      "format": "date-time",
+                                      "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$"
+                                    }
+                                  },
+                                  "required": [
+                                    "id",
+                                    "caseKey",
+                                    "subject",
+                                    "createdAt"
+                                  ],
+                                  "additionalProperties": false
+                                },
+                                {
+                                  "type": "null"
+                                }
+                              ]
+                            }
+                          },
+                          "required": [
+                            "package",
+                            "packageTitle",
+                            "workflow",
+                            "workflowTitle",
+                            "run"
+                          ],
+                          "additionalProperties": false
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
+                    },
                     "version": {
                       "type": "integer",
                       "minimum": -9007199254740991,
@@ -54126,6 +54356,7 @@
                     "address",
                     "changedOn",
                     "source",
+                    "cameFrom",
                     "version",
                     "type",
                     "kind",
@@ -132660,6 +132891,116 @@
                       },
                       "additionalProperties": {
                         "type": "string"
+                      }
+                    },
+                    "knowledge": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "properties": {
+                          "step": {
+                            "type": "string"
+                          },
+                          "at": {
+                            "type": "string",
+                            "format": "date-time",
+                            "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$"
+                          },
+                          "base": {
+                            "type": "string"
+                          },
+                          "baseTitle": {
+                            "type": [
+                              "string",
+                              "null"
+                            ]
+                          },
+                          "state": {
+                            "type": "string",
+                            "enum": [
+                              "reads",
+                              "waits",
+                              "answers",
+                              "refused",
+                              "unreadable",
+                              "replaced",
+                              "gone"
+                            ]
+                          },
+                          "version": {
+                            "anyOf": [
+                              {
+                                "type": "integer",
+                                "minimum": -9007199254740991,
+                                "maximum": 9007199254740991
+                              },
+                              {
+                                "type": "null"
+                              }
+                            ]
+                          },
+                          "count": {
+                            "type": "integer",
+                            "minimum": -9007199254740991,
+                            "maximum": 9007199254740991
+                          },
+                          "documents": {
+                            "type": "array",
+                            "items": {
+                              "type": "object",
+                              "properties": {
+                                "name": {
+                                  "type": "string"
+                                },
+                                "title": {
+                                  "type": [
+                                    "string",
+                                    "null"
+                                  ]
+                                },
+                                "what": {
+                                  "type": "string",
+                                  "enum": [
+                                    "put",
+                                    "remove"
+                                  ]
+                                },
+                                "wasThere": {
+                                  "type": "boolean"
+                                },
+                                "why": {
+                                  "type": [
+                                    "string",
+                                    "null"
+                                  ]
+                                }
+                              },
+                              "required": [
+                                "name",
+                                "title",
+                                "what",
+                                "wasThere",
+                                "why"
+                              ],
+                              "additionalProperties": false
+                            }
+                          },
+                          "mayOpen": {
+                            "type": "boolean"
+                          }
+                        },
+                        "required": [
+                          "step",
+                          "at",
+                          "base",
+                          "baseTitle",
+                          "state",
+                          "version",
+                          "count",
+                          "documents",
+                          "mayOpen"
+                        ],
+                        "additionalProperties": false
                       }
                     },
                     "facts": {

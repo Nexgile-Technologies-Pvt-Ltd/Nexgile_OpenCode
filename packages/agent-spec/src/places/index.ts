@@ -13,6 +13,7 @@ import { checkExpression, checkTemplate, checkValue, dataOfType, fieldOfData, IN
 import type { CheckedExpression, CheckedTemplate, CheckedValue, ExprField, ExprProblem, ExprReference, ExprType, ExprTypes, Json, RunPersonField } from '../expr/index.ts'
 import type { Action } from '../schema/actions.ts'
 import { limitsOf, needsApproval } from '../schema/actions.ts'
+import { PACKAGE_LIMITS } from '../schema/limits.ts'
 import type { Agent } from '../schema/agents.ts'
 import type { AskMail, Outside } from '../schema/asks.ts'
 import type { AppCall } from '../schema/calls.ts'
@@ -30,8 +31,8 @@ import { withFilesAs } from '../schema/test-files.ts'
 import { comesTooLate, saidInTest, testedBy } from '../schema/tests.ts'
 import type { PackageTest } from '../schema/tests.ts'
 import type { PackageJudge } from '../schema/judges.ts'
-import { finishedBefore, itemsOfKept, kindToWrite, listsInside, stepsBefore, walkSteps, workflowsOf } from '../schema/workflows.ts'
-import type { AppTrigger, DataStep, KeptValue, RememberStep, Step, StepPath, TableColumn, Workflow, WriteFileStep } from '../schema/workflows.ts'
+import { changesBase, finishedBefore, itemsOfKept, kindToWrite, listsInside, stepsBefore, waitsForBase, walkSteps, workflowsOf } from '../schema/workflows.ts'
+import type { AppTrigger, DataStep, KeepStep, KeptValue, RememberStep, Step, StepPath, TableColumn, Workflow, WriteFileStep } from '../schema/workflows.ts'
 import { outputOfComputer } from '../computers/output.ts'
 import { PLAN_FORM } from '../plans/look.ts'
 import { outputOfPlan } from '../plans/output.ts'
@@ -364,10 +365,7 @@ class WorkflowPlaces {
         return
       case 'each': {
         this.places.push({ form: 'expression', path: [...path, 'items'], text: step.items, types, result: ['list'], most: step.max })
-        const { type } = checkExpression(step.items, types)
-        // what is known about an item of a loop around this one says nothing about the items here
-        const there = around.there && new Set([...around.there].filter((name) => !/\$\{item\b/.test(name)))
-        const inside: Around = { ...around, item: type?.kind === 'list' ? { type: type.of, ...(type.gaps && { optional: true }) } : surely(UNKNOWN), ...(there && { there }) }
+        const inside = this.insideOf(step.items, around)
         this.list(step.steps, [...path, 'steps'], inside)
         const after = this.types({ ...inside, steps: { ...around.steps, ...this.given(step.steps, false) } })
         if (step.output) this.places.push({ form: 'value', path: [...path, 'output'], value: step.output, types: after })
@@ -389,6 +387,9 @@ class WorkflowPlaces {
         return
       case 'remember':
         this.outputs.set(step.id, surely(this.remember(step, path, types)))
+        return
+      case 'keep-in-knowledge':
+        this.outputs.set(step.id, surely(this.keep(step, path, around)))
         return
       case 'end':
         if (step.message !== undefined) this.places.push({ form: 'template', path: [...path, 'message'], text: step.message, types, result: ONE_VALUE })
@@ -415,6 +416,26 @@ class WorkflowPlaces {
     for (const way of ['look', 'forget'] as const) if (step[way] !== true) place(way, item && looseData(item))
     if (!kept) return UNKNOWN
     return { kind: 'object', fields: rememberGives(step, kept) }
+  }
+
+  /** What is known for each entry of a list. */
+  private insideOf(items: string, around: Around): Around {
+    const { type } = checkExpression(items, this.types(around))
+    // what is known about an item of a loop around this one says nothing about the items here
+    const there = around.there && new Set([...around.there].filter((name) => !/\$\{item\b/.test(name)))
+    return { ...around, item: type?.kind === 'list' ? { type: type.of, ...(type.gaps && { optional: true }) } : surely(UNKNOWN), ...(there && { there }) }
+  }
+
+  /** The places of a step `keep-in-knowledge`, and what it gives: of a list, the same for each entry. */
+  private keep(step: KeepStep, path: StepPath, around: Around): ExprType {
+    const { items } = step
+    if (items !== undefined) this.places.push({ form: 'expression', path: [...path, 'items'], text: items, types: this.types(around), result: ['list'], most: PACKAGE_LIMITS.keptDocuments })
+    const types = this.types(items === undefined ? around : this.insideOf(items, around))
+    for (const field of ['key', 'name', 'text'] as const) if (step[field] !== undefined) this.places.push({ form: 'template', path: [...path, field], text: step[field], types, result: ONE_VALUE })
+    if (step.file !== undefined) this.places.push({ form: 'expression', path: [...path, 'file'], text: step.file, types, result: ['text'], isFile: true })
+    // a field without a value is not there
+    if (step.fields !== undefined) this.places.push({ form: 'value', path: [...path, 'fields'], value: step.fields, types, mayLack: true })
+    return items === undefined ? keepGives(step) : { kind: 'object', fields: { documents: surely({ kind: 'list', of: keepGives(step), most: PACKAGE_LIMITS.keptDocuments }) } }
   }
 
   /** The places of a step `data`, and what it gives. The results are taken in the order in which they are calculated: one needs the type of the other. */
@@ -516,6 +537,16 @@ function rememberGives(step: RememberStep, kept: KeptValue): Record<string, Expr
   if (!schema || (step.look ?? step.forget ?? true) !== true) return { wasThere }
   if (step.look === true) return { value: asKept(schema, kept) }
   return { ...(step.forget === undefined && { value: fieldOfData(schema, true) }), before: asKept(schema, kept) }
+}
+
+/** What a step `keep-in-knowledge` gives for one document. */
+function keepGives(step: KeepStep): ExprType {
+  const key = surely({ kind: 'text' })
+  const version: ExprField = { type: { kind: 'whole' } }
+  const address: ExprField = { type: { kind: 'text' } }
+  if (!changesBase(step)) return { kind: 'object', fields: { key, isThere: surely({ kind: 'boolean' }), title: { type: { kind: 'text' }, optional: true }, version: { ...version, optional: true }, address: { ...address, optional: true }, changedAt: { type: { kind: 'time' }, optional: true } } }
+  // which version of the base has it, and where a person reads it there, is known once it can be found
+  return { kind: 'object', fields: { key, wasThere: surely({ kind: 'boolean' }), ...(waitsForBase(step) && { version, ...(step.take_out === undefined && { address }) }) } }
 }
 
 /** What a step gives that has written a file. A PDF stands beside the file that it was made of. */

@@ -51,6 +51,8 @@ test.skipIf(!uv).each([
   ['everything', 'tests/packages/everything.py'],
   // an agent that asks helpers, and a budget for a whole case
   ['credit', 'tests/packages/credit.py'],
+  // documents that a workflow puts into a knowledge base, and takes out again
+  ['closed-tickets', 'tests/packages/closed_tickets.py'],
   // a flow and an agent that another package may use, and the package that uses them
   ['credit-check', 'tests/packages/credit_check.py'],
   ['new-offer', 'tests/packages/new_offer.py'],

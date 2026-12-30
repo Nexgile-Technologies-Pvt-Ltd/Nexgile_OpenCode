@@ -30,6 +30,7 @@ loses an old package (`src/files/__tests__`). Add packages, and do not change ol
 | `v1/judged-desk` | The help desk of `v1/helpdesk`, and every [ready judge that looks at the work](../../../docs/agents/judges.md#how-the-work-went): its tools, its searches, what left it, and whole conversations |
 | `v1/complaints` | An agent that writes to a customer: a person looks at each answer before it is sent |
 | `v1/knowledge` | Knowledge bases of the area: a search that decides by their approved rules, and one that explains with the rights of a person |
+| `v1/closed-tickets` | [A step that puts a document into a knowledge base](../../../docs/agents/knowledge-bases.md#a-step-that-keeps-a-document): the solution of a closed ticket is found by the next one, without the address of the customer, and old ones are taken out. No agent and no model |
 | `v1/waiting-orders` | Questions over the facts of a knowledge base: which orders wait because of a part, over two documents |
 | `v1/everything` | Every field of the format at least once. Its content makes no sense as a process |
 

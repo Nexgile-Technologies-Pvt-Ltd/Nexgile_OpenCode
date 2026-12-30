@@ -17,7 +17,7 @@ export interface Example {
   code: string
   /** What somebody did, as a short name. */
   name: string
-  base: 'refund' | 'claims' | 'complaints' | 'credit' | 'deliveries' | 'helpdesk' | 'letters' | 'offer' | 'orders' | 'sales' | 'figures' | 'targets' | 'supplier-claims' | 'knowledge' | 'credit-check' | 'new-offer' | 'servers' | 'tasks' | 'freight' | 'parts-offer' | 'supplier-portal' | 'signed-contract' | 'opening-hours' | 'contract-changes' | 'delays' | 'lending' | 'waiting-orders'
+  base: 'refund' | 'claims' | 'closed-tickets' | 'complaints' | 'credit' | 'deliveries' | 'helpdesk' | 'letters' | 'offer' | 'orders' | 'sales' | 'figures' | 'targets' | 'supplier-claims' | 'knowledge' | 'credit-check' | 'new-offer' | 'servers' | 'tasks' | 'freight' | 'parts-offer' | 'supplier-portal' | 'signed-contract' | 'opening-hours' | 'contract-changes' | 'delays' | 'lending' | 'waiting-orders'
   /** The first change shows the mistake. The others make sure that it is the only one. */
   changes: readonly [Change, ...Change[]]
   /** What repairs it, for the page. Without this, the page shows the good package. */

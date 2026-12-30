@@ -8,11 +8,12 @@ import type { HarmDesk } from '@nexgile/agent-runtime/content-checks'
 import { agentRequests, type CallRoom } from '@nexgile/agent-runtime/agent-step'
 import type { Calculations } from '@nexgile/agent-runtime/calculations'
 import type { CodeDesk } from '@nexgile/agent-runtime/code'
-import type { ActionGateway, Approvals, Clock, ContentChecks, ModelClient, Questions, Stops } from '@nexgile/agent-runtime/contracts'
+import type { ActionGateway, Approvals, Clock, ContentChecks, DurableEngine, ModelClient, Questions, Stops } from '@nexgile/agent-runtime/contracts'
 import { type LiveTalks, StoredChatTurns } from '@nexgile/agent-runtime/conversations'
 import type { OpensOldFiles, Printer } from '@nexgile/agent-runtime/documents'
 import type { PostgresEngine } from '@nexgile/agent-runtime/engine'
 import { peopleOfRuns, type RulesInUseParts, StoredRulesInUse } from '@nexgile/agent-runtime/gateway'
+import type { BaseDesk } from '@nexgile/agent-runtime/knowledge-bases'
 import type { StoredComputers } from '@nexgile/agent-runtime/computers'
 import { cancelRun, registerInterpreter, type CancelRequest, type Functions, type HashKeys, type InnerRuns, type InterpreterServices, type Releases } from '@nexgile/agent-runtime/interpreter'
 import { dollarsFor, type ModelSettings } from '@nexgile/agent-runtime/models'
@@ -68,6 +69,10 @@ export interface InterpreterBase {
   files: PicturesOfCases & Pick<CasePicturesOptions, 'pages' | 'papers' | 'shower' | 'shownToModels'> & Required<Pick<WrittenFilesOptions, 'isOn' | 'lookOf'>> & WrittenFilesOptions['files'] & { office: OpensOldFiles | null; printer: Printer; shower: Pick<PageShower, 'count'> }
   /** What agents read. The gateway answers questions about the tables in the same files, so a file is read once for both. */
   caseFiles: StoredCaseFiles
+  /** The same files with their bytes, for a knowledge base. */
+  filesToSend: NonNullable<InterpreterServices['filesToSend']>
+  /** What steps put into knowledge bases. */
+  bases: NonNullable<InterpreterServices['bases']>
   /** Finds what agents remember by its meaning, and hears of new entries. */
   search: { memory: NonNullable<AgentMemoryOptions['search']> }
   memoryServices: NonNullable<AgentMemoryOptions['services']>
@@ -75,7 +80,7 @@ export interface InterpreterBase {
   clock: Clock
   log: Log
   /** What stands around the calls of functions, the runs that a step starts and what is kept between runs, such as a recording. */
-  around?: { functions(functions: Functions): Functions; runs?(runs: InnerRuns): InnerRuns; kept?(kept: KeptValues): KeptValues }
+  around?: { functions(functions: Functions): Functions; runs?(runs: InnerRuns): InnerRuns; kept?(kept: KeptValues): KeptValues; bases?(bases: BaseDesk, engine: Pick<DurableEngine, 'signal'>): BaseDesk }
 }
 
 /** What the rest of the program needs from the runs of workflows. */
@@ -109,6 +114,7 @@ export function connectInterpreter(base: InterpreterBase): Workflows {
     pictures: new StoredCasePictures({ store, keys: base.settings.encryptionKeys, clock, content: base.content, pages, papers, shower, shownToModels }),
     memory: new StoredAgentMemory({ store, clock, content: base.content, keys: base.settings.encryptionKeys, search: base.search.memory, services: base.memoryServices, onWritten: base.memoryWritten }),
     kept: base.around?.kept?.(kept) ?? kept,
+    bases: base.around?.bases?.(base.bases, base.engine) ?? base.bases,
     chats: new StoredChatTurns({ store, keys: base.settings.encryptionKeys, clock, live: base.live, cancel }),
     plans: new StoredPlanTalk({ store, record, keys: base.settings.encryptionKeys, clock }),
     people: peopleOfRuns(base.facts),

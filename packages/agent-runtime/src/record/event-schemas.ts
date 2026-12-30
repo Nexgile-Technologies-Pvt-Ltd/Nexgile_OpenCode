@@ -349,6 +349,19 @@ export const EVENT_FORMS: { readonly [T in RunEventType]: FormOf<T> } = {
   'kept.found': {
     1: z.strictObject({ type: z.literal('kept.found'), v: v1, names: z.array(name).max(100), found: z.array(name).max(100), values: personal(jsonObject) }),
   },
+  'knowledge.kept': {
+    1: z.strictObject({
+      type: z.literal('knowledge.kept'),
+      v: v1,
+      step: name,
+      base: name,
+      what: z.enum(['put', 'remove']),
+      count,
+      change: count.nullable(),
+      documents: personal(z.array(z.strictObject({ key: words, title: words.nullable(), wasThere: z.boolean() })).max(1_000)),
+      isTry: z.literal(true).optional(),
+    }),
+  },
   'sources.compared': {
     1: z.strictObject({
       type: z.literal('sources.compared'),

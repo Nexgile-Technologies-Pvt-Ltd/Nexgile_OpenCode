@@ -334,6 +334,8 @@ export function sentenceOf(view: Pick<RunEventView, 'event' | 'actor' | 'at'> & 
       return say('plain', most === null ? sentence('runs.story.answerScoredPlain', values) : sentence('runs.story.answerScored', { ...values, most: words.number(most) }),
         fact('runs.fact.answer', event.answer), fact('runs.fact.whyScore', event.reason || null), judgesFact(judges, words), fact('runs.fact.round', round))
     }
+    case 'knowledge.kept':
+      return keptSentence(event, words)
     case 'code.kept':
       return say('plain', sentence('runs.story.codeKept', { agent: 'id' in actor ? words.agent(actor.id) : '' }))
     case 'model.called': {
@@ -550,6 +552,16 @@ function sourceLine({ owner, version, changedAt, until }: { owner: string | null
 const notUsedFact = (notUsed: ReadonlyArray<{ title: string; why: LeftOut }>, words: Words): Fact | null => named(words, 'runs.fact.notUsed', notUsed.map(({ title, why }) => ({ name: title, value: words.t(`runs.leftOut.${why}`) })))
 
 /** The documents behind the answer to a read, with owner and date, and those of which nothing is in it. */
+/** Documents that a step has given to a knowledge base, or taken out of it. A run that handed one in says so: the base may still have to read it, and its owner to look at it. */
+function keptSentence({ step, base, what, count, change, documents, isTry }: EventOf<'knowledge.kept'>, words: Words): Sentence {
+  const values = { step: words.step(step), base: words.quoted(base), count }
+  const key = isTry ? 'runs.story.knowledgeTry' : what === 'put' ? (change === null ? 'runs.story.knowledgeSame' : 'runs.story.knowledgePut') : change === null ? 'runs.story.knowledgeNotThere' : 'runs.story.knowledgeRemoved'
+  const names = documents.map(({ key: id, title, wasThere }) => (what === 'put' && wasThere && change !== null ? words.t('runs.story.nextVersion', { title: title ?? id }) : (title ?? id)))
+  const more = names.length - MOST_TAKEN
+  const fact = named(words, 'runs.fact.documents', (more > 1 ? names.slice(0, MOST_TAKEN) : names).map((value) => ({ name: '', value })))
+  return { text: words.sentence(key, values), tone: change === null ? 'plain' : 'good', facts: fact ? [{ ...fact, ...(more > 1 && { more: words.t('runs.story.taken.more', { count: more }) }) }] : [] }
+}
+
 function documentFacts(documents: Extract<EventOf<'action.done'>, { v: 3 | 4 | 5 }>['documents'], words: Words): Array<Fact | null> {
   return [
     withPages(named(words, 'runs.fact.documents', documents.filter(({ why }) => why === null).map(({ title, version, changedAt, approval }) => ({ name: title, value: sourceLine({ owner: approval?.owner ?? null, version, changedAt, until: approval?.until ?? null }, words) }))), documents.filter(({ why }) => why === null)),

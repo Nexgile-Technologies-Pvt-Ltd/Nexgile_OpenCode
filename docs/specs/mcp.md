@@ -3029,6 +3029,8 @@ listed here and its snapshot updated. A removed or renamed tool keeps its old na
   version, and whether a newer one waits.
 - **2026-12 (#2020):** `read_ready_connections` and `propose_systems`, for the assistant of Studio: it looks in the catalogue of ready
   connections, and shows the person what could do a sentence that needs a system which the project does not have.
+- **2026-12 (#2164):** `read_package_format` takes the part `keeping`: a step that puts a document into a knowledge base of the company, looks
+  whether one is there, or takes it out.
 - **2026-12 (#1767):** `read_test_report`: which tests of a Studio project did not pass, and why, for the assistant. And
   `propose_package_change` takes `tests_because`, without which no test and no judge of the project changes.
 - **2026-12 (#846):** `read_package_format` takes the parts `skills` and `connections`. They stood in `agents` and `calls`, which were too long to

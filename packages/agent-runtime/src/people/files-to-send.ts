@@ -79,8 +79,8 @@ export class StoredFilesToSend {
 
   private async sent(areaId: string, { ofRun, ofAnswer }: FileFound): Promise<SentFile | null> {
     if (ofRun) {
-      const { id, name, type, size, digest } = ofRun
-      return ofRun.state !== 'ready' || digest === null ? null : { id, name, mediaType: type, size, digest, read: (signal) => this.parts.read(areaId, ofRun, signal) }
+      const { id, name, type, size, digest, told } = ofRun
+      return ofRun.state !== 'ready' || digest === null ? null : { id, name, mediaType: type, size, digest, ...(told !== null && { isTold: true as const }), read: (signal) => this.parts.read(areaId, ofRun, signal) }
     }
     const { id, name, size, digest, told, type } = ofAnswer!
     const read = async function* (this: StoredFilesToSend): AsyncGenerator<Uint8Array> {
@@ -88,7 +88,7 @@ export class StoredFilesToSend {
       if (bytes === null) throw new FileLost(`The bytes of the file ${id} are gone from the object store.`)
       yield bytes
     }.bind(this)
-    if (told !== null) return { id, name, mediaType: type, size, digest, read }
+    if (told !== null) return { id, name, mediaType: type, size, digest, isTold: true, read }
     // of what a person gave with an answer, only the browser has said what it is
     const bytes = await loadFile(this.options.store.objects, areaId, ofAnswer!)
     const mediaType = bytes === null ? type : (await kindOfBytes(bytes, name)).type

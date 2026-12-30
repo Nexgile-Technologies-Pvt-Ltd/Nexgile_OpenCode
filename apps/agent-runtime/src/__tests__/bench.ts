@@ -31,7 +31,7 @@ import { readPublicKey, verifyRelease } from '@nexgile/agent-spec/release'
 import { deletePersonalData, StoredRunRecord } from '@nexgile/agent-runtime/record'
 import { type NewerRunEvent, newerVersion } from '@nexgile/agent-runtime/record/testing'
 import { goodAtTheTest, handbookFiles, startAzure, startEmbeddingVendors, startPictureVendors, startVendors, type VendorPlan } from '@nexgile/agent-runtime/testing'
-import { activateRelease, addApproval, addMemoryProposal, addSetting, addTrouble, deleteConnection, getNewestSetting, getOutside, getRun, giveRole, holdMemory, holdSettings, linkChannelPerson, listQuestionFiles, moveRun, moveStep, noteSeenVersions, putConnection, putEventWait, revokeAccessKey, sha256, startStep } from '@nexgile/agent-runtime/store'
+import { activateRelease, addApproval, addMemoryProposal, addSetting, addTrouble, deleteConnection, getNewestSetting, getOutside, getRun, giveRole, holdMemory, holdSettings, linkChannelPerson, listQuestionFiles, listStepsInBases, moveRun, moveStep, noteSeenVersions, putConnection, putEventWait, revokeAccessKey, sha256, startStep } from '@nexgile/agent-runtime/store'
 import { asanaToken, calendlyToken, CLICKUP_WORKSPACE, clickupToken, confluenceToken, DEV_ASANA, DEV_CONFLUENCE, DEV_DISCORD_BOT, DEV_DOCUSIGN, DEV_ENTRA, DEV_GOOGLE, DEV_JIRA, DISCORD_CHANNELS, DEV_SIGN_IN, DEV_SLACK_APP, DEV_TELEGRAM_BOT, DEV_TODOIST, DEV_TRELLO, docusignUser, FREIGHT_HOST, FREIGHT_KEY_HEADER, FREIGHT_KEYS, githubToken, jiraToken, linearKey, notionToken, PEOPLE, slackUser, startFakeApps, trelloToken, type World } from '../../../../infra/dev/fake-apps.ts'
 import { DEV_LEDGERLY, DEV_SERVICELY, startFakeBusiness, YARDLY_SIGN_INS, yardlyKeys } from '../../../../infra/dev/fake-business.ts'
 import { KEY as MCP_KEY, startFakeOAuthMcp } from '../../../../infra/dev/fake-oauth-mcp.ts'
@@ -69,6 +69,7 @@ import { activeRepairs, sponsorRepairs, startLedgerly } from './repairs.ts'
 import { addEvents, recordedRun, scopeOf } from './recorded-run.ts'
 import { createInstallation, RELEASE_KEY } from './test-program.ts'
 import { until } from './test-runs.ts'
+import { TICKET, ticketFiles } from './ticket-desk.ts'
 import { LEDGERLY_ENV, newInvoice, refundsIn, refundsOf, withLedgerly, type Refunds } from './undo-things.ts'
 import { longTalk, manyTalks } from './many-talks.ts'
 import { refundWithAnswer, timedStory } from './timed-runs.ts'
@@ -447,7 +448,7 @@ const appsIn = (area: string): string => {
   ].join('')
 }
 // and those of the knowledge bases (#1995): one without a model for the meaning, one with it, one that is empty, and one that is full of them (KBS-3)
-const BASE_AREAS = ['scriptorium', 'papyrus', 'parchment', 'vellum', 'wellhouse']
+const BASE_AREAS = ['scriptorium', 'papyrus', 'parchment', 'vellum', 'wellhouse', 'servicedesk']
 /** Its bases read websites (KBS-6), each test a made-up one of its own on this machine. `members` signs in at the first of them. */
 const SITE_AREA = 'wellhouse'
 const websites = new Map<string, FakeWebsite>()
@@ -1092,6 +1093,26 @@ const DEEDS: Record<string, (input: any) => Promise<unknown>> = {
     if (result.kind === 'refused') throw new Error(JSON.stringify(result))
     await until('the run is over', async () => ['done', 'failed'].includes((await runtime.store.inArea(area, (tx) => getRun(tx, result.runId)))!.state))
     return { id: result.runId }
+  },
+  /** The package `closed-tickets`, whose steps bring documents into this base. It is active, unless a test wants to see its page before. */
+  async tickets({ area, base, isActive = true }: { area: string; base: string; isActive?: boolean }) {
+    const files = ticketFiles((file, text) => (file === 'connections.yaml' ? text.replace('base: solutions', `base: ${base}`) : text))
+    const releaseId = await installedRelease(program!, { files }, area)
+    if (isActive) {
+      const active = await program!.runtime.releases.activate({ areaId: area, releaseId, actor: { kind: 'person', id: 'test' }, reason: 'For a test' })
+      if (active.kind === 'refused') throw new Error(active.message)
+    }
+    return { releaseId }
+  },
+  /** Somebody closes a ticket, and the solution goes into the base of the active release. `isAsked`: its owner has to say yes, so the run waits there. */
+  async closedTicket({ area, workflow = 'close-ticket', person = 'person-1', isAsked = false, ...more }: { area: string; workflow?: string; person?: string; isAsked?: boolean } & Record<string, unknown>) {
+    const { runtime } = program!
+    const result = await runtime.starts.start({ areaId: area, workflow, input: workflow === 'close-ticket' ? { ...TICKET, ...more } : more, by: { kind: 'person', id: person } })
+    if (result.kind === 'refused') throw new Error(JSON.stringify(result))
+    const { runId } = result
+    if (isAsked) await until('the version waits for the owner', async () => (await runtime.store.inArea(area, (tx) => listStepsInBases(tx, [runId]))).some(({ needs, result: is }) => needs !== null && is === null))
+    else await until('the run is over', async () => ['done', 'failed'].includes((await runtime.store.inArea(area, (tx) => getRun(tx, runId)))!.state))
+    return { runId }
   },
   /** The documents of the base are as an older version of the Runtime has left them: of the ones in `others` it had made other parts than this one makes. */
   async readBefore({ area, base, others = [] }: { area: string; base: string; others?: string[] }) {

@@ -1,5 +1,5 @@
 /** Alone in a file: a page that only shows steps needs these words, and not the schemas. */
-export const STEP_KINDS = ['agent', 'read', 'rule', 'action', 'ask', 'choose', 'parallel', 'each', 'repeat', 'wait', 'data', 'script', 'write-file', 'code', 'classify', 'rank', 'improve', 'plan', 'computer', 'remember', 'workflow', 'end'] as const
+export const STEP_KINDS = ['agent', 'read', 'rule', 'action', 'ask', 'choose', 'parallel', 'each', 'repeat', 'wait', 'data', 'script', 'write-file', 'code', 'classify', 'rank', 'improve', 'plan', 'computer', 'remember', 'keep-in-knowledge', 'workflow', 'end'] as const
 export type StepKind = (typeof STEP_KINDS)[number]
 
 /** What an artificial intelligence did in the step. It can be wrong, so whoever reads about a decision hears of it. */

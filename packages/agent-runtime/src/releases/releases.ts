@@ -12,8 +12,8 @@ import { pause } from '../clock/index.ts'
 import type { JsonObject } from '../contracts/index.ts'
 import { missingFor } from '../identity/needs.ts'
 import { isApprovedNow } from '../knowledge-bases/approval.ts'
-import { isOpenTo } from '../knowledge-bases/rights.ts'
-import { askersIn, cannotSearch } from '../knowledge-bases/users.ts'
+import { isOpenTo, mayWrite } from '../knowledge-bases/rights.ts'
+import { askersIn, broughtTo, cannotSearch } from '../knowledge-bases/users.ts'
 import { CannotRun, OnlyAnotherVersion, type Releases } from '../interpreter/index.ts'
 import { asIfActive, consequencesFor, needsOf, type OtherNeed, type ToChooseFrom, without } from '../others/index.ts'
 import { labelsInWords, type LevelsQuestion, type ModelChoice, reportValuesOf, type ReserveQuestion } from '../models/index.ts'
@@ -887,13 +887,15 @@ export class StoredReleases implements Releases {
   private async basesMissing(tx: AreaTx, pkg: AgentPackage): Promise<BaseNeed[]> {
     const found: BaseNeed[] = []
     const askers = askersIn(pkg)
+    const { brings, only } = broughtTo(pkg)
     for (const { base: id, connections, decides } of basesOf(pkg)) {
       const base = await getBase(tx, id)
       const roles = cannotSearch(askers.get(id) ?? [], base)
       const say = (why: BaseNeed['why'], who: readonly string[] = []) => void found.push({ base: id, connections, why, ...(who.length > 0 && { roles: [...who] }) })
       if (!base) say('not_there', roles)
-      else if (!isOpenTo(base, pkg.manifest.name)) say('not_open')
+      else if (!only.has(id) && !isOpenTo(base, pkg.manifest.name)) say('not_open')
       else {
+        if (brings.has(id) && !mayWrite(base, pkg.manifest.name)) say('takes_nothing')
         if (decides && !(await isApprovedNow(tx, base, this.options.clock.now()))) say('not_approved')
         if (roles.length > 0) say('not_for_them', roles)
       }

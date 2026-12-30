@@ -405,7 +405,7 @@ export const everything: WorkflowEntry<typeof ORDER_ID> = workflow(
     const news = w.wait('news', { event: 'order-paid', key: w.input.orderId, deadline: '2d', output: {} })
     const compute = w.code('compute', { ...THEN, after: [news], connection: 'own', function: 'sum', version: '1', with: { a: 1 }, output: 'integer', retry: { attempts: 1, wait: '1s' }, timeout: '5s', onFailure: 'stop' })
     const counted = w.script('counted', count, { a: 1 }, { ...THEN, title: 'Count again', after: [compute], retry: { attempts: 1, wait: '1s' }, onFailure: 'stop' })
-    w.writeFile('letter', { ...THEN, after: [counted], name: 'Letter', template: letter, with: { orderId: 'a', lines: look.output.lines }, as: 'pdf', language: 'de', retry: { attempts: 2, wait: '1s' }, onFailure: 'stop' })
+    const written = w.writeFile('letter', { ...THEN, after: [counted], name: 'Letter', template: letter, with: { orderId: 'a', lines: look.output.lines }, as: 'pdf', language: 'de', retry: { attempts: 2, wait: '1s' }, onFailure: 'stop' })
     w.writeFile('words', { name: 'Words', content: 'Order {{orderId}}', with: { orderId: 'a' }, as: 'txt' })
     const table = w.writeFile('table', { name: 'Table', rows: every.output, columns: [{ field: 'status', heading: 'Status' }], as: 'csv' })
     const sorted = w.classify('sort', w.input.orderId, {
@@ -430,7 +430,14 @@ export const everything: WorkflowEntry<typeof ORDER_ID> = workflow(
       browser: { connection: 'pages', sites: ['shop.example.test', '*.shop.example.test'], start: `https://shop.example.test/${w.input.orderId}`, signIn: 'person', withoutAsking: ['Search'] },
       files: true, commands: { seconds: 20, memoryMb: 256 }, ask: { to: LEAD, deadline: '2h', standIn: HEAD, giveUp: '3h' }, budget: { money: money('0.50', 'EUR'), tokens: 50_000 }, timeout: '5m', onFailure: 'stop',
     })
-    const more = w.workflow('more', () => everything, { orderId: 'b' }, { ...THEN, after: [office], onFailure: 'stop' })
+    w.keepInKnowledge('kept', {
+      ...THEN, after: [office], connection: 'rules', key: `order-${w.input.orderId}`, name: `Order ${w.input.orderId}`, text: `Order ${w.input.orderId} is here.`, fields: { order: `${w.input.orderId}`, of: ['shop'] },
+      readers: [LEAD], hide: ['name', 'email'], then: 'wait', deadline: '3d', onFailure: 'stop',
+    })
+    w.keepInKnowledge('files', { connection: 'rules', items: every.output, document: (_, index) => ({ key: `file-${index}`, file: written.output.file }), then: 'go_on' })
+    w.keepInKnowledge('there', { connection: 'rules', key: `order-${w.input.orderId}`, look: true })
+    const out = w.keepInKnowledge('out', { connection: 'rules', key: `order-${w.input.orderId}`, takeOut: true })
+    const more = w.workflow('more', () => everything, { orderId: 'b' }, { ...THEN, after: [out], onFailure: 'stop' })
     w.end('closed', { id: 'over', description: 'Last.', after: [more], when: 'true', state: 'done', message: `Closed ${w.input.orderId}.` })
     return { text: think.output.text }
   },

@@ -15,7 +15,7 @@ import { Notice } from '../../ui/Notice.tsx'
 import { ownerName, visible } from '../../ui/outside.ts'
 import { KnownPart, Page } from '../../ui/Page.tsx'
 import type { Answer } from '../../api/client.ts'
-import { newBasePath } from '../../knowledge/address.ts'
+import { basePath, newBasePath } from '../../knowledge/address.ts'
 import { ClosedBases } from './ClosedBases.tsx'
 import { Comparison } from './Comparison.tsx'
 import { ActivateButton, DeleteButton, mayChangeReleases, RetireButton } from './ReleaseButtons.tsx'
@@ -145,6 +145,8 @@ function Missing({ area, release }: { area: AreaOfMe; release: OneRelease }) {
   const { missingBases = [], missingPackages = [] } = release
   const unapproved = missingBases.filter(({ why }) => why === 'not_approved')
   const closed = missingBases.flatMap(({ base, why, roles }) => (why === 'not_for_them' && roles ? [{ base, roles }] : []))
+  // it stops nobody who knows it, and then the steps that bring a document there fail
+  const takesNothing = missingBases.filter(({ why }) => why === 'takes_nothing')
   const reasons = release.isActive ? [] : (release.tests?.reasons ?? [])
   const says = [
     ...(release.canBeOpened ? [] : [t('agents.release.refused.release_unusable')]),
@@ -183,6 +185,21 @@ function Missing({ area, release }: { area: AreaOfMe; release: OneRelease }) {
               <li key={base}>{t('agents.release.bases.one', { base: visible(base) })}</li>
             ))}
           </ul>
+        </Notice>
+      )}
+      {takesNothing.length > 0 && (
+        <Notice kind={release.isActive ? 'bad' : 'info'} title={t('agents.release.bases.takesNothing')}>
+          <ul className="ms-4 list-disc break-words">
+            {takesNothing.map(({ base }) => (
+              <li key={base}>
+                {t('agents.release.bases.takesNothing.one', { base: visible(base) })}{' '}
+                <Link to={basePath(area.id, base, 'who')} className="font-medium underline underline-offset-2">
+                  {t('agents.release.bases.takesNothing.open')}
+                </Link>
+              </li>
+            ))}
+          </ul>
+          <p>{t('agents.release.bases.takesNothing.who')}</p>
         </Notice>
       )}
       {closed.length > 0 && (

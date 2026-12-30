@@ -8,6 +8,8 @@ export function eventOfFile({ id, field, name, type, size, digest, lookedBy, ste
     const by = drawn && { connection: drawn.connection, model: drawn.model, width: drawn.width, height: drawn.height, words: null }
     return { type: 'file.written', v: 2, ...about, step: step!, version, isNew: true, template, madeFrom, drawn: by }
   }
+  // a file counts among those of its step, and the record says in which of its attempts it was made: each rests on what was read in that one
+  const attempt = step === null ? null : /^\/attempt-\d+(?=\/)/.exec(requestKey!.startsWith(step) ? requestKey!.slice(step.length) : '')
   // what it has replaced is known only where it is written
-  return step === null ? { type: 'file.given', v: 1, ...about, field: field! } : { type: 'file.made', v: 1, ...about, step, requestKey: requestKey!, replaces: null }
+  return step === null ? { type: 'file.given', v: 1, ...about, field: field! } : { type: 'file.made', v: 1, ...about, step: `${step}${attempt?.[0] ?? ''}`, requestKey: requestKey!, replaces: null }
 }

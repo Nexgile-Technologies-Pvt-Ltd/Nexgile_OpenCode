@@ -520,7 +520,7 @@ export async function startProgram(given: Settings, options: ProgramOptions = {}
     }
     const indexes = new CompanyIndexes({ settings, now: connectionsNow, store, network, secrets, env, search, stops, clock, log })
     const systems = new DocumentSystemsOfAreas({ settings, now: connectionsNow, store, network, secrets, stops, clock, log })
-    const knowledge = createKnowledge({ settings, areaSettings, newParts, store, files, search, indexes, systems, models: tape ? vendors : models, labelsOf: labelsOfAgents(releases), releases, stops, network, signInOf: (...args) => connectors.signInOfSite(...args), clock, log })
+    const knowledge = createKnowledge({ settings, areaSettings, newParts, store, files, search, indexes, systems, models: tape ? vendors : models, labelsOf: labelsOfAgents(releases), releases, stops, engine, isInTests: options.inTest !== undefined, network, signInOf: (...args) => connectors.signInOfSite(...args), clock, log })
     const personAccess = createPersonAccess({ settings, store, network, secrets, questions, clock })
     const areaAccess = createAreaAccess({ settings, store, network, secrets, clock })
     const { workers, part: workersPart } = createWorkers({ settings, store, engine, secrets, stops, clock, log }, options.workerTimes)
@@ -552,7 +552,7 @@ export async function startProgram(given: Settings, options: ProgramOptions = {}
     const live = createLiveTalks({ settings, areaSettings, store, content, log })
     const others = new StoredOthers({ store, releases })
     const { budgets, part: budgetsPart } = await createBudgets({ settings, areaSettings, store, releases, others, engine, clock, log, studioRules, onMore: () => line.onWaits() })
-    const workflows = connectInterpreter({ settings, store, others, budgetDesk: budgets, record, engine, gateway, approvals, questions, content, harm, models, pictureModels, stops, releases, facts, workers, cameAlong, code, calculations, computers, hashKeys: hashKeysOf(settings, secrets), live, files, caseFiles, search, memoryServices: memoryServices.services, memoryWritten, clock, log, ...(tape ? { around: tape } : options.aroundFunctions || options.aroundRuns ? { around: { functions: options.aroundFunctions ?? ((functions: Functions) => functions), ...(options.aroundRuns && { runs: options.aroundRuns }) } } : {}) })
+    const workflows = connectInterpreter({ settings, store, others, budgetDesk: budgets, record, engine, gateway, approvals, questions, content, harm, models, pictureModels, stops, releases, facts, workers, cameAlong, code, calculations, computers, hashKeys: hashKeysOf(settings, secrets), live, files, caseFiles, filesToSend, bases: knowledge.steps, search, memoryServices: memoryServices.services, memoryWritten, clock, log, ...(tape ? { around: tape } : options.aroundFunctions || options.aroundRuns ? { around: { functions: options.aroundFunctions ?? ((functions: Functions) => functions), ...(options.aroundRuns && { runs: options.aroundRuns }) } } : {}) })
     const { part: stopKeeper, switches } = createSwitches({ store, record, engine, workflows, clock, log })
     const secretsOf = eventSecrets(settings, secrets)
     const { usage, part: usagePart } = createUsage({ settings, areaSettings, store, clock, log }, options.usageTimes)

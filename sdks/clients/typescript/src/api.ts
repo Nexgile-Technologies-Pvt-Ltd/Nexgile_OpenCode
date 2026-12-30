@@ -867,6 +867,28 @@ export interface RunInfoNames {
 }
 
 /** Of `runs.get`. */
+export interface RunInfoKnowledgeDocuments {
+  name: string
+  title: string | null
+  what: 'put' | 'remove' | (string & {})
+  wasThere: boolean
+  why: string | null
+}
+
+/** Of `runs.get`. */
+export interface RunInfoKnowledge {
+  step: string
+  at: string
+  base: string
+  baseTitle: string | null
+  state: 'reads' | 'waits' | 'answers' | 'refused' | 'unreadable' | 'replaced' | 'gone' | (string & {})
+  version: number | null
+  count: number
+  documents: Array<RunInfoKnowledgeDocuments>
+  mayOpen: boolean
+}
+
+/** Of `runs.get`. */
 export interface RunInfoFactsTools {
   id: string
   title: string | null
@@ -942,6 +964,7 @@ export interface RunInfo {
   hasDecisionRecord: boolean
   names: RunInfoNames
   searches?: Record<string, string>
+  knowledge?: Array<RunInfoKnowledge>
   facts?: RunInfoFacts | null
   budget?: RunInfoBudget | null
 }

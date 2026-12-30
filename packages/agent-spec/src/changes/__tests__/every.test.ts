@@ -16,8 +16,8 @@ test('every field has its key: nothing changes without a word, and every key com
   expect(count).toBeGreaterThan(5_000)
   // written out or left out, both mean the same; and lists without an order
   expect([...silent].sort()).toEqual([
-    'actions turned', 'after gone', 'after turned', 'agents_may gone', 'agents_may turned', 'also turned', 'approvals gone', 'asks_back gone', 'data turned', 'depends_on turned', 'enum turned', 'examples turned', 'facts turned', 'fits gone', 'for gone', 'helpers turned', 'ignore_changes gone', 'judges turned', 'keep gone', 'kept turned', 'kinds turned', 'knows turned', 'last gone', 'limit turned', 'model gone', 'model_labels turned', 'nullable gone', 'older gone', 'on_failure gone', 'output turned', 'personal gone',
-    'required gone', 'required turned', 'rounds gone', 'rows turned', 'sees turned', 'sites turned', 'state gone', 'steps with after', 'steps with retry', 'systems turned', 'timeout gone', 'tools turned', 'triggers turned', 'types turned', 'use gone', 'value_words turned', 'votes gone', 'when_missed gone', 'where turned', 'without_gain gone',
+    'actions turned', 'after gone', 'after turned', 'agents_may gone', 'agents_may turned', 'also turned', 'approvals gone', 'asks_back gone', 'data turned', 'depends_on turned', 'enum turned', 'examples turned', 'facts turned', 'fits gone', 'for gone', 'helpers turned', 'hide turned', 'ignore_changes gone', 'judges turned', 'keep gone', 'kept turned', 'kinds turned', 'knows turned', 'last gone', 'limit turned', 'model gone', 'model_labels turned', 'nullable gone', 'older gone', 'on_failure gone', 'output turned', 'personal gone',
+    'required gone', 'required turned', 'rounds gone', 'rows turned', 'sees turned', 'sites turned', 'state gone', 'steps with after', 'steps with retry', 'systems turned', 'then gone', 'timeout gone', 'tools turned', 'triggers turned', 'types turned', 'use gone', 'value_words turned', 'votes gone', 'when_missed gone', 'where turned', 'without_gain gone',
   ])
   expect([...met].sort()).toEqual(CHANGE_KEYS.flatMap(({ key, kinds }) => kinds.map((kind) => `${key} ${kind}`)).sort())
 }, 120_000)

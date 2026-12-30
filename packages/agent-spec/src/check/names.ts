@@ -131,6 +131,12 @@ export function checkNames(known: Known, add: Add): void {
       }
       if (step.kind === 'script') file(from, [...path, 'script'], step.language, step.script)
       if (step.kind === 'write-file' && step.template !== undefined) file(from, [...path, 'template'], 'templates', step.template)
+      if (step.kind === 'keep-in-knowledge') {
+        const kind = inside(from, [...path, 'connection'], 'connections', step.connection)
+        if (kind !== null && kind !== 'knowledge') {
+          add({ code: 'WRONG_CONNECTION', file: from, path: [...path, 'connection'], message: `A step of the kind "keep-in-knowledge" needs a connection of the kind "knowledge", and "${step.connection}" is of the kind "${kind}".`, fix: `Name a connection of the kind "knowledge" ${HERE}, or add one to connections.yaml. It names the base.` })
+        }
+      }
       if (step.kind !== 'code') continue
       const kind = inside(from, [...path, 'connection'], 'connections', step.connection)
       if (kind !== null && kind !== 'worker') {

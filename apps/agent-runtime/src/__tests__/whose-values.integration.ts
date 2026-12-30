@@ -37,7 +37,7 @@ beforeAll(async () => {
   values = new MadeUpValues(SEED, microsoft)
   const { url } = values
   boxes = await answeringBoxes((call) => values.script(call))
-  t = await createInstallation((text) => `${withFeatures('answer_sources', 'computers', 'files', 'memory', 'sealed_box', 'web')(text).replace('    roles:\n      administrator: { people: [owner@acme.test] }\n', `    connections:
+  t = await createInstallation((text) => `${withFeatures('answer_sources', 'computers', 'files', 'knowledge', 'memory', 'sealed_box', 'web')(text).replace('    roles:\n      administrator: { people: [owner@acme.test] }\n', `    connections:
       mine: { kind: http, settings: { url: "${url}", sign_in: { person: { authorize_url: "${url}/authorize", token_url: "${url}/token", client_id: agents, client_in: body } } }, secret: { env: CLIENT } }
       ours: { kind: http, settings: { url: "${url}", sign_in: bearer }, secret: { env: ACCOUNT } }
       far: { kind: worker }
@@ -57,6 +57,9 @@ ${microsoft.network}${boxes.settings}`)
   program = await t.start({ fetch: (address, init) => (address.startsWith(url) ? fetch(address, init) : quietSignInService(address, init)), computers: values.computers, env: process.env as Record<string, string> })
   const admin = await addPerson(program, 'Olivia', { finance: ['administrator'] })
   await call(program, admin, 'PUT', `${AREA}/box`, { isOn: true, reason: 'For the scripts.' })
+  // everybody who may search there reads what the workflows bring
+  const shelf = await call(program, admin, 'POST', `${AREA}/knowledge-bases`, { id: 'shelf', title: 'Shelf', owner: 'auditor', agents: ['*'], writers: ['orders'] })
+  if (shelf.status !== 201) throw new Error(`${shelf.status} ${JSON.stringify(shelf.body)}`)
   await activate(program, values.files())
   const until = new Date(Date.now() + 30 * 86_400_000).toISOString().slice(0, 10)
   for (const one of [...[...values.workflows.keys()].map((id) => `workflow/orders/${id}`), 'agent/orders/clerk', 'agent/orders/looker', 'agent/orders/surfer', 'agent/orders/decider']) expect((await call(program, admin, 'PUT', `${AREA}/identities/${one}`, { sponsor: admin.id, until, connections: { mine: 'mine', ours: 'ours', far: 'far', books: 'books' } })).status).toBe(200)
@@ -200,6 +203,8 @@ const CALLED_WITH = /^\/runs\/\S+ .*<(action\.asked of a action>\.input|approval
 const NAME = /\.(subject|caseKey)$/
 /** The name of a document that its owner has approved, and why, and why one of two is right: for everybody with a role that sees the approved pages. */
 const PAGE = /^\/pages \.pages\.(title|address|note)$|^\/pages\/answers \.answers\.(said\.(title|address)|note)$/
+/** What a document of a base is called, and what is known about it beside its text: whoever may change its documents reads it there, and on the page of the run that has brought it. */
+const SHELVED = /^\/runs\/[^/ ]+ \.knowledge\.documents\.title$|^\/knowledge-bases\/shelf\/documents?(\?\S*)? .*\.(title|fields\.from)$/
 /** Whoever looks at a decision again sees on what it rests, and nothing else of the run. */
 const DECISION = /^\/runs\/[^/ ]+\/decision(\/page)? /
 const COMPUTER = /^\/runs\/[^/ ]+\/computers /
@@ -211,13 +216,15 @@ function mayRead(name: Name, mark: string, place: string, asked: string | null):
   // the text of a question is for whoever is asked, and whoever has the same role reads what was answered
   if (asked !== null && ASKED[asked]!.includes(name)) return true
   if (name === 'rita') return DECISION.test(place)
+  // an administrator
+  if (name === 'max' && SHELVED.test(place)) return cls !== 'own'
   // whoever is asked before an agent sends something may take its computer over, so she watches it
   if (name === 'lea' && COMPUTER.test(place)) return true
   if (!OPERATORS.has(name) && !(name === 'lea' && /^\/(approvals|files)\//.test(place))) return false
   return cls !== 'own' || CALLED_WITH.test(place) || (asked?.startsWith('role:') === true && /^\S+ \.(text|title)\b/.test(place))
 }
 
-const AREA_PAGES = ['', '/runs', '/runs/in-trouble', '/troubles', '/inbox', '/inbox/count', '/unknown-results', '/agents', '/agents/orders/clerk', '/costs', '/starts', '/stops', '/connections', '/my-connections', '/identities', '/people', '/pages', '/pages/answers', '/recovery', '/releases', '/source-changes', '/tool-changes', '/workers', '/telemetry/content']
+const AREA_PAGES = ['', '/runs', '/runs/in-trouble', '/troubles', '/inbox', '/inbox/count', '/unknown-results', '/agents', '/agents/orders/clerk', '/costs', '/starts', '/stops', '/connections', '/my-connections', '/identities', '/people', '/pages', '/pages/answers', '/recovery', '/releases', '/source-changes', '/tool-changes', '/workers', '/telemetry/content', '/knowledge-bases', '/knowledge-bases/shelf', '/knowledge-bases/shelf/documents']
 const found = new Map<string, string>()
 /** On which pages each of them has read a mark at all, so that a page that is empty by mistake is seen too. */
 const read = new Set<string>()
@@ -311,8 +318,12 @@ test.skipIf(!hasOpenssl)('nobody reads a value that is not for them', async () =
   for (const run of all) await lookAt(run)
   for (const name of Object.keys(who) as Name[]) for (const path of AREA_PAGES) await look(name, path)
 
+  const { documents } = (await get('ada', '/knowledge-bases/shelf/documents?limit=100')).body as { documents: Array<{ name: string; title: string }> }
+  for (const { name: document } of documents) for (const name of Object.keys(who) as Name[]) await look(name, `/knowledge-bases/shelf/document?name=${encodeURIComponent(document)}`)
+  for (const { name: document, title } of documents) for (const { mark, at } of marksAt([title, (await get('ada', `/knowledge-bases/shelf/document?name=${encodeURIComponent(document)}`)).body])) if (mark.startsWith('own-')) found.set(`the base ${at}`, `${document} ${mark}`)
+
   const states = await Promise.all(runs.map(stateOf))
-  console.log(`runs ${all.size}, done ${states.filter((state) => state === 'done').length} of ${runs.length}, marks ${values.count}, taken back ${undone.filter((outcome) => outcome === 'done').length}, by documents: ${[...compared].map(([result, steps]) => `${steps.size} ${result}`).join(', ')}, at the door: ${[...doorSaid].map(([state, count]) => `${count} ${state}`).join(', ')}`)
+  console.log(`documents ${documents.length}, runs ${all.size}, done ${states.filter((state) => state === 'done').length} of ${runs.length}, marks ${values.count}, taken back ${undone.filter((outcome) => outcome === 'done').length}, by documents: ${[...compared].map(([result, steps]) => `${steps.size} ${result}`).join(', ')}, at the door: ${[...doorSaid].map(([state, count]) => `${count} ${state}`).join(', ')}`)
   const everywhere = ['/runs/…/events', '/runs/…/export', '/runs/…/decision', '/runs/…/decision/page', '/approvals/…', '/approvals/…/steps', '/questions/…', '/actions/…', '/unknown-results/…', '/pages', '/pages/answers'].map((page) => `ada ${page}`)
   const inPlaces = ['otto /runs/…/decision', 'olga /runs/…/events', 'olga /actions/…', 'olga /unknown-results/…', 'key of an operator /runs/…/export', 'mia /runs/…/events', 'mia /runs/…/export', 'nora /runs/…/events', 'nora /runs/…/export', 'lea /approvals/…', 'rita /runs/…/decision']
   expect([...everywhere, ...inPlaces].filter((page) => !read.has(page))).toEqual([])

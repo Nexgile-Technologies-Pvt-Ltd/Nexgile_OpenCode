@@ -518,7 +518,7 @@ def everything(w: Steps) -> Mapping[str, Value]:
         retry=retry(1, "1s"),
         on_failure="stop",
     )
-    w.write_file(
+    filled = w.write_file(
         "letter",
         "Letter",
         template=letter,
@@ -563,7 +563,15 @@ def everything(w: Steps) -> Mapping[str, Value]:
         files=True, commands=calculate(seconds=20, memory_mb=256), ask=computing.asked(LEAD, "2h", stand_in=HEAD, give_up="3h"),
         budget=money("0.50", "EUR"), budget_tokens=50_000, timeout="5m", on_failure="stop",
     )  # fmt: skip
-    more = w.workflow("more", "everything", {"orderId": "b"}, description="Then.", after=[office], when=True, on_failure="stop")
+    w.keep_in_knowledge(
+        "kept", rules, description="Then.", after=[office], when=True, key=f"order-{w.input.orderId}", name=f"Order {w.input.orderId}",
+        text=f"Order {w.input.orderId} is here.", fields={"order": w.input.orderId, "of": ["shop"]}, readers=[LEAD], hide=["name", "email"],
+        then="wait", deadline="3d", on_failure="stop",
+    )  # fmt: skip
+    w.keep_in_knowledge("files", rules, items=every.output, key=lambda c: f"file-{c.index}", file=filled.output.file, then="go_on")
+    w.keep_in_knowledge("there", rules, key=f"order-{w.input.orderId}", look=True)
+    out = w.keep_in_knowledge("out", rules, key=f"order-{w.input.orderId}", take_out=True)
+    more = w.workflow("more", "everything", {"orderId": "b"}, description="Then.", after=[out], when=True, on_failure="stop")
     w.end("closed", id="over", description="Last.", after=[more], when=True, state="done", message=f"Closed {w.input.orderId}.")
     with w.on_failure():
         w.end("failed", state="failed")

@@ -107,6 +107,18 @@ test('through a ranking, a function, and what the workflow remembers', () => {
   expect(given('${kept.last}', remember({ set: '${kept.last}' }))).toEqual([])
 })
 
+test('through the key and the title of a document that a step keeps in a knowledge base', () => {
+  const keep = { id: 'keep', title: 'Keep', kind: 'keep-in-knowledge', connection: 'solved', text: '${steps.all.output.rows}' }
+  expect(given('${steps.keep.output.key}', [{ ...keep, key: 'about-${steps.one.output.name}' }])).toEqual([ONE])
+  // its text does not come back
+  expect(given('${steps.keep.output}', [{ ...keep, key: 'about-${steps.one.output.customerId}' }])).toEqual([])
+  expect(given('${steps.keep.output.documents}', [{ ...keep, items: '${steps.all.output.rows}', key: '${item.name}' }])).toEqual([ALL])
+  // another step has written the title that a look finds
+  const look = { id: 'look', title: 'Look', kind: 'keep-in-knowledge', connection: 'solved', key: 'about', look: true }
+  expect(given('${steps.look.output.title}', [{ ...keep, key: 'about', name: 'About ${steps.one.output.name}' }, look])).toEqual([ONE])
+  expect(given('${steps.look.output.title}', [{ ...keep, connection: 'other', key: 'about', name: 'About ${steps.one.output.name}' }, look])).toEqual([])
+})
+
 test('from one workflow into another, and back', () => {
   /** `outer` reads a customer, starts `inner` with `hands`, and gives the agent `value`. `inner` gives its agent `takes`. */
   const between = ({ hands = {}, takes = 'Nothing', gives, value = 'Nothing' }: { hands?: object; takes?: unknown; gives?: object; value?: unknown }) => {

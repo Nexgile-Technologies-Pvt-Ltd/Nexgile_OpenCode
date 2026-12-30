@@ -168,7 +168,7 @@ async function inTime(ending: Promise<void>, ms: number): Promise<void> {
 }
 
 /** The parts without which nothing is missing in a test. What is due in the inbox is done by each room itself, at the moment when it is. */
-const partsOf = (base: PartsBase): Part[] => [releasesPart(base), base.actions, base.workers, enginePart(base.engine, base.clock), base.stopKeeper, base.otherAgents, base.startKeeper]
+const partsOf = (base: PartsBase): Part[] => [releasesPart(base), base.actions, base.workers, enginePart(base.engine, base.clock), base.stopKeeper, base.otherAgents, base.startKeeper, ...(base.knowledge ? [base.knowledge] : [])]
 
 /** The time of a test jumps from look to look, so a task that is never finished is given up after few of them. */
 const TASKS_IN_TESTS: Partial<FollowTimes> = { roundMs: 200, pausesMs: [5_000, 60_000, 3_600_000, 43_200_000] }

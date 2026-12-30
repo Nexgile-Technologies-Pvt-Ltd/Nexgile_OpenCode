@@ -1,0 +1,26 @@
+id: find-solution
+title: Find a solution
+connection: solutions
+call: { search: "${input.problem}", limit: 3 }
+use: explain
+input:
+  type: object
+  properties:
+    problem: { type: string, title: What does not work, minLength: 1, maxLength: 2000 }
+  required: [problem]
+output:
+  type: array
+  maxItems: 3
+  items:
+    type: object
+    properties:
+      title: { type: string }
+      address: { type: string }
+      version: { type: string }
+      place: { type: string }
+      text: { type: string }
+    required: [title, address, version, place, text]
+state: approved
+source: { kind: person, ref: Mia Berg }
+owner: role:support-lead
+valid: { from: 2027-01-01, until: null }

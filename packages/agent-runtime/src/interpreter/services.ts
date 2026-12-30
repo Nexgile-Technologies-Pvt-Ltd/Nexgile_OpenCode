@@ -11,7 +11,8 @@ import type { SourceAnswers } from '../knowledge/index.ts'
 import type { CodeDesk } from '../code/index.ts'
 import type { HarmDesk } from '../content-checks/harm/desk.ts'
 import type { ContentNote } from '../content-checks/note.ts'
-import type { CameAlongFiles } from '../gateway/parts.ts'
+import type { CameAlongFiles, FilesToSend } from '../gateway/parts.ts'
+import type { BaseDesk } from '../knowledge-bases/from-runs.ts'
 import type {
   ActionGateway, Approvals, CameAlong, Clock, ContentChecks, DurableEngine, Json, JsonObject, ModelClient, ModelRequest, Problem, Questions, RunEvent, RunRecord, RunScope, SeenBy, Stops, Time,
 } from '../contracts/index.ts'
@@ -379,6 +380,10 @@ export interface InterpreterServices {
   memory: AgentMemory
   /** What workflows keep from one run for the next one. */
   kept: KeptValues
+  /** What steps put into the knowledge bases of the area. Left out: a step `keep-in-knowledge` fails here. */
+  bases?: BaseDesk
+  /** The files of a case with their bytes, for whoever takes them out of it. Left out: no step puts a file into a knowledge base. */
+  filesToSend?: FilesToSend
   /** The files that people gave with an answer in this case, for an agent whose input names one. */
   files: CaseFiles
   /** Those that steps have written from data. Left out: a step `write-file` fails here. */

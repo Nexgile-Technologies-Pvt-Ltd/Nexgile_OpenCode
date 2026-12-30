@@ -118,6 +118,10 @@ const fieldList = (value: Json | undefined, say: Speaker): string => {
 }
 
 /** `role:finance-lead` is "the role finance-lead", and a person has their name. */
+/** Several of them, or one. */
+export const whoAll: Phrase = (value, say) => formatList(itemsOf(value).map((one) => who(one, say)))
+/** "Names of people and Phone numbers": what a step hides. */
+export const contentKinds: Phrase = (value, say) => formatList(itemsOf(value).map((one) => say.t(`studio.unit.contentKind.${raw(one)}`)))
 export const who: Phrase = (value, say) => {
   if (!has(value)) return say.t('studio.changes.value.nobody')
   const text = raw(value)
@@ -397,6 +401,7 @@ export const row: Phrase = (value, say) => {
 export const step: Phrase = (value, say) => {
   const one = fieldsOf(value)
   if (typeof one.kind !== 'string') return any(value, say)
+  if (one.kind === 'keep-in-knowledge') return wordOf('step', one.look !== undefined ? 'keep-in-knowledgeLook' : one.take_out !== undefined ? 'keep-in-knowledgeTakeOut' : one.kind, say, { name: raw(one.connection) })
   if (one.kind === 'write-file') return wordOf('step', one.kind, say, { name: any(one.name, say) })
   const name = { agent: one.agent, read: one.read, rule: one.rule, action: one.action, script: one.script, code: one.function, improve: one.agent, plan: one.agent, computer: one.agent, remember: one.name, workflow: one.workflow, end: one.result }[one.kind]
   return wordOf('step', one.kind, say, { name: one.kind === 'ask' ? who(one.to ?? MISSING, say) : raw(name) })

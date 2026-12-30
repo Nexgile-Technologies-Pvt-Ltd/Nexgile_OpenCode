@@ -137,7 +137,8 @@ export function runSoFar(events: readonly RunEventView[], names: RunNames): RunS
   return { times, index, hasGap, input: first?.event.type === 'run.started' && first.values === 'shown' ? first.event.input : null, startedAt: Date.parse(events[0]?.at ?? ''), overAt: isOver && end ? Date.parse(end.at) : null }
 }
 
-const WAITS: ReadonlySet<string> = new Set(['ask', 'wait'])
+/** A step that keeps a document waits for the owner of the base, who looks at it first where the base asks for that. */
+const WAITS: ReadonlySet<string> = new Set(['ask', 'wait', 'keep-in-knowledge'])
 /** Its time is time at work: it did not wait for a person or for the clock. */
 export const isWork = ({ kind }: Pick<PictureStep, 'kind'>, { times }: Pick<Standing<RunTime>, 'times'>): boolean => !WAITS.has(kind) && !times.some(({ asksPerson }) => asksPerson)
 

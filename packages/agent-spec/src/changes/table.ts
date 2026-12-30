@@ -811,6 +811,24 @@ export const STEP: Shape = {
         ...Object.fromEntries(['set', 'only_if', 'add', 'put', 'look', 'forget'].map((way) => [way, value(forAction, optional)])),
         on_failure,
       }),
+      // many agents search in the base, so what comes into it counts far beyond this run
+      'keep-in-knowledge': step({
+        connection: value(unclear),
+        items: { as: 'expression', risk: forAction, optional: true },
+        key: { as: 'text', risk: forAction },
+        name: { as: 'text', risk: neutral, optional: true },
+        file: { as: 'expression', risk: forAction, optional: true },
+        text: { as: 'text', risk: unclear, optional: true },
+        look: value(forAction, optional),
+        take_out: value(forAction, absent(false)),
+        fields: { as: 'values', one: forAction, optional: true },
+        // without a list everybody finds it who may search in the base
+        readers: { as: 'set', one: gives(), whole: guards(), optional: true },
+        hide: { as: 'set', one: guards(), whole: guards(), optional: true },
+        then: value(neutral, absent('wait')),
+        deadline: time(neutral, optional),
+        on_failure,
+      }),
       code: step({ connection: value(unclear), function: value(unclear), version: value(unclear), output: { as: 'data', in: 'output' }, ...working }),
       workflow: step({
         workflow: value(unclear),
@@ -829,7 +847,7 @@ export const STEP: Shape = {
   },
 }
 /** Which kinds of steps guard, and which can change something. The rest is between them. */
-const STEP_LEVELS: Readonly<Record<string, number>> = { ask: 0, rule: 0, action: 2, workflow: 2 }
+const STEP_LEVELS: Readonly<Record<string, number>> = { ask: 0, rule: 0, action: 2, 'keep-in-knowledge': 2, workflow: 2 }
 function otherKind(before: Json | undefined, after: Json | undefined, around: Parameters<RiskRule>[2]): ReturnType<RiskRule> {
   const of = (value: Json | undefined) => STEP_LEVELS[own(value, 'kind') as string] ?? 1
   return more(level(of), of(before) === 1 ? 'neutral' : 'unclear')(before, after, around)

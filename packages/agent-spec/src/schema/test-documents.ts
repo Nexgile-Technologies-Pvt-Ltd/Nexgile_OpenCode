@@ -72,11 +72,17 @@ export type TestFact = z.infer<typeof TestFactSchema>
  * itself, a run keeps the one with which it began, and its owner approves a version as a whole: in a test they have.
  */
 export const TestBaseDocumentSchema = TestDocumentSchema.pick({ title: true, text: true, changed_at: true, seen_by: true }).extend({
+  key: text({ max: 500, lines: 'one' }).describe('Its key, when a step "keep-in-knowledge" of this package has brought it before: "ticket-2091". The step finds it by that, and may replace it.').optional(),
   fields: DocumentFieldsSchema.describe('What is known about it beside its text, for a read with "where": "country: [DE, AT]".').optional(),
   facts: z.array(TestFactSchema).max(PACKAGE_LIMITS.factsOfDocument).describe('What it says about the things of the company, for a read with "ask_facts". A person has approved all of it. Its kinds of things and links are those of the base in this test.').optional(),
 })
 export type TestBaseDocument = z.infer<typeof TestBaseDocumentSchema>
-export const TestBaseDocumentsSchema = z.array(TestBaseDocumentSchema).max(PACKAGE_LIMITS.expectations)
+export const TestBaseDocumentsSchema = z
+  .array(TestBaseDocumentSchema)
+  .max(PACKAGE_LIMITS.expectations)
+  .superRefine((all, ctx) => {
+    for (const [at, { key }] of all.entries()) if (key !== undefined && all.findIndex((one) => one.key === key) !== at) ctx.addIssue({ code: 'custom', path: [at, 'key'], message: `Two documents have the key "${key}", and the second one would replace the first.` })
+  })
 
 export const TestDocumentsSchema = z.array(TestDocumentSchema).max(PACKAGE_LIMITS.expectations)
 

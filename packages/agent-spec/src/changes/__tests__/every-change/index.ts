@@ -180,6 +180,9 @@ export function* largerChanges(): Generator<OneChange> {
   yield pair('it counts instead', remember({ set: '${input.a}' }), remember({ add: '1' }))
   yield pair('it asks whether it was there', remember({ look: true }), remember({ put: '${input.a}' }))
   yield pair('it forgets', remember({ look: true }), remember({ forget: true }))
+  const keep = (one: object) => step({ kind: 'keep-in-knowledge', connection: 'k', key: 'a', ...one })
+  yield pair('it keeps the file instead of a text', keep({ text: 'So it goes.' }), keep({ file: '${input.a}' }))
+  yield pair('it takes the document out', keep({ text: 'So it goes.' }), keep({ take_out: true }))
   const flow = (more: object) => step({ kind: 'workflow', workflow: 'check', ...more })
   const expects = { input: { type: 'object', properties: {} } }
   yield pair('a flow of another package', flow({}), flow({ package: 'credit-check', release: '^3.2', expects }))

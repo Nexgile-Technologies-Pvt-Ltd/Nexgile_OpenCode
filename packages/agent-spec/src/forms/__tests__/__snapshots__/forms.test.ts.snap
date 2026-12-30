@@ -812,6 +812,7 @@ exports[`a field with several forms each of them is recognised again, everywhere
     "plan",
     "computer",
     "remember",
+    "keep-in-knowledge",
     "workflow",
     "end",
   ],

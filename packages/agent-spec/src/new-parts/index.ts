@@ -21,7 +21,7 @@ export const GROUP_OF_PART = {
 
 /** The same for the kinds of steps. */
 const GROUP_OF_STEP: Partial<Record<StepKind, NewPartsGroup>> = {
-  data: 'flw', classify: 'flw', rank: 'flw', improve: 'flw', plan: 'flw', script: 'sbx', computer: 'sbx', remember: 'mem', 'write-file': 'fil',
+  data: 'flw', classify: 'flw', rank: 'flw', improve: 'flw', plan: 'flw', script: 'sbx', computer: 'sbx', remember: 'mem', 'keep-in-knowledge': 'kbs', 'write-file': 'fil',
 }
 
 /** The groups of new parts that are on for the person. */

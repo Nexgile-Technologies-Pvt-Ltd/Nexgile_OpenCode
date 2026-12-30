@@ -5,11 +5,11 @@
  */
 import type { Connectors } from '@nexgile/agent-runtime/connectors'
 import { createKnowledgeConnector } from '@nexgile/agent-runtime/connectors/knowledge'
-import type { Clock, ModelClient, Stops, ToolConnector } from '@nexgile/agent-runtime/contracts'
+import type { Clock, DurableEngine, ModelClient, Stops, ToolConnector } from '@nexgile/agent-runtime/contracts'
 import { createDocumentReader, type OpensOldFiles } from '@nexgile/agent-runtime/documents'
 import type { Files } from '@nexgile/agent-runtime/files'
 import type { OpenNetwork } from '@nexgile/agent-runtime/http'
-import { BaseKeeper, BaseSearching, Drafts, KnowledgeBases, KnownQuestions, Measurements, Measurer, usersIn } from '@nexgile/agent-runtime/knowledge-bases'
+import { type BaseDesk, BaseKeeper, BaseSearching, Drafts, KnowledgeBases, KnownQuestions, Measurements, Measurer, StepsInBases, usersIn } from '@nexgile/agent-runtime/knowledge-bases'
 import { FactKeeper, FactQuestions, KnowledgeFacts } from '@nexgile/agent-runtime/knowledge-facts'
 import { createSealer } from '@nexgile/agent-runtime/content-checks'
 import { FreshRights, FreshSearch, KnowledgeSources, SourceKeeper, SourceRights } from '@nexgile/agent-runtime/knowledge-sources'
@@ -47,6 +47,10 @@ interface Base {
   labelsOf: LabelsOfAgents
   releases: Pick<StoredReleases, 'inUse'>
   stops: Stops
+  /** Tells the runs whose steps bring documents. */
+  engine: Pick<DurableEngine, 'signal'>
+  /** The program does the tests of a package. */
+  isInTests: boolean
   network: Pick<OpenNetwork, 'fetch' | 'isOverProxy'>
   /** What goes along when a source reads a site with this connection. */
   signInOf: Connectors['signInOfSite']
@@ -56,6 +60,8 @@ interface Base {
 
 export interface KnowledgeInProgram {
   bases: KnowledgeBases
+  /** What steps of workflows do with them (KNW-10). */
+  steps: BaseDesk
   /** How each base is searched, and the search in it for people. */
   searching: BaseSearching
   /** The questions whose answer is known, and how many of them find it (KBS-5). */
@@ -77,11 +83,12 @@ export const documentPath = ({ areaId, base, name, version }: { areaId: string; 
   // what stands in an index of the company has no version here
   `/areas/${encodeURIComponent(areaId)}/knowledge-bases/${encodeURIComponent(base)}/document?name=${encodeURIComponent(name)}${version === 0 ? '' : `&version=${version}`}`
 
-export function createKnowledge({ settings, areaSettings, newParts, store, files, search, indexes, systems, models, labelsOf, releases, stops, network, signInOf, clock, log }: Base): KnowledgeInProgram {
+export function createKnowledge({ settings, areaSettings, newParts, store, files, search, indexes, systems, models, labelsOf, releases, stops, engine, isInTests, network, signInOf, clock, log }: Base): KnowledgeInProgram {
   const isOn = (area: string): boolean => hasFeature(settings, area, 'knowledge')
   const areas = (): string[] => settings.areas.map(({ id }) => id).filter(isOn)
   const { origin, path } = settings.address
   const roleOf = (area: string): string | null => [DRAFT_ROLE, 'main'].find((role) => Object.hasOwn(areaSettings.of(area, 'models'), role)) ?? null
+  const addressOf = (place: Parameters<typeof documentPath>[0]): string => `${origin}${path}${documentPath(place)}`
   const drafts = new Drafts({
     store, clock, models, labelsOf, roleOf, allowed: search.forModel,
     onWithout: (area, base, why, details) => log.info('search_without_draft', { area, base, why, details }),
@@ -103,9 +110,9 @@ export function createKnowledge({ settings, areaSettings, newParts, store, files
   const hasFacts = (area: string): boolean => isOn(area) && hasFeature(settings, area, 'knowledge_facts')
   const onAsked = (area: string, base: string, details: Record<string, string | number>) => log.info('base_facts_asked', { area, base, ...details })
   const factQuestions = new FactQuestions({ store, clock, drafts, there, onAsked })
-  const connector = createKnowledgeConnector({ store, clock, search: asks, outside: indexes, there, drafts, factsOf: (area) => (hasFacts(area) ? factQuestions : null), addressOf: (place) => `${origin}${path}${documentPath(place)}` })
+  const connector = createKnowledgeConnector({ store, clock, search: asks, outside: indexes, there, drafts, factsOf: (area) => (hasFacts(area) ? factQuestions : null), addressOf })
   const wakeSorting = (area: string) => search.models.sorting(area)?.warm?.()
-  const keeper = new BaseKeeper({ store, clock, files, log, reader: createDocumentReader({ office: files.office }), areas, isStopped, onRead: () => (search.ring(), factKeeper.ring()), modelOf, readsEveryKind: (area) => hasFeature(settings, area, 'files'), pictures: files.pages })
+  const keeper = new BaseKeeper({ store, clock, files, log, engine, ...(isInTests && { approves: true as const }), reader: createDocumentReader({ office: files.office }), areas, isStopped, onRead: () => (search.ring(), factKeeper.ring()), modelOf, readsEveryKind: (area) => hasFeature(settings, area, 'files'), pictures: files.pages })
   const bases = new KnowledgeBases({ store, clock, files, usersOf: async (areaId) => usersIn(await releases.inUse(areaId)), indexOf: indexes.whereIs, outside: indexes, there, ring: () => keeper.ring() })
   const searching = new BaseSearching({ store, clock, search: asks, outside: indexes, there, drafts, modelsOf: (area) => ({ meaning: modelOf(area), sorts: search.models.sorting(area) !== null, drafts: roleOf(area) !== null }), ring: () => keeper.ring(), wakeSorting })
   const measurer = new Measurer({ store, clock, log, search: asks, drafts, areas, isStopped, modelOf, wakeSorting })
@@ -124,6 +131,7 @@ export function createKnowledge({ settings, areaSettings, newParts, store, files
   let forget = (): void => {}
   return {
     bases,
+    steps: new StepsInBases({ store, clock, files, isOn, outside: indexes, addressOf, ring: () => keeper.ring() }),
     ownIndexes,
     searching,
     questions: new KnownQuestions({ store, clock, outside: indexes, there, ring }),
@@ -135,11 +143,13 @@ export function createKnowledge({ settings, areaSettings, newParts, store, files
       name: 'knowledge',
       async start() {
         let isAtWork = false
+        // a test has bases of its own, and nothing of the others is in them
+        const work = isInTests ? [keeper] : [keeper, measurer, reader, ownIndexes, factKeeper]
         // until an area has knowledge bases, nothing works in the background
         const begin = (): void => {
           if (areas().length === 0) return
-          if (isAtWork) for (const one of [keeper, measurer, reader, ownIndexes, factKeeper]) one.ring()
-          else working = Promise.all([keeper, measurer, reader, ownIndexes, factKeeper].map((one) => one.run(over.signal)))
+          if (isAtWork) for (const one of work) one.ring()
+          else working = Promise.all(work.map((one) => one.run(over.signal)))
           isAtWork = true
         }
         begin()

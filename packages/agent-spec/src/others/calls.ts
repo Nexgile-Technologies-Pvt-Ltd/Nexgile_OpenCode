@@ -1,6 +1,6 @@
 /** The flows and agents of other packages that a package uses, and whether a release of the other package gives what they are used for. */
 import { fieldsOfWorkflow } from '../places/index.ts'
-import { type Agent, type AgentPackage, agentOfStep, type Expects, filePath, nameOfHelper, NOTHING_EXPECTED, type ObjectData, ownWorkflowOf, type StepPath, walkSteps } from '../schema/index.ts'
+import { type Agent, type AgentPackage, agentOfStep, changesBase, type Expects, filePath, nameOfHelper, NOTHING_EXPECTED, type ObjectData, ownWorkflowOf, type StepPath, walkSteps } from '../schema/index.ts'
 import { isInRange } from './ranges.ts'
 import { whyNotTaken } from './shapes.ts'
 
@@ -68,12 +68,12 @@ export function usedBy({ workflows, agents }: Pick<AgentPackage, 'workflows' | '
   return { workflows: flows, agents: helpers }
 }
 
-/** Whether a flow or an agent may change something in a business system, by itself or through others that work for it. */
+/** Whether a flow or an agent may change something in a business system or in a knowledge base, by itself or through others that work for it. */
 export function mayChange(pkg: Pick<AgentPackage, 'workflows' | 'agents'>, from: { kind: CalledKind; id: string }): boolean {
   const used = usedBy(pkg, from)
   if ([...used.agents].some((id) => pkg.agents[id]!.mode === 'act')) return true
   let can = false
-  for (const id of used.workflows) walkSteps(pkg.workflows[id]!, (step) => void (can ||= step.kind === 'action' || (step.kind === 'workflow' && step.package !== undefined && step.expects.changes === true)))
+  for (const id of used.workflows) walkSteps(pkg.workflows[id]!, (step) => void (can ||= step.kind === 'action' || (step.kind === 'keep-in-knowledge' && changesBase(step)) || (step.kind === 'workflow' && step.package !== undefined && step.expects.changes === true)))
   return can
 }
 

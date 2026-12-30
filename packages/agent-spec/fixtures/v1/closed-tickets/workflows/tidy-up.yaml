@@ -1,0 +1,26 @@
+id: tidy-up
+title: Take old solutions out
+description: What does not help any more is not found any more.
+time_zone: Europe/Berlin
+case: { key: "${run.id}", keep: 30d }
+triggers:
+  - { id: by-hand, kind: manual }
+input:
+  type: object
+  properties:
+    tickets: { type: array, title: Numbers of the tickets, minItems: 1, maxItems: 200, items: { type: integer } }
+  required: [tickets]
+steps:
+  - id: gone
+    title: Take them out
+    kind: keep-in-knowledge
+    connection: solutions
+    items: ${input.tickets}
+    key: ticket-${item}
+    take_out: true
+    then: go_on
+
+  - { id: done, title: Done, kind: end, result: done }
+output:
+  tickets: ${steps.gone.output.documents}
+deadline: 1h

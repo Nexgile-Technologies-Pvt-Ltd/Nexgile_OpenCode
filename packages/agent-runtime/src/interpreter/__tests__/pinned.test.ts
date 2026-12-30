@@ -7,7 +7,7 @@ import { type AgentPackage, walkSteps } from '@nexgile/agent-spec/schema'
 import { mayBePinned, problemOfPin } from '@nexgile/agent-spec/studio-link'
 import type { Json, JsonObject } from '../../contracts/index.ts'
 import { MemoryGateway, MemoryWorkflows } from '../../testing/index.ts'
-import type { Pins } from '../index.ts'
+import type { InterpreterServices, Pins } from '../index.ts'
 import { flow, packageWith, workflowFile } from './made-up.ts'
 import { madeUpWorkflow, outsideOf, reactOf, RUN, start as startOf } from './random-workflows.ts'
 
@@ -80,14 +80,16 @@ test('300 made-up workflows: with the answers that some of its steps have given 
   let pinned = 0
   for (let seed = 0; seed < 300; seed++) {
     const made = madeUpWorkflow(60_000 + seed, { most: 14 })
-    const first = new MemoryWorkflows(made.pkg, outsideOf(made))
-    const before = await first.play(await startOf(first), reactOf(made))
+    // both are tries: only then is nothing kept in a knowledge base, whatever the step would meet there
+    const tries: InterpreterServices['tries'] = { isForTests: async () => true, takeKept: async () => {}, keepTold: async () => {}, stepsOf: async () => [] }
+    const first = new MemoryWorkflows(made.pkg, { ...outsideOf(made), tries })
+    const before = await first.play(await startOf(first, { trial: {} }), reactOf(made))
     const kinds = new Map<string, Parameters<typeof mayBePinned>[0]>()
     walkSteps(made.workflow, (step) => void kinds.set(step.id, step))
     const rows = [...first.journal.steps.values()].filter(({ runId, id, state }, at) => runId === RUN && state === 'done' && mayBePinned(kinds.get(id)!) && (seed + at) % 2 === 0)
     const steps = Object.fromEntries(rows.map(({ key, output }) => [key, output]))
     for (const [step, output] of Object.entries(steps)) expect([seed, step, problemOfPin(made.pkg, 'flow', { step, output })]).toEqual([seed, step, null])
-    const again = new MemoryWorkflows(made.pkg, { ...outsideOf(made), tries: { isForTests: async () => true, takeKept: async () => {}, keepTold: async () => {}, stepsOf: async () => [] } })
+    const again = new MemoryWorkflows(made.pkg, { ...outsideOf(made), tries })
     const { result, problem, output } = await again.play(await startOf(again, { trial: { pins: { steps, reads: {} } } }), reactOf(made))
     expect({ seed, result, problem, output }).toEqual({ seed, result: before.result, problem: before.problem, output: before.output })
     const begun = again.record.of(RUN, 'step.started').map(({ step }) => step)

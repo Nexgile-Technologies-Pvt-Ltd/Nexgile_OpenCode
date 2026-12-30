@@ -376,6 +376,11 @@ export class DecisionReader {
         seen.add(step.id)
         return [one, ...this.behind(checkValue(step.set ?? step.put ?? step.add ?? null, { steps: {} }).references, seen)]
       }
+      // the key of a document is made of what this step has taken from others. The rest says the base
+      if (step?.kind === 'keep-in-knowledge' && !seen.has(step.id)) {
+        seen.add(step.id)
+        return [one, ...this.behind(checkValue([step.items ?? null, step.key] as Json, { steps: {} }).references.filter(({ reference: { root } }) => root === 'steps' || root === 'input'), seen)]
+      }
       if (step?.kind !== 'data' || reference.root !== 'steps') return [one]
       const all = Object.keys(step.results)
       const names = all.filter((name) => name === reference.path[0])

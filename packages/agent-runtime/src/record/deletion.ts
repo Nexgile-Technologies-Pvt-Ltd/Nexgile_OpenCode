@@ -17,6 +17,7 @@ import {
   type AreaTx,
   deleteOldCaseKeys,
   deleteRunRecords,
+  type DocumentOfCase,
   endCleanUp,
   followAreaEvents,
   forgetCase,
@@ -26,6 +27,7 @@ import {
   holdArea,
   listAreaEvents,
   listCleanUps,
+  listDocumentsOfCase,
   listPlainKeys,
   listRunsDeletedBy,
   markRecordsDeleted,
@@ -137,22 +139,37 @@ export class CaseIsHeld extends Error {
   override readonly name = 'CaseIsHeld'
 }
 
+/** The case has put documents into knowledge bases, and nobody has said what becomes of them (KNW-10). Nothing was deleted. */
+export class CaseHasDocuments extends Error {
+  override readonly name = 'CaseHasDocuments'
+  constructor(readonly caseId: string, readonly documents: readonly DocumentOfCase[]) {
+    super(`The case ${JSON.stringify(caseId)} has put ${documents.length === 1 ? 'a document' : `${documents.length} documents`} into knowledge bases.`)
+  }
+}
+
 /**
  * Deletes the personal data of a case: the key that opens it in the events, and the values of its runs. What happened
  * stays: who decided, when, by which rule. It cannot be undone. Returns the runs, or null when there is no such case.
  *
  * Without the engine, large values and what the engine keeps go with the next `cleanUp` of the program.
+ *
+ * `documents`: what becomes of those that the case has put into knowledge bases. `keep`, or left out: they stay, without a way back to the case, because
+ * they are there for others. `erase`: every text of them goes, also out of the versions of before. `ask`: rejects with `CaseHasDocuments` when there are some.
  */
-export async function deletePersonalData(options: DeletionOptions & { engine?: ForgettingEngine }, areaId: string, caseId: string, by: { actor: AreaActor; reason: string }): Promise<string[] | null> {
+export async function deletePersonalData(options: DeletionOptions & { engine?: ForgettingEngine }, areaId: string, caseId: string, { actor, reason, documents = 'keep' }: { actor: AreaActor; reason: string; documents?: 'keep' | 'erase' | 'ask' }): Promise<string[] | null> {
   const { store, clock, keys, engine } = options
   const answer = await store.inArea(
     areaId,
     async (tx: AreaTx) => {
-      const found = await forgetCase(tx, caseId)
+      const standing = documents === 'ask' ? await listDocumentsOfCase(tx, caseId) : []
+      const found = await forgetCase(tx, caseId, documents === 'erase' ? { erase: clock.now() } : {})
       if (found === 'held') return { hold: await getLegalHold(tx, { kind: 'case', target: caseId }), files: await namesOfHeldFiles(tx, caseId, MOST_NAMED + 1) }
       if (found === null || found === 'open') return found
+      // ends the transaction, and with it all of that
+      if (standing.length > 0) throw new CaseHasDocuments(caseId, standing)
       await hideKeys(tx, keys, found.runs)
-      if (!found.wasForgotten) await addAreaEvent(tx, clock, { type: 'case.forgotten', v: 1, actor: by.actor, details: { case: caseId, runs: found.runs.length, reason: by.reason } })
+      if (!found.wasForgotten) await addAreaEvent(tx, clock, { type: 'case.forgotten', v: 1, actor, details: { case: caseId, runs: found.runs.length, reason } })
+      for (const { base, texts } of found.erased) await addAreaEvent(tx, clock, { type: 'base.document_erased', v: 1, actor, details: { base, texts } })
       return found.runs
     },
     'record.forget',

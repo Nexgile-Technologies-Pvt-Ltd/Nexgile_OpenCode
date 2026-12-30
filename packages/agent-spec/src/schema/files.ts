@@ -1,10 +1,10 @@
 /** The files that a package has once, and those that are no entry of the map: the head, the connections, the models, skills and policies. */
 import { z } from 'zod'
-import { FIELD_LIMITS, isFieldName } from '../documents/fields.ts'
+import { FIELD_LIMITS } from '../documents/fields.ts'
 import { PackageContentRulesSchema } from './content-rules.ts'
 import { PACKAGE_FORMAT } from './format.ts'
 import { PACKAGE_LIMITS } from './limits.ts'
-import { DescriptionSchema, IdSchema, OwnerSchema, TitleSchema, noneTwice, text, textProblem, characterCount } from './text.ts'
+import { DescriptionSchema, DocumentFieldNameSchema, IdSchema, OwnerSchema, TitleSchema, noneTwice, text, textProblem, characterCount } from './text.ts'
 import { DateSchema, durationMs, WholeDaysSchema } from './values.ts'
 import { SiteSchema } from './web.ts'
 
@@ -153,7 +153,7 @@ export type Skill = z.infer<typeof SkillSchema>
 const fieldValue = z.union([z.string().max(FIELD_LIMITS.value), z.number(), z.boolean()], { error: 'A field has a text, a number, true or false, or a list of them.' })
 /** What is known about a document beside its text (../documents/fields.ts). */
 export const DocumentFieldsSchema = z
-  .record(z.string().refine(isFieldName, { error: 'The name of a field begins with a letter and has only letters, numbers, spaces, "_", "." and "-", at most 60 of them.' }), z.union([fieldValue, z.array(fieldValue).min(1).max(FIELD_LIMITS.values)], { error: 'A field has a text, a number, true or false, or a list of them.' }))
+  .record(DocumentFieldNameSchema, z.union([fieldValue, z.array(fieldValue).min(1).max(FIELD_LIMITS.values)], { error: 'A field has a text, a number, true or false, or a list of them.' }))
   .refine((fields) => Object.keys(fields).length <= FIELD_LIMITS.fields, { error: `A document has at most ${FIELD_LIMITS.fields} fields.` })
   .meta({ maxProperties: FIELD_LIMITS.fields })
   .describe('What is known about the document beside its text: "country: DE" or "country: [DE, AT]". For a read with "where" in tests and tries, in which this document stands in for one of a knowledge base (`test_documents`).')

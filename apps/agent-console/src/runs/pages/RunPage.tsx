@@ -36,6 +36,7 @@ import { LINE, runLinePath } from '../ways.ts'
 import { placeOf } from '../words.ts'
 import { Cost } from './Cost.tsx'
 import type { ComputerViewProps } from './ComputerView.tsx'
+import type { KeptInBasesProps } from './KeptInBases.tsx'
 import type { PlanViewProps } from './PlanView.tsx'
 import { Proof } from './Proof.tsx'
 import { RunAgain, WhyNotAgain } from './RunAgain.tsx'
@@ -59,6 +60,8 @@ const PLAN = { path: 'runs/plan', load: async () => (await withLateTexts(import(
 const COMPUTER = { path: 'runs/computer', load: async () => (await withLateTexts(import('./ComputerView.tsx'), 'computers', 'plans', 'runs.fact', 'runs.problem', 'runs.story')).ComputerView }
 const AGENTS = { path: 'runs/agents', load: async () => (await withLateTexts(import('./AgentsView.tsx'), 'runs.fact', 'runs.problem', 'times')).AgentsView }
 const EVENTS = { path: 'runs/events', load: async () => (await withLateTexts(import('./EventsView.tsx'), 'inbox.problem', 'inside', 'runs.code', 'runs.content', 'runs.fact', 'runs.memory', 'runs.problem', 'runs.scored', 'runs.sentences', 'runs.story')).EventsView }
+/** Only for a run that has put something into a knowledge base. */
+const KEPT = { path: 'runs/kept', load: async () => (await withLateTexts(import('./KeptInBases.tsx'), 'runs.kept')).KeptInBases }
 /** Only in an area where work is judged. */
 const QUALITY = { path: 'runs/quality', load: async () => (await withLateTexts(import('../../quality/pages/RunQuality.tsx'), 'caseTests', 'quality', 'wrong')).RunQuality }
 /** Drawn only for whoever asks for it. */
@@ -250,6 +253,7 @@ function Head({ area, me, run, times, isShort }: { area: string; /** Of the pers
             ))}
           </span>,
         ],
+    (run.knowledge ?? []).length === 0 ? null : ['runs.head.knowledge', <OpenPage<KeptInBasesProps> page={KEPT} area={area} kept={run.knowledge!} />],
     run.children.length === 0
       ? null
       : [

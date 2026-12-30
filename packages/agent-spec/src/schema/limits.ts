@@ -56,6 +56,8 @@ export const PACKAGE_LIMITS = {
   /** Documents that agents search, and the characters of one of them: about 300 pages. */
   documents: 500,
   documentBody: 900_000,
+  /** Documents that one step `keep-in-knowledge` brings, looks for or takes out: they are one change of the base. */
+  keptDocuments: 200,
   /** Facts of all documents together, and those of one of them. Its things are as many at the most. */
   facts: 10_000,
   factsOfDocument: 2_000,

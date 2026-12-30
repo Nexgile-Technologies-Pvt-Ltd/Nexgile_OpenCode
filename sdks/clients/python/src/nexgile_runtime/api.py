@@ -978,6 +978,30 @@ class RunInfoNames(_RunInfoNames):
     agents: dict[str, str]
 
 
+class RunInfoKnowledgeDocuments(TypedDict):
+    """Of `runs.get`."""
+
+    name: str
+    title: str | None
+    what: Literal["put", "remove"] | str
+    wasThere: bool
+    why: str | None
+
+
+class RunInfoKnowledge(TypedDict):
+    """Of `runs.get`."""
+
+    step: str
+    at: str
+    base: str
+    baseTitle: str | None
+    state: Literal["reads", "waits", "answers", "refused", "unreadable", "replaced", "gone"] | str
+    version: int | None
+    count: int
+    documents: list[RunInfoKnowledgeDocuments]
+    mayOpen: bool
+
+
 class RunInfoFactsTools(TypedDict):
     """Of `runs.get`."""
 
@@ -1028,6 +1052,7 @@ class RunInfoBudget(_RunInfoBudgetAlways, _RunInfoBudget):
 class _RunInfo(TypedDict, total=False):
     others: RunInfoOthers
     searches: dict[str, str]
+    knowledge: list[RunInfoKnowledge]
     facts: RunInfoFacts | None
     budget: RunInfoBudget | None
 

@@ -60,6 +60,8 @@ Thumbs.db
 !/docs/agents/computer.md
 !/docs/agents/xml.md
 !/docs/agents/other-packages.md
+!/docs/agents/fairness-tests.md
+!/docs/agents/knowledge-bases.md
 README*.md
 CONTRIBUTING*.md
 CHANGELOG*.md

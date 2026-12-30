@@ -12,6 +12,8 @@ const WITH_CLERK = 'team: { helpers: [{ agent: clerk }] }\n'
 const LETTERS_OF_A_DAY = 'workflows/letters-of-a-day.yaml'
 const ONE_LETTER = 'workflows/one-letter.yaml'
 const CLAIM_DELIVERY = 'workflows/claim-delivery.yaml'
+const CLOSE_TICKET = 'workflows/close-ticket.yaml'
+const TIDY_UP = 'workflows/tidy-up.yaml'
 const CLAIMS_OF_A_WEEK = 'workflows/claims-of-the-week.yaml'
 
 const REFUND_RULE = 'ontology/rules/refund-allowed.yaml'
@@ -737,6 +739,14 @@ forbid (principal in Role::"trainee", action == Action::"get-refund", resource);
     code: 'NO_DOCUMENTS', name: 'a-search-in-nothing', base: 'credit', at: { file: FIND_LETTERS, path: 'call.search' },
     changes: [swap(FIND_LETTERS, HTTP_LETTERS, SEARCHED_LETTERS), swap('connections.yaml', 'connections:\n', OWN_DOCUMENTS), swap(FIND_LETTERS, 'object: customer\n', '')],
     repair: [write('documents/handbook.md', '---\nid: handbook\ntitle: Handbook\n---\n\n# Letters\n\nEach letter gets an answer within two days.\n')],
+  },
+  {
+    code: 'DOCUMENTS_UNDER_ONE_KEY', name: 'one-key-for-every-ticket', base: 'closed-tickets', at: { file: TIDY_UP, path: 'steps[0].key' },
+    changes: [swap(TIDY_UP, 'key: ticket-${item}', 'key: ticket')],
+  },
+  {
+    code: 'DOCUMENT_FIELD_NOT_PLAIN', name: 'a-field-that-has-fields', base: 'closed-tickets', at: { file: CLOSE_TICKET, path: 'steps[1].fields.product' },
+    changes: [swap(CLOSE_TICKET, 'fields: { product: "${input.product}" }', 'fields: { product: { name: "${input.product}" } }')],
   },
   {
     code: 'DOCUMENTS_CANNOT_DECIDE', name: 'a-decision-by-own-documents', base: 'credit', at: { file: FIND_LETTERS, path: 'use' },

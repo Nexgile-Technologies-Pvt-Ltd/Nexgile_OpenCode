@@ -51,26 +51,35 @@ export const accountNote = (missing: readonly MissingAccount[] = [], area: strin
         ]),
       ]
 
-/** A knowledge base of the area in which a release searches, and that it cannot use as it needs. */
+/** A knowledge base of the area in which a release searches or to which it brings documents, and that it cannot use as it needs. */
 export interface MissingBase {
   base: string
   connections: string[]
-  why: 'not_there' | 'not_open' | 'not_approved'
+  /** Only the first two stop an activation. */
+  why: 'not_there' | 'not_open' | 'not_approved' | 'takes_nothing' | 'not_for_them'
+  /** With `not_for_them`: the people who may not search there. */
+  roles?: string[]
 }
-const BASE_IS: Readonly<Record<MissingBase['why'], (base: string, name: string) => string>> = {
+const BASE_IS: Readonly<Record<MissingBase['why'], (base: string, name: string, roles: readonly string[]) => string>> = {
   not_there: (base) => `"${base}" is not there. An administrator or a builder of the area makes it.`,
   not_open: (base, name) => `"${base}" is not open to the package "${name}". Whoever owns the base puts the package on its list.`,
   not_approved: (base) => `"${base}" is not approved for decisions. Its owner approves the version that is there.`,
+  takes_nothing: (base, name) => `"${base}" takes no documents from workflows of the package "${name}", so the steps that bring one end with a problem. Whoever owns the base allows it on the page of the knowledge base in the Console, under "Who may", at "Packages whose workflows bring documents".`,
+  not_for_them: (base, name, roles) => `People with the role ${roles.join(' or ')} may use "${name}" and may not search in "${base}", so it finds nothing there for them. Whoever owns the base can let them.`,
 }
+const sayBase = (name: string) => ({ base, why, roles = [] }: MissingBase): string => `  ${BASE_IS[why](base, name, roles)}`
 /** Knowledge bases that stop an activation. */
 export const closedBases = (missing: readonly MissingBase[] = [], name: string, area: string): string[] => {
-  const closed = missing.filter(({ why }) => why !== 'not_approved')
-  return closed.length === 0 ? [] : [`Before it can be activated, somebody has to see to ${closed.length === 1 ? 'a knowledge base' : 'the knowledge bases'} of ${area}:`, ...closed.map(({ base, why }) => `  ${BASE_IS[why](base, name)}`)]
+  const closed = missing.filter(({ why }) => why === 'not_there' || why === 'not_open')
+  return closed.length === 0 ? [] : [`Before it can be activated, somebody has to see to ${closed.length === 1 ? 'a knowledge base' : 'the knowledge bases'} of ${area}:`, ...closed.map(sayBase(name))]
 }
-/** Those that stop nothing: the release works, and nobody decides by them. */
+/** Those that stop nothing: the release works, and not everything of it does what it could. */
 export const baseNote = (missing: readonly MissingBase[] = [], name: string, area: string): string[] => {
-  const waiting = missing.filter(({ why }) => why === 'not_approved')
-  return waiting.length === 0 ? [] : [`Its agents decide nothing by ${waiting.length === 1 ? 'this knowledge base' : 'these knowledge bases'} of ${area} yet:`, ...waiting.map(({ base, why }) => `  ${BASE_IS[why](base, name)}`)]
+  const [waiting, others] = [missing.filter(({ why }) => why === 'not_approved'), missing.filter(({ why }) => why === 'takes_nothing' || why === 'not_for_them')]
+  return [
+    ...(waiting.length === 0 ? [] : [`Its agents decide nothing by ${waiting.length === 1 ? 'this knowledge base' : 'these knowledge bases'} of ${area} yet:`, ...waiting.map(sayBase(name))]),
+    ...(others.length === 0 ? [] : [`Not everything of it works with ${others.length === 1 ? 'this knowledge base' : 'these knowledge bases'} of ${area} yet:`, ...others.map(sayBase(name))]),
+  ]
 }
 export const stateOf = ({ isActive, state }: Release): string => (isActive ? 'active' : state)
 

@@ -526,6 +526,16 @@ export const CODES = codes({
     says: 'A read for a decision searches in the documents of the package, or on the web.',
     why: 'For a decision, the owner of a document approves its version in the document system. The documents of a package and the pages of the web have no owner there, so the Runtime would refuse the read.',
   },
+  DOCUMENTS_UNDER_ONE_KEY: {
+    group: 'documents', severity: 'error',
+    says: 'A step puts several documents into a knowledge base, and all of them have the same key.',
+    why: 'The key says which document it is, and the next one with the same key replaces it. Only the last one would be there at the end.',
+  },
+  DOCUMENT_FIELD_NOT_PLAIN: {
+    group: 'documents', severity: 'error',
+    says: 'A field of a document that a step puts into a knowledge base is a value with fields of its own.',
+    why: 'A search compares only texts, numbers, days, and true or false, so the step would fail in each run.',
+  },
   PAGE_NOT_ALLOWED: {
     group: 'documents', severity: 'warning',
     says: 'A test begins with a page of the web on a site that the connection does not allow.',

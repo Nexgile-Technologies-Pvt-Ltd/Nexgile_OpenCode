@@ -234,6 +234,81 @@ exports[`every event has a sentence in every language en 1`] = `
     File: Letter to Ada Example.txt"
 ,
   
+"knowledge.kept: “Read the letter” gave a document to the knowledge base “solutions”.
+    (good)
+    Documents: Letter 0 of Ada Example (the next version)"
+,
+  
+"knowledge.kept: “Read the letter” gave 2 documents to the knowledge base “solutions”.
+    (good)
+    Documents: Letter 0 of Ada Example (the next version) · ticket-1"
+,
+  
+"knowledge.kept: “Read the letter” gave 12 documents to the knowledge base “solutions”.
+    (good)
+    Documents: Letter 0 of Ada Example (the next version) · ticket-1 · Letter 2 of Ada Example · Letter 3 of Ada Example · Letter 4 of Ada Example · Letter 5 of Ada Example · Letter 6 of Ada Example · Letter 7 of Ada Example"
+,
+  
+"knowledge.kept: “Read the letter” found the same document in the knowledge base “solutions” already, so nothing changed there.
+    (plain)
+    Documents: Letter 0 of Ada Example"
+,
+  
+"knowledge.kept: “Read the letter” found the same 2 documents in the knowledge base “solutions” already, so nothing changed there.
+    (plain)
+    Documents: Letter 0 of Ada Example · ticket-1"
+,
+  
+"knowledge.kept: “Read the letter” found the same 12 documents in the knowledge base “solutions” already, so nothing changed there.
+    (plain)
+    Documents: Letter 0 of Ada Example · ticket-1 · Letter 2 of Ada Example · Letter 3 of Ada Example · Letter 4 of Ada Example · Letter 5 of Ada Example · Letter 6 of Ada Example · Letter 7 of Ada Example"
+,
+  
+"knowledge.kept: “Read the letter” took a document out of the knowledge base “solutions”.
+    (good)
+    Documents: Letter 0 of Ada Example"
+,
+  
+"knowledge.kept: “Read the letter” took 2 documents out of the knowledge base “solutions”.
+    (good)
+    Documents: Letter 0 of Ada Example · ticket-1"
+,
+  
+"knowledge.kept: “Read the letter” took 12 documents out of the knowledge base “solutions”.
+    (good)
+    Documents: Letter 0 of Ada Example · ticket-1 · Letter 2 of Ada Example · Letter 3 of Ada Example · Letter 4 of Ada Example · Letter 5 of Ada Example · Letter 6 of Ada Example · Letter 7 of Ada Example"
+,
+  
+"knowledge.kept: “Read the letter” wanted to take a document out of the knowledge base “solutions”, and it was not there.
+    (plain)
+    Documents: Letter 0 of Ada Example"
+,
+  
+"knowledge.kept: “Read the letter” wanted to take 2 documents out of the knowledge base “solutions”, and none of them was there.
+    (plain)
+    Documents: Letter 0 of Ada Example · ticket-1"
+,
+  
+"knowledge.kept: “Read the letter” wanted to take 12 documents out of the knowledge base “solutions”, and none of them was there.
+    (plain)
+    Documents: Letter 0 of Ada Example · ticket-1 · Letter 2 of Ada Example · Letter 3 of Ada Example · Letter 4 of Ada Example · Letter 5 of Ada Example · Letter 6 of Ada Example · Letter 7 of Ada Example"
+,
+  
+"knowledge.kept: This is a try, so “Read the letter” changed nothing in the knowledge base “solutions”.
+    (plain)
+    Documents: Letter 0 of Ada Example"
+,
+  
+"knowledge.kept: This is a try, so “Read the letter” changed nothing in the knowledge base “solutions”.
+    (plain)
+    Documents: Letter 0 of Ada Example · ticket-1"
+,
+  
+"knowledge.kept: This is a try, so “Read the letter” changed nothing in the knowledge base “solutions”.
+    (plain)
+    Documents: Letter 0 of Ada Example · ticket-1 · Letter 2 of Ada Example · Letter 3 of Ada Example · Letter 4 of Ada Example · Letter 5 of Ada Example · Letter 6 of Ada Example · Letter 7 of Ada Example"
+,
+  
 "answer.scored: Answer 1 of the step “Read the letter” has a score of 3.85 of 5.
     (plain)
     Answer: letter Dear Ada Example
@@ -2838,6 +2913,81 @@ exports[`every event has a sentence in every language de 1`] = `
 "file.written: „Read the letter“ hat eine Datei geschrieben: Textdatei, 900 B, Version 1. Niemand hat darin nach Viren gesucht.
     (good)
     Datei: Letter to Ada Example.txt"
+,
+  
+"knowledge.kept: „Read the letter“ hat der Wissensbasis „solutions“ ein Dokument gegeben.
+    (good)
+    Dokumente: Letter 0 of Ada Example (die nächste Version)"
+,
+  
+"knowledge.kept: „Read the letter“ hat der Wissensbasis „solutions“ 2 Dokumente gegeben.
+    (good)
+    Dokumente: Letter 0 of Ada Example (die nächste Version) · ticket-1"
+,
+  
+"knowledge.kept: „Read the letter“ hat der Wissensbasis „solutions“ 12 Dokumente gegeben.
+    (good)
+    Dokumente: Letter 0 of Ada Example (die nächste Version) · ticket-1 · Letter 2 of Ada Example · Letter 3 of Ada Example · Letter 4 of Ada Example · Letter 5 of Ada Example · Letter 6 of Ada Example · Letter 7 of Ada Example"
+,
+  
+"knowledge.kept: „Read the letter“ hat dasselbe Dokument schon in der Wissensbasis „solutions“ gefunden. Dort hat sich also nichts geändert.
+    (plain)
+    Dokumente: Letter 0 of Ada Example"
+,
+  
+"knowledge.kept: „Read the letter“ hat dieselben 2 Dokumente schon in der Wissensbasis „solutions“ gefunden. Dort hat sich also nichts geändert.
+    (plain)
+    Dokumente: Letter 0 of Ada Example · ticket-1"
+,
+  
+"knowledge.kept: „Read the letter“ hat dieselben 12 Dokumente schon in der Wissensbasis „solutions“ gefunden. Dort hat sich also nichts geändert.
+    (plain)
+    Dokumente: Letter 0 of Ada Example · ticket-1 · Letter 2 of Ada Example · Letter 3 of Ada Example · Letter 4 of Ada Example · Letter 5 of Ada Example · Letter 6 of Ada Example · Letter 7 of Ada Example"
+,
+  
+"knowledge.kept: „Read the letter“ hat ein Dokument aus der Wissensbasis „solutions“ genommen.
+    (good)
+    Dokumente: Letter 0 of Ada Example"
+,
+  
+"knowledge.kept: „Read the letter“ hat 2 Dokumente aus der Wissensbasis „solutions“ genommen.
+    (good)
+    Dokumente: Letter 0 of Ada Example · ticket-1"
+,
+  
+"knowledge.kept: „Read the letter“ hat 12 Dokumente aus der Wissensbasis „solutions“ genommen.
+    (good)
+    Dokumente: Letter 0 of Ada Example · ticket-1 · Letter 2 of Ada Example · Letter 3 of Ada Example · Letter 4 of Ada Example · Letter 5 of Ada Example · Letter 6 of Ada Example · Letter 7 of Ada Example"
+,
+  
+"knowledge.kept: „Read the letter“ wollte ein Dokument aus der Wissensbasis „solutions“ nehmen, und es war nicht dort.
+    (plain)
+    Dokumente: Letter 0 of Ada Example"
+,
+  
+"knowledge.kept: „Read the letter“ wollte 2 Dokumente aus der Wissensbasis „solutions“ nehmen, und keines davon war dort.
+    (plain)
+    Dokumente: Letter 0 of Ada Example · ticket-1"
+,
+  
+"knowledge.kept: „Read the letter“ wollte 12 Dokumente aus der Wissensbasis „solutions“ nehmen, und keines davon war dort.
+    (plain)
+    Dokumente: Letter 0 of Ada Example · ticket-1 · Letter 2 of Ada Example · Letter 3 of Ada Example · Letter 4 of Ada Example · Letter 5 of Ada Example · Letter 6 of Ada Example · Letter 7 of Ada Example"
+,
+  
+"knowledge.kept: Dies ist ein Versuch. „Read the letter“ hat in der Wissensbasis „solutions“ nichts geändert.
+    (plain)
+    Dokumente: Letter 0 of Ada Example"
+,
+  
+"knowledge.kept: Dies ist ein Versuch. „Read the letter“ hat in der Wissensbasis „solutions“ nichts geändert.
+    (plain)
+    Dokumente: Letter 0 of Ada Example · ticket-1"
+,
+  
+"knowledge.kept: Dies ist ein Versuch. „Read the letter“ hat in der Wissensbasis „solutions“ nichts geändert.
+    (plain)
+    Dokumente: Letter 0 of Ada Example · ticket-1 · Letter 2 of Ada Example · Letter 3 of Ada Example · Letter 4 of Ada Example · Letter 5 of Ada Example · Letter 6 of Ada Example · Letter 7 of Ada Example"
 ,
   
 "answer.scored: Antwort 1 des Schritts „Read the letter“ hat die Punktzahl 3,85 von 5.

@@ -271,3 +271,33 @@ test('a rule is told with the row that decided, with all rows that fit, and with
   const says = lines.slice(1, -1).map((line) => line.slice('INV-1 points: the rule delay-points says'.length))
   expect(says).toEqual([' with the row late', '', ' with the row late', ' with the rows late, very-late', ' with the row late', ' without a row that fits'])
 })
+
+test('what a step does with a knowledge base is told with the documents, also when there was nothing to do', async () => {
+  const kept = (more: object) => ({ type: 'knowledge.kept', v: 1, step: 'keep', base: 'solutions', what: 'put', change: 7, documents: [{ key: 'ticket-7', title: 'Solution of ticket 7', wasThere: false }], ...more })
+  const many = Array.from({ length: 200 }, (_, at) => ({ key: `ticket-${at}`, title: null, wasThere: true }))
+  const events = [
+    began({}),
+    kept({}),
+    kept({ documents: [{ key: 'ticket-7', title: 'Solution of ticket 7', wasThere: true }] }),
+    kept({ change: null }),
+    kept({ what: 'remove', documents: many }),
+    kept({ what: 'remove', change: null, documents: many.slice(0, 1) }),
+    kept({ isTry: true, change: null }),
+    { type: 'run.finished', result: 'done', output: null, costUsd: '0', problem: null },
+  ]
+  const lines: string[] = []
+  const runs = new Runs(runtimeWith([{ id: 'r1', workflow: 'plan', parent: null, state: 'done', events }]), (line) => lines.push(line), new Map(), () => {})
+  const stop = new AbortController()
+  const following = runs.follow(stop.signal)
+  while (lines.length < events.length) await Bun.sleep(5)
+  stop.abort()
+  await following
+  expect(lines.slice(1, -1).map((line) => line.slice('INV-1 keep: '.length))).toEqual([
+    'brings "Solution of ticket 7" into the knowledge base solutions',
+    'brings "Solution of ticket 7" into the knowledge base solutions, as the next version',
+    'the knowledge base solutions has "Solution of ticket 7" as it is already',
+    'takes "ticket-0", "ticket-1", "ticket-2", "ticket-3", "ticket-4" and 195 more out of the knowledge base solutions',
+    'the knowledge base solutions has none of "ticket-0"',
+    'would put "Solution of ticket 7" into the knowledge base solutions. This is a try, so the base stays as it is',
+  ])
+})

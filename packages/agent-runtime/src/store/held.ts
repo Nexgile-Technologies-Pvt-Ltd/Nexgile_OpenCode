@@ -49,7 +49,7 @@ export async function countRuns(tx: AreaTx): Promise<number> {
   return one(await sqlOf(tx)<{ runs: number }>`select count(*)::float8 as runs from runs where area_id = ${tx.area}`)!.runs
 }
 
-export type HeldIn = 'run' | 'step' | 'action' | 'approval' | 'question' | 'answer' | 'file' | 'read' | 'wait' | 'tag'
+export type HeldIn = 'run' | 'step' | 'action' | 'approval' | 'question' | 'answer' | 'file' | 'read' | 'wait' | 'tag' | 'document'
 
 export interface HeldValue {
   in: HeldIn
@@ -93,6 +93,8 @@ export async function listHeldValues(tx: AreaTx, runId: string, page: { after?: 
       select 'file', f.id, to_jsonb(f.name), '[]' from asked a join question_files f on a.held = 'question' and f.area_id = ${tx.area} and f.question_id = a.id and f.state <> 'gone'
       union all
       select 'tag', (row_number() over (order by tag collate "C"))::text, to_jsonb(tag), '[]' from run_tags where area_id = ${tx.area} and run_id = ${runId}
+      union all
+      select 'document', base_id || ' ' || step, documents, '[]' from knowledge_from_runs where area_id = ${tx.area} and run_id = ${runId}
       union all
       select 'file', id, to_jsonb(name), '[]' from files where area_id = ${tx.area} and run_id = ${runId} and state <> 'gone'
     )

@@ -3,7 +3,7 @@ import { readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { parse } from 'yaml'
 import { STUDIO_FORMAT_PARTS as FORMAT_PARTS } from '@nexgile/platform-client'
-import { formatHelp, formatPartsAbout } from '../format-help.ts'
+import { FORMAT_PAGES, formatHelp, formatPartsAbout } from '../format-help.ts'
 
 const root = join(import.meta.dir, '../../../../../..')
 
@@ -11,7 +11,7 @@ test('every part of the guide is there, short enough to be read, without links a
   for (const part of FORMAT_PARTS) {
     const text = formatHelp(part)
     expect([part, text.length > 1_000 && text.length < 15_000, /\]\([^)]*\.md|\]\(#|<!--/.test(text)]).toEqual([part, true, false])
-    expect(formatPartsAbout({ hasScripts: true, hasComputers: true, hasFiles: true, hasOthers: true, hasGroups: true, hasTables: true, hasJudges: true }).filter((about) => about.startsWith(`${part}: `))).toHaveLength(1)
+    expect(formatPartsAbout({ hasScripts: true, hasComputers: true, hasFiles: true, hasOthers: true, hasGroups: true, hasTables: true, hasJudges: true, hasBases: true }).filter((about) => about.startsWith(`${part}: `))).toHaveLength(1)
   }
 })
 
@@ -31,13 +31,13 @@ test('a step with code stands apart: its fields, its file and what it can use, a
   expect(kinds(steps).slice(kinds(steps).indexOf('wait'), kinds(steps).indexOf('wait') + 3)).toEqual(['wait', 'code', 'workflow'])
   expect(kinds(formatHelp('data'))).toEqual(['data', 'remember'])
   expect(kinds(formatHelp('templates'))).toEqual(['write-file'])
-  const all = formatPartsAbout({ hasScripts: true, hasComputers: true, hasFiles: true, hasOthers: true, hasGroups: true, hasTables: true, hasJudges: true })
-  expect(formatPartsAbout({ hasComputers: true, hasFiles: true, hasOthers: true, hasGroups: true, hasTables: true, hasJudges: true })).toEqual(all.filter((about) => !about.startsWith('scripts: ')))
-  expect(formatPartsAbout({ hasScripts: true, hasComputers: true, hasOthers: true, hasGroups: true, hasTables: true, hasJudges: true })).toEqual(all.filter((about) => !about.startsWith('templates: ')))
-  expect(formatPartsAbout({ hasScripts: true, hasComputers: true, hasFiles: true, hasGroups: true, hasTables: true, hasJudges: true })).toEqual(all.filter((about) => !about.startsWith('others: ')))
-  expect(formatPartsAbout({ hasScripts: true, hasComputers: true, hasFiles: true, hasOthers: true, hasTables: true, hasJudges: true })).toEqual(all.filter((about) => !about.startsWith('groups: ')))
-  expect(formatPartsAbout({ hasScripts: true, hasComputers: true, hasFiles: true, hasOthers: true, hasGroups: true, hasJudges: true })).toEqual(all.filter((about) => !/^(questions|numbers|examples): /.test(about)))
-  expect(formatPartsAbout({ hasScripts: true, hasComputers: true, hasFiles: true, hasOthers: true, hasGroups: true, hasTables: true })).toEqual(all.filter((about) => !/^(judges|talks): /.test(about)))
+  const all = formatPartsAbout({ hasScripts: true, hasComputers: true, hasFiles: true, hasOthers: true, hasGroups: true, hasTables: true, hasJudges: true, hasBases: true })
+  expect(formatPartsAbout({ hasComputers: true, hasFiles: true, hasOthers: true, hasGroups: true, hasTables: true, hasJudges: true, hasBases: true })).toEqual(all.filter((about) => !about.startsWith('scripts: ')))
+  expect(formatPartsAbout({ hasScripts: true, hasComputers: true, hasOthers: true, hasGroups: true, hasTables: true, hasJudges: true, hasBases: true })).toEqual(all.filter((about) => !about.startsWith('templates: ')))
+  expect(formatPartsAbout({ hasScripts: true, hasComputers: true, hasFiles: true, hasGroups: true, hasTables: true, hasJudges: true, hasBases: true })).toEqual(all.filter((about) => !about.startsWith('others: ')))
+  expect(formatPartsAbout({ hasScripts: true, hasComputers: true, hasFiles: true, hasOthers: true, hasTables: true, hasJudges: true, hasBases: true })).toEqual(all.filter((about) => !about.startsWith('groups: ')))
+  expect(formatPartsAbout({ hasScripts: true, hasComputers: true, hasFiles: true, hasOthers: true, hasGroups: true, hasJudges: true, hasBases: true })).toEqual(all.filter((about) => !/^(questions|numbers|examples): /.test(about)))
+  expect(formatPartsAbout({ hasScripts: true, hasComputers: true, hasFiles: true, hasOthers: true, hasGroups: true, hasTables: true, hasBases: true })).toEqual(all.filter((about) => !/^(judges|talks): /.test(about)))
 })
 
 test('how a flow or an agent of another project is used stands apart, and its fields are not with the other steps and agents', () => {
@@ -48,6 +48,15 @@ test('how a flow or an agent of another project is used stands apart, and its fi
   for (const field of ['team.helpers[].agent', 'team.helpers[].hands_over', 'chat.open_to']) expect(agents).toContain(`| \`${field}\` |`)
   expect(steps).toContain('**`kind: workflow`**')
   expect(steps).toContain('| `workflow` |')
+})
+
+test('a step that keeps a document in a knowledge base stands apart, with what the base has to allow, and only where Studio offers it', () => {
+  const [steps, keeping] = [formatHelp('steps'), formatHelp('keeping')]
+  for (const words of ['**`kind: keep-in-knowledge`**', '| `take_out` |', 'key: ticket-${input.number}', 'Packages whose workflows bring documents', '| With `look: true` |']) expect([words, keeping.includes(words), steps.includes(words)]).toEqual([words, true, false])
+  // how to make a base, and how it is searched, is nothing for a package
+  for (const words of ['curl', 'DELETE']) expect(keeping).not.toContain(words)
+  const all = formatPartsAbout({ hasScripts: true, hasComputers: true, hasFiles: true, hasOthers: true, hasGroups: true, hasTables: true, hasJudges: true, hasBases: true })
+  expect(formatPartsAbout({ hasScripts: true, hasComputers: true, hasFiles: true, hasOthers: true, hasGroups: true, hasTables: true, hasJudges: true })).toEqual(all.filter((about) => !about.startsWith('keeping: ')))
 })
 
 test('how groups of people are compared stands apart, and the part about tests names only the field', () => {
@@ -74,8 +83,8 @@ test('a step on a computer stands apart, with its fields, its sign-in and its pa
   // how somebody installs it, and how it is made, is nothing for a package
   for (const words of ['processors', 'agent-browser:dev']) expect(computers).not.toContain(words)
   expect(computers.length).toBeLessThan(14_000)
-  const all = formatPartsAbout({ hasScripts: true, hasComputers: true, hasFiles: true, hasOthers: true, hasGroups: true, hasTables: true, hasJudges: true })
-  expect(formatPartsAbout({ hasScripts: true, hasFiles: true, hasOthers: true, hasGroups: true, hasTables: true, hasJudges: true })).toEqual(all.filter((about) => !about.startsWith('computers: ')))
+  const all = formatPartsAbout({ hasScripts: true, hasComputers: true, hasFiles: true, hasOthers: true, hasGroups: true, hasTables: true, hasJudges: true, hasBases: true })
+  expect(formatPartsAbout({ hasScripts: true, hasFiles: true, hasOthers: true, hasGroups: true, hasTables: true, hasJudges: true, hasBases: true })).toEqual(all.filter((about) => !about.startsWith('computers: ')))
 })
 
 test('a system that speaks XML or SOAP has a part of its own, with an example of each and the rule of a list with one entry', () => {
@@ -97,6 +106,7 @@ test('the image of the service has the pages', () => {
   const dockerfile = readFileSync(join(root, 'infra/Dockerfile.api'), 'utf8')
   const ignored = readFileSync(join(root, '.dockerignore'), 'utf8').split('\n')
   const copied = /^COPY ((?:docs\/agents\/\S+\.md )+)docs\/agents\/$/m.exec(dockerfile)![1]!.trim().split(' ')
-  expect(copied).toEqual(['docs/agents/package-format.md', 'docs/agents/expressions.md', 'docs/agents/questions.md', 'docs/agents/scripts.md', 'docs/agents/scores.md', 'docs/agents/plans.md', 'docs/agents/computer.md', 'docs/agents/xml.md', 'docs/agents/other-packages.md'])
+  // a page that is not in it breaks the answer that reads it
+  expect(copied.sort()).toEqual(FORMAT_PAGES.map((page) => `docs/agents/${page}.md`).sort())
   for (const page of copied) expect(ignored.indexOf(`!/${page}`)).toBeGreaterThan(ignored.indexOf('/docs/'))
 })

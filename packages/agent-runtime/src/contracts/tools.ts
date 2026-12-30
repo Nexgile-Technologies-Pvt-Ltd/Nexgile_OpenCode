@@ -189,6 +189,8 @@ export interface SentFile {
   size: number
   /** SHA-256, as hexadecimal digits. */
   digest: string
+  /** Made up for a test: its bytes are the words that a test has written, whatever its name says. */
+  isTold?: true
   /** An address at which the system gets the bytes by itself for some minutes. Whoever has it has the file, so it goes nowhere else. Only for the files that `ToolConnector.linksTo` names. */
   link?: string
   /**

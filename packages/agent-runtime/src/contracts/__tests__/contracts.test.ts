@@ -64,6 +64,7 @@ describe('the events of a run', () => {
       case 'memory.proposed':
       case 'sentences.checked':
       case 'kept.found':
+      case 'knowledge.kept':
       case 'run.repeated':
       case 'steps.taken':
       case 'answers.pinned':

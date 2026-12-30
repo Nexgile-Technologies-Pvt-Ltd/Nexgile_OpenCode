@@ -25,6 +25,7 @@ import { maySeeValues, readerOf, runsOf, seesAllRuns } from '../runs/may-see.ts'
 import { othersDataOf, ownDataOf, talkOf } from '../runs/others-data.ts'
 import { namesOfPackage, NO_NAMES, PackageNames } from '../runs/package-names.ts'
 import { OthersOfRun, othersOfRun } from '../runs/others-of-run.ts'
+import { KeptInBase, keptByRun } from '../runs/kept-in-bases.ts'
 import { searchesFor } from '../runs/search-of-run.ts'
 import { packageOf } from '../runs/packages.ts'
 import { EVENTS_PAGE, Told, toldOf, WHOLE_EVENT } from '../runs/told.ts'
@@ -282,6 +283,8 @@ export const runRoutes = [
       names: PackageNames,
       /** Only in an area with the part `knowledge`: the reads of its release that search a knowledge base in which the caller can test a search, with the id of the base. `knowledge_bases.search_of_run` says what one of them has asked. */
       searches: z.record(z.string(), z.string()).optional(),
+      /** Only in an area with the part `knowledge`: what its steps have put into knowledge bases and taken out of them, the first one first. */
+      knowledge: z.array(KeptInBase).optional(),
       /** Only in an area with the part `runs`. Null for a run from before an update that is not counted yet. */
       facts: Facts.nullable().optional(),
       /** Only in an area with the part `budgets`, or with budgets from Studio: the budget for which the run waits, before it begins or, with `isCall`, before the next question to a model. Null: for none. */
@@ -304,6 +307,7 @@ export const runRoutes = [
       const pack = await packageOf(runtime, area, facts.release.digest)
       const { names: othersNames, ...others } = await othersOfRun(runtime, area, pack, found.others)
       const talk = await talkOf(runtime, area, run.id)
+      const values = facts.valuesDeleted ? ('deleted' as const) : await valuesFor(runtime, area, run.id, talk?.personId ?? null, caller)
       return {
         ...found.described,
         ...found.more,
@@ -316,14 +320,14 @@ export const runRoutes = [
         repeatedBy: repeatedBy.map(({ id, state, createdAt, startedBy }) => ({ id, state, createdAt, by: startedBy.name })),
         events: facts.events,
         lastEventAt: facts.lastEventAt,
-        values: facts.valuesDeleted ? ('deleted' as const) : await valuesFor(runtime, area, run.id, talk?.personId ?? null, caller),
+        values,
         conversation: talk !== null && talk.personId === readerOf(caller, area).person ? talk.id : null,
         recordDeleted: facts.recordDeleted,
         hasDecisionRecord: await hasDecisionRecord(runtime, pack, run, facts, caller, area),
         ...(runtime.budgets.isOn(area) && { budget: stop && toldOfBudget(stop, { timeZone: (await runtime.budgets.ready(area))!.timeZone, does: 'waits', isTheirs: isOwnOf(stop, caller.kind === 'person' ? { personId: caller.id } : null) }) }),
         ...others,
         names: { ...(pack ? namesOfPackage(pack, run.workflow) : NO_NAMES), ...othersNames },
-        ...(hasFeature(runtime.settings, area, 'knowledge') && { searches: await searchesFor(runtime, area, caller, pack) }),
+        ...(hasFeature(runtime.settings, area, 'knowledge') && { searches: await searchesFor(runtime, area, caller, pack), knowledge: await keptByRun(runtime, area, caller, run.id, values === 'shown') }),
       }
     },
   }),

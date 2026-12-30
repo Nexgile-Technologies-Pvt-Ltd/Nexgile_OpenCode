@@ -9,7 +9,7 @@ import { type CheckedExpression, isOfRunPerson } from '@nexgile/agent-spec/expr'
 import { judgeOf } from '@nexgile/agent-spec/judges'
 import type { CheckedPlace } from '@nexgile/agent-spec/places'
 import { checkPlace, placesOfWorkflow } from '@nexgile/agent-spec/places'
-import { type AgentPackage, agentOfStep, durationMs, type ImproveStep, listsInside, ownWorkflowOf, type Step, type Workflow, walkSteps, workflowsOf } from '@nexgile/agent-spec/schema'
+import { type AgentPackage, agentOfStep, changesBase, durationMs, type ImproveStep, listsInside, ownWorkflowOf, type Step, type Workflow, walkSteps, workflowsOf } from '@nexgile/agent-spec/schema'
 import { type CheckedRule, checkRule } from '@nexgile/agent-spec/tables'
 import { agentProblem } from '../agent-step/index.ts'
 import { type Order, orderOf, orderProblem } from './next.ts'
@@ -216,7 +216,7 @@ export class CheckedWorkflow {
 
   /** Whether this step by itself changes something outside, or what the next run finds. An agent that may act counts. */
   acts(step: Step): boolean {
-    return step.kind === 'action' || (step.kind === 'remember' && step.look === undefined) || (agentOfStep(step) !== null && this.pkg.agents[agentOfStep(step)!]!.mode === 'act') || (step.kind === 'workflow' && (step.package === undefined ? this.canAct(step.workflow) : step.expects.changes === true))
+    return step.kind === 'action' || (step.kind === 'remember' && step.look === undefined) || (step.kind === 'keep-in-knowledge' && changesBase(step)) || (agentOfStep(step) !== null && this.pkg.agents[agentOfStep(step)!]!.mode === 'act') || (step.kind === 'workflow' && (step.package === undefined ? this.canAct(step.workflow) : step.expects.changes === true))
   }
 
   /** Whether a run of this workflow can change something outside, or what the next run finds. */
@@ -295,6 +295,7 @@ export class CheckedWorkflow {
     else if (step.kind === 'script') missing('script', this.pkg[step.language], step.script)
     else if (step.kind === 'write-file' && step.template !== undefined) missing('template', this.pkg.templates, step.template)
     else if (step.kind === 'remember') missing('value that is kept', this.workflow.kept ?? {}, step.name)
+    else if (step.kind === 'keep-in-knowledge') missing('connection', this.pkg.connections?.connections ?? {}, step.connection)
     else if (step.kind === 'data') {
       const { circle } = orderOfResults(step)
       if (circle) throw new CannotRun(`${place}: the results ${circle.map(name => `"${name}"`).join(' → ')} need each other.`)

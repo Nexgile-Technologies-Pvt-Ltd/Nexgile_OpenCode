@@ -1,15 +1,17 @@
-/** Who of a package searches in which knowledge base. Pure. */
-import { type Agent, type AgentPackage, agentOfStep, agentsOfTeam, promptReadsOf, toolOf, walkSteps } from '@nexgile/agent-spec/schema'
+/** Who of a package searches in which knowledge base, and who brings documents there. Pure. */
+import { type Agent, type AgentPackage, agentOfStep, agentsOfTeam, changesBase, promptReadsOf, toolOf, walkSteps } from '@nexgile/agent-spec/schema'
 import type { BaseRow } from '../store/index.ts'
 import { whoOf } from '../people/who.ts'
 import { rightsOf } from './rights.ts'
 
-/** An agent or a workflow that searches in a base. Of a package that only names the base, the package itself. */
+/** An agent or a workflow that searches in a base, or a workflow that brings documents there. Of a package that only names the base, the package itself. */
 export interface BaseUser {
   package: string
   kind: 'agent' | 'workflow' | 'package'
   id: string
   title: string
+  /** A step of this workflow puts documents into the base or takes them out. A workflow that does both and searches stands here twice. */
+  brings?: true
 }
 
 /** The knowledge bases that a package names, by the names of their connections. */
@@ -33,15 +35,36 @@ export function usersIn(packages: readonly AgentPackage[]): Map<string, BaseUser
       if (base === undefined) return
       const known = users.get(base) ?? new Map<string, BaseUser>()
       // of two releases of one package, the one that comes first says the title
-      const key = `${name} ${user.kind} ${user.id}`
+      const key = `${name} ${user.kind} ${user.id} ${user.brings ?? ''}`
       if (!known.has(key)) known.set(key, { package: name, ...user })
       users.set(base, known)
     }
     for (const agent of Object.values(pkg.agents)) for (const tool of toolsOf(agent)) add(baseOf(tool), { kind: 'agent', id: agent.id, title: agent.title })
-    for (const workflow of Object.values(pkg.workflows)) walkSteps(workflow, (step) => void (step.kind === 'read' && add(baseOf(`read:${step.read}`), { kind: 'workflow', id: workflow.id, title: workflow.title })))
+    const [brings, looks]: Array<Array<[string | undefined, Omit<BaseUser, 'package'>]>> = [[], []]
+    for (const workflow of Object.values(pkg.workflows)) {
+      const { id, title: called } = workflow
+      walkSteps(workflow, (step) => {
+        if (step.kind === 'read') add(baseOf(`read:${step.read}`), { kind: 'workflow', id, title: called })
+        if (step.kind === 'keep-in-knowledge') (changesBase(step) ? brings : looks).push([bases.get(step.connection), { kind: 'workflow', id, title: called }])
+      })
+    }
+    for (const [base, user] of brings) add(base, { ...user, brings: true })
+    // whoever may bring documents may look whether one is there: only without that right a look is a search
+    for (const [base, user] of looks) if (!brings.some(([other]) => other === base)) add(base, user)
     for (const base of bases.values()) if (![...(users.get(base)?.values() ?? [])].some((user) => user.package === name)) add(base, { kind: 'package', id: name, title })
   }
   return new Map([...users].map(([base, known]) => [base, [...known.values()]]))
+}
+
+/** The bases of this package where one of its steps changes something, and those that it names for nothing but such steps: nobody has to let it search there. */
+export function broughtTo(pkg: AgentPackage): { brings: ReadonlySet<string>; only: ReadonlySet<string> } {
+  const [brings, only] = [new Set<string>(), new Set<string>()]
+  for (const [base, users] of usersIn([pkg])) {
+    if (!users.some((user) => user.brings)) continue
+    brings.add(base)
+    if (users.every((user) => user.brings)) only.add(base)
+  }
+  return { brings, only }
 }
 
 /** An agent that people write to, or a workflow that they start, which searches in a base as the person for whom it works (`access: person`). */

@@ -38,12 +38,12 @@ export function basesOf(pkg: AgentPackage, { start = {} }: Pick<PackageTest, 'st
       if (base.begins !== null) throw new CannotTest('bad_test', `The test says twice what stands in the knowledge base "${id}": "${base.begins}" and "${name}" lead to it.`)
       base.begins = name
       const read = readStart(name, start[name])
-      base.documents = read.map(documentOf)
-      base.facts = read.flatMap(({ facts = [] }, at) => facts.map((fact) => factOf(nameAt(at), fact)))
+      base.documents = read.map((one, at) => documentOf(pkg, one, at))
+      base.facts = read.flatMap((one, at) => (one.facts ?? []).map((fact) => factOf(nameOf(one, at), fact)))
     } else if (base.begins === null) {
       const known = new Set(base.documents.map((one) => one.name))
       for (const document of own.flatMap((one) => pkg.documents[one] ?? [])) {
-        if (!known.has(document.id)) base.documents.push({ name: document.id, title: document.title, text: document.body, changedOn: document.date === undefined ? null : new Date(`${document.date}T00:00:00Z`), readers: null, fields: fieldsOf(document.fields) })
+        if (!known.has(document.id)) base.documents.push({ name: document.id, title: document.title, text: document.body, changedOn: document.date === undefined ? null : new Date(`${document.date}T00:00:00Z`), readers: null, fields: fieldsOf(document.fields), kept: { package: pkg.manifest.name } })
         if (!known.has(document.id)) base.facts.push(...factsOf(pkg, document.id))
       }
     }
@@ -56,15 +56,16 @@ function readStart(connection: string, start: unknown): TestBaseDocument[] {
   if (!read.ok) throw new CannotTest('bad_test', `The documents of "${connection}" are not right: ${read.problems.map(({ path, message }) => `${pathText(['start', connection, ...path])}: ${message}`).join(' ')}`)
   return read.value
 }
-const nameAt = (at: number): string => `document-${at + 1}`
-const documentOf = ({ title, text, changed_at: changedAt, seen_by: seenBy, fields }: TestBaseDocument, at: number): FilledDocument => ({ name: nameAt(at), title, text, changedOn: changedAt === undefined ? null : new Date(changedAt), readers: seenBy?.map((one) => `person:${one}`) ?? null, fields: fieldsOf(fields) })
+const nameOf = ({ key }: Pick<TestBaseDocument, 'key'>, at: number): string => key ?? `document-${at + 1}`
+/** With a `key`, a step of this package has brought it before. */
+const documentOf = ({ manifest }: AgentPackage, { key, title, text, changed_at: changedAt, seen_by: seenBy, fields }: TestBaseDocument, at: number): FilledDocument => ({ name: nameOf({ key }, at), title, text, changedOn: changedAt === undefined ? null : new Date(changedAt), readers: seenBy?.map((one) => `person:${one}`) ?? null, fields: fieldsOf(fields), ...(key !== undefined && { kept: { package: manifest.name } }) })
 const fieldsOf = (fields: PackageDocument['fields'] = {}): FilledDocument['fields'] => Object.fromEntries(Object.entries(fields).map(([name, value]) => [name, valuesOf(value) ?? []]))
 
 /** `roles`: whoever works in this test may search. */
 export async function furnishBase(tx: AreaTx, { id, documents, facts }: TestBase, { pkg, roles, by, at }: { pkg: AgentPackage; roles: readonly string[]; by: string; at: Date }): Promise<void> {
   const { name, owner } = pkg.manifest
   await fillBase(tx, {
-    id, title: id, about: '', owner: owner.startsWith('role:') ? owner.slice('role:'.length) : 'administrator', editors: [], searchers: [...new Set(roles)], agents: [name], needsApproval: true, forTests: true, keepDays: 365,
+    id, title: id, about: '', owner: owner.startsWith('role:') ? owner.slice('role:'.length) : 'administrator', editors: [], searchers: [...new Set(roles)], agents: [name], writers: [name], needsApproval: true, forTests: true, keepDays: 365,
     documents, by, until: new Date(at.getTime() + 365 * DAY_MS).toISOString().slice(0, 10),
   }, at)
   if (facts.length > 0) await furnishFacts(tx, id, facts, by, at)

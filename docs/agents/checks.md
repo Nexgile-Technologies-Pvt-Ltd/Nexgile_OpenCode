@@ -1145,6 +1145,38 @@ A read for a decision searches in the documents of the package, or on the web. F
 - **The check says:** The read "find-letters" searches in the documents of this package for a decision. Nobody approves them one by one, so they can only explain.
 - **Repair:** Write "use: explain" in line 3 of ontology/reads/find-letters.yaml, and put what decides into a rule of the business map. Or search in a document system in which each document has an owner.
 
+### DOCUMENTS_UNDER_ONE_KEY
+
+A step puts several documents into a knowledge base, and all of them have the same key. The key says which document it is, and the next one with the same key replaces it. Only the last one would be there at the end.
+
+`workflows/tidy-up.yaml`, where `-` is wrong and `+` is right:
+
+```diff
+ items: ${input.tickets}
+-key: ticket
++key: ticket-${item}
+ take_out: true
+```
+
+- **The check says:** Each entry of the list becomes a document of its own, and "ticket" is the same for all of them.
+- **Repair:** Add something to the key in line 19 of workflows/tidy-up.yaml that is different for each entry: "${item.number}", or "${index}".
+
+### DOCUMENT_FIELD_NOT_PLAIN
+
+A field of a document that a step puts into a knowledge base is a value with fields of its own. A search compares only texts, numbers, days, and true or false, so the step would fail in each run.
+
+`workflows/close-ticket.yaml`, where `-` is wrong and `+` is right:
+
+```diff
+   ${input.solution}
+-fields: { product: { name: "${input.product}" } }
++fields: { product: "${input.product}" }
+ hide: [name, email, phone]
+```
+
+- **The check says:** The field "product" of the document is a value that has fields of its own. A search compares only texts, numbers, days, and true or false.
+- **Repair:** Name one of its fields in line 43 of workflows/close-ticket.yaml, such as "${input.customer.country}".
+
 ### PAGE_NOT_ALLOWED
 
 **A warning.** A test begins with a page of the web on a site that the connection does not allow. Nothing reaches this page, in the test as in real work. That can be what the test is about, or a slip of the pen.

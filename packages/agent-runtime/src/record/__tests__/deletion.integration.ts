@@ -25,7 +25,7 @@ import {
   addQuestion,
   addQuestionFile,
   addRun,
-  addEventArrival, addEventMessage, addStart,
+  addEventArrival, addEventMessage, addStart, addStepInBase,
   addSummary,
   addTurn,
   answerTurn,
@@ -265,6 +265,7 @@ async function fullRun(): Promise<RunScope> {
       else await changeKept(tx, kept, { does: 'set', value, before: kept.value, after: value, by: { runId, requestKey: 'set/1' }, at, until })
     }
     await changeRunTags(tx, runId, { add: [`call ${ADA}`], remove: [], by: 'sam', at })
+    await addStepInBase(tx, { runId, step: 'keep', caseId, workId: runId, base: 'solutions', change: 1, needs: null, package: 'refunds', workflow: 'refund', documents: [{ name: `ticket of ${ADA}`, title: `Letter of ${ADA}`, what: 'put', wasThere: false }], waits: false }, at)
   })
   await talk(scope, 1, `${ADA} asks`, `${ADA} was told`)
   await end(scope)
@@ -305,6 +306,7 @@ const TABLES: Record<string, string> = {
   agent_memory_proposals: 'x.run_id = $run',
   kept_changes: 'x.run_id = $run',
   kept_entries: 'x.run_id = $run',
+  knowledge_from_runs: 'x.run_id = $run',
   run_news: 'x.run_id = $run',
   run_releases: 'x.run_id = $run',
   run_news_unnumbered: 'x.run_id = $run',
@@ -530,7 +532,7 @@ describe('the personal data of a case', () => {
     expect(rows.kept_changes).toEqual([])
     expect(rows.kept_entries).toHaveLength(1)
     expect([...(await w.sql`select value from kept_values where name = 'last'`)] as unknown[]).toEqual([{ value: ADA }])
-    expect(rows.run_tags).toEqual([])
+    expect([rows.run_tags, rows.knowledge_from_runs]).toEqual([[], []])
     // what the other system sent goes. That something came, and what became of it, stays for its 30 days
     expect([rows.event_messages, rows.event_arrivals!.map((row) => JSON.parse(row))]).toEqual([[], [expect.objectContaining({ event_id: null, message_id: null, event: 'order.returned', outcome: 'started' })]])
     expect([rows.a2a_talks, rows.a2a_waits, rows.connection_waits]).toEqual([[], [], []])
@@ -578,7 +580,7 @@ describe('the personal data of a case', () => {
     /** What a search for a person looks for (../find.ts): a word that only this column has. */
     const words = new Map<string, string>()
     // the rows of these go as a whole
-    const marked = columns.filter(({ table, column }) => table in TABLES && !isKept(table, column) && !['event_messages', 'hidden_values', 'question_files', 'files', 'a2a_talks', 'a2a_tasks', 'a2a_call_backs', 'a2a_waits', 'connection_waits', 'read_pages', 'worker_calls', 'computers', 'file_links', 'agent_memory_entries', 'agent_memory_proposals', 'kept_changes', 'run_tags', 'conversations', 'conversation_turns', 'quality_runs', 'quality_scores', 'run_marks', 'answers_not_right', 'conversation_summaries', 'case_tests'].includes(table))
+    const marked = columns.filter(({ table, column }) => table in TABLES && !isKept(table, column) && !['event_messages', 'hidden_values', 'question_files', 'files', 'a2a_talks', 'a2a_tasks', 'a2a_call_backs', 'a2a_waits', 'connection_waits', 'read_pages', 'worker_calls', 'computers', 'file_links', 'agent_memory_entries', 'agent_memory_proposals', 'kept_changes', 'run_tags', 'knowledge_from_runs', 'conversations', 'conversation_turns', 'quality_runs', 'quality_scores', 'run_marks', 'answers_not_right', 'conversation_summaries', 'case_tests'].includes(table))
     for (const { table, column } of marked) words.set(`${table}.${column}`, `q${words.size}q`)
     /** A value lies in the row, or its digest and size do. */
     const markAll = (where: RunScope, asDigests: boolean) =>

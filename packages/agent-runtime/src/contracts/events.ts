@@ -50,6 +50,7 @@ export type RunEvent =
   | MemoryUsed
   | MemoryProposed
   | KeptFound
+  | KnowledgeKept
   | SourcesCompared
   | SentencesChecked
   | CodeAsked
@@ -588,6 +589,23 @@ interface KeptFound {
   found: string[]
   /** What the run goes on with. A name under which nothing is kept has the value of the package, or none. */
   values: JsonObject
+}
+
+/** A step has put documents into a knowledge base, or taken its own out (KNW-10). When people find them there stands in the output of the step. */
+interface KnowledgeKept {
+  type: 'knowledge.kept'
+  v: 1
+  step: string
+  base: string
+  what: 'put' | 'remove'
+  /** How many documents that are. */
+  count: number
+  /** The number of the change of the base. Null: nothing was to change there. */
+  change: number | null
+  /** With the signs of what the area hides, as everywhere in the record. `wasThere`: the base had one with this key. */
+  documents: Array<{ key: string; title: string | null; wasThere: boolean }>
+  /** Somebody tried a draft, and the base has nothing of it. */
+  isTry?: true
 }
 
 /** An agent looked into its memory, or kept something in it for a later case (#1773). */
@@ -1428,6 +1446,7 @@ export const RUN_EVENTS = {
   'memory.used': [1],
   'memory.proposed': [1],
   'kept.found': [1],
+  'knowledge.kept': [1],
   'sources.compared': [1],
   'sentences.checked': [1],
   'code.asked': [1],
