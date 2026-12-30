@@ -260,7 +260,7 @@ describe('the way of the documents', () => {
     expect(answer).toMatchObject({ status: 'failed', error: 'turn_failed', text: '', reading: { rules: null } })
     expect(answer.reading!.done).toBeGreaterThan(0)
     expect(world.requests.filter(({ chatId: of }) => of === chatId)).toEqual([])
-    const [{ answered }] = (await world.w.t.admin<{ answered: number }[]>`select count(*)::int as answered from studio_chat_readings where chat_id = ${chatId}`) as [{ answered: number }]
+    const [{ answered }] = (await world.w.t.admin<{ answered: number }[]>`select count(*)::int as answered from studio_chat_readings where chat_id = ${chatId}`) as unknown as [{ answered: number }]
     expect(answered).toBeGreaterThan(0)
 
     const before = world.questions.map(({ text }) => text)

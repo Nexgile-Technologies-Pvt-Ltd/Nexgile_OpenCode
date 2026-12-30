@@ -31,14 +31,14 @@ This file accumulates release notes for the next unreleased version. PRs that ad
 
 - **Source setup follows your skills first** — When you ask for a new source, the agent checks your skills first and follows one that covers that service instead of the generic setup steps.
 
-- **Pi SDK 1.11.0** — Updated from 1.1.0. Pi connections list newer models and drop retired ones, a connection whose default model is no longer listed gets the new default at the next start, and more temporary provider errors are retried automatically. OpenCode Go answers again: it now needs a session id with each request, which this version sends.
+- **Pi SDK 1.12.0** — Updated from 1.1.0. Pi connections list newer models and drop retired ones, a connection whose default model is no longer listed gets the new default at the next start, and more temporary provider errors are retried automatically. OpenCode Go answers again: it now needs a session id with each request, which this version sends.
 
 - **The setup form suggests each provider's current models** — Best, Balanced and Fast now start with the models the provider recommends today, not the most expensive ones on its list.
 
 - **New chats show up in every window right away** — A chat created in one window appears at once in the other windows of the same workspace, with its title and labels.
 
 - New versions reach a share of installs first and then everyone, so a bad version can be stopped before it reaches you. Update checks send a random identifier that decides your place in that share (see the privacy policy's "Updates"), and with crash reports on, a failed update is reported so the team sees it.
-- Nexgile Code now runs on Electron 45.5.0 (Chromium 156.0.8078.109, Node 24.22.3), up from Electron 39.2.7 (Chromium 142), which no longer gets security fixes.
+- Nexgile Code now runs on Electron 45.8.2 (Chromium 156.0.8078.159, Node 24.24.0), up from Electron 39.2.7 (Chromium 142), which no longer gets security fixes.
 
 - Updates are checked before they are installed: the app downloads the release's signed list of files and installs an update only when its signature is Nexgile's and the download matches it. On Linux, where the package manager installs updates as root, an update that fails the check is deleted and never installed; Settings > App > About says so. Update and site addresses set through environment variables are now used only over HTTPS.
 

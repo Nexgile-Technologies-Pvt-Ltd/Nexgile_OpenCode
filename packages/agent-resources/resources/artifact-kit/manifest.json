@@ -734,8 +734,8 @@
 			"licenseFile": "licenses/react.txt",
 			"source": "npm:react@18.3.1/package.json",
 			"builtFrom": "react",
-			"bytes": 9210,
-			"sha256": "39a3ba3412387f64ee0fd4fccd4b3f63d76df1f5c0b70ea46cfe2e92a3df14f6"
+			"bytes": 9243,
+			"sha256": "d04ecae54fe480b0a8efe5e2d3e13431df0a01bf554482f56abbce5b95055cc9"
 		},
 		{
 			"file": "app/react-dom-client.mjs",
@@ -748,8 +748,8 @@
 			"contains": [
 				"scheduler 0.23.2 (MIT)"
 			],
-			"bytes": 135830,
-			"sha256": "f2939691e499bbc0259f40c2172d93d440f8756d4242899ace65756b80839d1a"
+			"bytes": 135654,
+			"sha256": "d3df41773e622b96e86608b030d563dd1f15e96b1bf7d81b2b3fb2ec11734089"
 		},
 		{
 			"file": "app/lucide-react.mjs",
@@ -795,8 +795,8 @@
 				"use-sync-external-store 1.6.0 (MIT)",
 				"victory-vendor 37.4.1 (MIT AND ISC AND BSD-3-Clause)"
 			],
-			"bytes": 604667,
-			"sha256": "6a25391724106435e0b565e2d8881e01deea37b8f04a5e2902c4b07dbd213df5"
+			"bytes": 604682,
+			"sha256": "ffabf51411c75533b986a16df8c1a72ad0783be59a208fce0589cef3f33f52de"
 		},
 		{
 			"file": "app/nexgile-ui.mjs",

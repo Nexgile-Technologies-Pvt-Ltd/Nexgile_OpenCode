@@ -203,6 +203,8 @@ describe('the list that comes with the program', () => {
       expect(await at(bedrock('us-east-1'), 'amazon.nova-pro-v1:0')).toEqual([['0.8', '3.2', '0.2', '0.8']])
       expect(await at(bedrock('eu-central-1'), 'eu.amazon.nova-pro-v1:0')).toEqual([['1.05', '4.2', '0.2625', '1.05']])
       expect(await at(bedrock('eu-west-1'), 'eu.amazon.nova-pro-v1:0')).toEqual([['0.92', '3.68', '0.23', '0.92']])
+      // Pi lists this one with a profile alone, and `eu.` there has the price of Ireland
+      expect(await at(bedrock('eu-central-1'), 'eu.amazon.nova-2-lite-v1:0')).toEqual([['0.429', '3.597', '0.10725', '0.429']])
       // without a price of its own, what comes from the cache costs as much as any other input
       expect(await at(bedrock('eu-west-2'), 'zai.glm-5')).toEqual([['1.55', '4.96', '1.55', '1.55']])
       expect(await at(bedrock('eu-west-2'), 'global.amazon.nova-2-lite-v1:0')).toEqual(await at(bedrock('us-east-1'), 'global.amazon.nova-2-lite-v1:0'))
@@ -211,7 +213,8 @@ describe('the list that comes with the program', () => {
 
     test('every line of the regions of Bedrock has a model of the list and prices that are true', async () => {
       const { getBuiltinModels } = await import('@earendil-works/pi-ai/providers/all')
-      const known = new Set<string>(getBuiltinModels('amazon-bedrock').map(({ id }) => id))
+      // some stand there with a profile alone, such as `us.` and `eu.`
+      const known = new Set<string>(getBuiltinModels('amazon-bedrock').map(({ id }) => id.replace(/^us\./, '')))
       const rows = Object.values(BEDROCK_REGIONS).flatMap((of) => of.split(', ')).map((row) => row.split(' '))
       expect(rows.length).toBeGreaterThan(300)
       for (const [model, ...prices] of rows) {

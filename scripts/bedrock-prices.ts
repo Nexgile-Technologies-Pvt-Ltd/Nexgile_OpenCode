@@ -56,7 +56,13 @@ function pricesIn({ products, terms }: PriceList): Map<string, Prices> {
 }
 
 const { regions } = await read<{ regions: Record<string, unknown> }>('region_index.json')
-const models = getBuiltinModels('amazon-bedrock').filter(({ id, cost }) => !/^(global|us|us-gov|eu|apac|jp|au|ca|in)\./.test(id) && !/^(anthropic|openai\.gpt-\d)/.test(id) && cost.input > 0)
+const list = getBuiltinModels('amazon-bedrock').map(({ id, cost }) => ({ id: id as string, cost }))
+// Some models stand in the list with a profile alone, such as `us.` and `eu.`. Their price in the US is the one to compare with, as for the others
+const inTheUs = list.filter(({ id }) => id.startsWith('us.')).map(({ id, cost }) => ({ id: id.slice('us.'.length), cost }))
+const plain = list.filter(({ id }) => !/^(global|us|us-gov|eu|apac|jp|au|ca|in)\./.test(id))
+const models = [...new Map([...inTheUs, ...plain].map((model) => [model.id, model])).values()]
+  .filter(({ id, cost }) => !/^(anthropic|openai\.gpt-\d)/.test(id) && cost.input > 0)
+  .toSorted((a, b) => (a.id < b.id ? -1 : 1))
 const found = new Set<string>()
 const rows: string[] = []
 for (const region of Object.keys(regions).toSorted()) {
