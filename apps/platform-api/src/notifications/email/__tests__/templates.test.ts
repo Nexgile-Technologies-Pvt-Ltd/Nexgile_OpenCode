@@ -251,7 +251,7 @@ function renderEveryBranch(ctx: RenderContext): Array<{ type: string; email: Ren
     one('studio.agents.nobody', SAMPLE_PAYLOADS['studio.agents.nobody'], { ...ctx, detail })
     one('studio.trial.ends', SAMPLE_PAYLOADS['studio.trial.ends'], { ...ctx, detail })
     // RDY-6: each reason for which a hosted Runtime needs somebody
-    for (const why of ['key_away', 'shut', 'settings', 'sign_in', 'certificate', 'export', 'bucket', 'no_room', 'away', 'broken', 'slow'] as const) one('studio.hosted.needs_you', { ...SAMPLE_PAYLOADS['studio.hosted.needs_you'], why }, { ...ctx, detail })
+    for (const why of ['key_away', 'shut', 'settings', 'sign_in', 'certificate', 'export', 'bucket', 'no_room', 'away', 'broken', 'slow', 'lost'] as const) one('studio.hosted.needs_you', { ...SAMPLE_PAYLOADS['studio.hosted.needs_you'], why }, { ...ctx, detail })
     one('studio.hosted.export_ready', SAMPLE_PAYLOADS['studio.hosted.export_ready'], { ...ctx, detail })
     // RDY-8: a break with none, one and more minutes that count, what the customer's own address reads, each limit, and what became of a key for the support
     const broken = SAMPLE_PAYLOADS['studio.hosted.break']
@@ -259,6 +259,10 @@ function renderEveryBranch(ctx: RenderContext): Array<{ type: string; email: Ren
     for (const what of ['began', 'ended', 'planned', 'test'] as const) one('studio.hosted.elsewhere', { ...SAMPLE_PAYLOADS['studio.hosted.elsewhere'], what, until: what === 'ended' || what === 'planned' ? '2026-12-12T10:28:00.000Z' : null, minutes: 14 }, { ...ctx, detail })
     for (const what of ['runs', 'storage', 'people', 'calls'] as const) for (const level of [80, 100] as const) one('studio.hosted.limit', { ...SAMPLE_PAYLOADS['studio.hosted.limit'], what, level }, { ...ctx, detail })
     for (const what of ['open', 'refused', 'unanswered', 'ended'] as const) one('studio.hosted.help', { ...SAMPLE_PAYLOADS['studio.hosted.help'], what, until: what === 'open' ? '2027-01-12T17:00:00.000Z' : null }, { ...ctx, detail })
+    for (const what of ['planned', 'security', 'done', 'kept'] as const) one('studio.hosted.update', { ...SAMPLE_PAYLOADS['studio.hosted.update'], what }, { ...ctx, detail })
+    for (const what of ['asked', 'ready', 'used', 'failed', 'unanswered', 'came_back'] as const) for (const moment of [SAMPLE_PAYLOADS['studio.hosted.restore'].moment, null]) if (moment !== null || what === 'came_back' || what === 'failed') one('studio.hosted.restore', { ...SAMPLE_PAYLOADS['studio.hosted.restore'], what, moment }, { ...ctx, detail })
+    one('studio.hosted.takeaway', SAMPLE_PAYLOADS['studio.hosted.takeaway'], { ...ctx, detail })
+    for (const what of ['not_copied', 'no_whole_copy', 'not_whole', 'not_restored', 'lost', 'lost_for_good', 'not_updated', 'work_lost'] as const) for (const problem of ['check', null]) one('studio.hosted.operators', { ...SAMPLE_PAYLOADS['studio.hosted.operators'], what, problem }, { ...ctx, detail })
     // LIB-4: a project that goes to other organisations
     for (const what of ['approved', 'refused', 'taken_down'] as const) one('studio.given.decided', { ...SAMPLE_PAYLOADS['studio.given.decided'], what }, { ...ctx, detail })
     for (const what of ['sent', 'reported'] as const) one('studio.given.waits', { ...SAMPLE_PAYLOADS['studio.given.waits'], what }, { ...ctx, detail })

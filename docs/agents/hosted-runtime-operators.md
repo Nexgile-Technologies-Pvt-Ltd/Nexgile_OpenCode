@@ -47,6 +47,7 @@ A fixed address for the way out costs about 4 US dollars a month for each app an
 4. **A service in the region that speaks S3,** with the actions of IAM to make a user and a key: AWS S3 with IAM does, and so do others that offer both. Make a key that may only do these things:
    `s3:CreateBucket`, `s3:DeleteBucket`, `s3:ListBucket`, `s3:GetObject`, `s3:PutObject`, `s3:DeleteObject`, and the actions for users and their keys and policies on names that begin with `nexgile-hosted-`. Each Runtime gets a bucket, a user and a key that opens this
    bucket alone. The machines never see the key of the platform.
+   Then **a [second place](#the-second-place) for the copies**: another service, or another region of the same one, inside the same region of your customers, with a key of its own and the same rights on names that begin with `nexgile-copies-`.
 5. **Point the addresses at the platform.** For each region a DNS entry `*.<address of the region>` and a certificate for the same. Whatever stands before the platform:
    - passes the header `Host` on as it came. The platform knows a Runtime by it.
    - sends `X-Nexgile-Edge-Secret` with these requests too, where [`PLATFORM_EDGE_SECRET`](../cloud/platform-api.md) is set.
@@ -72,7 +73,9 @@ For all regions:
 | --- | --- | --- |
 | `STUDIO_HOSTED_REAL` | `off` | Who may order: `off`, `all`, or the short names of organisations with commas between them. Each of them also needs the switch. With `off` and regions, nobody orders, and the Runtimes that are there go on |
 | `STUDIO_HOSTED_REGIONS` | needed | The regions to choose from: `eu,us`. Small letters and digits |
-| `STUDIO_HOSTED_IMAGE` | needed | The image of step 1, by its digest (`…@sha256:<64 hex>`). A new one is for new orders. Those that are there keep theirs |
+| `STUDIO_HOSTED_IMAGE` | needed | The image of step 1, by its digest (`…@sha256:<64 hex>`). A new one is for new orders. Those that are there [are brought to it](#a-new-version) in the hours that each customer chose |
+| `STUDIO_HOSTED_IMAGE_VERSION` | needed | The version of the Runtime in that image, such as `1.8.3`. Customers read it on their page and in the notice |
+| `STUDIO_HOSTED_IMAGE_SECURITY` | `0` | `1`: this image closes a hole, and comes 4 hours after its notice. Set it back to `0` with the next image |
 | `STUDIO_HOSTED_DOORS` | every region | The regions whose addresses this process answers. With processes of the platform in each region, each one names its own |
 | `STUDIO_HOSTED_CERTIFICATES` | `none` | `usual` for Let's Encrypt, or the `https` address of another directory (RFC 8555). `none`: customers have no own names |
 | `STUDIO_HOSTED_CERTIFICATES_CONTACT` | nobody | Whom the authority writes to |
@@ -108,11 +111,15 @@ For each region, with its name in capital letters in place of `EU`:
 | `STUDIO_HOSTED_EU_BUCKETS_ADDRESS`, `…_BUCKETS_REGION` | needed | The service of step 4, and its region |
 | `STUDIO_HOSTED_EU_BUCKETS_USERS_ADDRESS` | as the address | Where it makes users, when that is another address (`https://iam.amazonaws.com` at AWS) |
 | `STUDIO_HOSTED_EU_BUCKETS_KEY_ID`, `…_BUCKETS_KEY` (or `…_KEY_FILE`) | needed | The key of step 4. Never logged, and never sent to a machine |
+| `STUDIO_HOSTED_EU_COPIES_ADDRESS`, `…_COPIES_REGION` | needed | The [second place](#the-second-place), for the copies. It may not be the one of the files |
+| `STUDIO_HOSTED_EU_COPIES_USERS_ADDRESS` | as the address | As for the files |
+| `STUDIO_HOSTED_EU_COPIES_KEY_ID`, `…_COPIES_KEY` (or `…_KEY_FILE`) | needed | Its key. Take another one than for the files |
 | `STUDIO_HOSTED_EU_GOES_OUT_FROM` | none | The fixed addresses of step 3, with commas between them |
 | `STUDIO_HOSTED_EU_MOST` | `100` | How many there are at once |
 | `STUDIO_HOSTED_EU_DATABASE` (or `…_FILE`), `STUDIO_HOSTED_EU_REACHES` | unset | Only with `made-up`: an administrator's address of a PostgreSQL on this computer, and what on this computer the machines may reach |
+| `STUDIO_HOSTED_EU_POSTGRES`, `STUDIO_HOSTED_EU_COPIES_FOLDER` | unset | Only with `made-up`, and instead of `…_DATABASE`: the folder with the programs of PostgreSQL, so that each machine has one of its own and can be copied, and the folder for the copies |
 
-**The program does not start when a store has no region, or one that is not a part of it.** Machine, volume, database, files, exports and logs each name theirs. Whoever adds a store adds it to `STUDIO_HOSTED_STORES`, and a test fails until its region is a setting.
+**The program does not start when a store has no region, or one that is not a part of it.** Machine, volume, database, files, exports, copies and logs each name theirs. Whoever adds a store adds it to `STUDIO_HOSTED_STORES`, and a test fails until its region is a setting.
 
 ### An example with a region in the EU and one in the US
 
@@ -120,28 +127,33 @@ For each region, with its name in capital letters in place of `EU`:
 STUDIO_HOSTED_REAL=acme
 STUDIO_HOSTED_REGIONS=eu,us
 STUDIO_HOSTED_IMAGE=registry.fly.io/<app>@sha256:<64 hex>
+STUDIO_HOSTED_IMAGE_VERSION=1.8.3
 STUDIO_HOSTED_CERTIFICATES=usual
 
 STUDIO_HOSTED_EU_NAME=EU, Frankfurt
 STUDIO_HOSTED_EU_ADDRESS=https://eu.hosted-example.com
 STUDIO_HOSTED_EU_PROVIDER=fly-machines
 STUDIO_HOSTED_EU_RUNNER_FLY_REGION=fra
-STUDIO_HOSTED_EU_WITHIN=fra,eu-central-1
+STUDIO_HOSTED_EU_WITHIN=fra,eu-central-1,eu-west-1
 STUDIO_HOSTED_EU_BUCKETS_ADDRESS=https://s3.eu-central-1.amazonaws.com
 STUDIO_HOSTED_EU_BUCKETS_REGION=eu-central-1
+STUDIO_HOSTED_EU_COPIES_ADDRESS=https://s3.eu-west-1.amazonaws.com
+STUDIO_HOSTED_EU_COPIES_REGION=eu-west-1
 STUDIO_HOSTED_EU_LOGS_REGION=fra
 
 STUDIO_HOSTED_US_NAME=USA, Virginia
 STUDIO_HOSTED_US_ADDRESS=https://us.hosted-example.com
 STUDIO_HOSTED_US_PROVIDER=kubernetes
 STUDIO_HOSTED_US_MACHINES_REGION=us-east-1
-STUDIO_HOSTED_US_WITHIN=us-east-1
+STUDIO_HOSTED_US_WITHIN=us-east-1,us-east-2
 STUDIO_HOSTED_US_BUCKETS_ADDRESS=https://s3.us-east-1.amazonaws.com
 STUDIO_HOSTED_US_BUCKETS_REGION=us-east-1
+STUDIO_HOSTED_US_COPIES_ADDRESS=https://s3.us-east-2.amazonaws.com
+STUDIO_HOSTED_US_COPIES_REGION=us-east-2
 STUDIO_HOSTED_US_LOGS_REGION=us-east-1
 ```
 
-Each region also needs its `…_RUNNER_…`, `…_BUCKETS_KEY_ID`, `…_BUCKETS_KEY` and `…_GOES_OUT_FROM`.
+Each region also needs its `…_RUNNER_…`, `…_BUCKETS_KEY_ID`, `…_BUCKETS_KEY`, `…_COPIES_KEY_ID`, `…_COPIES_KEY` and `…_GOES_OUT_FROM`.
 
 ## How it works
 
@@ -151,6 +163,36 @@ Each region also needs its `…_RUNNER_…`, `…_BUCKETS_KEY_ID`, `…_BUCKETS_
 - **What is written down of it:** the keys and secrets are encrypted with the organisation's key, or with the customer's own on top. No address, log or error message holds one. Nobody of Nexgile can sign in to a Runtime:
   the way for help is a [key that the customer gives](#support) for some hours.
 - **A step that fails is tried again,** after 1 second and then more and more rarely, up to every 5 minutes. A machine that does not answer three times gets a new one with the same volume.
+
+## The second place
+
+What a customer reads about it is in [their guide](hosted-runtime.md#backups-and-restore). This is what happens on your side:
+
+- **The machine copies itself.** Every change in its database goes to the second place within a minute, and once a day a whole copy. Each file goes there as soon as it is written. Everything is encrypted before it leaves the machine, with keys that stand in neither of the two places:
+  the platform keeps them, encrypted with the organisation's key or with the customer's own.
+- **The machine cannot delete a copy.** Its key writes and reads. Only the platform deletes: what is older than 35 days, the changes of each moment after 7 days, and everything at the end of a contract. So whoever breaks into a Runtime does not reach its copies.
+- **Each month the platform tries one.** A machine beside the Runtime, without a way out, begins with the newest copy, counts the rows of every table, proves the record, and does a small run. The page shows the result. It takes the room of one more Runtime for some minutes, and at most four are tried at once in each region.
+- **A volume that is lost** comes back by itself: a new volume, the newest copy, and every change since. When that copy is broken, the one before is taken. Everybody is told until when it goes.
+- **What it costs:** about as much as the database and the files take, and once more what changes in 35 days. You also pay for the machines beside, some minutes or the three days in which a customer looks at a copy.
+
+**You hear of it by mail** at each address of `STUDIO_HOSTED_OPERATORS` when nothing was copied for half an hour, when no whole copy could be made three times, when a copy failed its trial, when a volume was lost, and when a new version was refused.
+
+**When the whole region is away,** nothing goes to another one by itself, because the customer chose where the data lies. Agree on it with the customer first. Then make the new region ready with the steps above, copy the bucket of the second place there,
+and bring the Runtime back from it as one of the customer's own ([restore.md](restore.md)). Count on half a day, most of it for the place, plus about ten minutes for each 10 GB.
+
+## A new version
+
+1. Build the image, test it, and push it ([step 1](#the-steps)).
+2. Set `STUDIO_HOSTED_IMAGE` and `STUDIO_HOSTED_IMAGE_VERSION`, and start the platform again. Does it close a hole, also `STUDIO_HOSTED_IMAGE_SECURITY=1`.
+
+The rest happens by itself, for each Runtime in the hours that its customer chose:
+
+- **People hear of it 72 hours before**, or 4 hours before when it closes a hole. An Owner can say "Now".
+- **It is tried beside the Runtime first,** with a copy of its data: the tables are changed, the record is proved, and a small run has to work. When it does not, the Runtime stays with its version, the customer hears that nothing changed, and you hear why. The same image is not tried there again: push a repaired one.
+- **Then it takes the place of the old one.** Whoever comes waits some seconds and is not refused. Open runs and conversations go on. When it does not answer within five minutes, the version of before comes back by itself.
+- **When its tables take longer than 40 seconds,** it is announced once more as planned work, with the time that it took beside.
+
+A version may skip others: the tables go through each step in between. Keep the images of the versions that still run somewhere, because a Runtime that has to begin again begins with its own. `/hosted-runtimes` shows which version each one has.
 
 ## Measure from two places
 
@@ -234,6 +276,12 @@ it also tries more than forty ways out: to the Runtime of another organisation (
 | `studio_hosted_step_failed` in the log | The place, its token or its network policy. The line says which step and which call. It is tried again by itself |
 | `studio_hosted_no_answer` for one Runtime, again and again | Its machine is there and its program is not. After three times it gets a new machine. If that does not help, look at the log of the machine: `hosted_not_changed` and `hosted_waits` say what it waits for |
 | **All places in this region are taken** | `STUDIO_HOSTED_<REGION>_MOST`, or a limit of your account at the place |
+| `studio_hosted_not_copied` | The second place does not take anything, or it is full. The Runtime works on, and its volume keeps what is not copied. Repair it before the volume is full |
+| `studio_hosted_copy_failed` | A whole copy was not made. It is tried again by itself, after three times you get a mail |
+| `studio_hosted_beside_failed` | A machine beside a Runtime did not come to its end: the line says for what it was. `no_room`: all places are taken |
+| `studio_hosted_update_failed`, `studio_hosted_update_back` | A version was refused beside the Runtime, or in its place. The log of the machine says at which step |
+| `studio_hosted_lost` | A volume is gone, or its database is broken. It comes back from the second place by itself |
+| `studio_hosted_no_second_place` | A volume was lost in a region without copies. Only `made-up` allows that |
 | `studio_hosted_region_away` | The place of a region does not say which machines it has: its token, its network policy, or the place itself |
 | `studio_hosted_stranger` | A machine that no Runtime knows was found and deleted. Often means that two platforms share the place: give each its own |
 | `studio_hosted_late` | Something of a Runtime was made after its end, and was found and deleted. Once is what a stopped program leaves |
@@ -242,5 +290,5 @@ it also tries more than forty ways out: to the Runtime of another organisation (
 
 ## What is not built here
 
-- Backups, a restore, updates of the image without a break: [#2133](https://github.com/Nexgile-Technologies-Pvt-Ltd/Nexgile_OpenCode/issues/2133). Until then the volume and its snapshots at the place are all there is, so **do not take real data before it is done**.
+- A second region that takes over by itself: [what to do](#the-second-place) when a region is away.
 - A private line. It is a request of the customer, and you build it by hand at the place.

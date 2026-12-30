@@ -24,12 +24,12 @@ import {
 import { findHosted } from './store.ts'
 
 /** The page looks every second while something is under way. */
-const LOOKS: RateLimitRule = { key: 'user', limit: 600, windowSeconds: 60 }
-const CHANGES: RateLimitRule = { key: 'user', limit: 60, windowSeconds: 60 }
-const VIEW = { action: 'studio.project.view', orgFrom: 'params.orgId' } as const
-const MANAGE = { action: 'studio.runtime.manage', orgFrom: 'params.orgId' } as const
-const ORDER = { action: 'studio.hosted.order', orgFrom: 'params.orgId' } as const
-const OWN_ROWS = { none: 'writes its own studio.hosted.* audit row in the transaction of the change (none when nothing changed)' } as const
+export const LOOKS: RateLimitRule = { key: 'user', limit: 600, windowSeconds: 60 }
+export const CHANGES: RateLimitRule = { key: 'user', limit: 60, windowSeconds: 60 }
+export const VIEW = { action: 'studio.project.view', orgFrom: 'params.orgId' } as const
+export const MANAGE = { action: 'studio.runtime.manage', orgFrom: 'params.orgId' } as const
+export const ORDER = { action: 'studio.hosted.order', orgFrom: 'params.orgId' } as const
+export const OWN_ROWS = { none: 'writes its own studio.hosted.* audit row in the transaction of the change (none when nothing changed)' } as const
 
 const off = () => new ApiError('feature_disabled', 'This installation runs no Runtimes for your organisation.', { details: { flag: TRIALS_FLAG } })
 
@@ -42,14 +42,16 @@ export function hostedServiceEnv(deps: Pick<AppDeps, 'auditSink' | 'config' | 'd
   }
 }
 
+const isOffered = ({ config }: Pick<HostedServiceEnv, 'config'>, ctx: RequestContext): Promise<boolean> => isHostedOffered(config, orgScope(ctx).tx)
+/** Those of an organisation that has one go on with it, also when no new ones are made for it. */
+export async function hostedEnvFor(deps: AppDeps, ctx: RequestContext): Promise<HostedServiceEnv> {
+  const env = hostedServiceEnv(deps)
+  if (!(await isOffered(env, ctx)) && (await findHosted(orgScope(ctx).tx)) === null) throw off()
+  return env
+}
+
 export function studioHostedHandlers(deps: AppDeps): Handlers<typeof STUDIO_HOSTED_ROUTES> {
-  const isOffered = ({ config }: Pick<HostedServiceEnv, 'config'>, ctx: RequestContext): Promise<boolean> => isHostedOffered(config, orgScope(ctx).tx)
-  /** Those of an organisation that has one go on with it, also when no new ones are made for it. */
-  const envFor = async (ctx: RequestContext): Promise<HostedServiceEnv> => {
-    const env = hostedServiceEnv(deps)
-    if (!(await isOffered(env, ctx)) && (await findHosted(orgScope(ctx).tx)) === null) throw off()
-    return env
-  }
+  const envFor = (ctx: RequestContext): Promise<HostedServiceEnv> => hostedEnvFor(deps, ctx)
   const look = async (ctx: RequestContext, given?: HostedServiceEnv): Promise<StudioHostedLook> => {
     const { role, tx } = orgScope(ctx)
     const may: HostedRights = { order: roleAllows(role, 'studio.hosted.order'), manage: roleAllows(role, 'studio.runtime.manage') }

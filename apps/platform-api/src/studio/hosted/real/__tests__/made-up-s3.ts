@@ -11,16 +11,20 @@ export interface MadeUpS3 {
   /** The next requests that say this word fail with this status. */
   fail: Array<{ what: string; status: number }>
   asked: string[]
+  /** When a file was written, by `bucket/key`. */
+  written: Map<string, Date>
   stop(): void
 }
 
 const xml = (body: string, status = 200): Response => new Response(`<?xml version="1.0"?>${body}`, { status, headers: { 'content-type': 'application/xml' } })
 const no = (code: string, status: number): Response => xml(`<Error><Code>${code}</Code><Message>made up</Message></Error>`, status)
 
-export function madeUpS3(): MadeUpS3 {
+/** `now`: when a file is written. */
+export function madeUpS3(now: () => number = Date.now): MadeUpS3 {
   const admin = { accessKeyId: 'made-up-admin', secretAccessKey: 'made-up-admin-secret' }
   const [buckets, users, fail, asked]: [MadeUpS3['buckets'], MadeUpS3['users'], MadeUpS3['fail'], string[]] = [new Map(), new Map(), [], []]
   const uploads = new Map<string, Uint8Array[]>()
+  const written: MadeUpS3['written'] = new Map()
   let n = 0
   const iam = (form: URLSearchParams): Response => {
     const [action, user] = [form.get('Action')!, form.get('UserName')!]
@@ -37,6 +41,10 @@ export function madeUpS3(): MadeUpS3 {
     if (action === 'DeleteUser') users.delete(user)
     return xml('<Done/>')
   }
+  const put = (bucket: string, key: string, bytes: Uint8Array): void => {
+    buckets.get(bucket)!.set(key, bytes)
+    written.set(`${bucket}/${key}`, new Date(now()))
+  }
   const server = Bun.serve({
     hostname: '127.0.0.1', port: 0,
     async fetch(request) {
@@ -49,7 +57,8 @@ export function madeUpS3(): MadeUpS3 {
       asked.push(what)
       const failing = fail.findIndex((one) => what.startsWith(one.what))
       if (failing !== -1) return no('SlowDown', fail.splice(failing, 1)[0]!.status)
-      if (who !== admin.accessKeyId && !users.get(bucket)?.has(who ?? '')) return no('AccessDenied', 403)
+      const reads = request.method === 'GET' && users.get(`${bucket}-reader`)?.has(who ?? '') === true
+      if (who !== admin.accessKeyId && !reads && !users.get(bucket)?.has(who ?? '')) return no('AccessDenied', 403)
       if (form) return who === admin.accessKeyId ? iam(form) : no('AccessDenied', 403)
       const files = buckets.get(bucket)
       if (key === '' && request.method === 'PUT') return files ? no('BucketAlreadyOwnedByYou', 409) : (buckets.set(bucket, new Map()), xml(''))
@@ -57,10 +66,10 @@ export function madeUpS3(): MadeUpS3 {
       if (key === '' && request.method === 'DELETE') return files.size > 0 ? no('BucketNotEmpty', 409) : (buckets.delete(bucket), new Response(null, { status: 204 }))
       if (key === '' && url.searchParams.has('uploads')) return xml('<ListMultipartUploadsResult/>')
       if (key === '') {
-        const under = [...files.keys()].filter((one) => one.startsWith(url.searchParams.get('prefix') ?? '')).sort()
+        const under = [...files.keys()].filter((one) => one.startsWith(url.searchParams.get('prefix') ?? '') && one > (url.searchParams.get('start-after') ?? '')).sort()
         const [most, from] = [Number(url.searchParams.get('max-keys') ?? 1000), Number(url.searchParams.get('continuation-token') ?? 0)]
         const more = from + most < under.length ? `<NextContinuationToken>${from + most}</NextContinuationToken>` : ''
-        return xml(`<ListBucketResult>${under.slice(from, from + most).map((one) => `<Contents><Key>${one}</Key><Size>${files.get(one)!.length}</Size></Contents>`).join('')}${more}</ListBucketResult>`)
+        return xml(`<ListBucketResult>${under.slice(from, from + most).map((one) => `<Contents><Key>${one}</Key><LastModified>${(written.get(`${bucket}/${one}`) ?? new Date(now())).toISOString()}</LastModified><Size>${files.get(one)!.length}</Size></Contents>`).join('')}<IsTruncated>${more !== ''}</IsTruncated>${more}</ListBucketResult>`)
       }
       const upload = url.searchParams.get('uploadId')
       if (request.method === 'POST' && url.searchParams.has('uploads')) {
@@ -76,14 +85,14 @@ export function madeUpS3(): MadeUpS3 {
           return new Response(null, { headers: { etag: `"${url.searchParams.get('partNumber')}"` } })
         }
         uploads.delete(upload)
-        if (request.method === 'POST') files.set(key, new Uint8Array(Buffer.concat(parts)))
+        if (request.method === 'POST') put(bucket, key, new Uint8Array(Buffer.concat(parts)))
         return request.method === 'POST' ? xml('<CompleteMultipartUploadResult/>') : new Response(null, { status: 204 })
       }
-      if (request.method === 'PUT') return files.set(key, new Uint8Array(await request.arrayBuffer())), xml('')
+      if (request.method === 'PUT') return put(bucket, key, new Uint8Array(await request.arrayBuffer())), xml('')
       if (request.method === 'DELETE') return files.delete(key), new Response(null, { status: 204 })
       const file = files.get(key)
       return file ? new Response(file as Uint8Array<ArrayBuffer>) : no('NoSuchKey', 404)
     },
   })
-  return { url: `http://127.0.0.1:${server.port}`, admin, buckets, users, fail, asked, stop: () => void server.stop(true) }
+  return { url: `http://127.0.0.1:${server.port}`, admin, buckets, users, fail, asked, written, stop: () => void server.stop(true) }
 }

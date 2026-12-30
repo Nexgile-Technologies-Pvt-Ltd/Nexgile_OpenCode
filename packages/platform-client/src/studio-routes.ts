@@ -35,6 +35,7 @@ import { STUDIO_FINDING_ROUTES } from './schemas/studio-agent-findings.ts'
 import { STUDIO_IMPROVE_ROUTES } from './schemas/studio-improve.ts'
 import { STUDIO_SYSTEMS_ROUTES } from './schemas/studio-systems.ts'
 import { STUDIO_HOSTED_ROUTES } from './schemas/studio-hosted.ts'
+import { STUDIO_HOSTED_COPIES_ROUTES } from './schemas/studio-hosted-copies.ts'
 import { HOSTED_OPERATOR_ROUTES, STUDIO_HOSTED_WATCH_ROUTES } from './schemas/studio-hosted-watch.ts'
 import { STUDIO_TRIAL_ROUTES, TRIAL_OPERATOR_ROUTES } from './schemas/studio-trials.ts'
 import { STUDIO_ANSWER_ROUTES } from './schemas/studio-answers.ts'
@@ -94,6 +95,7 @@ export const STUDIO_AREA_ROUTES = {
   ...STUDIO_CLASS_ROUTES,
   ...STUDIO_TRIAL_ROUTES,
   ...STUDIO_HOSTED_ROUTES,
+  ...STUDIO_HOSTED_COPIES_ROUTES,
   ...STUDIO_HOSTED_WATCH_ROUTES,
   ...HOSTED_OPERATOR_ROUTES,
   ...TRIAL_OPERATOR_ROUTES,

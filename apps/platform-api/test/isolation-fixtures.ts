@@ -5099,6 +5099,30 @@ function studioHostedFixture(request: { state?: 'ready' | 'leaving' | 'none'; bo
     },
   }
 }
+/** RDY-7: its copies, one that people want back, the version that is announced, and a file with everything. `state` of the restore: with what each route works. */
+function studioHostedCopiesFixture(request: { state?: 'asked' | 'ready'; isMade?: boolean; params?: 'restoreId' | 'updateId' | 'exportId'; query?: Record<string, string>; body?: (hostedId: string, copyId: string) => unknown } = {}): IsolationFixture {
+  const hosted = studioHostedFixture()
+  return {
+    setup: async (ctx) => {
+      const { input, ids } = await hosted.setup!(ctx)
+      const id = ids[0]!
+      const db = ctx.world.t.admin
+      const [copyId, chain, restoreId, updateId, exportId] = [Bun.randomUUIDv7(), Bun.randomUUIDv7(), Bun.randomUUIDv7(), Bun.randomUUIDv7(), Bun.randomUUIDv7()]
+      const [reason, version] = [`a-secret-reason-${n}`, `9.9.${n}`]
+      const label = String(n).padStart(20, 'r')
+      const file = '0'.repeat(24)
+      await db`insert into studio_hosted_copies (org_id, id, hosted_id, why, state, began_at, made_at, chain, from_file, to_file, moment, bytes, rows, version)
+        values (${A(ctx)}, ${copyId}, ${id}, 'daily', 'made', now() - interval '1 hour', now() - interval '1 hour', ${chain}, ${file}, ${file}, now() - interval '1 hour', 5, 7, ${version})`
+      await db`insert into studio_hosted_restores (org_id, id, hosted_id, kind, state, copy_id, point_id, to_kind, image, asked_at, reason, until_at, begun_at, ready_at, moment, label)
+        values (${A(ctx)}, ${restoreId}, ${id}, 'asked', ${request.state ?? 'asked'}, ${copyId}, ${copyId}, 'point', 'an-image', now(), ${reason}, now() + interval '1 day', now(), now(), now() - interval '1 hour', ${label})`
+      await db`insert into studio_hosted_updates (org_id, id, hosted_id, from_image, to_image, to_version, announced_at, begins_at) values (${A(ctx)}, ${updateId}, ${id}, 'an-image', 'another-image', ${version}, now(), now() + interval '4 days')`
+      if (request.isMade !== false)
+        await db`insert into studio_hosted_exports (org_id, id, hosted_id, state, asked_at, made_at, bytes, files, sha256, delete_at) values (${A(ctx)}, ${exportId}, ${id}, 'made', now(), now(), 5, 3, ${'e'.repeat(64)}, now() + interval '7 days')`
+      const params = { ...input.params, ...(request.params && { [request.params]: { restoreId, updateId, exportId }[request.params] }) }
+      return { input: { ...input, params, ...(request.query && { query: request.query }), ...(request.body && { body: request.body(id, copyId) }) }, ids: [...ids, copyId, restoreId, updateId, exportId, reason, version, label] }
+    },
+  }
+}
 /** RDY-8: what is measured of it, a break with what we wrote about it, the customer's own address, planned work, and a key of somebody of our support. */
 function studioHostedWatchFixture(request: { params?: Record<string, string>; body?: (doorId: string) => unknown } = {}): IsolationFixture {
   const hosted = studioHostedFixture()
@@ -8654,6 +8678,16 @@ export const ISOLATION_FIXTURES: Record<RouteId, IsolationFixture> = {
   'studio.hosted.end': studioHostedFixture({ state: 'leaving', body: (hostedId) => ({ hostedId }) }),
   'studio.hosted.export': studioHostedFixture({ state: 'leaving' }),
   'studio.hosted.exportKeys': studioHostedFixture({ state: 'leaving' }),
+  'studio.hosted.copies': studioHostedCopiesFixture(),
+  'studio.hosted.copiesHistory': studioHostedCopiesFixture({ query: { of: 'restores' } }),
+  'studio.hosted.askRestore': studioHostedCopiesFixture({ body: (hostedId, copyId) => ({ hostedId, to: { copyId }, reason: 'the other one' }) }),
+  'studio.hosted.answerRestore': studioHostedCopiesFixture({ params: 'restoreId', body: () => ({ yes: true }) }),
+  'studio.hosted.useRestore': studioHostedCopiesFixture({ state: 'ready', params: 'restoreId', body: () => ({}) }),
+  'studio.hosted.dropRestore': studioHostedCopiesFixture({ params: 'restoreId', body: () => ({}) }),
+  'studio.hosted.setWindow': studioHostedCopiesFixture({ body: () => ({ was: 0, day: 1, hour: 1, timeZone: 'UTC' }) }),
+  'studio.hosted.updateNow': studioHostedCopiesFixture({ params: 'updateId', body: () => ({}) }),
+  'studio.hosted.makeExport': studioHostedCopiesFixture({ isMade: false, body: (hostedId) => ({ hostedId }) }),
+  'studio.hosted.takeExport': studioHostedCopiesFixture({ params: 'exportId' }),
   'studio.hosted.state': studioHostedWatchFixture(),
   'studio.hosted.breaks': studioHostedWatchFixture(),
   'studio.hosted.measurements': studioHostedWatchFixture({ params: { month: new Date().toISOString().slice(0, 7) } }),

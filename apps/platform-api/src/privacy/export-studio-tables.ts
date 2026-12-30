@@ -213,6 +213,31 @@ export const STUDIO_TABLE_FILES: Record<string, TableFile> = {
       select org_id, hosted_id, name, state, created_at, proven_at, problem, valid_from, valid_until from studio_hosted_domains
       where org_id = ${tx.orgId} and (${id(after, 'hosted_id')}::uuid is null or hosted_id > ${id(after, 'hosted_id')}::uuid) order by hosted_id limit ${limit}`,
   },
+  // RDY-7: each copy by when and how much, each time that one was brought back, each version and each export; never what is in one, and never the key of a machine
+  studio_hosted_copies: {
+    columns: ['org_id', 'id', 'hosted_id', 'why', 'state', 'began_at', 'made_at', 'moment', 'until_at', 'bytes', 'rows', 'version', 'deleted_at'],
+    page: (tx, after, limit) => tx.named('privacy.export_t_studio_hosted_copies')<Row>`
+      select org_id, id, hosted_id, why, state, began_at, made_at, moment, until_at, bytes::float8 as bytes, rows::float8 as rows, version, deleted_at from studio_hosted_copies
+      where org_id = ${tx.orgId} and (${id(after, 'id')}::uuid is null or id > ${id(after, 'id')}::uuid) order by id limit ${limit}`,
+  },
+  studio_hosted_restores: {
+    columns: ['org_id', 'id', 'hosted_id', 'kind', 'state', 'copy_id', 'point_id', 'to_kind', 'to_at', 'asked_by', 'asked_at', 'reason', 'confirmed_by', 'confirmed_at', 'ended_by', 'ended_at', 'begun_at', 'ready_at', 'until_at', 'moment', 'problem', 'result'],
+    page: (tx, after, limit) => tx.named('privacy.export_t_studio_hosted_restores')<Row>`
+      select org_id, id, hosted_id, kind, state, copy_id, point_id, to_kind, to_at, asked_by, asked_at, reason, confirmed_by, confirmed_at, ended_by, ended_at, begun_at, ready_at, until_at, moment, problem, result from studio_hosted_restores
+      where org_id = ${tx.orgId} and (${id(after, 'id')}::uuid is null or id > ${id(after, 'id')}::uuid) order by id limit ${limit}`,
+  },
+  studio_hosted_updates: {
+    columns: ['org_id', 'id', 'hosted_id', 'state', 'from_version', 'to_version', 'is_security', 'announced_at', 'begins_at', 'asked_by', 'asked_at', 'begun_at', 'changed_at', 'ended_at', 'held_ms', 'needs_ms', 'problem', 'result'],
+    page: (tx, after, limit) => tx.named('privacy.export_t_studio_hosted_updates')<Row>`
+      select org_id, id, hosted_id, state, from_version, to_version, is_security, announced_at, begins_at, asked_by, asked_at, begun_at, changed_at, ended_at, held_ms, needs_ms, problem, result from studio_hosted_updates
+      where org_id = ${tx.orgId} and (${id(after, 'id')}::uuid is null or id > ${id(after, 'id')}::uuid) order by id limit ${limit}`,
+  },
+  studio_hosted_exports: {
+    columns: ['org_id', 'id', 'hosted_id', 'state', 'asked_by', 'asked_at', 'made_at', 'bytes', 'files', 'sha256', 'delete_at', 'deleted_at'],
+    page: (tx, after, limit) => tx.named('privacy.export_t_studio_hosted_exports')<Row>`
+      select org_id, id, hosted_id, state, asked_by, asked_at, made_at, bytes::float8 as bytes, files, sha256, delete_at, deleted_at from studio_hosted_exports
+      where org_id = ${tx.orgId} and (${id(after, 'id')}::uuid is null or id > ${id(after, 'id')}::uuid) order by id limit ${limit}`,
+  },
   // RDY-8: the uptime with each break and each planned work, and who of Nexgile might look inside. The raw measurements are a download of the page of the state
   studio_hosted_days: {
     columns: ['org_id', 'hosted_id', 'day', 'up', 'down', 'partly'],

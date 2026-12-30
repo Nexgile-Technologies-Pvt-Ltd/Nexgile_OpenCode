@@ -8,7 +8,7 @@
 import type { InboxItem } from '../notifications/inbox-store'
 import { payloadString, registerNotificationLink } from '../notifications/links'
 import { settingsPath } from '../settings/registry'
-import { matchStudioRoute, studioAgentsPath, studioAllRuntimesPath, studioContentRulesPath, studioGivingPath, studioHostedPath, studioHostedStatePath, studioPath, studioProjectPath, studioTrialPath, studioUnitsPath } from './paths'
+import { matchStudioRoute, studioAgentsPath, studioAllRuntimesPath, studioContentRulesPath, studioGivingPath, studioHostedMovePath, studioHostedPath, studioHostedStatePath, studioPath, studioProjectPath, studioTrialPath, studioUnitsPath } from './paths'
 import { placeOf, queryOf } from './release/place'
 
 /** An id that is none leads to the next page above: the project's releases, or Studio. */
@@ -65,4 +65,5 @@ registerNotificationLink('studio.trial.', (_, org) => studioTrialPath(org.slug))
 registerNotificationLink('studio.hosted.', (_, org) => studioHostedPath(org.slug))
 registerNotificationLink('studio.hosted.break', (_, org) => studioHostedStatePath(org.slug))
 registerNotificationLink('studio.hosted.planned', (_, org) => studioHostedStatePath(org.slug))
+registerNotificationLink('studio.hosted.takeaway', (_, org) => studioHostedMovePath(org.slug))
 registerNotificationLink('studio.all_runtimes.', (_, org) => studioAllRuntimesPath(org.slug))

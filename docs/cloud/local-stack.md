@@ -195,6 +195,16 @@ http://localhost:5180/o/acme-dev/studio/runtimes/hosted. The region to choose is
   this machine in this gateway alone. Write that name in a connection and not `localhost`: a program calls the machine that it runs on itself, past every
   gateway. In a real place that is its own machine, and nothing else is there. Such a connection has `tls: off`, because the address is not encrypted.
   Everywhere else an address of the place itself is refused, whoever allows it.
+- **Copies, a restore and another version** need a PostgreSQL that only this Runtime has, so its programs (16 or later) must be on this machine, and you may not be `root`. In `infra/.env.local`, before you order one:
+
+  ```sh
+  STUDIO_HOSTED_HERE_DATABASE=
+  STUDIO_HOSTED_HERE_POSTGRES=/usr/lib/postgresql/16/bin
+  STUDIO_HOSTED_HERE_COPIES_FOLDER=/tmp/nexgile-hosted-copies
+  STUDIO_HOSTED_IMAGE=made-up:1.8.3
+  ```
+
+  The page then has the copies in this folder, and brings one back beside the Runtime. Change the image to `made-up:1.8.4` and start the stack again, and an update is announced. `made-up:1.8.4-broken` is a version that does not start.
 - **Whether it is there** is measured from outside, and here only when you start the two made-up places yourself, each in a terminal of its own:
 
   ```sh

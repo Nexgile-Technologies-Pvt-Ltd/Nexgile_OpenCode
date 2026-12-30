@@ -34,7 +34,7 @@ export function notificationTypeInfo(type: string): NotificationTypeInfo | undef
 export const NEVER_IN_A_PERSONAL_SPACE: ReadonlySet<string> = new Set(['guest.access_ending', 'guest.access_paused', 'guest.document_added', 'guest.invitation_accepted', 'guest.invitation_received', 'guest.project_added', 'guest.review_due', 'guest.questions', 'handover.left', 'handover.passed_on', 'join_request.accepted', 'join_request.made', 'role_request.accepted', 'role_request.made', 'member.access_ending', 'member.joined', 'org.deletion_scheduled', 'setup.handover_ending', 'setup.handover_finished', 'setup.step_ending', 'setup.step_received', 'skills.version.decided', 'skills.version.waits', 'specs.change_request.done_for_you', 'specs.deputy.changed', 'specs.document.shared', 'specs.member.added', 'specs.phase.done_for_you', 'sso.break_glass_used', 'sso.certificate_expiring', 'sso.domain_lapsed', 'studio.access.let_in', 'studio.agents.nobody', 'studio.answer.not_right', 'studio.given.decided', 'studio.lock.asked', 'studio.lock.ended', 'studio.note.named', 'studio.release.decided', 'studio.release.waits', 'studio.rules.decided', 'studio.rules.waits', 'studio.unit.no_administrator', 'workspace.asked_for'])
 
 /** What the people at Nexgile get who check projects for other organisations (LIB-4) or whom somebody let look into their hosted Runtime, and what goes to an address outside of Nexgile (RDY-8). Nobody can switch it off here. */
-export const FOR_OTHERS: ReadonlySet<string> = new Set(['studio.given.waits', 'studio.hosted.elsewhere', 'studio.hosted.help_open'])
+export const FOR_OTHERS: ReadonlySet<string> = new Set(['studio.given.waits', 'studio.hosted.elsewhere', 'studio.hosted.help_open', 'studio.hosted.operators'])
 
 /** The types to list for a space: all of them, in a personal space those it can be sent, and those of Studio only where it is open (`studio: false`: it is not), the one about agents of nobody only where the list says who answers for them (LIB-1), the one about a unit only where there can be units (ORG-3), those about a trial and a hosted Runtime only where there can be one (HST-1, RDY-6), the one about an answer only where people say whether it was right (DAT-6), and the week of all Runtimes only where their page is (OBS-5), and those about projects for other organisations only where there are any (LIB-4). What goes to nobody of a space stands in no list (`FOR_OTHERS`). */
 export function typesListedFor<T extends { type: string }>(types: readonly T[], space: { personal?: boolean; studio?: boolean; studioLib?: boolean; studioFlw?: boolean; studioDat?: boolean; studioOrg?: boolean; studioSaf?: boolean; studioHst?: boolean; studioObs?: boolean; studioGiven?: boolean } | null | undefined): readonly T[] {
@@ -370,6 +370,20 @@ const HOSTED_KEYS: ReadonlyMap<unknown, string> = new Map([
 const HOSTED_LIMIT_KEYS: ReadonlyMap<unknown, string> = new Map([
   ['runs', 'web.notifications.inbox.hosted.limitRuns'], ['storage', 'web.notifications.inbox.hosted.limitStorage'], ['people', 'web.notifications.inbox.hosted.limitPeople'], ['calls', 'web.notifications.inbox.hosted.limitCalls'],
 ])
+const HOSTED_UPDATE_KEYS = new Map<unknown, string>([
+  ['planned', 'web.notifications.inbox.hosted.update.planned'],
+  ['security', 'web.notifications.inbox.hosted.update.security'],
+  ['done', 'web.notifications.inbox.hosted.update.done'],
+  ['kept', 'web.notifications.inbox.hosted.update.kept'],
+])
+const HOSTED_RESTORE_KEYS = new Map<unknown, string>([
+  ['asked', 'web.notifications.inbox.hosted.restore.asked'],
+  ['ready', 'web.notifications.inbox.hosted.restore.ready'],
+  ['used', 'web.notifications.inbox.hosted.restore.used'],
+  ['failed', 'web.notifications.inbox.hosted.restore.failed'],
+  ['unanswered', 'web.notifications.inbox.hosted.restore.unanswered'],
+  ['came_back', 'web.notifications.inbox.hosted.restore.cameBack'],
+])
 const HOSTED_HELP_KEYS: ReadonlyMap<unknown, string> = new Map([
   ['open', 'web.notifications.inbox.hosted.helpOpen'], ['refused', 'web.notifications.inbox.hosted.helpRefused'], ['unanswered', 'web.notifications.inbox.hosted.helpUnanswered'], ['ended', 'web.notifications.inbox.hosted.helpEnded'],
 ])
@@ -614,6 +628,18 @@ const COUNTED: Readonly<Record<string, (payload: Record<string, unknown>, words:
   'studio.hosted.help': (payload, { locale }) => {
     const [name, key] = [textOf(payload, 'name'), HOSTED_HELP_KEYS.get(payload.what)]
     return name && key ? { key, values: { name, until: moment(payload.until, locale) ?? '' } } : null
+  },
+  'studio.hosted.update': (payload, { locale }) => {
+    const [version, key] = [textOf(payload, 'version'), HOSTED_UPDATE_KEYS.get(payload.what)]
+    return version && key ? { key, values: { version, at: moment(payload.at, locale) ?? '' } } : null
+  },
+  'studio.hosted.restore': (payload, { locale, somebody }) => {
+    const key = HOSTED_RESTORE_KEYS.get(payload.what)
+    return key ? { key, values: { name: personName(payload.name, somebody), moment: moment(payload.moment, locale) ?? '' } } : null
+  },
+  'studio.hosted.takeaway': (payload, { locale }) => {
+    const date = day(textOf(payload, 'deletesAt')?.slice(0, 10), locale)
+    return date ? { key: 'web.notifications.inbox.hosted.takeaway', values: { date } } : null
   },
   'studio.given.decided': (payload) => {
     const [name, key] = [textOf(payload, 'name'), GIVEN_KEYS.get(payload.what)]

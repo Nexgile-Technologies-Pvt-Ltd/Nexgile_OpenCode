@@ -153,6 +153,7 @@ const HOLDS_NONE: Record<string, string> = {
   'the addresses of apps that run in a workspace: the name of the chat, how the app is started, who made each, and who has one open': `previews preview_passes`,
   'the trials that Nexgile runs: when each was made and ended, what it cost, who asked for it, who may open it, and which releases were sent to it': `studio_trials studio_trial_passes studio_trial_releases`,
   'the Runtimes for real work that Nexgile runs: their region, size, keys, settings and steps, the addresses that they may reach, and their own names with the certificates': `studio_hosted studio_hosted_addresses studio_hosted_domains studio_hosted_challenges`,
+  'the whole copies of its database by when and how much, never what is in one, each time that one was brought back and why, its versions, and its exports': `studio_hosted_copies studio_hosted_restores studio_hosted_updates studio_hosted_exports`,
   'how often such a Runtime was there, what it takes beside its limits, the address that hears of a break, and who of Nexgile may look inside': `studio_hosted_looks studio_hosted_windows studio_hosted_breaks studio_hosted_watch studio_hosted_messages studio_hosted_doors`,
   'short names that people give the agents of Studio to find them again: folders, tags, roles and filters': `studio_registry_folders studio_registry_notes studio_registry_views`,
   'what was deleted of the knowledge and can be brought back, by its name and its folders: a file that is removed is taken out of it': `knowledge_deletions`,

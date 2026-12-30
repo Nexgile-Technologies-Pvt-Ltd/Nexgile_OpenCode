@@ -7862,6 +7862,17 @@ export interface ApiRoutes {
         saw: "not_there" | "unclear"
         askedAt: string
       }>
+      since: {
+        count: number
+        actions: Array<{
+          at: string
+          action: string
+          key: string
+          runId: string
+          isSure: boolean
+        }>
+      } | null
+      isLook: boolean
     }
   }
   /** Lets the actions of the area leave again after a restore. Those that their business system does not show are done now. */

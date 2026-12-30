@@ -113,6 +113,7 @@ import { trialOperatorHandlers } from './studio/hosted/operators.ts'
 import { connectionTryHandlers } from './specs/connection-tries/routes.ts'
 import { hostedOperatorHandlers } from './studio/hosted/watch/operators.ts'
 import { hostedWatchHandlers } from './studio/hosted/watch/routes.ts'
+import { studioHostedCopiesHandlers } from './studio/hosted/real/copies/routes.ts'
 import { studioHostedHandlers } from './studio/hosted/real/routes.ts'
 import { studioTrialHandlers } from './studio/hosted/routes.ts'
 import { studioImproveHandlers } from './studio/improve/routes.ts'
@@ -258,6 +259,7 @@ export function createHandlers(deps: AppDeps): Handlers<typeof ROUTES> {
       ...studioClassHandlers(deps),
       ...studioTrialHandlers(deps),
       ...studioHostedHandlers(deps),
+      ...studioHostedCopiesHandlers(deps),
       ...hostedWatchHandlers(deps),
       ...trialOperatorHandlers(deps),
       ...connectionTryHandlers(deps),

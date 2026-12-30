@@ -1981,6 +1981,9 @@
   "studio_hosted_challenges": {
     "optional": true
   },
+  "studio_hosted_copies": {
+    "optional": true
+  },
   "studio_hosted_days": {
     "optional": true
   },
@@ -1990,10 +1993,19 @@
   "studio_hosted_doors": {
     "optional": true
   },
+  "studio_hosted_exports": {
+    "optional": true
+  },
   "studio_hosted_looks": {
     "optional": true
   },
   "studio_hosted_messages": {
+    "optional": true
+  },
+  "studio_hosted_restores": {
+    "optional": true
+  },
+  "studio_hosted_updates": {
     "optional": true
   },
   "studio_hosted_watch": {

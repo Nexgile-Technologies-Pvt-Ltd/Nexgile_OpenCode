@@ -817,6 +817,10 @@ export const EMAIL_TEMPLATES: { [T in NotificationType]: EmailTemplate<T> } = {
   'studio.hosted.limit': hostedLimitEmail,
   'studio.hosted.help': hostedHelpEmail,
   'studio.hosted.help_open': hostedHelpOpenEmail,
+  'studio.hosted.update': hostedUpdateEmail,
+  'studio.hosted.restore': hostedRestoreEmail,
+  'studio.hosted.takeaway': hostedTakeawayEmail,
+  'studio.hosted.operators': hostedOperatorsEmail,
   'studio.given.decided': givenDecidedEmail,
   'studio.given.ended': givenEndedEmail,
   'studio.given.answered': givenAnsweredEmail,
@@ -1812,7 +1816,7 @@ function trialEndsEmail(data: NotificationPayload<'studio.trial.ends'>, ctx: Ren
 const HOSTED_PAGE = '/studio/runtimes/hosted'
 /** What stops the work, what goes on with the settings of before, and what only takes longer. */
 const HOSTED_WHY = {
-  key_away: 'key', shut: 'shut', settings: 'settings', sign_in: 'signIn', certificate: 'certificate', export: 'export', bucket: 'ours', no_room: 'ours', away: 'ours', broken: 'ours', slow: 'ours',
+  key_away: 'key', shut: 'shut', settings: 'settings', sign_in: 'signIn', certificate: 'certificate', export: 'export', bucket: 'ours', no_room: 'ours', away: 'ours', broken: 'ours', slow: 'ours', lost: 'ours',
 } as const satisfies Record<NotificationPayload<'studio.hosted.needs_you'>['why'], string>
 
 /** RDY-6: what about the hosted Runtime waits for a person. */
@@ -1883,6 +1887,53 @@ function hostedLimitEmail({ what, level }: NotificationPayload<'studio.hosted.li
     action: { label: { key: `${P}.studio.hosted.limit.action` }, href: `${orgPath(ctx)}${HOSTED_PAGE}` },
     reason: reason(ctx),
   }
+}
+
+/** RDY-7: another version comes, came, or did not take the place of the one of now. */
+function hostedUpdateEmail({ what, version, at }: NotificationPayload<'studio.hosted.update'>, ctx: RenderContext): EmailBody {
+  const params = { version, at: longTime(at) }
+  const subject: Msg = { key: `${P}.studio.hosted.update.${what}.subject`, params }
+  return {
+    subject,
+    heading: subject,
+    paragraphs: [{ key: `${P}.studio.hosted.update.${what}.body`, params }, ...(what === 'planned' || what === 'security' ? [{ key: `${P}.studio.hosted.update.goesOn` }] : [])],
+    action: { label: { key: `${P}.studio.hosted.update.action` }, href: `${orgPath(ctx)}${HOSTED_PAGE}` },
+    reason: reason(ctx),
+  }
+}
+
+/** RDY-7: a moment of before is wanted, can be looked at, or has taken the place of the Runtime. */
+function hostedRestoreEmail({ what, name, moment }: NotificationPayload<'studio.hosted.restore'>, ctx: RenderContext): EmailBody {
+  const params = { name: name ?? '', moment: moment === null ? '' : longTime(moment) }
+  const subject: Msg = { key: `${P}.studio.hosted.restore.${what}.subject`, params }
+  const isBack = what === 'used' || what === 'came_back'
+  return {
+    subject,
+    heading: subject,
+    paragraphs: [{ key: `${P}.studio.hosted.restore.${what}.body`, params }, ...(isBack ? [...(moment === null ? [] : [{ key: `${P}.studio.hosted.restore.moment`, params }]), { key: `${P}.studio.hosted.restore.compare` }] : [])],
+    action: { label: { key: `${P}.studio.hosted.update.action` }, href: `${orgPath(ctx)}${HOSTED_PAGE}` },
+    reason: reason(ctx),
+  }
+}
+
+/** RDY-7: everything in one file, while the Runtime goes on. */
+function hostedTakeawayEmail({ deletesAt }: NotificationPayload<'studio.hosted.takeaway'>, ctx: RenderContext): EmailBody {
+  const params = { date: longDate(deletesAt) }
+  const subject: Msg = { key: `${P}.studio.hosted.takeaway.subject` }
+  return {
+    subject,
+    heading: subject,
+    paragraphs: [{ key: `${P}.studio.hosted.takeaway.body`, params }],
+    action: { label: { key: `${P}.studio.hosted.takeaway.action` }, href: `${orgPath(ctx)}${HOSTED_PAGE}/move` },
+    reason: reason(ctx),
+  }
+}
+
+/** RDY-7: to an operator of Nexgile. The log of the platform has the rest, under the name of the event. */
+function hostedOperatorsEmail({ organization, region, what, problem, version }: NotificationPayload<'studio.hosted.operators'>): EmailBody {
+  const params = { organization, region, problem: problem ?? '', version: version ?? '' }
+  const subject: Msg = { key: `${P}.studio.hosted.operators.${what}.subject`, params }
+  return { subject, heading: subject, paragraphs: [{ key: `${P}.studio.hosted.operators.${what}.body`, params }, ...(problem === null ? [] : [{ key: `${P}.studio.hosted.operators.problem`, params }])], action: null, reason: { key: `${P}.studio.hosted.operators.reason` } }
 }
 
 /** RDY-8: what became of the key that this Owner gave to somebody of the support. */

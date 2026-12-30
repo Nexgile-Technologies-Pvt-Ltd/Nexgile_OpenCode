@@ -48,4 +48,5 @@ export const OF_THE_ORGANISATION = idsOf(`
   parts.list parts.stops parts.turn parts.ask
   hosted.get hosted.order hosted.resize hosted.setKey hosted.renewKey hosted.setSignIn hosted.allow hosted.disallow hosted.setDomain hosted.lookAtDomain hosted.useDomain hosted.settings hosted.setSettings
   hosted.leave hosted.stay hosted.end hosted.export hosted.exportKeys
-  hosted.state hosted.breaks hosted.measurements hosted.setTold hosted.tryTold hosted.doors hosted.askHelp hosted.endHelp`)
+  hosted.state hosted.breaks hosted.measurements hosted.setTold hosted.tryTold hosted.doors hosted.askHelp hosted.endHelp
+  hosted.copies hosted.copiesHistory hosted.askRestore hosted.answerRestore hosted.useRestore hosted.dropRestore hosted.setWindow hosted.updateNow hosted.makeExport hosted.takeExport`)

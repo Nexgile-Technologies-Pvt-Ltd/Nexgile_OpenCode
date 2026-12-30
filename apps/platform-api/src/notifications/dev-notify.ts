@@ -20,6 +20,7 @@ export const DEV_NOTIFY_REFUSED: Readonly<Partial<Record<NotificationType, strin
   'setup.step_received': 'it is sent to an email address with a link to one step of the setup; hand a step over on the Setup page',
   'studio.hosted.elsewhere': 'it is sent to the address that a customer gave for a hosted Runtime; Studio, Runtimes, the state of the hosted one, "Try it"',
   'studio.hosted.help_open': 'it is sent to the people of the support whom STUDIO_HOSTED_SUPPORT names; let one of them look into a hosted Runtime',
+  'studio.hosted.operators': 'it is sent to the operators whom STUDIO_HOSTED_OPERATORS names; stop the machine of a hosted Runtime on this computer and delete its volume to see one',
   'studio.given.waits': 'it is sent to the people at Nexgile whom STUDIO_GIVEN_CHECKERS names; send a project from the app store to other organisations',
   'setup.step_ending': 'it is sent to the email address that a step of the setup was handed to, two days before it ends',
 }
@@ -344,6 +345,12 @@ export function defaultDevPayload(type: NotificationType, ctx: { workspace: { id
       return { hostedId: crypto.randomUUID(), what: 'storage', level: 80 }
     case 'studio.hosted.help':
       return { hostedId: crypto.randomUUID(), doorId: crypto.randomUUID(), name: 'Kim Example', what: 'open', until: new Date(Date.now() + 4 * 3_600_000).toISOString() }
+    case 'studio.hosted.update':
+      return { hostedId: crypto.randomUUID(), what: 'planned', version: '1.8.3', at: new Date(Date.now() + 4 * 86_400_000).toISOString() }
+    case 'studio.hosted.restore':
+      return { hostedId: crypto.randomUUID(), what: 'asked', name: 'Olivia Owner', moment: new Date(Date.now() - 3 * 3_600_000).toISOString() }
+    case 'studio.hosted.takeaway':
+      return { hostedId: crypto.randomUUID(), deletesAt: new Date(Date.now() + 7 * 86_400_000).toISOString() }
     case 'studio.hosted.export_ready':
       return { hostedId: crypto.randomUUID(), deletesAt: new Date(Date.now() + 30 * 86_400_000).toISOString() }
     case 'studio.given.decided':

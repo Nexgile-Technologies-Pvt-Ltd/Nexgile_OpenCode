@@ -380,6 +380,15 @@ export const SEALED_COLUMNS: readonly SealedColumn[] = [
       update studio_hosted set door_encrypted = ${next} where org_id = ${tx.orgId} and machine_id = ${r.id}::uuid and door_encrypted = ${r.value}`,
   },
   {
+    name: 'studio_hosted_restores.door_encrypted',
+    label: 'studio-hosted-door',
+    read: (tx, before, after, limit) => tx.named('keys.sealed_hosted_beside_read')<SealedRow>`
+      select machine_id::text as id, door_encrypted as value from studio_hosted_restores
+      where org_id = ${tx.orgId} and machine_id::text > ${after} and substring(door_encrypted from 2 for 4) < ${before} order by 1 limit ${limit}`,
+    write: (tx, r, next) => tx.named('keys.sealed_hosted_beside_write')`
+      update studio_hosted_restores set door_encrypted = ${next} where org_id = ${tx.orgId} and machine_id = ${r.id}::uuid and door_encrypted = ${r.value}`,
+  },
+  {
     name: 'studio_hosted.secrets_encrypted',
     label: 'studio-hosted',
     read: (tx, before, after, limit) => tx.named('keys.sealed_hosted_read')<SealedRow>`

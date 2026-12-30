@@ -30,11 +30,13 @@ import { bringFilesBack, LOOK_PARTS, markRestored, nothingTried, type Tried, TRY
 import { BesideObjects, CopiedFiles } from './copies/files.ts'
 import { type CopiesState, Keeper, type KeeperOf } from './copies/keeper.ts'
 import { placeOf } from './copies/place.ts'
+import { type DoneSince, readSince, writeSince } from './copies/since.ts'
 import { type Brought, type DatabaseAt, freePort, MachineDatabase, Stuck } from './database.ts'
 import { exportOf, inBucket, inFolder } from './export.ts'
 import { HostedCheck } from './check.ts'
 import { createGate, HOLD_MS } from './gate.ts'
 import { helpLooks } from './help.ts'
+import { lookForLeft, noteLeft, type TakenOver } from './left.ts'
 import { type HostedLog } from './logs.ts'
 import { administratorsOf, CHECK_AREA, hostedSettings, OBJECTS_PREFIX, Spec } from './settings.ts'
 import { measureOf } from './storage.ts'
@@ -134,6 +136,8 @@ export interface State {
   tried: Tried | null
   /** How the copies of this Runtime stand. Null: it has none. */
   copies: CopiesState | null
+  /** Whether the work that was open went over from the program of before. Null: that one did not say what there was. */
+  takenOver: TakenOver | null
 }
 
 export interface Machine {
@@ -184,6 +188,7 @@ export async function startMachine(of: MachineOf, log: Log | HostedLog): Promise
   let signIn: { issuer: string; ok: boolean; at: number } | null = null
   let administratorAt: string | null = null
   let exported: State['exported'] = null
+  let takenOver: TakenOver | null = null
   /** Of the spec that is on its way: nobody waits for one of before. */
   let latest = 0
   let changing: Promise<void> | null = null
@@ -241,9 +246,9 @@ export async function startMachine(of: MachineOf, log: Log | HostedLog): Promise
   const begun = (spec: Spec, settings: Settings, env: Record<string, string>): Promise<Program> => {
     const at = new Date(database.isCopy?.at ?? 0)
     const ofUse: Record<Spec['use'], () => ProgramOptions> = {
-      work: () => ({ help: doors, ...(keeper && { aroundObjects: keeper.at.around }) }),
+      work: () => ({ help: doors, doneSince: doneSince(spec), ...(keeper && { aroundObjects: keeper.at.around }) }),
       // people sign in there as in the Runtime. It calls nobody else: its settings name no host (settings.ts)
-      look: () => ({ aroundObjects: beside(spec, at), parts: LOOK_PARTS, fetch }),
+      look: () => ({ aroundObjects: beside(spec, at), parts: LOOK_PARTS, fetch, isLook: true }),
       try: () => ({ aroundObjects: beside(spec, at), parts: (base) => partsOf(base).filter(({ name }) => TRY_PARTS.has(name)) }),
     }
     return startProgram(settings, {
@@ -340,6 +345,7 @@ export async function startMachine(of: MachineOf, log: Log | HostedLog): Promise
       log.info('hosted_changed', { generation: spec.generation, runs: now!.program !== null })
     }
     if (refused && refused.generation <= spec.generation) refused = null
+    if (now!.program && spec.use === 'work') takenOver ??= await lookForLeft(folder, database.adminUrl!).catch((err: unknown) => (log.warn('hosted_work_not_counted', errorWords(err)), null))
     if (now!.program) await connect(now!)
   }
 
@@ -410,7 +416,7 @@ export async function startMachine(of: MachineOf, log: Log | HostedLog): Promise
 
   const state = async (): Promise<State> => ({
     version: VERSION, generation: now?.spec.generation ?? 0, database: database.logins !== null, answers: (now?.program ?? null) !== null && changing === null, signIn: await askSignIn(), connected, administratorAt: await askAdministrator(), refused, exported,
-    used: await askUse(), lost: database.lost, brought: database.brought, tried: tried?.tried ?? null, copies: keeper?.at.state() ?? null,
+    used: await askUse(), lost: database.lost, brought: database.brought, tried: tried?.tried ?? null, copies: keeper?.at.state() ?? null, takenOver,
   })
 
   /** Begins once for each id. It lies in the customer's bucket, or in a folder of the volume. */
@@ -425,7 +431,8 @@ export async function startMachine(of: MachineOf, log: Log | HostedLog): Promise
       { bin: of.database.bin, ownerUrl: database.logins.ownerUrl, files: filesOf(bucket), settings: spec.settings, secrets: Object.keys(spec.secrets).sort(), version: VERSION, at: new Date() },
       (sum) => Object.assign(mine, sum),
     )
-    line = line.then(() => (bucket ? bucket.write(exportKey(id), bytes) : writeFileOf(exportsFolder, `${id}.tar`, bytes))).then(
+    // beside everything else: that of a large Runtime takes a while, and meanwhile it works on and hears of changes
+    void (bucket ? bucket.write(exportKey(id), bytes) : writeFileOf(exportsFolder, `${id}.tar`, bytes)).then(
       () => void (mine.state = 'made'),
       (err: unknown) => {
         log.error('hosted_not_exported', errorWords(err))
@@ -433,6 +440,25 @@ export async function startMachine(of: MachineOf, log: Log | HostedLog): Promise
       },
     )
     return true
+  }
+
+  /** What was done outside after this moment, for whoever compares when the copy of `id` has taken the place of this Runtime. Null: not while it works, or there are no copies. */
+  const writeDone = async (id: string, after: Date): Promise<number | null> => {
+    if (!now || now.program || changing || !database.adminUrl || !now.spec.copies) return null
+    const { place, keys } = now.spec.copies
+    return writeSince({ adminUrl: database.adminUrl, place: placeOf(place), key: keys[0]!, id, after })
+  }
+  /** Of the copy with which this machine began. It is asked for with each look at the page. */
+  let done: Promise<DoneSince | null> | null = null
+  const doneSince = ({ copies }: Spec) => async (area: string) => {
+    const copy = database.isCopy
+    if (!copy || !copies) return null
+    const all = await (done ??= readSince(placeOf(copies.place), copies.keys, copy.id).catch((err: unknown) => {
+      log.warn('hosted_since_not_read', errorWords(err))
+      done = null
+      return null
+    }))
+    return all && (all.areas[area] ?? { count: 0, actions: [] })
   }
 
   /** Waits while the Runtime starts once more. */
@@ -449,7 +475,7 @@ export async function startMachine(of: MachineOf, log: Log | HostedLog): Promise
 
   const gate = Bun.serve({
     hostname: listen.host, port: listen.port, idleTimeout: 0, ...(listen.tls && { tls: listen.tls }),
-    fetch: createGate({ doorKey: of.door, state, tell, makeExport, makeCopy: (id) => keeper?.at.makeBase(id) ?? false, isLook: () => now?.spec.use === 'look', readExport: (id) => fileOf(exportsFolder, id), check: () => (now?.program ? check.ask(now.program) : null), hearHelp, help: helpLooks({ doors, log: 'read' in log ? log : null, state, program: () => now?.program ?? null }), runtime, onProblem: (err) => log.error('hosted_not_answered', errorWords(err)) }),
+    fetch: createGate({ doorKey: of.door, state, tell, makeExport, makeCopy: (id) => keeper?.at.makeBase(id) ?? false, writeDone, isLook: () => now?.spec.use === 'look', readExport: (id) => fileOf(exportsFolder, id), check: () => (now?.program ? check.ask(now.program) : null), hearHelp, help: helpLooks({ doors, log: 'read' in log ? log : null, state, program: () => now?.program ?? null }), runtime, onProblem: (err) => log.error('hosted_not_answered', errorWords(err)) }),
   })
   const health = healthPort === null ? null : Bun.serve({ hostname: listen.host, port: healthPort, fetch: ({ url }) => (new URL(url).pathname === '/health' ? new Response('ok') : new Response(null, { status: 404 })) })
   return {
@@ -460,6 +486,7 @@ export async function startMachine(of: MachineOf, log: Log | HostedLog): Promise
       await line
       await check.settled()
       await now?.program?.stop()
+      if (now?.program && now.spec.use === 'work' && database.adminUrl) await noteLeft(folder, database.adminUrl, VERSION).catch((err: unknown) => log.warn('hosted_work_not_counted', errorWords(err)))
       if (tried) await Promise.race([tried.over, Bun.sleep(STOP_MS)])
       // what the Runtime did last is copied too
       await keeper?.at.stop()

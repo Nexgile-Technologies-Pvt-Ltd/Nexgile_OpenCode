@@ -2294,6 +2294,10 @@ The base tables:
 - `0626_studio_runtime_use.sql` (SEE-4, [reports for any days](../agents/all-runtimes.md#reports-for-any-days)) adds `studio_runtime_use` on the tenant
   convention: what was used on a day in an area of a connected Runtime, in lines that add up, with the times of its runs as how often each was there.
   `studio_runtime_areas.tells_use` says how much of it the administrators of the area let Studio know. Kept for 400 days. Expand only.
+- `0627_studio_hosted_copies.sql` (RDY-7, [the copies of a hosted Runtime](../agents/hosted-runtime.md#backups-and-restore)) adds to `studio_hosted` which volume is
+  its own, how far it is copied and when it gets a new version, and four tables below it on the tenant convention: `studio_hosted_copies`, each whole copy by when and
+  how much; `studio_hosted_restores`, each time that one was brought back, with the machine beside the Runtime and its door key, encrypted with the organisation's key;
+  `studio_hosted_updates`, each change of its version; and `studio_hosted_exports`. Expand only: columns that may be empty, or have a usual value, and four new tables.
 
 `bun packages/db/src/migrate.ts verify` (also `bun run --cwd packages/db migrate:check`) migrates a scratch database
 from zero and fails when:

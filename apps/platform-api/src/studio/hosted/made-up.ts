@@ -20,22 +20,28 @@ export interface MadeUpKind {
   program: string
   /** The first line that says its port. */
   listens: string
-  env(of: { folder: string; database: string; name: string; size: string }): Record<string, string>
+  env(of: { folder: string; database: string | null; postgres: string | null; name: string; size: string }): Record<string, string>
   /** The real gateway stands beside it as a program of its own, and is its only way out. */
   hasGateway: boolean
 }
 
 export const MADE_UP_TRIAL: MadeUpKind = {
   name: 'trial', program: join(HERE, 'infra/trial/index.ts'), listens: 'trial_listens', hasGateway: false,
-  env: ({ folder, database, name }) => ({ NEXGILE_TRIAL_ENDS_WITH_INPUT: '1', NEXGILE_TRIAL_FOLDER: folder, NEXGILE_TRIAL_DATABASE_URL: database, NEXGILE_TRIAL_DATABASE_NAME: name }),
+  env: ({ folder, database, name }) => ({ NEXGILE_TRIAL_ENDS_WITH_INPUT: '1', NEXGILE_TRIAL_FOLDER: folder, NEXGILE_TRIAL_DATABASE_URL: database!, NEXGILE_TRIAL_DATABASE_NAME: name }),
 }
 export const MADE_UP_HOSTED: MadeUpKind = {
   name: 'hosted', program: join(HERE, 'infra/hosted/index.ts'), listens: 'hosted_listens', hasGateway: true,
-  env: ({ folder, database, name, size }) => {
+  env: ({ folder, database, postgres, name, size }) => {
+    const all = { NEXGILE_HOSTED_ENDS_WITH_INPUT: '1', NEXGILE_HOSTED_FOLDER: folder, NEXGILE_HOSTED_SIZE: size }
+    // several of them run on this computer, each with a PostgreSQL of its own on a port that is free
+    if (postgres !== null) return { ...all, NEXGILE_HOSTED_POSTGRES: postgres, NEXGILE_HOSTED_DATABASE_PORT: '0' }
     const dump = Bun.which('pg_dump')
-    return { NEXGILE_HOSTED_ENDS_WITH_INPUT: '1', NEXGILE_HOSTED_FOLDER: folder, NEXGILE_HOSTED_DATABASE_URL: database, NEXGILE_HOSTED_DATABASE_NAME: name, NEXGILE_HOSTED_SIZE: size, ...(dump && { NEXGILE_HOSTED_POSTGRES: dirname(dump) }) }
+    return { ...all, NEXGILE_HOSTED_DATABASE_URL: database!, NEXGILE_HOSTED_DATABASE_NAME: name, ...(dump && { NEXGILE_HOSTED_POSTGRES: dirname(dump) }) }
   },
 }
+/** `made-up:1.8.3` is the program of this repository, which calls itself 1.8.3. `made-up:1.8.3-broken` ends as soon as it begins, as a version that cannot work. */
+const VERSION_OF = /^made-up:(.+?)(-broken)?$/
+
 const GATEWAY = join(HERE, 'apps/cloud-runner/src/egress-gateway.ts')
 
 interface Running extends HostedMachine {
@@ -48,8 +54,11 @@ interface Running extends HostedMachine {
 export class MadeUpMachines implements HostedMachines {
   private readonly machines = new Map<string, Running>()
 
-  /** `reaches`: `host:port` of this computer, which only a gateway for development lets through. */
-  constructor(private readonly o: { database: string; logger: Logger; folder?: string; kind?: MadeUpKind; reaches?: readonly string[] }) {}
+  /**
+   * `database`: an administrator's login of a PostgreSQL that is there, on which each gets a database. `postgres`: a folder with the programs of PostgreSQL, so that each has one of its own in its volume.
+   * `reaches`: `host:port` of this computer, which only a gateway for development lets through.
+   */
+  constructor(private readonly o: { database: string | null; postgres?: string | null; logger: Logger; folder?: string; kind?: MadeUpKind; reaches?: readonly string[] }) {}
 
   private get kind(): MadeUpKind {
     return this.o.kind ?? MADE_UP_TRIAL
@@ -93,11 +102,13 @@ export class MadeUpMachines implements HostedMachines {
     // it was taken away while its gateway began
     if (this.machines.get(ref) !== machine) return void machine.gateway?.kill()
     const { PATH, HOME, TZ } = process.env
-    const child = Bun.spawn([process.execPath, '--no-env-file', this.kind.program], {
+    const [, version, broken] = VERSION_OF.exec(machine.image ?? '') ?? []
+    const child = Bun.spawn(broken ? [process.execPath, '-e', 'process.exit(1)'] : [process.execPath, '--no-env-file', this.kind.program], {
       stdin: 'pipe', stdout: 'pipe', stderr: 'inherit',
       env: {
         PATH, HOME, TZ, ...machine.env, ...way, NODE_ENV: 'production', NEXGILE_RUNNER_CREDENTIAL_FILE: this.secretOf(machine), NEXGILE_RPC_PORT: '0',
-        ...this.kind.env({ folder: this.folderOf(machine.spaceId), database: this.o.database, name: this.databaseOf(machine.spaceId), size: machine.size ?? 'small' }),
+        ...(version && { NEXGILE_AGENTS_VERSION: version }),
+        ...this.kind.env({ folder: this.folderOf(machine.spaceId), database: this.o.database, postgres: this.o.postgres ?? null, name: this.databaseOf(machine.spaceId), size: machine.size ?? 'small' }),
       },
     })
     machine.child = child
@@ -178,8 +189,13 @@ export class MadeUpMachines implements HostedMachines {
   async removeSpace(spaceId: string): Promise<number> {
     const folder = this.folderOf(spaceId)
     if (!existsSync(folder)) return 0
-    const database = this.databaseOf(spaceId)
-    const sql = new SQL(this.o.database, { max: 1 })
+    if (this.o.database !== null) await this.dropDatabase(this.o.database, this.databaseOf(spaceId))
+    await rm(folder, { recursive: true, force: true })
+    return 0
+  }
+
+  private async dropDatabase(address: string, database: string): Promise<void> {
+    const sql = new SQL(address, { max: 1 })
     try {
       // `databaseOf` refuses a name with anything but letters, digits and "_" (OPS-05 custom rules).
       // nosemgrep: sql-built-from-strings
@@ -189,8 +205,6 @@ export class MadeUpMachines implements HostedMachines {
     } finally {
       await sql.close()
     }
-    await rm(folder, { recursive: true, force: true })
-    return 0
   }
 
   list = async (): Promise<FoundMachine[]> => [...this.machines].map(([ref, { spaceId, machineId }]) => ({ ref, spaceId, machineId }))

@@ -1955,6 +1955,40 @@ export const NOTIFICATION_TYPES = {
     mandatory: true,
     allowExternalRecipient: true,
   },
+  // RDY-7 (#2133): the hosted Runtime gets another version, or got one, or keeps the one of before: to the Owners and Admins.
+  'studio.hosted.update': {
+    category: 'agents',
+    owner: 'RDY-7',
+    payload: z.strictObject({ hostedId: Id, what: z.enum(['planned', 'security', 'done', 'kept']), version: Display, at: Moment }),
+    defaults: { inApp: true, email: true },
+  },
+  // RDY-7 (#2133): somebody wants a moment of before back and a second person has to say yes; the copy can be looked at; it took the place of the Runtime; it could not be made; nobody said yes; or the Runtime
+  // lost its volume and came back by itself: to the Owners and Admins. `moment` is null when it is not known.
+  'studio.hosted.restore': {
+    category: 'agents',
+    owner: 'RDY-7',
+    payload: z.strictObject({ hostedId: Id, what: z.enum(['asked', 'ready', 'used', 'failed', 'unanswered', 'came_back']), name: Display.nullable(), moment: Moment.nullable() }),
+    defaults: { inApp: true, email: true },
+  },
+  // RDY-7 (#2133): everything of the hosted Runtime, which goes on, is in one file: to the Owners and Admins.
+  'studio.hosted.takeaway': {
+    category: 'agents',
+    owner: 'RDY-7',
+    payload: z.strictObject({ hostedId: Id, deletesAt: Moment }),
+    defaults: { inApp: true, email: true },
+  },
+  // RDY-7 (#2133): to the operators of Nexgile: the copies, a restore or a new version of a hosted Runtime needs them. They need not be members there. `problem` and `version` are words of ours.
+  'studio.hosted.operators': {
+    category: 'agents',
+    owner: 'RDY-7',
+    payload: z.strictObject({
+      organization: Display, region: z.string().max(16), what: z.enum(['not_copied', 'no_whole_copy', 'not_whole', 'not_restored', 'lost', 'lost_for_good', 'not_updated', 'work_lost']), problem: z.string().max(60).nullable(),
+      version: Display.nullable(),
+    }),
+    defaults: { inApp: false, email: true },
+    mandatory: true,
+    allowExternalRecipient: true,
+  },
   // LIB-4 (#2079): what somebody at Nexgile did with a project that the organisation gives to others: to whoever sent it, and when it was taken down also to the Owners and Admins. The reason is read on
   // its page.
   'studio.given.decided': {

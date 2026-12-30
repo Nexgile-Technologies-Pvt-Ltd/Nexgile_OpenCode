@@ -160,7 +160,7 @@ import {
   STUDIO_DECISION_TABLE_FITS,
   STUDIO_GIT_PROBLEMS,
   STUDIO_GAPS_GROUPS,
-  STUDIO_HOSTED_DOOR_ENDS, STUDIO_HOSTED_ENDS,
+  STUDIO_HOSTED_DOOR_ENDS, STUDIO_HOSTED_ENDS, STUDIO_HOSTED_RESTORES,
   STUDIO_HOSTED_KEY_PROVIDERS, STUDIO_HOSTED_LOOKS,
   STUDIO_HOSTED_SIZES,
   STUDIO_KEY_HOLDERS,
@@ -7879,6 +7879,76 @@ export const AUDIT_ACTIONS = {
     description: 'An Owner had everything of the hosted Runtime deleted at once (`hasExport`: an export of it had been made before).',
     sample: { hasExport: true },
   },
+  'studio.hosted.restore_asked': {
+    targetType: 'studio_hosted',
+    details: z.strictObject({ restoreId: Uuid, moment: z.iso.datetime(), reason: z.string().max(200) }),
+    description: 'An owner wants the state that the hosted Runtime had at a moment (`moment`) back, and wrote why (`reason`, its first 200 characters). Nothing begins before a second person says yes.',
+    sample: { restoreId: '01934f5e-7a1b-7c3d-8e9f-000000000e43', moment: '2027-01-12T08:15:00.000Z', reason: 'The flow of the support deleted the wrong orders' },
+  },
+
+  'studio.hosted.restore_answered': {
+    targetType: 'studio_hosted',
+    details: z.strictObject({ restoreId: Uuid, yes: z.boolean() }),
+    description: 'A second owner or admin said yes or no (`yes`) to a restore of the hosted Runtime. With yes, the copy is brought back beside the Runtime, which goes on.',
+    sample: { restoreId: '01934f5e-7a1b-7c3d-8e9f-000000000e43', yes: true },
+  },
+
+  'studio.hosted.restore_used': {
+    targetType: 'studio_hosted',
+    details: z.strictObject({ restoreId: Uuid, moment: z.iso.datetime() }),
+    description: 'An owner put a copy that was brought back in the place of the hosted Runtime. The volume of before is kept for some days.',
+    sample: { restoreId: '01934f5e-7a1b-7c3d-8e9f-000000000e43', moment: '2027-01-12T08:15:00.000Z' },
+  },
+
+  'studio.hosted.restore_dropped': {
+    targetType: 'studio_hosted',
+    details: z.strictObject({ restoreId: Uuid, was: z.enum(['asked', 'making', 'ready']) }),
+    description: 'An owner withdrew a restore, or threw the copy beside the hosted Runtime away. `was`: how far it was.',
+    sample: { restoreId: '01934f5e-7a1b-7c3d-8e9f-000000000e43', was: 'ready' },
+  },
+
+  'studio.hosted.restored': {
+    targetType: 'studio_hosted',
+    details: z.strictObject({ restoreId: Uuid, why: z.enum(STUDIO_HOSTED_RESTORES), moment: z.iso.datetime().nullable() }),
+    description: 'The hosted Runtime works again with a copy, because people wanted it (`asked`) or because its volume was lost (`lost`). `moment`: to which it went back; without one as far as everything had been copied.',
+    sample: { restoreId: '01934f5e-7a1b-7c3d-8e9f-000000000e43', why: 'lost', moment: '2027-01-12T08:15:00.000Z' },
+  },
+
+  'studio.hosted.tried': {
+    targetType: 'studio_hosted',
+    details: z.strictObject({ rows: Count.nullable(), runs: Count.nullable() }),
+    description: 'The platform brought a copy of the hosted Runtime back on a machine beside it, and it was whole: the same counts, the proof of the record, and a small run. `rows` and `runs`: what the copy holds.',
+    sample: { rows: 48210, runs: 1204 },
+  },
+
+  'studio.hosted.window_set': {
+    targetType: 'studio_hosted',
+    details: z.strictObject({ day: z.number().int().min(0).max(6), hour: z.number().int().min(0).max(23), timeZone: z.string().max(64) }),
+    description: 'The hours in which the hosted Runtime gets a new version were changed. `day`: 0 is Sunday.',
+    sample: { day: 0, hour: 2, timeZone: 'Europe/Berlin' },
+  },
+
+  'studio.hosted.update_asked': {
+    targetType: 'studio_hosted',
+    details: z.strictObject({ updateId: Uuid, version: z.string().max(60) }),
+    description: 'An owner had the announced version of the hosted Runtime come now, and not in its window.',
+    sample: { updateId: '01934f5e-7a1b-7c3d-8e9f-000000000e44', version: '1.8.3' },
+  },
+
+  'studio.hosted.updated': {
+    targetType: 'studio_hosted',
+    details: z.strictObject({ version: z.string().max(60), problem: z.enum(['copy', 'check', 'start']).optional() }),
+    description: 'The hosted Runtime got another version (`version`). A failure says why it kept the one of before: there was no copy (`copy`), the check on a copy beside it did not end well (`check`), or the new one did not begin (`start`).',
+    sample: { version: '1.8.3' },
+  },
+
+  'studio.hosted.takeaway_asked': {
+    targetType: 'studio_hosted',
+    details: z.strictObject({ exportId: Uuid }),
+    description: 'An owner had a file made with everything of the hosted Runtime, which goes on.',
+    sample: { exportId: '01934f5e-7a1b-7c3d-8e9f-000000000e45' },
+  },
+
   'studio.hosted.told_changed': {
     targetType: 'studio_hosted',
     details: z.strictObject({ byMail: z.boolean(), byAddress: z.boolean(), signsAnew: z.boolean() }),

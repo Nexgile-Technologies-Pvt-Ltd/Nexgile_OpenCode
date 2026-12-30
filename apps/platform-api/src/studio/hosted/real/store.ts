@@ -12,6 +12,7 @@ import { textList, uuidList } from '../../lists.ts'
 import { Moved } from '../store.ts'
 import { windowsOfState } from '../watch/windows.ts'
 import type { KeyKind } from './keys.ts'
+import type { BeginCopy } from './spec.ts'
 
 export { Moved }
 const HELD_MS = 60_000
@@ -103,6 +104,19 @@ export interface HostedRow {
   endedBy: string | null
   endedByName: string | null
   proof: HostedProof | null
+  /** The volume of now. */
+  spaceId: string
+  /** The copy that its machine brings back before it begins. Null: its database is there, or it never had one. */
+  begins: BeginCopy | null
+  copiesAt: Date | null
+  copiesChain: string | null
+  copiedUntil: Date | null
+  copiesProblem: 'away' | 'full' | null
+  copiesLookedAt: Date | null
+  /** When it is updated: 0 is Sunday. */
+  windowDay: number
+  windowHour: number
+  windowZone: string
 }
 
 const hostedWith = (tx: Tx) => tx.fragment`
@@ -113,7 +127,8 @@ const hostedWith = (tx: Tx) => tx.fragment`
   h.sign_in_at as "signInAt", h.connected_at as "connectedAt", h.administrator_at as "administratorAt", h.release_at as "releaseAt", h.ready_at as "readyAt", h.state_at as "stateAt", h.tries, h.next_at as "nextAt", h.problem,
   h.told_problem_at as "toldProblemAt", h.leave_asked_at as "leaveAskedAt", h.leave_asked_by as "leaveAskedBy", l.display_name as "leaveAskedByName", h.export_id as "exportId", h.export_at as "exportAt",
   h.export_bytes::float8 as "exportBytes", h.export_files as "exportFiles", h.export_sha256 as "exportSha256", h.delete_at as "deleteAt", h.ended_at as "endedAt", h.ended_why as "endedWhy", h.ended_by as "endedBy",
-  e.display_name as "endedByName", h.proof
+  e.display_name as "endedByName", h.proof, coalesce(h.space_id, h.id) as "spaceId", h.begins, h.copies_at as "copiesAt", h.copies_chain as "copiesChain", h.copied_until as "copiedUntil", h.copies_problem as "copiesProblem",
+  h.copies_looked_at as "copiesLookedAt", h.window_day as "windowDay", h.window_hour as "windowHour", h.window_zone as "windowZone"
   from studio_hosted h left join users o on o.id = h.ordered_by left join users l on l.id = h.leave_asked_by left join users e on e.id = h.ended_by`
 
 export const keyOf = ({ keyKind, keyProvider, keyId }: Pick<HostedRow, 'keyKind' | 'keyProvider' | 'keyId'>): KeyKind => (keyKind === 'own' ? { kind: 'own', provider: keyProvider!, id: keyId! } : { kind: 'ours' })
@@ -161,14 +176,16 @@ export interface NewHosted {
   listHash: Uint8Array
   settings: string
   runtimeId: string
+  /** Of its first area: it is updated in the night there. */
+  timeZone: string
 }
 
 export async function insertHosted(tx: OrgTx, one: NewHosted, at: Date): Promise<void> {
   const own = one.key.kind === 'own' ? one.key : null
   await tx.named('studio.hosted.insert')`
-    insert into studio_hosted (id, org_id, label, region, size, image, ordered_by, created_at, secrets_encrypted, list_hash, key_kind, key_provider, key_id, key_at, key_looked_at, settings, runtime_id, state_at, next_at)
+    insert into studio_hosted (id, org_id, label, region, size, image, ordered_by, created_at, secrets_encrypted, list_hash, key_kind, key_provider, key_id, key_at, key_looked_at, settings, runtime_id, window_zone, state_at, next_at)
     values (${one.id}, ${tx.orgId}, ${one.label}, ${one.region}, ${one.size}, ${one.image}, ${one.orderedBy}, ${at}, ${one.secrets}, ${one.listHash}, ${one.key.kind}, ${own?.provider ?? null}, ${own?.id ?? null}, ${at}, ${at},
-      ${one.settings}, ${one.runtimeId}, ${at}, ${at})`
+      ${one.settings}, ${one.runtimeId}, ${one.timeZone}, ${at}, ${at})`
 }
 
 /** What a person changed; the row is locked (`lockOpenHosted`). It is looked at at once, also while a program still works on what was before. `isHeard`: the machine has to hear of it. */
@@ -276,7 +293,7 @@ export async function setEnded(tx: OrgTx, me: string, one: Held, proof: HostedPr
   await tx.named('studio.hosted.drop_domains')`delete from studio_hosted_domains where org_id = ${tx.orgId} and hosted_id = ${one.id}`
   return change(tx, me, one, 'set_ended', tx.fragment`
     state = 'ended', state_at = ${at}, ended_at = ${at}, tries = 0, problem = null, machine_id = null, machine_ref = null, machine_url = null, machine_size = null, machine_since = null, door_encrypted = null, secrets_encrypted = null, list_hash = null,
-    sign_in = null, settings = '', secret_names = '[]', refused = '[]', refused_settings = null, trusted = '[]', key_kind = 'ours', key_provider = null, key_id = null, proof = ${JSON.stringify(proof)}::text::jsonb`)
+    sign_in = null, settings = '', begins = null, secret_names = '[]', refused = '[]', refused_settings = null, trusted = '[]', key_kind = 'ours', key_provider = null, key_id = null, proof = ${JSON.stringify(proof)}::text::jsonb`)
 }
 
 /** Looked at once more after the end. */
@@ -292,7 +309,11 @@ export async function strangeMachines(db: Db, found: ReadonlyArray<{ machineId: 
   if (found.length === 0) return new Set()
   const known = await db.system(
     'studio.hosted',
-    (tx) => tx.named('studio.hosted.machines')<{ machineId: string }>`select machine_id::text as "machineId" from studio_hosted where machine_id is not null and machine_id = any(${uuidList(tx, found.map((one) => one.machineId))})`,
+    (tx) => {
+      const ids = uuidList(tx, found.map((one) => one.machineId))
+      return tx.named('studio.hosted.machines')<{ machineId: string }>`
+        select machine_id::text as "machineId" from studio_hosted where machine_id = any(${ids}) union all select machine_id::text from studio_hosted_restores where machine_id = any(${ids})`
+    },
     { name: 'studio.hosted.machines' },
   )
   const ours = new Set(known.map((one) => one.machineId))
