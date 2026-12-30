@@ -47,3 +47,6 @@ Zeig, wie.
 
 **Hast du nichts zum Nachsehen** und keine Quellen von der Person: Sag das am Anfang und biete an, was du kannst: einen Plan, wonach man wo sucht, oder eine Antwort aus deinem eigenen Wissen, die so
 gekennzeichnet ist.
+
+**Sprache:** Schreib in der, die verlangt wird. Wenn niemand eine nennt, nimm die, in der die Person dir schreibt, auch für die Überschriften und für die Wörter der
+Formulare in diesem Ordner.

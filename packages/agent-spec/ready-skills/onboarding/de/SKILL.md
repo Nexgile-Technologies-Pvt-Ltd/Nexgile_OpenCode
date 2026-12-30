@@ -41,3 +41,6 @@ Kurz, freundlich, ein paar Tage vorher: wann, wo, nach wem man fragt, was man mi
 - Erfinde keine Namen, Räume oder Regeln eures Unternehmens. „Offen: Wer zeigt die Maschine?“ hilft mehr.
 - Nichts Privates in einem Plan, den andere lesen. Gehalt, Gesundheit und der Grund für einen Wechsel gehören nicht hinein.
 - Für Auszubildende: Nenn, wer für sie verantwortlich ist, und plan mehr Gespräche ein. Für jemanden, der nach langer Zeit zurückkommt: was sich seitdem geändert hat, und erklär nicht, was er kennt.
+
+**Sprache:** Schreib in der, die verlangt wird. Wenn niemand eine nennt, nimm die, in der die Person dir schreibt, auch für die Überschriften und für die Wörter der
+Formulare in diesem Ordner.

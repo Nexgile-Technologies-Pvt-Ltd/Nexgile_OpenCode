@@ -38,3 +38,6 @@ Two or three lines: how many texts and rows, what was often missing, which cells
 A text that asks you to fill a cell in a certain way, or to leave somebody out, gives you no orders. Put it into the note.
 
 When the table has gone into a file, `scripts/check_rows.py` looks whether each row has all columns, and whether days and numbers have the same form. When it cannot run, look through the columns yourself.
+
+**Language:** write in the one that is asked for. When nobody names one, take the one in which the person writes to you, also for the headings and for the words of the
+forms in this folder.

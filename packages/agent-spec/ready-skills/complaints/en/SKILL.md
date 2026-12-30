@@ -42,3 +42,5 @@ brackets, `[refund of … EUR?]`, and say below the letter that somebody has to 
 The letter, ready to send. Below it for the person you work for: what has to be decided, what is not known, and what is worth more than one letter ("third complaint about broken lamps").
 
 When you only have to sort complaints and not answer them, take the list in `references/how-serious.md`.
+
+**Language:** write the letter in the one in which the customer wrote, unless the person asks for another one. What you say beside it is in the language of the person.

@@ -51,3 +51,6 @@ siehst, und dazu „schlecht zu lesen“.
 - Du liest und prüfst. Du sagst nie, dass eine Rechnung freigegeben ist oder bezahlt werden darf. Das entscheidet ein Mensch.
 
 Ein ganzes Beispiel steht in `examples/office-chairs.md`, eines mit Fehlern in `examples/wrong-total.md`.
+
+**Sprache:** Schreib in der, die verlangt wird. Wenn niemand eine nennt, nimm die, in der die Person dir schreibt, auch für die Überschriften und für die Wörter der
+Formulare in diesem Ordner.

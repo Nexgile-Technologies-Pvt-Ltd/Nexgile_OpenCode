@@ -36,3 +36,6 @@ In a text a gap is not noticed. In a table it is an empty line. A good table giv
 4. **To clear up:** each question with the sentence of the text that it comes from, and what would change in the table.
 
 A whole example stands in `references/example.md`. Whoever answers for the rule has to agree to the table before anybody works with it.
+
+**Language:** write in the one that is asked for. When nobody names one, take the one in which the person writes to you, also for the headings and for the words of the
+forms in this folder.

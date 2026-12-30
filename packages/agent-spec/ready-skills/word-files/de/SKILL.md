@@ -40,3 +40,6 @@ Unternehmens, sag also nichts dazu. Ohne so ein Werkzeug gib den Text in derselb
 - Gibt es eine Aussage ohne Quelle oder eine Zahl, die du erfunden hast? Nimm sie heraus oder kennzeichne sie als Annahme.
 
 Deine Antwort neben der Datei: was es ist, wie lang es ist, was noch offen ist. Wiederhol das Dokument nicht im Chat.
+
+**Sprache:** Schreib in der, die verlangt wird. Wenn niemand eine nennt, nimm die, in der die Person dir schreibt, auch für die Überschriften und für die Wörter der
+Formulare in diesem Ordner.

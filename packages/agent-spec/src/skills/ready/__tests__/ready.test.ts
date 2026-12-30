@@ -83,6 +83,11 @@ describe.each([...READY_SKILLS])('$id', (skill) => {
     }
   })
 
+  test('it says in which language to answer, for people who write in neither of the two', async () => {
+    const { files } = await contentOfReadySkill(skill.id)
+    expect([files.en['SKILL.md'], files.de['SKILL.md']]).toEqual([expect.stringMatching(/^\*\*Language:\*\* write /m), expect.stringMatching(/^\*\*Sprache:\*\* Schreib /m)])
+  })
+
   test('it has ten different cases, most of them with something to judge, and their files are named as people name files', async () => {
     const { cases } = await contentOfReadySkill(skill.id)
     expect([cases.length, skill.cases, new Set(cases.map(({ id }) => id)).size, new Set(cases.map(({ title }) => title)).size]).toEqual([10, 10, 10, 10])

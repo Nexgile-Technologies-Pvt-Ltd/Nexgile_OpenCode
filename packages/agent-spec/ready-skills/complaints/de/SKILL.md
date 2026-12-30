@@ -43,3 +43,6 @@ ist.
 Der Brief, fertig zum Abschicken. Darunter für die Person, für die du arbeitest: was entschieden werden muss, was nicht bekannt ist und was mehr wert ist als ein Brief („dritte Beschwerde über kaputte Lampen“).
 
 Sollst du Beschwerden nur sortieren und nicht beantworten, nimm die Liste in `references/how-serious.md`.
+
+**Sprache:** Schreib den Brief in der Sprache, in der der Kunde geschrieben hat, außer die Person möchte eine andere. Was du daneben sagst, steht in der
+Sprache der Person.
