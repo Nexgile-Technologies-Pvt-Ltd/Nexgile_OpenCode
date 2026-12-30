@@ -23,6 +23,8 @@ const READY_MS = 90_000
 const DOWN_MS = 5_000
 /** Its own limit is five seconds. */
 const STOP_MS = 12_000
+/** With these Docker says that it could not start the program of a container, https://docs.docker.com/engine/containers/run/#exit-status */
+const NOT_STARTED = new Set([125, 126, 127])
 
 const problem = (code: string, message: string): CommandError => new CommandError(EXIT.problem, code, message)
 
@@ -138,7 +140,7 @@ export function openProgram(launcher: Launcher, place: Place): Program {
       if (exit === 0) return []
       const error = launcher.words(said)
       const wrong = wrongSettings(error)
-      if (exit !== 2 || wrong.length === 0) throw problem('runtime_failed', `The Runtime could not read its settings: ${error.trim().split('\n').at(-1)?.slice(0, 500) ?? `it ended with ${exit}`}`)
+      if (exit !== 2 || wrong.length === 0) throw problem('runtime_failed', `The Runtime ${exit !== null && NOT_STARTED.has(exit) ? 'did not start' : 'could not read its settings'}: ${lastWords(error) || `it ended with ${exit}`}`)
       return wrong
     },
     async start(text, env, address, signal) {

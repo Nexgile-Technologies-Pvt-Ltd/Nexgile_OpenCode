@@ -159,6 +159,19 @@ describe('the container', () => {
     expect(await ends('docker: Error response from daemon: invalid mount config')).toMatchObject({ code: 'runtime_failed', message: expect.stringContaining('The Runtime ended by itself with 125: docker: Error response from daemon: invalid mount config.') })
   })
 
+  test.skipIf(process.platform === 'win32')('a container that Docker does not start says why, and not only where the help of Docker is', async () => {
+    const checked = async (exit: number, words: string) => {
+      writeFileSync(join(folder, 'docker'), `#!/bin/sh\necho "${words}" >&2\necho >&2\necho "Run 'docker run --help' for more information" >&2\nexit ${exit}\n`)
+      chmodSync(join(folder, 'docker'), 0o755)
+      const program = openProgram(imageLauncher('some/image:1', () => docker('Docker Desktop\n[]'), place, around({ PATH: `${folder}:/usr/bin:/bin` })), place)
+      return program.check('{"address":"http://127.0.0.1:9"}', {}).then(() => '', (err: unknown) => (err as Error).message)
+    }
+    expect(await checked(125, 'docker: Error response from daemon: invalid mount config')).toBe('The Runtime did not start: docker: Error response from daemon: invalid mount config')
+    expect(await checked(125, 'docker: invalid reference format')).toBe('The Runtime did not start: docker: invalid reference format')
+    expect(await checked(125, '')).toBe('The Runtime did not start: it ended with 125')
+    expect(await checked(1, 'Something else')).toBe('The Runtime could not read its settings: Something else')
+  })
+
   test('a Docker without the rights of root is refused with what helps', async () => {
     await expect(commandOf('Some Linux\n[name=seccomp name=rootless]', 'run')).rejects.toThrow('Docker runs without the rights of root here, and its containers do not reach 127.0.0.1 of this machine. Start the Runtime as a program: --program')
   })
