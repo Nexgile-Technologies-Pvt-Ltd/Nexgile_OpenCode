@@ -119,7 +119,7 @@ export function PersonalData({ places, namesNotPossible, shownToPeople, notKept,
       {isInPart && <p className="mt-3 text-secondary">{t('content.elsewhere')}</p>}
       {gone.length > 0 && (
         <p className="mt-3 text-secondary" data-not-kept={gone.join(' ')}>
-          {t('content.notKept', { kinds: kindsInWords(texts, gone) })} {gone.some((kind) => organization?.from.includes(`notKept.${kind}`)) && <OfOrganization />}
+          {t('content.readable.notKept', { kinds: kindsInWords(texts, gone) })} {gone.some((kind) => organization?.from.includes(`notKept.${kind}`)) && <OfOrganization />}
         </p>
       )}
       {hides.length > 0 && <p className="mt-3 text-secondary">{t('content.shownToPeople', { kinds: kindsInWords(texts, hides) })}</p>}

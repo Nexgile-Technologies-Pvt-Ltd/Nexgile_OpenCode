@@ -6,7 +6,7 @@ import { pause } from '@nexgile/agent-runtime/clock'
 import type { Clock } from '@nexgile/agent-runtime/contracts'
 import { deleteOldObservations } from '@nexgile/agent-runtime/observations'
 import { MOST_KEEP_DAYS } from '@nexgile/agent-runtime/event-addresses'
-import { deleteEndedEventSecrets, deleteOldAgentDays, deleteOldEventArrivals, deleteOldEventMessages, deleteOldKept, deleteOldMemory, deleteOldMemoryDeletions, deleteOldRefusals, deleteOldScheduleStarts, deleteOldSignIns, deleteOldStudioDays, deleteOldTriggerEvents, deleteOldTroubles, listAreas, type Store } from '@nexgile/agent-runtime/store'
+import { deleteEndedEventSecrets, deleteOldAgentDays, deleteOldEventArrivals, deleteOldEventMessages, deleteOldKept, deleteOldMemory, deleteOldMemoryDeletions, deleteOldProofDays, deleteOldRefusals, deleteOldScheduleStarts, deleteOldSignIns, deleteOldStudioDays, deleteOldTriggerEvents, deleteOldTroubles, listAreas, type Store } from '@nexgile/agent-runtime/store'
 import { errorWords, type Log } from './log.ts'
 import type { Part } from './parts.ts'
 import type { Settings } from './settings.ts'
@@ -27,6 +27,8 @@ const KEEP_TROUBLES_MS = 90 * DAY
 const KEEP_EVENT_NAMES_MS = 30 * DAY
 /** The numbers of a day for Studio, which shows no older ones. */
 const KEEP_STUDIO_DAYS_MS = 400 * DAY
+/** What the record held on each day, for the rules of a standard: an audit looks at a year, and comes months after its end. */
+const KEEP_PROOF_DAYS_MS = 800 * DAY
 
 /** What was refused to agents of other platforms: whoever comes again after this is counted anew. */
 const KEEP_REFUSALS_MS = 30 * DAY
@@ -43,7 +45,7 @@ export function cleaning({ settings, store, clock, log }: { settings: Settings; 
 
   const clean = async (): Promise<Record<string, number>> => {
     const before = (ms: number) => new Date(clock.now().getTime() - ms)
-    const done = await store.asAdministrator(async (tx) => ({ sessions: await deleteOldSignIns(tx, before(KEEP_SESSIONS_MS)), roles: await endOldSettingsRoles(tx, clock, before(KEEP_GROUP_ROLES_DAYS * DAY)), studioDays: await deleteOldStudioDays(tx, before(KEEP_STUDIO_DAYS_MS).toISOString().slice(0, 10)), agentDays: await deleteOldAgentDays(tx, before(KEEP_STUDIO_DAYS_MS).toISOString().slice(0, 10)) }), 'cleaning')
+    const done = await store.asAdministrator(async (tx) => ({ sessions: await deleteOldSignIns(tx, before(KEEP_SESSIONS_MS)), roles: await endOldSettingsRoles(tx, clock, before(KEEP_GROUP_ROLES_DAYS * DAY)), studioDays: await deleteOldStudioDays(tx, before(KEEP_STUDIO_DAYS_MS).toISOString().slice(0, 10)), agentDays: await deleteOldAgentDays(tx, before(KEEP_STUDIO_DAYS_MS).toISOString().slice(0, 10)), proofDays: await deleteOldProofDays(tx, before(KEEP_PROOF_DAYS_MS).toISOString().slice(0, 10)) }), 'cleaning')
     let troubles = 0
     let eventNames = 0
     let memories = 0
