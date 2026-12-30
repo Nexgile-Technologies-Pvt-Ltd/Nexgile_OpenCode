@@ -1,0 +1,20 @@
+{
+"lines": {
+  "GET /event_type_available_times": {"200":{"collection":[{"invitees_remaining":"number","scheduling_url":"text","start_time":"text","status":"text"}]}},
+  "GET /event_types": {"200":{"collection":[{"active":"yes_no","admin_managed":"yes_no","booking_method":"text","color":"text","created_at":"text","custom_questions":[],"deleted_at":"empty","description_html":"empty","description_plain":"empty|text","duration":"number","duration_options":"empty","internal_note":"empty","is_paid":"yes_no","kind":"text","locale":"text","locations":"empty","name":"empty|text","pooling_type":"empty","position":"number","profile":{"name":"text","owner":"text","type":"text"},"scheduling_url":"text","secret":"yes_no","slug":"empty|text","type":"text","updated_at":"text","uri":"text"}],"pagination":{"count":"number","next_page":"empty","next_page_token":"empty","previous_page":"empty","previous_page_token":"empty"}}},
+  "GET /scheduled_events": {"200":{"collection":[{"calendar_event":"empty","created_at":"text","end_time":"text","event_guests":[],"event_memberships":[{"user":"text","user_email":"text","user_name":"text"}],"event_type":"text","invitees_counter":{"active":"number","limit":"number","total":"number"},"location":{"join_url?":"text","location?":"empty|text","status?":"text","type":"text"},"meeting_notes_html":"empty","meeting_notes_plain":"empty","name":"text","start_time":"text","status":"text","updated_at":"text","uri":"text"}],"pagination":{"count":"number","next_page":"empty","next_page_token":"empty","previous_page":"empty","previous_page_token":"empty"}}},
+  "GET /scheduled_events/{id}": {"200":{"resource":{"calendar_event":"empty","cancellation?":{"canceled_by":"text","canceler_type":"text","created_at":"text","reason":"text"},"created_at":"text","end_time":"text","event_guests":[],"event_memberships":[{"user":"text","user_email":"text","user_name":"text"}],"event_type":"text","invitees_counter":{"active":"number","limit":"number","total":"number"},"location":{"location":"empty","type":"text"},"meeting_notes_html":"empty","meeting_notes_plain":"empty","name":"text","start_time":"text","status":"text","updated_at":"text","uri":"text"}}},
+  "GET /scheduled_events/{id}/invitees": {"200":{"collection":[{"cancel_url":"text","created_at":"text","email":"text","event":"text","first_name":"empty","invitee_scheduled_by":"empty","last_name":"empty","name":"text","new_invitee":"empty","no_show":"empty","old_invitee":"empty","payment":"empty","questions_and_answers":[{"answer":"text","position":"number","question":"text"}],"reconfirmation":"empty","reschedule_url":"text","rescheduled":"yes_no","routing_form_submission":"empty","scheduling_method":"empty","status":"text","text_reminder_number":"empty","timezone":"text","tracking":{},"updated_at":"text","uri":"text"}],"pagination":{"count":"number","next_page":"empty","next_page_token":"empty","previous_page":"empty","previous_page_token":"empty"}}},
+  "GET /users/me": {"200":{"resource":{"avatar_url":"empty","created_at":"text","current_organization":"text","email":"text","locale":"text","name":"text","resource_type":"text","scheduling_url":"text","slug":"text","time_notation":"text","timezone":"text","updated_at":"text","uri":"text"}}},
+  "POST /scheduled_events/{id}/cancellation": {"201":{"resource":{"canceled_by":"text","canceler_type":"text","created_at":"text","reason":"text"}}},
+  "POST /scheduling_links": {"201":{"resource":{"booking_url":"text","owner":"text","owner_type":"text"}}}
+},
+"ends": {
+  "cancel-date": ["done"],
+  "find-free-times": ["done"],
+  "list-date-types": ["done"],
+  "list-dates": ["done"],
+  "list-guests": ["done"],
+  "make-link": ["done"]
+}
+}

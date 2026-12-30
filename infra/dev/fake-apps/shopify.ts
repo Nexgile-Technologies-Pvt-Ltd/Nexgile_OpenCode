@@ -724,6 +724,13 @@ export function createShopify(around: Around): AppService {
         takes: '{ "sku": "LAMP-1", "quantity"?: 1, "location"?: "7001" }: the shop sells some of them, or gets new ones with a quantity below zero',
         run(input) { onlyFields(input, 'sku', 'quantity', 'location'); const there = goodsMeant(input).stock.get(Number(input.location ?? 7001)); if (!there) throw new BadCommand('location is 7001 or 7002'); there.available -= typeof input.quantity === 'number' ? input.quantity : 1 },
       },
+      product: {
+        takes: '{ "title": "A new lamp", "quantity"?: 5 }: a colleague makes a product whose stock is counted',
+        run(input) {
+          onlyFields(input, 'title', 'quantity')
+          newGoods(textIn(input, 'title'), null, `NEW-${goods.length + 1}`, 1_000, [Number(input.quantity ?? 5), 0])
+        },
+      },
       bank: {
         takes: '{ "does": "answers" | "is_slow" | "refuses" }: what happens with the next refunds to a card. With "answers", those that wait are done',
         run(input) {

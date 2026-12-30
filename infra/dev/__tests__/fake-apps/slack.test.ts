@@ -320,6 +320,10 @@ describe('files', () => {
     expect(done.body).toMatchObject({ ok: true, files: [{ id, title: 'The answer' }] })
     expect(channel('general').messages[0]).toMatchObject({ text: 'Here', files: ['answer.csv'] })
     expect((await post('files.completeUploadExternal', { files: [{ id }] })).body.error).toBe('file_not_found')
+    // the message stays, with a stone in its place
+    expect((await post('files.delete', { file: id })).body).toEqual({ ok: true })
+    expect((await get('conversations.history', { channel: channel('general').id })).body.messages[0].files).toEqual([{ id, mode: 'tombstone' }])
+    expect([(await post('files.delete', { file: id })).body.error, (await post('files.delete', { file: 'F0NOWHERE99' })).body.error]).toEqual(['file_deleted', 'file_not_found'])
   })
   it('come with blocks in place of a text, and blocks of a wrong form are refused', async () => {
     const brought = async () => {

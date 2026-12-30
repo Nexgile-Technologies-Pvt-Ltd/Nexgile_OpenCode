@@ -1,0 +1,28 @@
+{
+"lines": {
+  "GET /conversations.history": {"200":{"error?":"text","has_more?":"yes_no","messages?":[{"app_id?":"text","bot_id?":"text","files?":[{"created":"number","file_access":"text","filetype":"text","id":"text","is_external":"yes_no","is_public":"yes_no","mimetype":"text","mode":"text","name":"text","permalink":"text","size":"number","timestamp":"number","title":"text","url_private":"text","url_private_download":"text","user":"text"}],"latest_reply?":"text","metadata?":{"event_payload":{"attempt":"text"},"event_type":"text"},"reply_count?":"number","reply_users?":["text"],"team":"text","text":"text","thread_ts?":"text","ts":"text","type":"text","user":"text"}],"ok":"yes_no","pin_count?":"number","response_metadata?":{"next_cursor":"text"}}},
+  "GET /conversations.replies": {"200":{"has_more":"yes_no","messages":[{"app_id?":"text","bot_id?":"text","latest_reply?":"text","metadata?":{"event_payload":{"attempt":"text"},"event_type":"text"},"reply_count?":"number","reply_users?":["text"],"team":"text","text":"text","thread_ts":"text","ts":"text","type":"text","user":"text"}],"ok":"yes_no"}},
+  "GET /users.lookupByEmail": {"200":{"ok":"yes_no","user":{"deleted":"yes_no","id":"text","is_admin":"yes_no","is_app_user":"yes_no","is_bot":"yes_no","is_owner":"yes_no","is_restricted":"yes_no","is_ultra_restricted":"yes_no","name":"text","profile":{"display_name":"text","display_name_normalized":"text","email":"text","real_name":"text","real_name_normalized":"text","team":"text"},"real_name":"text","team_id":"text","tz":"text","tz_label":"text","tz_offset":"number"}}},
+  "POST /assistant.search.context": {"200":{"error?":"text","needed?":"text","ok":"yes_no","provided?":"text","response_metadata?":{"next_cursor":"text"},"results?":{"messages":[{"author_name":"text","author_user_id":"text","channel_id":"text","channel_name":"text","content":"text","is_author_bot":"yes_no","message_ts":"text","permalink":"text","team_id":"text"}]}}},
+  "POST /auth.test": {"200":{"bot_id?":"text","is_enterprise_install":"yes_no","ok":"yes_no","team":"text","team_id":"text","url":"text","user":"text","user_id":"text"}},
+  "POST /chat.delete": {"200":{"channel":"text","ok":"yes_no","ts":"text"}},
+  "POST /chat.postMessage": {"200":{"channel":"text","message":{"app_id?":"text","bot_id?":"text","team":"text","text":"text","thread_ts?":"text","ts":"text","type":"text","user":"text"},"ok":"yes_no","ts":"text"}},
+  "POST /conversations.open": {"200":{"channel":{"id":"text"},"ok":"yes_no"}},
+  "POST /files.completeUploadExternal": {"200":{"files":[{"id":"text","title":"text"}],"ok":"yes_no"}},
+  "POST /files.delete": {"200":{"ok":"yes_no"}},
+  "POST /files.getUploadURLExternal": {"200":{"file_id":"text","ok":"yes_no","upload_url":"text"}},
+  "POST @files /": {"200":null}
+},
+"ends": {
+  "answer-in-thread": ["done"],
+  "find-messages": ["done","not_allowed"],
+  "find-person": ["done"],
+  "message-person": ["done"],
+  "put-file": ["done"],
+  "read-messages": ["done","not_found"],
+  "read-thread": ["done"],
+  "remove-file": ["done"],
+  "remove-message": ["done"],
+  "send-message": ["done"]
+}
+}

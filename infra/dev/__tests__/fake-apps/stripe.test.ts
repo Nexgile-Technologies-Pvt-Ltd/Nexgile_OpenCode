@@ -160,6 +160,11 @@ it('lets a refund to a card wait when there is no money left, and another one fa
   expect((await get(`/charges/${id}`)).body.amount_refunded).toBe(0)
 })
 
+it('takes what a customer writes to a payment as its description', async () => {
+  const { payment } = await apps.do('stripe', 'pay', { customer: 'kim', coins: 1_200, about: 'Nexgile check 4711' })
+  expect((await get(`/charges/${payment}`)).body).toMatchObject({ amount: 1_200, description: 'Nexgile check 4711' })
+})
+
 it('tells an address what happens, signed with the time in the same header, and with two secrets for a day', async () => {
   await apps.do('stripe', 'app', { request_url: `${app.url}/hook` })
   const { payment: paid } = await apps.do('stripe', 'pay', { customer: 'kim', coins: 2_500, order: 'B-2027-20' })

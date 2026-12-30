@@ -1,0 +1,32 @@
+{
+"lines": {
+  "GET /AvailableTimeType": {"200":{"d":{"results":[{"TimeTypeProfile_mdfSystemEffectiveStartDate":"text","__metadata":{"type":"text","uri":"text"},"enabledInEssScenario":"yes_no","timeType":"text","timeTypeNav":{"__metadata":{"type":"text","uri":"text"},"category":"text","externalCode":"text","externalName_defaultValue":"text","externalName_localized":"text","loaStartEventReason":"empty|text","unit":"text","workflowConfiguration":"empty|text"}}]}}},
+  "GET /EmpJob": {"200":{"d":{"results":[{"__metadata":{"type":"text","uri":"text"},"department":"text","seqNumber":"text","timeTypeProfileCode":"text","userId":"text"}]}}},
+  "GET /EmpTimeAccountBalance": {"200":{"d":{"results":[{"__metadata":{"type":"text","uri":"text"},"accountClosed":"yes_no","balance":"text","timeAccount":"text","timeAccountType":"text","timeUnit":"text","userId":"text"}]}}},
+  "GET /EmployeeTime": {"200":{"d":{"results":[{"__metadata":{"type":"text","uri":"text"},"approvalStatus":"text","cancellationWorkflowRequestId":"empty","comment":"text","createdBy":"text","createdDateTime":"text","endDate":"text","externalCode":"text","lastModifiedDateTime":"text","quantityInDays":"text","quantityInHours":"text","startDate":"text","timeType":"text","timeTypeNav":{"__metadata":{"type":"text","uri":"text"},"category":"text","externalCode":"text","externalName_defaultValue":"text","externalName_localized":"text","loaStartEventReason":"empty","unit":"text","workflowConfiguration":"text"},"undeterminedEndDate":"yes_no","userId":"text","workflowRequestId":"text"}]}}},
+  "GET /EmployeeTime('{request}')": {"200":{"d":{"__metadata":{"type":"text","uri":"text"},"approvalStatus":"text","cancellationWorkflowRequestId":"empty","comment":"text","createdBy":"text","createdDateTime":"text","endDate":"text","externalCode":"text","lastModifiedDateTime":"text","quantityInDays":"text","quantityInHours":"text","startDate":"text","timeType":"text","timeTypeNav":{"__metadata":{"type":"text","uri":"text"},"category":"text","externalCode":"text","externalName_defaultValue":"text","externalName_localized":"text","loaStartEventReason":"empty","unit":"text","workflowConfiguration":"text"},"undeterminedEndDate":"yes_no","userId":"text","workflowRequestId":"text"}}},
+  "GET /FODepartment": {"200":{"d":{"results":[{"__metadata":{"type":"text","uri":"text"},"externalCode":"text","headOfUnit":"text","name":"text","parent":"text"}]}}},
+  "GET /TimeAccountType": {"200":{"d":{"results":[{"__metadata":{"type":"text","uri":"text"},"externalCode":"text","externalName_defaultValue":"text","externalName_localized":"text"}]}}},
+  "GET /TimeType": {"200":{"d":{"results":[{"__metadata":{"type":"text","uri":"text"},"category":"text","externalCode":"text","externalName_defaultValue":"text","externalName_localized":"text","loaStartEventReason":"empty|text","unit":"text","workflowConfiguration":"empty|text"}]}}},
+  "GET /User": {"200":{"d":{"results":[{"__metadata":{"type":"text","uri":"text"},"businessPhone?":"text","defaultFullName":"text","department?":"text","email?":"text","firstName":"text","lastName":"text","title?":"text","userId":"text"}]}}},
+  "GET /User('{person}')": {"200":{"d":{"__metadata":{"type":"text","uri":"text"},"businessPhone":"text","defaultFullName":"text","department":"text","email":"text","firstName":"text","lastName":"text","location":"text","manager":{"__metadata":{"type":"text","uri":"text"},"defaultFullName":"text","userId":"text"},"status":"text","title":"text","userId":"text"}}},
+  "GET /WfRequest({workflow}L)": {"200":{"d":{"__metadata":{"type":"text","uri":"text"},"currentStepNum":"text","lastModifiedDateTime":"text","wfRequestStepNav":{"results":[{"__metadata":{"type":"text","uri":"text"},"ownerId":"text","role":"text","stepNum":"text"}]}}}},
+  "POST /upsert": {"200":{"d":[{"editStatus":"text","httpCode":"number","index":"number","inlineResults":[],"key":"text","message":"empty","status":"text"}]}}
+},
+"ends": {
+  "ask-absence": ["done"],
+  "find-absence-types": ["done"],
+  "find-absences": ["done"],
+  "find-balances": ["done"],
+  "find-people": ["done"],
+  "find-team": ["done"],
+  "find-units": ["done"],
+  "read-person": ["done"],
+  "read-request": ["done"],
+  "read-unit": ["done"],
+  "request-finished": ["done"],
+  "request-started": ["done"],
+  "type": ["done"],
+  "withdraw-absence": ["done"]
+}
+}

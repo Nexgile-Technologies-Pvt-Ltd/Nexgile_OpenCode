@@ -219,6 +219,12 @@ export function codeOfGithub(inside: GithubInside, more: More) {
         return { status: 200, body: refBody(branch, commit) }
       }
       case 'DELETE refs': {
+        const [, tag] = /^tags\/(.+)$/.exec(name) ?? []
+        if (tag !== undefined) {
+          if (!code.git.tags.delete(tag)) return problem(422, 'Reference does not exist')
+          inside.wrote(`${pathOf(repo)}@${tag}`, 'branch', 'tag deleted', token.person.login)
+          return { status: 204 }
+        }
         const there = code.branches.get(branch)
         if (!there) return problem(422, 'Reference does not exist')
         if (code.guarded.has(branch) || branch === code.branch) return problem(422, 'Cannot delete this branch')

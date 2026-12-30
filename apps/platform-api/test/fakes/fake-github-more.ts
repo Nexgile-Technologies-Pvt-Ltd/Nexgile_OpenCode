@@ -340,7 +340,7 @@ export function moreOfGithub(inside: GithubInside): GithubMore {
     const [, owner = '', name = '', rest = ''] = /^\/repos\/([^/]+)\/([^/]+)(\/.*)?$/.exec(path) ?? []
     const repo = inside.repos.get(`${decodeURIComponent(owner)}/${decodeURIComponent(name)}`.toLowerCase())
     if (!repo || !ofToken(repo, token)) return owner === '' ? null : notFound()
-    if (rest === '') return method === 'GET' ? { status: 200, body: repoBody(repo, token) } : method === 'PATCH' ? care.change(repo, request, token) : null
+    if (rest === '') return method === 'GET' ? { status: 200, body: repoBody(repo, token) } : method === 'PATCH' ? care.change(repo, request, token) : method === 'DELETE' ? care.remove(repo, token) : null
     const [, where, below = ''] = /^\/([a-z-]+)(\/.*)?$/.exec(rest) ?? []
     const text = decodeURIComponent(below).replace(/^\//, '')
     // only the files of a release go to the host for uploads, and nothing else is there

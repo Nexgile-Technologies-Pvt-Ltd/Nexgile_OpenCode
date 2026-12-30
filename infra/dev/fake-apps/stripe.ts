@@ -459,13 +459,13 @@ export function createStripe(around: Around): AppService {
         run(input) { onlyFields(input); hook.secrets = [`${DEV_STRIPE.signingSecret}-${hook.secrets.length + 1}`, hook.secrets[0]!]; return { secret: hook.secrets[0] } },
       },
       pay: {
-        takes: '{ "customer": "kim", "coins"?: 12000, "currency"?: "eur", "order"?: "B-2027-20", "by"?: "card" | "customer_balance", "reserve"?: true }: a customer pays in the shop, or only allows it',
+        takes: '{ "customer": "kim", "coins"?: 12000, "currency"?: "eur", "order"?: "B-2027-20", "about"?: "An order", "by"?: "card" | "customer_balance", "reserve"?: true }: a customer pays in the shop, or only allows it',
         run(input) {
-          onlyFields(input, 'customer', 'coins', 'currency', 'order', 'by', 'reserve')
+          onlyFields(input, 'customer', 'coins', 'currency', 'order', 'about', 'by', 'reserve')
           const { email } = customerOf(input.customer)
           const [coins, currency, order, by] = [coinsIn(input, 12_000), textIn(input, 'currency', 'eur').toLowerCase(), maybeText(input, 'order'), textIn(input, 'by', 'card')]
           if (!/^[a-z]{3}$/.test(currency)) throw new BadCommand('currency has three letters')
-          const row = charge(customers.find((one) => !one.deleted && one.email.toLowerCase() === email) ?? null, coins, currency, { metadata: order === undefined ? {} : { order }, ...(by !== 'card' && { id: newId('py'), payment_method_details: { type: by, [by]: {} } }), ...(input.reserve === true && { amount_captured: 0, captured: false, balance_transaction: null }) })
+          const row = charge(customers.find((one) => !one.deleted && one.email.toLowerCase() === email) ?? null, coins, currency, { metadata: order === undefined ? {} : { order }, ...(input.about !== undefined && { description: textIn(input, 'about') }), ...(by !== 'card' && { id: newId('py'), payment_method_details: { type: by, [by]: {} } }), ...(input.reserve === true && { amount_captured: 0, captured: false, balance_transaction: null }) })
           happens('charge.succeeded', row)
           return { payment: row.id, intent: row.payment_intent }
         },

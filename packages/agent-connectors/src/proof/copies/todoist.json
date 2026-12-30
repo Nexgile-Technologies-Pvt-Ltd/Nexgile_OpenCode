@@ -1,0 +1,22 @@
+{
+"lines": {
+  "GET /projects": {"200":{"next_cursor":"empty","results":[{"color":"text","creator_uid":"text","id":"text","inbox_project":"yes_no","is_archived":"yes_no","is_deleted":"yes_no","is_favorite":"yes_no","name":"text"}]}},
+  "GET /tasks/completed/by_completion_date": {"200":{"items":[{"added_at":"text","added_by_uid":"text","assigned_by_uid":"empty","checked":"yes_no","child_order":"number","completed_at":"text","completed_by_uid":"text","content":"text","day_order":"number","deadline":"empty","description":"text","due":{"date":"text","is_recurring":"yes_no","lang":"text","string":"text"},"duration":"empty","id":"text","is_collapsed":"yes_no","is_deleted":"yes_no","labels":[],"note_count":"number","parent_id":"empty","priority":"number","project_id":"text","responsible_uid":"empty","section_id":"empty","updated_at":"text","user_id":"text"}],"next_cursor":"empty"}},
+  "GET /tasks/filter": {"200":{"next_cursor":"empty","results":[{"added_at":"text","added_by_uid":"text","assigned_by_uid":"empty","checked":"yes_no","child_order":"number","completed_at":"empty","completed_by_uid":"empty","content":"text","day_order":"number","deadline":"empty","description":"text","due":{"date":"text","is_recurring":"yes_no","lang":"text","string":"text"},"duration":"empty","id":"text","is_collapsed":"yes_no","is_deleted":"yes_no","labels":[],"note_count":"number","parent_id":"empty","priority":"number","project_id":"text","responsible_uid":"empty","section_id":"empty","updated_at":"text","user_id":"text"}]}},
+  "GET /tasks/{task}": {"200":{"added_at":"text","added_by_uid":"text","assigned_by_uid":"empty","checked":"yes_no","child_order":"number","completed_at":"empty","completed_by_uid":"empty","content":"text","day_order":"number","deadline":"empty","description":"text","due":{"date":"text","is_recurring":"yes_no","lang":"text","string":"text"},"duration":"empty","id":"text","is_collapsed":"yes_no","is_deleted":"yes_no","labels":[],"note_count":"number","parent_id":"empty","priority":"number","project_id":"text","responsible_uid":"empty","section_id":"empty","updated_at":"text","user_id":"text"},"404":{"error":"text","error_code":"number","error_extra":{},"error_tag":"text","http_code":"number"}},
+  "GET /user": {"200":{"email":"text","full_name":"text","id":"text","inbox_project_id":"text","is_premium":"yes_no","lang":"text"}},
+  "POST /sync": {"200":{"full_sync":"yes_no","sync_status":{"2e9df15f-cec7-5d89-b4f4-73723944d051?":"text","42241889-58f3-51c2-9b21-d5ebe849ae75?":"text","45764a3e-09b8-59c5-939f-6f20ee06b920?":"text","4cd88ad4-aea7-5733-b5cf-83327daa9414?":"text","60bac5f8-b212-57fd-93cc-6c49430e7d33?":{"error":"text","error_code":"number","error_extra":{},"error_tag":"text","http_code":"number"},"98a86106-7386-5935-bae5-5b19ee569979?":"text","b2b5870b-918d-584f-b050-4c358da1f1bd?":"text","bb089795-db5f-56fa-926a-580129021ba3?":"text","c3a9df1a-cd67-5937-8db4-134e012c3d60?":"text"},"sync_token":"text","temp_id_mapping":{"42241889-58f3-51c2-9b21-d5ebe849ae75?":"text","4cd88ad4-aea7-5733-b5cf-83327daa9414?":"text","bb089795-db5f-56fa-926a-580129021ba3?":"text"}}}
+},
+"ends": {
+  "change-task": ["done"],
+  "comment-on-task": ["done"],
+  "delete-task": ["done","not_found"],
+  "find-projects": ["done"],
+  "find-tasks": ["done"],
+  "finish-task": ["done"],
+  "make-task": ["done"],
+  "read-task": ["done","not_found"],
+  "reopen-task": ["done"],
+  "task-finished": ["done"]
+}
+}
