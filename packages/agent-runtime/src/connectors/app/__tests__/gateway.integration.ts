@@ -53,6 +53,8 @@ let settings: JsonObject
 let secret: string
 /** In place of the one request that makes a task. */
 let byFunction: AppFunction | null = null
+/** The catalogue wants a person to say yes before a task with a text is made, and before one with the title "To all". */
+let asksFirst = false
 const requests: Array<{ method: string; path: string }> = []
 const YES = { allowed: true, decidedBy: [{ id: 'refunds-may', file: 'policies/refund.cedar' }], errors: [] }
 beforeAll(async () => {
@@ -71,7 +73,8 @@ beforeAll(async () => {
   const connector = createAppConnector(way)
   const { request: _, answer: __, ...make } = APPS.todoist!.actions['make-task']!
   const withFunction = createAppConnector({ ...way, apps: { todoist: { ...APPS.todoist!, actions: { ...APPS.todoist!.actions, 'make-task': { ...make, code: 'make-task' } } } }, functions: { todoist: { 'make-task': (parts) => byFunction!(parts) } } })
-  w.parts.connectors = { of: async (_area, name) => (name === 'to-do' ? (byFunction ? withFunction : connector) : null) }
+  const withAsks = createAppConnector({ ...way, apps: { todoist: { ...APPS.todoist!, actions: { ...APPS.todoist!.actions, 'make-task': { ...APPS.todoist!.actions['make-task']!, asks_first: [{ because: 'public', when: { field: 'text', given: true } }, { because: 'many', when: { field: 'title', is: ['To all'] } }] } } } } })
+  w.parts.connectors = { of: async (_area, name) => (name === 'to-do' ? (asksFirst ? withAsks : byFunction ? withFunction : connector) : null) }
 })
 afterAll(async () => {
   await apps.stop()
@@ -84,6 +87,7 @@ beforeEach(async () => {
   w.broken.clear()
   settings = {}
   byFunction = null
+  asksFirst = false
   secret = DEV_TODOIST.personalToken('mia')
   w.people.clock.forward(2 * 24 * 3_600_000)
   w.restart()
@@ -136,6 +140,31 @@ describe('every rule of the gateway holds', () => {
     await w.people.approvals.decide({ areaId: 'finance', approvalId: asked.approvalId, person: 'ben', answer: 'no', reason: 'Not now.' })
     expect((await w.gateway.act({ ...other, approvalId: asked.approvalId })).kind).toBe('refused')
     nothing('Better not')
+  })
+
+  test('what the system itself wants a person to look at waits for one, also when the package asks nobody, and those who answer for the action are asked', async () => {
+    asksFirst = true
+    const requestOf = async (result: ActionResult) => (result.kind === 'waiting' ? (await w.people.approvals.get('finance', result.approvalId))!.request : result)
+    // not every call of this action has the reason
+    expect(codeOf(await act('add-task', { title: 'Quietly' }))).toBe('done')
+    requests.length = 0
+    const wants = ask('add-task', { title: 'To all', text: 'Everybody reads this.' })
+    const waits = await w.gateway.act(wants)
+    expect(await requestOf(waits)).toMatchObject({ askedBy: 'system-check', asksFirst: ['public', 'many'], because: null, together: null, people: { role: w.package.actions['add-task']!.owner, standInRole: 'operator' } })
+    nothing('To all')
+    if (waits.kind !== 'waiting') throw new Error(JSON.stringify(waits))
+    expect((await w.gateway.act(wants)).kind).toBe('waiting')
+    await w.people.approvals.decide({ areaId: 'finance', approvalId: waits.approvalId, person: 'cora', answer: 'yes', reason: null })
+    expect(codeOf(await w.gateway.act({ ...wants, approvalId: waits.approvalId }))).toBe('done')
+    expect(named('To all')).toHaveLength(1)
+    // the yes was for this text and for no other one
+    requests.length = 0
+    expect(codeOf(await w.gateway.act({ ...ask('add-task', { title: 'Other', text: 'Something else.' }), approvalId: waits.approvalId }))).toBe('refused approval_refused')
+    nothing('Other')
+    // the package asks too: its people decide, and they read the reason of the system
+    expect(await requestOf(await act('add-asked', { title: 'Both', text: 'Everybody reads this.' }))).toMatchObject({ askedBy: 'action:add-asked', asksFirst: ['public'], people: { role: 'role:finance-lead' } })
+    // an input that does not fit is said at once, and nobody is asked for it
+    expect((await act('add-task', { title: '', text: 'x' })).kind).not.toBe('waiting')
   })
 
   test('the rules above the agent: a system that its unit does not allow is refused, nobody is asked, and nothing leaves', async () => {

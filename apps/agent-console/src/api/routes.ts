@@ -17310,6 +17310,7 @@ export interface ApiRoutes {
         reason: string | null
         isAway: boolean
       }>
+      asksFirst: Array<"public" | "many" | "deletes" | "rights" | "costs">
       hasOpenDocuments: boolean
       isMarked: boolean
       isCalculated: boolean
@@ -17695,6 +17696,7 @@ export interface ApiRoutes {
           reason: string | null
           isAway: boolean
         }>
+        asksFirst: Array<"public" | "many" | "deletes" | "rights" | "costs">
         hasOpenDocuments: boolean
         isMarked: boolean
         isCalculated: boolean
@@ -18055,6 +18057,7 @@ export interface ApiRoutes {
           reason: string | null
           isAway: boolean
         }>
+        asksFirst: Array<"public" | "many" | "deletes" | "rights" | "costs">
         hasOpenDocuments: boolean
         isMarked: boolean
         isCalculated: boolean
@@ -18413,6 +18416,7 @@ export interface ApiRoutes {
           reason: string | null
           isAway: boolean
         }>
+        asksFirst: Array<"public" | "many" | "deletes" | "rights" | "costs">
         hasOpenDocuments: boolean
         isMarked: boolean
         isCalculated: boolean

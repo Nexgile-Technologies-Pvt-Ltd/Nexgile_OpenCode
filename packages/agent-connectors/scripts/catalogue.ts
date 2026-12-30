@@ -31,7 +31,7 @@ const digestOf = (value: unknown): string => createHash('sha256').update(JSON.st
 function formOf(one: ActionDescription | StartDescription): string {
   const bare = (value: unknown): unknown => (Array.isArray(value) ? value.map(bare) : typeof value === 'object' && value !== null ? Object.fromEntries(Object.entries(value).filter(([name, inside]) => !((name === 'title' || name === 'description') && typeof inside === 'string')).map(([name, inside]) => [name, bare(inside)])) : value)
   const { input, output } = one
-  return digestOf({ input: bare(input), output: bare(output), rights: rightsOf(one), ...(one.right_with && { right_with: one.right_with }), ...('changes' in one ? { changes: one.changes, undo: one.undo ?? null, repeat: one.repeat ?? null } : { id: one.ask.id }) })
+  return digestOf({ input: bare(input), output: bare(output), rights: rightsOf(one), ...(one.right_with && { right_with: one.right_with }), ...('changes' in one ? { changes: one.changes, undo: one.undo ?? null, repeat: one.repeat ?? null, ...(one.asks_first && { asks_first: one.asks_first }) } : { id: one.ask.id }) })
 }
 
 export function versionsOf(app: AppDescription): Record<string, string> {

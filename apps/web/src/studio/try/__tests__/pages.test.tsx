@@ -352,6 +352,7 @@ describe('a question of a try', () => {
     expect(words(show({ ask: approval({ askedBy: 'content-check', because: null }) }))).toContain('The check of what goes in and out asks for it.')
     expect(words(show({ ask: approval({ askedBy: 'documents-check', because: null }) }))).toContain('It rests on documents, and nothing has held it to what approved ones say.')
     expect(words(show({ ask: approval({ askedBy: 'taken-back-check', because: null }) }))).toContain('It was done before, and a person took it back.')
+    expect(words(show({ ask: approval({ askedBy: 'system-check', because: null }) }))).toContain('The system wants a person to say yes first,')
     expect(words(show({ ask: approval({ because: null }) }))).toContain('asks for a yes every time')
   })
   test('whether an agent may press something on its computer: what, why a person is asked, the form, and where it goes, and nothing of the page is markup', () => {

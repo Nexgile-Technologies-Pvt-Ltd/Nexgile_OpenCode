@@ -12,7 +12,8 @@
  *    7. Key       it was done before: the first result comes back. After a restore from a backup the key alone does not tell:
  *                 it is looked for in the business system, and what cannot be told waits for an operator
  *    8. Approval  a person has to say yes: it waits, and begins again at 1 with the approval. Also for what rests on documents, unless the
- *                 answer behind it was held to what approved ones say
+ *                 answer behind it was held to what approved ones say, and for what the system itself wants somebody to look at, such as a post
+ *                 that everybody can see
  *    9. Data      what the decision rests on has changed since it was read, or a page is not approved any more
  *   10. Limit     the amount is not left. The amount and the key are taken in one transaction
  *   11. Do it     the business system says no
@@ -27,7 +28,7 @@ import { evaluate, evaluateCondition, evaluateTemplate, type ExprValues, type Ru
 import { durationMs, holdsOn, sentData } from '@nexgile/agent-spec/schema'
 import { answeredBy, ANSWERS_QUESTION, howToAnswer } from '@nexgile/agent-spec/a2a'
 import {
-  ASKS_BACK, type AskedAsHelper, type ActionGateway, type ActionRequest, type ActionResult, type Actor, type AnsweredBack, type AskedObservation, type SeenThrough, type Approval, type ApprovalRequest, callersOf, type Change, type Claim, type Comparison, type AskedBack, type AskedDatabase, CannotLookYet, type ContentAnswer, type Exchange, type FoundDocument, isBusy, isUndoKey, type Json, type JsonObject, type LimitUse, MOST_OBSERVATIONS, NOBODY_ANSWERED, notJson, NotNow, type Principal, recordedProblem, type Refusal, type RunEvent, type RunScope, type SentFile, type SourceDocument, type Stop, undoKey,
+  ASKS_BACK, type AskedAsHelper, type ActionGateway, type ActionRequest, type ActionResult, type Actor, type AnsweredBack, type AskedObservation, type SeenThrough, type Approval, type ApprovalRequest, type AskReason, callersOf, type Change, type Claim, type Comparison, type AskedBack, type AskedDatabase, CannotLookYet, type ContentAnswer, type Exchange, type FoundDocument, isBusy, isUndoKey, type Json, type JsonObject, type LimitUse, MOST_OBSERVATIONS, NOBODY_ANSWERED, notJson, NotNow, type Principal, recordedProblem, type Refusal, type RunEvent, type RunScope, type SentFile, type SourceDocument, type Stop, undoKey,
   type ContentAbout,
   type CheckFinding,
   type FoundInFile,
@@ -498,7 +499,9 @@ export class Gateway implements ActionGateway {
     const hasOpenDocuments = documents.reads.length > 0 && (request.agentId !== null || documents.reads.some(({ isDecided }) => !isDecided))
     // whoever was asked for that reason has the last word, also when somebody has said the amount meanwhile
     const isCalculated = documents.isCalculated && (request.approvalId !== undefined || (await this.hasUnsaidMoney(p, tool, input)))
-    let isHeld = isAsked || input.raisesApproval || asking.length > 0 || hasOpenDocuments || isCalculated
+    // whoever takes something back decides about that themselves
+    const asksFirst = p.undoes === null ? await this.systems.asksFirst(this.asking(p), tool, input.value) : []
+    let isHeld = isAsked || input.raisesApproval || asking.length > 0 || asksFirst.length > 0 || hasOpenDocuments || isCalculated
     let takenBack: LedgerAttempt | null = null
     let doneBefore: LedgerAttempt | null = null
     // with nothing between them, the key and the limit are one question to the ledger, which then writes the event too
@@ -544,7 +547,7 @@ export class Gateway implements ActionGateway {
         const most = MOST_OBSERVATIONS.toLocaleString('en-US')
         throw new Refused('unavailable', `This rests on ${most} answers of business systems or more, and nobody can look again at so many before something is changed. Do it for a part of the list at a time.`)
       }
-      const approval = isHeld ? await this.approval(p, tool, input, claim, { isAsked, hasOpenDocuments, isCalculated, takenBack, timeZone: who.timeZone }) : null // 8
+      const approval = isHeld ? await this.approval(p, tool, input, claim, { isAsked, asksFirst, hasOpenDocuments, isCalculated, takenBack, timeZone: who.timeZone }) : null // 8
       if (approval?.isWaiting) return { kind: 'waiting', approvalId: approval.approvalId }
       const seen = await this.data(p, tool, input.value, documents) // 9
       p.signal?.throwIfAborted()
@@ -976,10 +979,10 @@ export class Gateway implements ActionGateway {
   }
 
   /**
-   * A person has to say yes. `isAsked`: because of the package, and not only of a check of the content, of the documents behind it, of an amount that a program has worked out, or because
+   * A person has to say yes. `isAsked`: because of the package, and not only of a check of the content, of the system (`asksFirst`), of the documents behind it, of an amount that a program has worked out, or because
    * somebody has taken the same back before.
    */
-  private async approval(p: Passage, tool: PreparedAction, input: CheckedInput, claim: Claim, { isAsked, hasOpenDocuments, isCalculated, takenBack, timeZone }: { isAsked: boolean; hasOpenDocuments: boolean; isCalculated: boolean; takenBack: LedgerAttempt | null; timeZone: string }): Promise<{ approvalId: string; digest: string; isWaiting: boolean }> {
+  private async approval(p: Passage, tool: PreparedAction, input: CheckedInput, claim: Claim, { isAsked, asksFirst, hasOpenDocuments, isCalculated, takenBack, timeZone }: { isAsked: boolean; asksFirst: AskReason[]; hasOpenDocuments: boolean; isCalculated: boolean; takenBack: LedgerAttempt | null; timeZone: string }): Promise<{ approvalId: string; digest: string; isWaiting: boolean }> {
     const { request } = p
     const money = claim.limits.find((limit) => limit.currency !== null)
     const amount = money ? { value: money.amount, currency: money.currency! } : null
@@ -1012,9 +1015,9 @@ export class Gateway implements ActionGateway {
     const asking: ApprovalRequest = {
       scope: request.scope, requestKey: request.requestKey, digest, actionId: tool.id, input: input.shown, title: tool.title, amount, effect: tool.action.effect, observationIds: request.observationIds, ...shownPerson(tool, input.shown, p.worksFor ?? null),
       ...(request.seenBy && { seenBy: request.seenBy }), ...(request.retries && { retries: request.retries }),
-      limits: claim.limits, askedBy: isAsked ? `action:${tool.id}` : input.checks.length > 0 ? 'company-check' : input.raisesApproval ? 'content-check' : hasOpenDocuments ? 'documents-check' : isCalculated ? 'calculation-check' : 'taken-back-check', ...(p.run.isMarked && p.undoes === null && { isMarked: true }), ...(hasOpenDocuments && { hasOpenDocuments }), ...(isCalculated && { isCalculated }), ...(input.inFiles.length > 0 && { inFiles: input.inFiles }), ...(input.checks.length > 0 && { checks: input.checks.map(({ check, reason, isAway }) => ({ check, reason, ...(isAway && { isAway }) })) }),
+      limits: claim.limits, askedBy: isAsked ? `action:${tool.id}` : input.checks.length > 0 ? 'company-check' : input.raisesApproval ? 'content-check' : asksFirst.length > 0 ? 'system-check' : hasOpenDocuments ? 'documents-check' : isCalculated ? 'calculation-check' : 'taken-back-check', ...(p.run.isMarked && p.undoes === null && { isMarked: true }), ...(asksFirst.length > 0 && { asksFirst }), ...(hasOpenDocuments && { hasOpenDocuments }), ...(isCalculated && { isCalculated }), ...(input.inFiles.length > 0 && { inFiles: input.inFiles }), ...(input.checks.length > 0 && { checks: input.checks.map(({ check, reason, isAway }) => ({ check, reason, ...(isAway && { isAway }) })) }),
       ...(takenBack && { takenBack: { attemptId: takenBack.attemptId, person: personBehind(takenBack), at: takenBack.changedAt } }), because: isAsked && asks && asks.when !== 'always' ? asks.when : null,
-      together: isAsked && !input.raisesApproval && input.checks.length === 0 && !hasOpenDocuments && !isCalculated && !takenBack && asks?.together && amount?.currency === asks.together.max_amount.currency && compareAmounts(amount.value, String(asks.together.max_amount.amount)) <= 0 ? asks.together.reason : null,
+      together: isAsked && !input.raisesApproval && input.checks.length === 0 && asksFirst.length === 0 && !hasOpenDocuments && !isCalculated && !takenBack && asks?.together && amount?.currency === asks.together.max_amount.currency && compareAmounts(amount.value, String(asks.together.max_amount.amount)) <= 0 ? asks.together.reason : null,
       excluded: [...new Set([...(p.undoes === null ? p.run.startedBy : []), ...(request.forPerson === null ? [] : [request.forPerson])])],
       ownAllowed: asks?.own?.reason ?? null, twoPeople: asks?.people === 2,
       people: { role, ...(alone !== null && alone !== 'stand-in' && { ofRole: asks!.by }), standInRole: asks ? (alone === 'stand-in' ? null : (asks.stand_in ?? null)) : role === OPERATOR_ROLE ? null : OPERATOR_ROLE, deadline: at(deadlineMs), end: at(asks ? (asks.give_up === undefined ? 2 * deadlineMs : durationMs(asks.give_up)!) : CONTENT_APPROVAL.endMs) },

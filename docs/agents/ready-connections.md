@@ -87,6 +87,7 @@ areas:
 | `actions` | The only actions that this area allows, whatever a package wants. Persons are asked for the rights of these actions and no others. Without it, all are allowed |
 | `starts` | The only starts that this area allows. When `actions` is there and `starts` is not, none is allowed |
 | `only` | Which values a field may have, for the fields of an action that the description names under `bounds`, and for those of a start that it names under `only` |
+| `asks_nobody` | The actions that go out without the yes of a person, although the catalogue [asks for one first](#a-person-says-yes-first). A package can still ask |
 | `fields` | What the system needs to know beside that, such as the name of the site |
 | `at_once`, `per_second` | How many calls it gets at the same time, and in a second. The description has a number that suits the system |
 | `made_up` | Only for tests: the address of a [made-up copy](made-up-apps.md). It needs `test` beside `settings` |
@@ -370,6 +371,22 @@ finish-task:
 | `never` | Nobody can tell | After a lost answer a person looks. It is never sent again by itself |
 
 `unseen: true` stands beside `never` or `key` when no read of this system shows afterwards what was done, as for a message of a Telegram bot. Then the yes of the system is the whole proof. The `check` of a package is not asked, because whatever it reads proves nothing. When every answer is lost, a person says in the inbox what is there.
+
+#### A person says yes first
+
+What everybody can see, what goes to many people and what is gone for good waits for a person, also when a package asks nobody. The description says so, and why:
+
+```yaml
+asks_first: [{ because: public }]                                            # every time
+asks_first: [{ because: many, when: { field: to, more_than: 1 } }]           # only for more than one receiver
+asks_first: [{ because: public, when: { field: shown_to, is: [everybody] } }]
+```
+
+`because` is `public`, `many`, `deletes`, `rights` (it changes who may do what) or `costs`. `when` looks at one field of the input: `more_than` counts the entries of a list or takes a number, `is` names values, `given: true` means that the field says anything, and `given: false` that it says nothing, for a system that then takes a value of its own. With several entries, each one that holds is a reason. The check of the description refuses a condition that no input can meet.
+
+The [gateway](gateway.md#approvals) asks then, and the person reads the reason. Those decide whom the approval of the package names. Where it names nobody, those who answer for the action (`owner`) are asked, and the operators when no answer comes. Nobody is asked a second time when the package asks already. Only an administrator of the area lets such an action go out without a yes: with `asks_nobody` in the settings of the connection, action by action.
+
+An action that was there without `asks_first` gets it only with a [new version](#change-an-action-or-a-start), so that a release behaves as it was tested.
 
 **The body** goes as JSON. `as: form` writes a form with `name[inner]=…`, `as: form_with_json` a form with JSON in its fields, `as: text` a text.
 

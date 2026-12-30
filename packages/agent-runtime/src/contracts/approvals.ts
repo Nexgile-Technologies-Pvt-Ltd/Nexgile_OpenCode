@@ -4,6 +4,7 @@ import type { SeenBy } from './gateway.ts'
 import type { Decimal, Json, JsonObject, Time } from './json.ts'
 import type { LimitUse } from './ledger.ts'
 import type { Problem, RunScope } from './scope.ts'
+import type { AskReason } from './tools.ts'
 
 /** Who is asked, and until when. */
 export interface AskedPeople {
@@ -92,6 +93,11 @@ export interface ApprovalRequest {
    * `askedBy` is `calculation-check` then, unless there is another reason too.
    */
   isCalculated?: boolean
+  /**
+   * Why the system itself wants a person to say yes, also when the package asks nobody: everybody can see it, it goes to many, and so on. `askedBy` is
+   * `system-check` then, unless there is another reason too.
+   */
+  asksFirst?: AskReason[]
   /** An agent wants to press this on a page (SBX-4). `picture`: the page with a mark at what will be pressed; null when nobody may see it. */
   computer?: { step: string; picture: ComputerPicture | null }
   /** Files that leave with it, and hold something that a rule of the area hides or asks about, or that nobody could read (FIL-5). `askedBy` is `content-check` then, unless there is another reason too. */

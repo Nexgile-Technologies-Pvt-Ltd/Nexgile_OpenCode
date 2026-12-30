@@ -44,6 +44,7 @@ test('who asks for a person: the action, a rule, a check of the Runtime, or that
   expect(askerOf(en, 'content-check', NAMES)).toStartWith('The check of the content')
   expect(askerOf(en, 'documents-check', NAMES)).toStartWith('This rests on documents')
   expect(askerOf(en, 'taken-back-check', NAMES)).toStartWith('A person has to say')
+  expect([askerOf(en, 'system-check', NAMES), askerOf(de, 'system-check', NAMES)]).toEqual(['Before this change, a person always says yes first.', 'Vor dieser Änderung sagt immer zuerst ein Mensch Ja.'])
   expect(askerOf(de, 'taken-back-check', NAMES)).toStartWith('Ein Mensch muss')
 })
 

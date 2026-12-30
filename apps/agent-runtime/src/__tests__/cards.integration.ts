@@ -155,6 +155,14 @@ describe('what stands on a card', () => {
     }
   })
 
+  test('whoever is asked reads on the card why the system itself wants a yes', async () => {
+    const role = newRole()
+    const mia = await addPerson(program, 'Mia', { finance: [role] })
+    const id = await askApproval(program, { run: await openRun(program), role, askedBy: 'system-check', asksFirst: ['public', 'costs'] })
+    expect(open(await look(mia, id)).card.notes).toEqual(expect.arrayContaining(['Everybody can see this, so a person says yes first.', 'This costs money, so a person says yes first.']))
+    expect(open(await look(mia, id, { language: 'de' })).saw).toContain('Das können alle sehen, deshalb sagt zuerst ein Mensch Ja.')
+  })
+
   test('whoever is asked reads on the card that something in it was marked, such as a hidden order', async () => {
     const role = newRole()
     const mia = await addPerson(program, 'Mia', { finance: [role] })

@@ -82,7 +82,7 @@ export const ODD: AppDescription = AppDescriptionSchema.parse({
       request: { method: 'PUT', path: '/records/{id}/name', body: '${made.change}' },
     },
     'send-mail': {
-      ...changes('Send a mail'), right: ['records.write', 'mail.send'], repeat: 'look', input: { type: 'object', properties: { to: { type: 'array', items: text }, project: text, text }, required: ['to'] }, output: { type: 'object', properties: { id: text }, required: ['id'] },
+      ...changes('Send a mail'), right: ['records.write', 'mail.send'], repeat: 'look', asks_first: [{ because: 'many', when: { field: 'to', more_than: 1 } }], input: { type: 'object', properties: { to: { type: 'array', items: text }, project: text, text }, required: ['to'] }, output: { type: 'object', properties: { id: text }, required: ['id'] },
       bounds: { to: { of: 'mail_domains', needed: true }, project: { of: 'values' } },
       request: { method: 'POST', path: '/mails', as: 'form', body: { to: '${input.to}', project: '${input.project}', text: '${input.text}', mark: '${run.attempt}' } },
       look: { request: { method: 'GET', path: '/mails', query: { mark: '${run.attempt}' } }, answer: { list: 'items' } },

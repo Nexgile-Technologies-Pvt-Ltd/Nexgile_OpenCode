@@ -1,8 +1,8 @@
 /** The way to a system of the catalogue: the tests that every connector passes, and what only a ready connection has. */
 import { afterAll, beforeEach, describe, expect, test } from 'bun:test'
 import type { AppFunction, FunctionParts } from '@nexgile/agent-connectors/run'
-import type { AppDescription } from '@nexgile/agent-connectors/schema'
-import type { Json, JsonObject, ToolCall, ToolOutcome } from '../../../contracts/index.ts'
+import { type AppDescription, ASKS_FIRST } from '@nexgile/agent-connectors/schema'
+import { ASK_REASONS, type Json, type JsonObject, type ToolCall, type ToolOutcome } from '../../../contracts/index.ts'
 import { connectorTests, type ConnectorRig } from '../../../testing/index.ts'
 import { closedPort } from '../../http/__tests__/world.ts'
 import { failureIn } from '../../http/answer.ts'
@@ -10,7 +10,7 @@ import { SignIns } from '../../http/sign-ins/index.ts'
 import { meantBy } from '../answer.ts'
 import { CallFailure } from '../../failure.ts'
 import { exampleSettings } from '@nexgile/agent-connectors/settings'
-import { appSettingsProblem, openApp, rightsLackingIn } from '../index.ts'
+import { appSettingsProblem, asksNobodyIn, openApp, rightsLackingIn } from '../index.ts'
 import { valuesOf } from '../values.ts'
 import { ODD, ODD_FUNCTIONS } from './odd-app.ts'
 import { callOf, connectorTo, OddSystem, settingsAt, text } from './system.ts'
@@ -220,6 +220,28 @@ test('a release that names an older version of an action gets that one', async (
   expect(system.calls.map(({ method, path }) => `${method} ${path}`)).toEqual(['POST /api/v2/records/r-1/delete'])
 })
 
+test('why a person says yes first is known without asking the system, by the names of the action and not by those of the package', () => {
+  const { asksFirst } = connectorTo({})
+  const why = (input: JsonObject, more: JsonObject = {}, action = 'send-mail') => asksFirst!({ ...callOf(action, input, {}, more), input })
+  expect(why({ to: ['mia@acme.test', 'ben@acme.test'] })).toEqual(['many'])
+  expect(why({ to: ['mia@acme.test'] })).toEqual([])
+  expect(why({ all: ['mia@acme.test', 'ben@acme.test'] }, { values: { to: '${input.all}' } })).toEqual(['many'])
+  // a package that writes the receivers down itself does not get around it
+  expect(why({}, { values: { to: ['mia@acme.test', 'ben@acme.test'] } })).toEqual(['many'])
+  // what cannot be sent is told by the call, and an action of another kind has no reason
+  expect([why({}), why({ to: 'mia@acme.test' }), why({ id: 'r-1' }, {}, 'delete-record'), why({}, { version: '9' })]).toEqual([[], [], [], []])
+  expect(asksFirst!({ operation: { app: 'other', action: 'send-mail', version: '1' }, input: {} })).toEqual([])
+})
+
+test('the catalogue and the approvals know the same reasons', () => {
+  expect([...ASK_REASONS]).toEqual([...ASKS_FIRST])
+})
+
+test('only the settings of the area let it go without a yes', () => {
+  expect(asksNobodyIn({ asks_nobody: ['send-mail'] }, { action: 'send-mail' })).toBeTrue()
+  for (const settings of [{}, { asks_nobody: ['delete-record'] }, { asks_nobody: 'send-mail' }, { asks_nobody: null }]) expect(asksNobodyIn(settings, { action: 'send-mail' })).toBeFalse()
+})
+
 test('settings that are wrong say where and what is right', () => {
   const problem = (more: JsonObject) => appSettingsProblem({ ...settingsAt('http://127.0.0.1:1'), ...more }, { odd: ODD })
   expect(problem({})).toBeNull()
@@ -230,6 +252,9 @@ test('settings that are wrong say where and what is right', () => {
   expect(problem({ fields: { site: 'acme', mail: 'mia@acme.test', more: 'x' } })).toStartWith('"fields.more": Odd Records has no such field.')
   expect(problem({ actions: ['read-record', 'fly'] })).toStartWith('"actions.1": Odd Records has no action "fly".')
   expect(problem({ only: { 'send-mail': { text: ['x'] } } })).toBe('"only.send-mail.text": Nobody can hold "text" of "send-mail" to a list. That is possible for "to", "project".')
+  expect(problem({ asks_nobody: ['send-mail'] })).toBeNull()
+  expect(problem({ asks_nobody: ['send-mail', 'delete-record'] })).toBe('"asks_nobody.1": Nobody is asked before "delete-record" anyway, unless a package says so.')
+  expect(problem({ asks_nobody: ['fly'] })).toBe('"asks_nobody.0": Odd Records has no action "fly".')
   expect(problem({ only: { fly: {} } })).toBe('"only.fly": Odd Records has no action and no start "fly".')
   expect(problem({ only: { 'record-changed': { state: ['open'] } } })).toBeNull()
   expect(problem({ only: { 'record-changed': { id: ['r-1'] } } })).toBe('"only.record-changed.id": Nobody can hold "id" of "record-changed" to a list. That is possible for "state".')

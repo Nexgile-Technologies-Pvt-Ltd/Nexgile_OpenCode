@@ -8,7 +8,7 @@
  */
 import { createHash, randomUUID } from 'node:crypto'
 import { z } from 'zod'
-import { ask, BadInput, nextPage, type PageAsk, recordOf, requestOf, valueAt, withCodes, withMade } from '@nexgile/agent-connectors/calls'
+import { ask, asksFirstOf, BadInput, nextPage, type PageAsk, recordOf, requestOf, valueAt, withCodes, withMade } from '@nexgile/agent-connectors/calls'
 import { missingRights, ofProgram, rightsFor, rightsIn, rightsNeeded } from '@nexgile/agent-connectors/rights'
 import { type AppFunctions, type AppPrepares, type AskHow, ChangedThere, type Choice, CHOICE_READERS, type ChoiceReaders, FIELD_READERS, type FieldReaders, type FunctionParts, FUNCTIONS, type KindName, NotAllowed, type PrepareParts, PREPARES, type RecordKind } from '@nexgile/agent-connectors/run'
 import { type ActionDescription, type AppAnswer, type AppDescription, type AppRequest, isList, type Place, referencesIn, rightsOf, type StartDescription } from '@nexgile/agent-connectors/schema'
@@ -675,6 +675,19 @@ export function createAppConnector({ apps = APPS, functions = FUNCTIONS, prepare
         return filePlaces(action.input, valuesOf(named, action, { input, person }, badOf('read'))).map(({ id }) => String(id))
       } catch (error) {
         // an input that cannot be sent is told by the call itself
+        if (error instanceof CallFailure) return []
+        throw error
+      }
+    },
+
+    asksFirst({ operation, input, person }) {
+      const { success, data } = WriteOperationSchema.safeParse(operation)
+      const action = success && Object.hasOwn(apps, data.app) ? actionIn(apps[data.app]!, data) : null
+      if (!success || !action?.asks_first) return []
+      try {
+        return asksFirstOf(action, valuesOf(data, action, { input, person }, badOf('write')))
+      } catch (error) {
+        // an input that cannot be sent is told by the call itself, and nobody says yes to it
         if (error instanceof CallFailure) return []
         throw error
       }

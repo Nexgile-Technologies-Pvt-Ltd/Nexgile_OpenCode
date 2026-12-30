@@ -2,7 +2,7 @@
  * One approval as a person reads it: what will happen, what is left of the limits, the data behind it with its source and time, what is
  * different from the request before, what people asked and said, and what this person may do now.
  */
-import { isUndoKey, type ApprovalRequest, type Json, type JsonObject } from '@nexgile/agent-runtime/contracts'
+import { ASK_REASONS, isUndoKey, type ApprovalRequest, type Json, type JsonObject } from '@nexgile/agent-runtime/contracts'
 import { limitsLeft, type LimitLeft } from '@nexgile/agent-runtime/ledger'
 import { filesShown, stepDue, type MayDecide } from '@nexgile/agent-runtime/people'
 import {
@@ -79,6 +79,8 @@ export const ApprovalView = z.object({
   askedBy: z.string(),
   /** The servers of the company that want a person to look, or that did not answer. `reason`: in the words of the server, null when it gave none or when the values are not `shown`. */
   checks: z.array(z.object({ name: z.string(), reason: z.string().nullable(), isAway: z.boolean() })),
+  /** Why the system itself wants a person to say yes, also when the package asks nobody: everybody can see it, it goes to many people, and so on. */
+  asksFirst: z.array(z.enum(ASK_REASONS)),
   /** It rests on documents, and nobody has held what is done to what approved ones say. */
   hasOpenDocuments: z.boolean(),
   /** The check of the content has marked something that the run has read, such as a hidden order. */
@@ -216,7 +218,7 @@ export async function approvalView(runtime: Runtime, area: string, personId: str
     limits: limits.map(limitView), input: request ? (inOrder(action?.input, request.input) as JsonObject) : {}, inputFields: fieldsOfRequest(action?.input, request ?? {}), seen: seen.map((one) => ({ ...one, ...readable(pack, one) })), seenLeftOut: leftOut,
     sentences: request ? await sentencesOfApproval(runtime, { area, runId: row.runId, person }, row.id, request.input) : [],
     files: request ? await asOpenTo(runtime, area, { person: person.id, isAuditor: person.active && person.roles.includes('auditor') }, filesShown(found.files, request.input), request.input) : [],
-    askedBy: row.rule, checks: (request?.checks ?? []).map(({ check, reason, isAway }) => ({ name: check, reason: shows ? reason : null, isAway: isAway === true })), hasOpenDocuments: request?.hasOpenDocuments ?? false, isMarked: request?.isMarked ?? false, isCalculated: request?.isCalculated ?? false,
+    askedBy: row.rule, checks: (request?.checks ?? []).map(({ check, reason, isAway }) => ({ name: check, reason: shows ? reason : null, isAway: isAway === true })), asksFirst: request?.asksFirst ?? [], hasOpenDocuments: request?.hasOpenDocuments ?? false, isMarked: request?.isMarked ?? false, isCalculated: request?.isCalculated ?? false,
     inFiles: (request?.inFiles ?? []).map(({ file, found: kinds, isUnread }) => ({ id: file, name: found.files.find(({ id: one }) => one === file)?.name ?? null, found: kinds.map(({ kind, by, count }) => ({ kind, by: by ?? null, count })), isUnread: isUnread === true })),
     computer: request?.computer ?? null, takenBack: await takenBackOf(runtime, area, request), because: request?.because ?? null, ownAllowed: row.ownAllowed, together: request?.together ?? null,
     peopleNeeded: row.peopleNeeded, role: row.role, standIn: row.standIn, standInAskedAt: row.standInAskedAt, handedOverBy: row.handedOverBy && (names[row.handedOverBy] ?? row.handedOverBy),

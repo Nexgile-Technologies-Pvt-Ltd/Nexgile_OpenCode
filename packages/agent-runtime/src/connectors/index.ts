@@ -10,7 +10,7 @@ import { SecretUnreadable } from '../secrets/unreadable.ts'
 import { type A2aConnector, type A2aConnectorOptions, type A2aSettings, createA2aConnector, notAllowed as skillNotAllowed, skillsSeen, StoredTalks, type TalkBook } from './a2a/index.ts'
 import { confirmedToolDigests, getConnection, getPersonInArea, type ConnectionRow, type Store } from '../store/index.ts'
 import { type ComingFile, createFileFetcher, createHttpConnector, type FetchedFile, headersOfSite, type HeadersOfSite, type HttpConnector, isBelow } from './http/index.ts'
-import { type AppConnector, type AppConnectorOptions, createAppConnector, type DayLimitsHeard } from './app/index.ts'
+import { type AppConnector, type AppConnectorOptions, asksNobodyIn, createAppConnector, type DayLimitsHeard } from './app/index.ts'
 import type { AreaAccess } from './area/index.ts'
 import type { PersonAccess } from './person/index.ts'
 import { CallFailure } from './failure.ts'
@@ -246,6 +246,10 @@ export function connectorsOf({ store, secretOf, botOf, people, accounts, toolCha
         return { ...agents, notAllowed: (operation, way) => skillNotAllowed(settings, way, operation), ...(settings.hide && { hides: settings.hide }) }
       }
       if (row?.kind === 'web') return mayReadWeb?.(areaId) ? { ...web, hides: (row.settings as unknown as WebSettings).hide ?? USUALLY_HIDDEN } : null
+      if (row?.kind === 'app') {
+        const own: ToolConnector = { ...app, asksFirst: (call) => (asksNobodyIn(row.settings, call.operation) ? [] : app.asksFirst!(call)) }
+        return insteadOf?.(areaId, connection, own) ?? own
+      }
       const connector = row && byKind.get(row.kind)
       return connector ? (insteadOf?.(areaId, connection, connector) ?? connector) : null
     },

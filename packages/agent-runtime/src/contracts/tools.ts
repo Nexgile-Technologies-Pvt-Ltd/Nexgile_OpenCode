@@ -99,6 +99,13 @@ export interface ToolCall {
 /** Whether this can be the value of a header. One with a line break would be two headers. */
 export const isHeaderValue = (text: string): boolean => /^[\x21-\x7e]([\x20-\x7e]*[\x21-\x7e])?$/.test(text)
 
+/**
+ * Why a person says yes before a change, whatever the package says: everybody can see it, it goes to many people, something is gone for good, it
+ * changes who may do what, or it costs money.
+ */
+export const ASK_REASONS = ['public', 'many', 'deletes', 'rights', 'costs'] as const
+export type AskReason = (typeof ASK_REASONS)[number]
+
 /** The code of an outcome when the system asks something back before it does the work. `asks` has it, when a person can answer. */
 export const ASKS_BACK = 'asks_back'
 /** The code of an outcome when the system takes no more calls for now, or this one did not come to its turn. It has looked at nothing. */
@@ -398,6 +405,18 @@ export interface ToolConnector {
    * - Cancel: does not concern it.
    */
   notAllowed?(operation: ToolCall['operation'], way: 'read' | 'write'): string | null
+
+  /**
+   * Why a person has to say yes before this write, also when the package asks nobody. Empty: for no reason of this system, or because an administrator
+   * of the area has said in the settings of the connection that nobody is asked. A connector without this method knows no such reason.
+   *
+   * It only looks at the call and asks no system.
+   *
+   * - Repeat: the same answer.
+   * - Restart: call again.
+   * - Cancel: does not concern it.
+   */
+  asksFirst?(call: Pick<ToolCall, 'operation' | 'input' | 'person'>): AskReason[]
 
   /**
    * The files of the case that a call opens, by the numbers that stand in its input. The gateway looks whether the case has them and whether they

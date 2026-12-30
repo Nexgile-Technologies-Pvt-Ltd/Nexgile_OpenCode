@@ -10,7 +10,7 @@ import { z } from 'zod'
 import { CONTENT_SHAPES } from '@nexgile/agent-spec/content-rules'
 import { DataSchemaSchema, DateSchema, DurationSchema, FieldNameSchema, HeaderNameSchema, IdSchema, ObjectDataSchema, text, type DataSchema, type ObjectData } from '@nexgile/agent-spec/schema'
 import { FieldsSchema, PlaceSchema, type Place } from './places.ts'
-import { entryOf, GROUPS, LANGUAGES, rightsOf } from './parts.ts'
+import { ASKS_FIRST, entryOf, GROUPS, LANGUAGES, rightsOf } from './parts.ts'
 import { referencesIn } from '../references.ts'
 import { type AppRequest, filesSentBy, RequestSchema, RUN_NAMES } from './request.ts'
 
@@ -244,6 +244,20 @@ export type Repeat = (typeof REPEATS)[number]
 
 const ChosenSchema = z.record(FieldNameSchema, IdSchema).describe('A field of the input, and which of the "choices" of the system it takes: { project: project, state: state }.')
 
+const AskedWhenSchema = z.union(
+  [
+    z.strictObject({ field: FieldNameSchema, more_than: z.int().min(0).describe('A number above this, or a list with more entries.') }),
+    z.strictObject({ field: FieldNameSchema, is: z.array(z.union([line(200), z.boolean(), z.int()])).min(1).max(20) }),
+    z.strictObject({ field: FieldNameSchema, given: z.boolean().describe('True: the field says anything at all. False: it says nothing, for a system that then takes a value of its own.') }),
+  ],
+  { error: 'Say when: { field: to, more_than: 1 }, { field: visibility, is: [public] } or { field: folder, given: true }.' },
+)
+const AsksFirstSchema = z
+  .array(z.strictObject({ because: z.enum(ASKS_FIRST), when: AskedWhenSchema.describe('Without it, always.').optional() }))
+  .min(1)
+  .max(5)
+  .describe('A person says yes before this, also when a package asks nobody: { because: public }, or { because: many, when: { field: to, more_than: 1 } }. Only an administrator can let it go without that, with "asks_nobody" in the settings of the connection. One that was there without it gets it only with a new version.')
+
 export const ActionDescriptionSchema = z
   .strictObject({
     version: z.string().regex(/^[1-9][0-9]{0,3}$/, { error: 'A version is a whole number in quotes: "1".' }),
@@ -255,6 +269,7 @@ export const ActionDescriptionSchema = z
     undo: IdSchema.describe('The action that takes it back. Null: nothing does. Only for one that changes something.').nullable().optional(),
     repeat: z.enum(REPEATS).describe('What happens when it is sent twice. "key": the system knows our key and does it once. "look": our mark shows whether it was done. "never": nobody can tell. Only for one that changes something.').optional(),
     unseen: z.literal(true).describe('Nobody can see over there afterwards that it was done, also not with a read of this system. So its yes is the whole proof, the check of a package is not asked, and when each answer is lost a person says it. Not beside "repeat: look".').optional(),
+    asks_first: AsksFirstSchema.optional(),
     right: NeededSchema.describe('The right that the account needs, or all of them. An empty list: none.'),
     right_with: RightWithSchema.optional(),
     person_only: z.literal(true).describe('Over there only the account of a person can do it, although a program can have the right for something else. An action whose right only a person can have needs no such line.').optional(),
@@ -527,6 +542,8 @@ function actionProblems(action: z.infer<typeof ActionDescriptionSchema>, ctx: Re
   if (changes && repeat === undefined) say(['repeat'], 'Say what happens when it is sent twice: key, look or never.')
   if (action.unseen && (!changes || repeat === 'look')) say(['unseen'], changes ? 'What is found again leaves something to see. Leave out "unseen", or write another "repeat".' : 'It changes nothing, so there is nothing to see.')
   if (!changes && (undo !== undefined || repeat !== undefined || look !== undefined)) say(['changes'], 'It changes nothing, so "undo", "repeat" and "look" say nothing.')
+  if (!changes && action.asks_first) say(['asks_first'], 'It changes nothing, so nobody has to say yes.')
+  asksAreRight(action.asks_first ?? [], input, say)
   if ((request === undefined) === (code === undefined)) say(['request'], 'It has either a request or a function in "code".')
   if (request !== undefined) {
     if (changes && ['GET', 'HEAD'].includes(request.method)) say(['request', 'method'], `A "${request.method}" changes nothing.`)
@@ -564,6 +581,21 @@ function actionProblems(action: z.infer<typeof ActionDescriptionSchema>, ctx: Re
   for (const name of Object.keys(action.right_with ?? {})) if (!Object.hasOwn(input.properties, name)) say(['right_with', name], `The input has no field "${name}".`)
   for (const name of Object.keys(bounds ?? {})) if (!Object.hasOwn((input).properties, name)) say(['bounds', name], `The input has no field "${name}".`)
   for (const [, name] of (record ?? '').matchAll(/\{([^{}]*)\}/g)) if (!Object.hasOwn((input).properties, name!)) say(['record'], `The input has no field "${name}".`)
+}
+
+/** A condition that no input can meet would let everything go without a yes. */
+function asksAreRight(asks: NonNullable<ActionDescription['asks_first']>, input: ObjectData, say: (path: Array<string | number>, message: string) => void): void {
+  asks.forEach(({ when }, index) => {
+    if (when === undefined) return
+    const at = ['asks_first', index, 'when']
+    const field = Object.hasOwn(input.properties, when.field) ? input.properties[when.field]! : undefined
+    if (field === undefined) return say(at, `The input has no field "${when.field}".`)
+    if ('more_than' in when && !['array', 'integer', 'number'].includes(field.type)) say(at, `"${when.field}" is no number and no list, so nobody can count it.`)
+    if ('is' in when) {
+      const possible = field.type === 'boolean' ? [true, false] : field.type === 'string' || field.type === 'integer' ? field.enum : []
+      for (const one of when.is) if (possible !== undefined && !(possible as readonly unknown[]).includes(one)) say([...at, 'is'], `"${when.field}" never says "${String(one)}".`)
+    }
+  })
 }
 
 function ownProblems(own: OwnFields, { input, output }: Pick<ActionDescription, 'input' | 'output'>, say: (path: Array<string | number>, message: string) => void): void {

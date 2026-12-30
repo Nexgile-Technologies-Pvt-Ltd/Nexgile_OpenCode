@@ -7,6 +7,7 @@
  *     actions: [find-tasks, make-task]   # nothing else is possible, and no right for anything else is asked for
  *     starts: [task-finished]            # the same for what may start work. Without it, nothing does beside a list of actions
  *     # { program: { client_id, acts_for: [invoices@example.com] } } where the system has mailboxes: a program needs their names, and an account can have them beside its own
+ *     asks_nobody: [write-post]          # the catalogue wants a person to say yes to it first, and this area does not
  *     only: { make-task: { project: [6XGgm6PHrGgMpCFX] }, task-finished: { project: [6XGgm6PHrGgMpCFX] } }
  */
 import { z } from 'zod'
@@ -15,6 +16,7 @@ import { fieldProblems, isProgram, mailboxesOf, type SignInWay } from '@nexgile/
 import { type Chosen, missingRights, rightsIn, rightsNeeded, rightsOutOf, type SignedInAs } from '@nexgile/agent-connectors/rights'
 import { addressesOf, filledLine, withSettings } from '@nexgile/agent-connectors/calls'
 import type { ActionDescription, AppDescription, Words } from '@nexgile/agent-connectors/schema'
+import type { JsonObject } from '../../contracts/index.ts'
 import type { HttpSettings } from '../http/settings.ts'
 import { type InOwnHeader, type KeyInAddress, type KeyInHeader, type OfInstalledApp, type OfProgram, type OfStatement, USUAL_TOKEN_SECONDS } from '../http/sign-ins/settings.ts'
 import { addressSchema, type AppConsentSignIn, encryptionProblem, line, problemIn, TlsSchema } from '../settings.ts'
@@ -44,6 +46,7 @@ const OwnSchema = z.strictObject({
   fields: z.record(z.string(), line).describe('What this system needs to know beside the sign-in, such as the name of the site.').optional(),
   actions: z.array(line).max(1_000).describe('The only actions that this area allows. Without it, all of the catalogue.').optional(),
   starts: z.array(line).max(1_000).describe('The only events and changes that may start work in this area. Without it, none when "actions" is there, and else all of the catalogue.').optional(),
+  asks_nobody: z.array(line).min(1).max(1_000).describe('Actions that go out without the yes of a person, although the catalogue asks for one first, because everybody can see them, they go to many, or nothing brings back what they delete. A package can still ask.').optional(),
   only: z.record(z.string(), z.record(z.string(), list)).describe('For an action: which values a field may have, such as the addresses that a mail may go to. For a start: only these begin work, such as the tasks of one project.').optional(),
   at_once: z.int().min(1).max(200).describe('Calls at the same time. The others wait.').optional(),
   per_second: z.int().min(1).max(1_000).describe('Calls that begin within one second.').optional(),
@@ -57,7 +60,7 @@ const named = (names: readonly string[]): string => names.map((name) => `"${name
 
 /** The settings as they are written, held against the catalogue. */
 export const appSettingsSchema = (apps: Apps = APPS) =>
-  OwnSchema.superRefine(({ app: id, sign_in, fields = {}, actions = [], starts = [], only = {}, made_up, tls }, ctx) => {
+  OwnSchema.superRefine(({ app: id, sign_in, fields = {}, actions = [], starts = [], asks_nobody = [], only = {}, made_up, tls }, ctx) => {
     const say = (path: PropertyKey[], message: string) => ctx.addIssue({ code: 'custom', path, message })
     const app = own(apps, id)
     if (!app) return say(['app'], `The catalogue here has no system "${id}". There is ${named(Object.keys(apps))}.`)
@@ -74,6 +77,7 @@ export const appSettingsSchema = (apps: Apps = APPS) =>
     for (const { field, message } of fieldProblems(app, fields, way)) say(['fields', field], message)
     for (const [index, action] of actions.entries()) if (!own(app.actions, action)) say(['actions', index], `${app.name} has no action "${action}". There is ${named(Object.keys(app.actions))}.`)
     for (const [index, start] of starts.entries()) if (!own(app.starts ?? {}, start)) say(['starts', index], app.starts ? `${app.name} has no start "${start}". There is ${named(Object.keys(app.starts))}.` : `Nothing of ${app.name} can start work.`)
+    for (const [index, action] of asks_nobody.entries()) if (!own(app.actions, action)?.asks_first) say(['asks_nobody', index], own(app.actions, action) ? `Nobody is asked before "${action}" anyway, unless a package says so.` : `${app.name} has no action "${action}".`)
     for (const [action, bounds] of Object.entries(only)) {
       // no start has the id of an action
       const possible = own(app.actions, action) ? (own(app.actions, action)!.bounds ?? {}) : own(app.starts ?? {}, action) ? (own(app.starts!, action)!.only ?? {}) : null
@@ -83,6 +87,9 @@ export const appSettingsSchema = (apps: Apps = APPS) =>
     const problem = made_up === undefined ? null : encryptionProblem(made_up, tls)
     if (problem !== null) say(['made_up'], problem)
   })
+
+/** The actions for which the area wants nobody asked, whatever the catalogue says. A list that nobody can read lets nothing through. */
+export const asksNobodyIn = ({ asks_nobody }: { asks_nobody?: unknown }, { action }: JsonObject): boolean => Array.isArray(asks_nobody) && asks_nobody.includes(action)
 
 const waysOf = (app: AppDescription, signIn: AppSettings['sign_in']) => (signIn === 'key' ? app.sign_in.key : signIn === 'channel' ? app.sign_in.channel : 'program' in signIn ? app.sign_in.program : 'certificate' in signIn ? app.sign_in.certificate : 'service_account' in signIn ? app.sign_in.service_account : app.sign_in.consent)
 

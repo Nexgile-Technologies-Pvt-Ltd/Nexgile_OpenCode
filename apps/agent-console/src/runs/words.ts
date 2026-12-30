@@ -63,7 +63,7 @@ export function placeOf(key: string): StepPlace {
 }
 
 /** Who asks for a person when it is no rule and no action of the package. */
-const OWN_CHECKS = ['calculation-check', 'company-check', 'content-check', 'documents-check', 'taken-back-check'] as const
+const OWN_CHECKS = ['calculation-check', 'company-check', 'content-check', 'documents-check', 'system-check', 'taken-back-check'] as const
 const isOwnCheck = (id: string): id is (typeof OWN_CHECKS)[number] => (OWN_CHECKS as readonly string[]).includes(id)
 
 export class Words {

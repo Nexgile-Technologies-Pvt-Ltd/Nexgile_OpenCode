@@ -52,6 +52,10 @@ test('the limits with what is left of them, and why it asks', () => {
   ])
 })
 
+test('why the system itself wants a yes', () => {
+  expect(shownText({ ...request, askedBy: 'system-check', asksFirst: ['public', 'costs'] }).split('\n').slice(3, 6)).toEqual(['Asked for by: system-check', 'Needs a yes: Everybody can see this.', 'Needs a yes: This costs money.'])
+})
+
 test('a file that goes out with something in it that a rule hides, and one that nobody could read', () => {
   const inFiles = [
     { file: 'file_1', found: [{ kind: 'iban' as const, count: 2 }, { kind: 'own' as const, by: 'case numbers\nAmount: 1', count: 1 }] },

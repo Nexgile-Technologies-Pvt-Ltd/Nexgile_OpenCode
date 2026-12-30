@@ -3,7 +3,7 @@
  * word with the decision, so that an auditor sees in two years what the person saw.
  */
 import { lookAlikes, nameOfSign, written } from '@nexgile/agent-spec/signs'
-import type { ApprovalRequest, Json, JsonObject } from '../contracts/index.ts'
+import type { ApprovalRequest, AskReason, Json, JsonObject } from '../contracts/index.ts'
 import { fileIdsIn } from '../files/in-input.ts'
 import type { LimitLeft } from '../ledger/index.ts'
 
@@ -40,6 +40,15 @@ export const EFFECT_WORDS: Record<ApprovalRequest['effect'], string> = {
   final: 'Cannot be undone.',
 }
 
+/** Why the system itself wants a person to say yes (`ApprovalRequest.asksFirst`). */
+export const FIRST_WORDS: Record<AskReason, string> = {
+  public: 'Everybody can see this.',
+  many: 'This goes to many people.',
+  deletes: 'What this takes away is gone for good.',
+  rights: 'This changes who may do what.',
+  costs: 'This costs money.',
+}
+
 /**
  * One line for a value. Text of somebody else cannot begin a line of its own, so it cannot look like one of ours. What nobody sees, turns
  * the text around or begins a new line in some viewers is written out.
@@ -63,6 +72,7 @@ export function shownText(request: ApprovalRequest, askedBack: ReadonlyArray<Ask
   if (request.amount !== null) lines.push(`Amount: ${request.amount.value} ${request.amount.currency}`)
   lines.push(...limits.map(limitLine), EFFECT_WORDS[request.effect])
   lines.push(`Asked for by: ${line(request.askedBy)}${request.because ? `, because ${line(request.because)}` : ''}`)
+  for (const reason of request.asksFirst ?? []) lines.push(`Needs a yes: ${FIRST_WORDS[reason]}`)
   if (request.takenBack) lines.push(`Done before, and taken back${request.takenBack.person === null ? '' : ` by ${line(request.takenBack.person)}`} at ${request.takenBack.at}. A yes does it once more.`)
   lines.push(`Case: ${line(request.scope.caseId)}`)
   lines.push(`Action: ${request.actionId}`)

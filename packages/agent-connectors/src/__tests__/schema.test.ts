@@ -1,6 +1,7 @@
 /** What a description may not say, each with the words that its author reads. */
 import { expect, test } from 'bun:test'
 import { readApp } from '../../scripts/read.ts'
+import { asksFirstOf } from '../calls/index.ts'
 import { type AppDescription, AppDescriptionSchema } from '../schema/index.ts'
 
 const good = readApp('todoist')
@@ -90,7 +91,24 @@ function withSecretInside(app: Record<string, any>): Record<string, any> {
   return Object.assign(event, { secret_in: 'clientState', question: 'validationToken', list: 'value', tells_only: true, renew: { every: '1h', code: 'tell-of-tasks', when: 'lifecycleEvent' } })
 }
 
+/** A person is asked first: for a project that everybody can see, for many notes at once, and when nobody says for whom it is. */
+function withAsks(a: Record<string, any>): Record<string, any>[] {
+  Object.assign(a.actions['make-task'].input.properties, { shown_to: { type: 'string', title: 'Shown to', enum: ['me', 'everybody'] }, watchers: { type: 'array', title: 'Watchers', items: { type: 'string' } }, count: { type: 'integer', title: 'How many' }, loud: { type: 'boolean', title: 'Loud' } })
+  return (a.actions['make-task'].asks_first = [
+    { because: 'public', when: { field: 'shown_to', is: ['everybody'] } }, { because: 'many', when: { field: 'watchers', more_than: 1 } }, { because: 'costs', when: { field: 'count', more_than: 10 } },
+    { because: 'rights', when: { field: 'shown_to', given: false } }, { because: 'public', when: { field: 'loud', is: [true] } },
+  ])
+}
+
 const REFUSED: Array<[string, Change, string]> = [
+  ['a read that asks a person first', (a) => { a.actions['read-task'].asks_first = [{ because: 'public' }] }, 'actions.read-task.asks_first: It changes nothing, so nobody has to say yes.'],
+  ['a person who is asked for a reason that nobody knows', (a) => { a.actions['make-task'].asks_first = [{ because: 'odd' }] }, 'actions.make-task.asks_first.0.because'],
+  ['a person who is asked for no reason', (a) => { a.actions['make-task'].asks_first = [] }, 'actions.make-task.asks_first'],
+  ['a condition on a field that is not there', (a) => { withAsks(a)[0]!.when.field = 'seen_by' }, 'asks_first.0.when: The input has no field "seen_by".'],
+  ['a condition that counts a text', (a) => { withAsks(a)[1]!.when.field = 'title' }, 'asks_first.1.when: "title" is no number and no list'],
+  ['a condition with a value that never comes', (a) => { withAsks(a)[0]!.when.is = ['public'] }, 'asks_first.0.when.is: "shown_to" never says "public".'],
+  ['a condition that takes a text for yes or no', (a) => { withAsks(a)[4]!.when.is = ['true'] }, 'asks_first.4.when.is: "loud" never says "true".'],
+  ['a condition that says two things', (a) => { withAsks(a)[1]!.when.given = true }, 'Say when: { field: to, more_than: 1 }'],
   ['a word in one language only', (a) => { delete a.actions['make-task'].title.de }, 'actions.make-task.title.de'],
   ['an address without encryption', (a) => { a.addresses.api = 'http://api.todoist.com' }, 'Write a full address that begins with "https:".'],
   ['a header that has the key nowhere', (a) => { a.sign_in.key.as = { header: 'Authorization', with: 'OAuth' } }, 'Write ${key} once'],
@@ -280,6 +298,7 @@ const TAKEN: Array<[string, Change]> = [
   ['an address with a setting', (a) => { a.settings = { site: { title: { en: 'Site', de: 'Seite' }, example: 'acme' } }; a.addresses.api = 'https://${settings.site}.example.com/api' }],
   ['a function in place of a request', (a) => { delete a.actions['find-tasks'].request; delete a.actions['find-tasks'].answer.next; delete a.actions['find-tasks'].answer.size; a.actions['find-tasks'].code = 'find' }],
   ['a mark with a look', withLook],
+  ['a change that asks a person first', (a) => { withAsks(a) }],
   ['a function that looks', (a) => { withLook(a); a.actions['finish-task'].look = { code: 'said', answer: { list: 'items' } }; a.actions['finish-task'].request.body = {} }],
   ['a mark among others', (a) => { withLook(a); a.actions['finish-task'].look.mark = 'labels' }],
   ['a record that gets its number from us', (a) => { withLook(a); a.actions['finish-task'].request.body = { id: '${run.uuid}' }; a.actions['finish-task'].look.request = { method: 'GET', path: '/tasks', query: { id: '${run.uuid}' } } }],
@@ -310,6 +329,22 @@ const TAKEN: Array<[string, Change]> = [
 ]
 test.each(TAKEN)('takes %s', (_, change) => {
   expect(said(change)).toBe('taken')
+})
+
+test('a person is asked for each reason once, by what the input says', () => {
+  const app = structuredClone(good) as unknown as Record<string, any>
+  withAsks(app)
+  const action = AppDescriptionSchema.parse(app).actions['make-task']!
+  const ask = (input: Record<string, unknown>) => asksFirstOf(action, { shown_to: 'me', ...input })
+  expect(ask({})).toEqual([])
+  expect(ask({ watchers: ['mia'], count: 10, loud: false })).toEqual([])
+  expect(ask({ watchers: ['mia', 'ben'], count: 11, loud: true })).toEqual(['many', 'costs', 'public'])
+  expect(ask({ shown_to: 'everybody', loud: true })).toEqual(['public'])
+  for (const nothing of [undefined, null, '']) expect(ask({ shown_to: nothing })).toEqual(['rights'])
+  // what nobody can count is never few
+  expect(ask({ count: 'eleven' })).toEqual(['costs'])
+  expect(asksFirstOf({ asks_first: [{ because: 'deletes' }] }, {})).toEqual(['deletes'])
+  expect(asksFirstOf({}, {})).toEqual([])
 })
 
 test('the type of a description is the one that the programs use', () => {

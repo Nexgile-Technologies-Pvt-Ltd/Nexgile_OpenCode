@@ -137053,6 +137053,19 @@
                         "additionalProperties": false
                       }
                     },
+                    "asksFirst": {
+                      "type": "array",
+                      "items": {
+                        "type": "string",
+                        "enum": [
+                          "public",
+                          "many",
+                          "deletes",
+                          "rights",
+                          "costs"
+                        ]
+                      }
+                    },
                     "hasOpenDocuments": {
                       "type": "boolean"
                     },
@@ -138233,6 +138246,7 @@
                     "seenLeftOut",
                     "askedBy",
                     "checks",
+                    "asksFirst",
                     "hasOpenDocuments",
                     "isMarked",
                     "isCalculated",
@@ -139714,6 +139728,19 @@
                             "additionalProperties": false
                           }
                         },
+                        "asksFirst": {
+                          "type": "array",
+                          "items": {
+                            "type": "string",
+                            "enum": [
+                              "public",
+                              "many",
+                              "deletes",
+                              "rights",
+                              "costs"
+                            ]
+                          }
+                        },
                         "hasOpenDocuments": {
                           "type": "boolean"
                         },
@@ -140894,6 +140921,7 @@
                         "seenLeftOut",
                         "askedBy",
                         "checks",
+                        "asksFirst",
                         "hasOpenDocuments",
                         "isMarked",
                         "isCalculated",
@@ -142174,6 +142202,19 @@
                             "additionalProperties": false
                           }
                         },
+                        "asksFirst": {
+                          "type": "array",
+                          "items": {
+                            "type": "string",
+                            "enum": [
+                              "public",
+                              "many",
+                              "deletes",
+                              "rights",
+                              "costs"
+                            ]
+                          }
+                        },
                         "hasOpenDocuments": {
                           "type": "boolean"
                         },
@@ -143354,6 +143395,7 @@
                         "seenLeftOut",
                         "askedBy",
                         "checks",
+                        "asksFirst",
                         "hasOpenDocuments",
                         "isMarked",
                         "isCalculated",
@@ -144615,6 +144657,19 @@
                             "additionalProperties": false
                           }
                         },
+                        "asksFirst": {
+                          "type": "array",
+                          "items": {
+                            "type": "string",
+                            "enum": [
+                              "public",
+                              "many",
+                              "deletes",
+                              "rights",
+                              "costs"
+                            ]
+                          }
+                        },
                         "hasOpenDocuments": {
                           "type": "boolean"
                         },
@@ -145795,6 +145850,7 @@
                         "seenLeftOut",
                         "askedBy",
                         "checks",
+                        "asksFirst",
                         "hasOpenDocuments",
                         "isMarked",
                         "isCalculated",
