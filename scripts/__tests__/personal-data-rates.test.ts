@@ -24,5 +24,5 @@ describe('the rates of the personal data finder', () => {
     const { documents, marked } = measureDocuments()
     expect(documents).toBeGreaterThan(200)
     expect({ marked, few: marked.length / documents < 0.05 }).toEqual({ marked, few: true })
-  })
+  }, 60_000) // it reads every document of the repository
 })
