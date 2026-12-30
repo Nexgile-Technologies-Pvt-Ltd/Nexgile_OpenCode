@@ -168,11 +168,17 @@ describe('a PDF of 900 pages', () => {
     const id = await upload('Stopped.pdf', manual(300, { 299: 'The word bassoonist is only on this page.' }))
     const stop = new AbortController()
     const first = counted(real)
+    // stopped as soon as the converter says page 120: while the run still keeps the pages before, it could read all 300
     const reading = worker({ ...first, async *parts(...args) {
-      for await (const said of first.parts(...args)) {
-        if ('part' in said && said.part === 120) stop.abort()
-        yield said
-      }
+      const heard: FileReading[] = []
+      const end = await (async () => {
+        for await (const said of first.parts(...args)) {
+          heard.push(said)
+          if ('part' in said && said.part === 120) stop.abort()
+        }
+      })().then(() => null, (err: Error) => err)
+      yield* heard
+      if (end) throw end
     } })(id, { signal: stop.signal })
     await expect(reading).rejects.toThrow('stopped')
     const there = await kept(id)

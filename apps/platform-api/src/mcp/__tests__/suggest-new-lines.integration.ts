@@ -353,6 +353,8 @@ describe('reading a document in which suggestions wait', () => {
     const read = (over: Record<string, unknown> = {}) => turn.call('read_spec_document', { document: doc.id, ...over })
     expect((await read({ suggestions: true })).structuredContent).not.toHaveProperty('pendingSuggestions')
     const one = await suggest(turn, doc, ' It tells the owner.')
+    // they are told in the order in which they were made
+    world.w.clock.now += 1_000
     await suggest(turn, doc, '\n4. WHEN x THE SYSTEM SHALL y')
     const plain = await read()
     expect(plain.structuredContent!.pendingSuggestions).toEqual({ total: 2 })
