@@ -208,12 +208,31 @@ describe('several with one press', () => {
     expect([...said(broken), errorOf(broken).details?.folder]).toEqual([broken.status, 'skill', 'broken'])
     expect(said(await take([{ folder: 'skills/letters' }, { folder: 'again/letters' }]))).toEqual([409, 'name_twice'])
     expect(said(await take([{ folder: 'skills/letters' }, { folder: 'skills' }]))).toEqual([404, 'no_skill'])
+    // somebody wrote another version since the page was read
+    const old = await take([{ folder: 'skills/letters' }, { folder: 'skills/prices', version: { id: there.skill.id, base: 7 } }])
+    expect([old.status, errorOf(old).details]).toEqual([409, { reason: 'newer_version', base: 7, currentVersion: 1, id: there.skill.id, folder: 'skills/prices' }])
     expect((await s.list()).map(({ name }) => name)).toEqual(['prices'])
     // with another name it comes in, and as the next version of the one that is there too
     const both = StudioSkillsTaken.parse((await take([{ folder: 'skills/letters' }, { folder: 'again/letters', name: 'other-letters' }, { folder: 'skills/prices', version: { id: there.skill.id, base: 1 } }])).body)
     expect(both.skills.map(({ name, version, wasThere }) => [name, version, wasThere])).toEqual([['letters', 1, false], ['other-letters', 1, false], ['prices', 2, false]])
     expect((await s.get(both.skills[1]!.id)).shown.text).toContain('name: other-letters\n')
     expect((await s.get(there.skill.id)).skill).toMatchObject({ waiting: 2, follows: { folder: 'skills/prices' } })
+  })
+
+  test('they came in together, however long it took to write them down', async () => {
+    s.hosts.add('github.com', 'acme/slowly', many(THREE))
+    await s.allowed('all')
+    // each question for the time is answered with a later one
+    const { clock } = s.w
+    const began = clock.now
+    let ticks = 0
+    Object.defineProperty(clock, 'now', { configurable: true, enumerable: true, get: () => began + (ticks += 1), set: () => {} })
+    try {
+      const taken = await s.takeFrom('https://github.com/acme/slowly')
+      expect([ticks > 3, (await s.together(taken[0].id)).skills.map(({ name }) => name)]).toEqual([true, THREE])
+    } finally {
+      Object.defineProperty(clock, 'now', { configurable: true, enumerable: true, writable: true, value: began + ticks })
+    }
   })
 
   test('the same press once more finds what it made, and the same files as a version only say where they are from', async () => {

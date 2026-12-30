@@ -172,8 +172,21 @@ describe('a newer version', () => {
     expect((await s.get(id)).versions.map(({ version }) => version)).toEqual([3, 2, 1])
   })
 
+  test('since when it is there stays the same, while other things of the repository go on', async () => {
+    const { id, repo, write } = await followed()
+    write({ 'notes.md': 'New.\n' })
+    await s.later(24)
+    const first = (await follows(id)).newer!
+    const commit = repo.git.write('main', { 'README.md': 'Something else.\n' })!
+    await s.later(24)
+    expect((await follows(id)).newer).toEqual({ ...first, commit })
+    write({ 'notes.md': 'Newer.\n' })
+    await s.later(24)
+    expect((await follows(id)).newer!.since).toBe(new Date(s.w.clock.now).toISOString())
+  })
+
   test('that is not wanted is not said again, and the one after it is; nobody looks any more after "stop"', async () => {
-    const { id, write } = await followed()
+    const { id, repo, write } = await followed()
     const commit = write({ 'notes.md': 'New.\n' })
     await s.later(24)
     expect(said(await change(id, { do: 'leave', commit: 'a'.repeat(40) }))).toEqual([409, 'newer_source'])
@@ -182,6 +195,10 @@ describe('a newer version', () => {
     await s.later(24)
     expect((await follows(id)).newer).toBeNull()
     expect(said(await s.newer(id))).toEqual([404, 'no_newer'])
+    // also not when something else of the repository goes on
+    repo.git.write('main', { 'README.md': 'Something else.\n' })
+    await s.later(24)
+    expect((await follows(id)).newer).toBeNull()
     write({ 'notes.md': 'Newer.\n' })
     await s.later(24)
     expect((await follows(id)).newer).toMatchObject({ files: 1 })
@@ -419,6 +436,24 @@ describe('the job', () => {
     s.server.fail({ host: 'github.com', path: `${one.repo.name}.git`, times: Infinity }, { kind: 'cut' })
     expect(await lookAtSources({ env, enabled: (org) => org === s.A })).toEqual({ looked: 1, failed: 1 })
     expect([(await problem(one.id))?.[0], (await follows(two.id)).newer?.files]).toEqual(['away', 1])
+  })
+
+  test('goes on with the others when something breaks that nobody thought of, and looks at the broken one later', async () => {
+    const [one, two] = [await followed(), await followed({}, 'two')]
+    for (const { write } of [one, two]) write({ 'notes.md': 'New.\n' })
+    s.w.clock.now += 25 * 3_600_000
+    const real = skillsEnv(s.w.deps)
+    let isBroken = true
+    const env = { ...real, now: () => s.w.clock.now, open: () => { if (isBroken) { isBroken = false; throw new Error('Out of paper') } return real.open() } }
+    const warned: unknown[] = []
+    const warn = (message: string, fields: Record<string, unknown>) => { warned.push([message, fields]) }
+    expect(await lookAtSources({ env, enabled: () => true, warn })).toEqual({ looked: 1, failed: 1 })
+    // no address and no word of the mistake stands in the log
+    expect(warned).toEqual([['A look at the source of a skill failed', { event: 'studio.skills.follow', orgId: s.A, error: 'Error' }]])
+    expect([one, two].length - (await Promise.all([one, two].map(({ id }) => follows(id)))).filter(({ newer }) => newer !== null).length).toBe(1)
+    s.w.clock.now += 3_700_000
+    expect(await lookAtSources({ env, enabled: () => true, warn })).toEqual({ looked: 1, failed: 0 })
+    for (const { id } of [one, two]) expect((await follows(id)).newer).toMatchObject({ files: 1 })
   })
 
   test('two of them at the same moment look at each source once', async () => {

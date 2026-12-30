@@ -57,7 +57,7 @@ export function Lines({ hunks, wanted, name }: { hunks: readonly Hunk[]; wanted:
   let drawn = 0
   let at = 0
   return (
-    <div ref={list} role="group" aria-label={name} tabIndex={0} className={`min-w-0 overflow-x-auto rounded-lg border border-border bg-raised py-2 font-mono text-[0.75rem] leading-5 ${FOCUS}`} data-file-lines="">
+    <div ref={list} role="group" aria-label={name} tabIndex={0} className={`min-w-0 overflow-x-auto rounded-lg border border-border bg-raised py-2 font-mono text-[0.75rem] leading-5 [font-variant-ligatures:none] ${FOCUS}`} data-file-lines="">
       {hunks.map((hunk, index) => {
         const first = at
         at += hunk.lines.length

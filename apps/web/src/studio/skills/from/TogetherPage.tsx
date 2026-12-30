@@ -88,7 +88,7 @@ function Decide({ client, place, waiting, onDecided }: { client: StudioClient; p
     const may = mayDecide === 'yes'
     const codes = seen.get(id) ?? NONE
     return {
-      key: id, name, sentence: title, files, programs, licence, notices, cannot: false, startsOpen: markedCodes(notices).length > 0,
+      key: id, name, sentence: title, isTitle: true, files, programs, licence, notices, cannot: false, startsOpen: markedCodes(notices).length > 0,
       tick: may ? { isChosen: !left.has(id), onChange: (isChosen) => setLeft(new Set(isChosen ? [...left].filter((other) => other !== id) : [...left, id])) } : null,
       last: before === null ? t('studio.skills.from.together.state.new') : t('studio.skills.from.together.state.next', { version: formatNumber(version), before: formatNumber(before) }),
       details: (
@@ -150,9 +150,9 @@ function OpenTogether({ client, textId }: { client: StudioClient; textId: string
       {now && (
         <section aria-label={t('studio.skills.from.together.title')} className={CARD}>
           <p dir="auto" className="text-label-sm text-secondary wrap-anywhere" data-together-from="">
-            {from && now.skills.length > 1
-              ? t('studio.skills.from.together.from', { count: now.skills.length, number: formatNumber(now.skills.length), repository: written(from.repository), commit: shortCommit(from.commit), name: now.writtenBy?.name || t('studio.changes.maker.nobody'), time: formatDateTime(now.writtenAt) })
-              : t('studio.skills.from.together.alone', { name: now.writtenBy?.name || t('studio.changes.maker.nobody'), time: formatDateTime(now.writtenAt) })}
+            {from && waiting.length > 0
+              ? t('studio.skills.from.together.from', { count: waiting.length, number: formatNumber(waiting.length), repository: written(from.repository), commit: shortCommit(from.commit), name: now.writtenBy?.name || t('studio.changes.maker.nobody'), time: formatDateTime(now.writtenAt) })
+              : t('studio.skills.from.together.broughtBy', { name: now.writtenBy?.name || t('studio.changes.maker.nobody'), time: formatDateTime(now.writtenAt) })}
             {from?.url && <> <a href={from.url} target="_blank" rel="noreferrer noopener" className={`${LINK} underline underline-offset-2`}>{t('studio.skills.from.openCommit')}<span className="sr-only"> {t('studio.skills.source.newTab')}</span></a></>}
           </p>
           <SaidHere>{said !== null && <p ref={sentence} tabIndex={-1} className="text-label font-medium outline-none" data-together-said="">{said}</p>}</SaidHere>

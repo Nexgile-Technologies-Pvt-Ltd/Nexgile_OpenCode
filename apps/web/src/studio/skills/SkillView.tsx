@@ -48,7 +48,7 @@ export interface SkillViewProps {
 
 // ── the files ────────────────────────────────────────────────────────────────
 
-const PRE = `max-h-[32rem] min-h-48 min-w-0 overflow-auto rounded-lg border border-border bg-sunken p-3 font-mono text-label-sm whitespace-pre-wrap wrap-anywhere ${FOCUS}`
+const PRE = `max-h-[32rem] min-h-48 min-w-0 overflow-auto rounded-lg border border-border bg-sunken p-3 font-mono text-label-sm whitespace-pre-wrap [font-variant-ligatures:none] wrap-anywhere ${FOCUS}`
 
 /** A text, with the line that a notice speaks of. */
 function Words({ children, label, line }: { children: string; label: string; line: number | null }) {
