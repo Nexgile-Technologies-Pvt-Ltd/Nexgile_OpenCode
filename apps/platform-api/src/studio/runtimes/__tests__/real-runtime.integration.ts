@@ -18,6 +18,7 @@ import type { JsonObject } from '@nexgile/agent-runtime/contracts'
 import { refundFiles } from '@nexgile/agent-runtime/releases/testing'
 import { openStore, type Store } from '@nexgile/agent-runtime/store'
 import { COMPANY_SECRET, companyServer } from '@nexgile/agent-runtime/testing'
+import { compareChange } from '@nexgile/agent-spec/improve'
 import { StudioAllRuntimes, StudioCaseTest, StudioCaseTests, StudioContentRulesPage, StudioRelease, StudioRuleTried, StudioRuntime, StudioRuntimeMade, StudioRuntimeNumbers } from '@nexgile/platform-client'
 import { hasOpenssl, openCompany, type Company } from '../../../../../../packages/agent-runtime/src/testing/company-network.ts'
 import { DEV_LEDGERLY, startFakeBusiness } from '../../../../../../infra/dev/fake-business.ts'
@@ -37,6 +38,8 @@ import { releasesWorld, textOf, type ReleasesWorld } from '../../releases/__test
 import { RELEASES } from '../../releases/list.ts'
 import { CLASSES, DIGEST, mailbox } from '../../classes/__tests__/classes-world.ts'
 import { classesKeeper } from '../../classes/measure.ts'
+import { lookAround } from '../../improve/looking.ts'
+import { improveEnv } from '../../improve/routes.ts'
 import { groupsKeeper, improveKeeper } from '../../improve/told.ts'
 import { measurementKeeper } from '../../judges/measure.ts'
 import { roundKeeper } from '../../rounds/told.ts'
@@ -1215,15 +1218,47 @@ steps:
 output: { answer: "\${steps.write.output.text}" }
 deadline: 1d
 `
-test.skipIf(!hasOpenssl)('what went wrong in the company becomes a better version of the project: tried also when the program is killed, no word of a letter leaves, and nothing changes by itself', async () => {
+/** The area `finance` may be improved in `try-out`, with a model that works and one that judges. */
+async function letImprove(): Promise<void> {
   if (!settings.includes('testDatabase:')) letTestsRun()
-  const before = settings
   const made = (name: string) => `{ connection: own, model: ${name}, prices: { input: "1.00", output: "2.00" } }`
-  settings = settings.replace(/( {2}address: https:.*\n)(?: {2}orders: .*\n)?/, '$1  orders: [releases, tests]\n').replace(/features: \[[^\]]*\]/, 'features: [quality, signs]\n    improvesIn: try-out')
+  settings = settings.replace(/( {2}address: https:.*\n)(?: {2}orders: .*\n)?/, '$1  orders: [releases, tests]\n').replace(/features: \[[^\]]*\](?:\n {4}improvesIn: try-out)?/, 'features: [quality, signs]\n    improvesIn: try-out')
     // the area may have more models by now, and the first of them another name
     .replaceAll(/^ {4}(finance|try-out): \{ .*\}$/gm, (_, area: string) => `    ${area}: { main: ${made('made-up')}, judge: ${made('careful-3')} }`)
   writeFileSync(settingsFile, settings)
   await command('studio', 'leave')
+}
+/** People of the company who let letters be answered, and say when an answer is not good. */
+async function letterDesk(there: Running) {
+  const month = { endsAt: new Date(w.clock.now + 30 * DAY) }
+  const olga = await addPerson(there.program, 'Olga Personenname', { finance: ['operator', 'auditor'] }, month)
+  const administrator = await addPerson(there.program, 'Adele Personenname', { finance: ['administrator'] }, month)
+  const ask = async (who: TestCaller, method: string, path: string, body?: unknown) => {
+    const answer = await call(there.program, who, method, `/api/v1/areas/finance${path}`, body)
+    expect([path, answer.status < 300, answer.status < 300 || answer.body?.error]).toEqual([path, true, true])
+    return answer.body
+  }
+  let number = 0
+  return {
+    ask, olga,
+    async install(digest: string): Promise<void> {
+      await until('the Runtime has the list', async () => (await ask(olga, 'GET', '/studio/releases')).releases.some((one: { digest: string }) => one.digest === digest))
+      const { release: installed } = await ask(olga, 'POST', `/studio/releases/${digest}/install`)
+      await ask(administrator, 'PUT', '/identities/workflow/refund/refund', { sponsor: olga.id, until: new Date(w.clock.now + 90 * DAY).toISOString().slice(0, 10), connections: { ledgerly: 'ledgerly' } })
+      await ask(olga, 'POST', `/releases/${installed.id}/activate`, { reason: 'Geprüft von Olga' })
+    },
+    /** One letter, and what a person says of its answer. Null: it is good. */
+    async letter(text: string, why: string | null): Promise<string> {
+      const { runId } = await ask(olga, 'POST', '/workflows/letter/runs', { input: { number: `Brief-${crypto.randomUUID().slice(0, 8)}-${++number}`, letter: text } })
+      await until('the run is done', async () => (await ask(olga, 'GET', `/runs/${runId}`)).state === 'done')
+      if (why !== null) await ask(olga, 'PUT', `/runs/${runId}/mark`, { good: false, why })
+      return runId
+    },
+  }
+}
+test.skipIf(!hasOpenssl)('what went wrong in the company becomes a better version of the project: tried also when the program is killed, no word of a letter leaves, and nothing changes by itself', async () => {
+  const before = settings
+  await letImprove()
   const [NAME, FIX] = ['Does not say by which day to pay', 'Always say by which day an invoice has to be paid.']
   // the first test leaves it as one that does not answer
   model.refuses = null
@@ -1254,18 +1289,8 @@ test.skipIf(!hasOpenssl)('what went wrong in the company becomes a better versio
   const editor = await r.fresh(c.members.A.editor)
   await r.m.save(project, [{ path: 'workflows/letter.yaml', content: LETTER }], [], editor)
   const { digest } = await release('5.0.0')
-  const week = { endsAt: new Date(w.clock.now + 8 * DAY) }
-  const olga = await addPerson(there.program, 'Olga Personenname', { finance: ['operator', 'auditor'] }, week)
-  const administrator = await addPerson(there.program, 'Adele Personenname', { finance: ['administrator'] }, week)
-  const ask = async (who: TestCaller, method: string, path: string, body?: unknown) => {
-    const answer = await call(there.program, who, method, `/api/v1/areas/finance${path}`, body)
-    expect([path, answer.status < 300, answer.status < 300 || answer.body?.error]).toEqual([path, true, true])
-    return answer.body
-  }
-  await until('the Runtime has the list', async () => (await ask(olga, 'GET', '/studio/releases')).releases.some((one: { digest: string }) => one.digest === digest))
-  const { release: installed } = await ask(olga, 'POST', `/studio/releases/${digest}/install`)
-  await ask(administrator, 'PUT', '/identities/workflow/refund/refund', { sponsor: olga.id, until: new Date(w.clock.now + 90 * DAY).toISOString().slice(0, 10), connections: { ledgerly: 'ledgerly' } })
-  await ask(olga, 'POST', `/releases/${installed.id}/activate`, { reason: 'Geprüft von Olga' })
+  const { ask, olga, install } = await letterDesk(there)
+  await install(digest)
   arrived.length = 0
   for (const [number, letter] of ['Bis wann muss ich zahlen? Hans Kundenname', 'Wann ist die Rechnung fällig? hans.kundenname@kundenname.example', 'Nennen Sie mir den Tag. 0170 5551234'].entries()) {
     const { runId } = await ask(olga, 'POST', '/workflows/letter/runs', { input: { number: `Brief-${number}`, letter } })
@@ -1315,3 +1340,128 @@ test.skipIf(!hasOpenssl)('what went wrong in the company becomes a better versio
   settings = before
   writeFileSync(settingsFile, settings)
 })
+
+test.skipIf(!hasOpenssl)('a mistake since Monday is a finding on Tuesday morning, with a proposal that nobody asked for. It is taken over and released, and when it comes again it is the same finding (EVA-7)', async () => {
+  const before = settings
+  await letImprove()
+  const [NAME, FIX, FORM] = ['Goes by the old form', 'Since May the amount stands on the second page of the form.', 'Formular 7']
+  /** The second time, the sentence does not help any more: the form is another one. */
+  let isNewForm = false
+  model.refuses = null
+  model.script = ({ system, asked: [said = ''] }): { says: JsonObject } => {
+    if (system.startsWith('You make an agent better')) return { says: { ways: [{ why: 'It was never told of the new form.', edits: [{ do: 'say', agent: 'helper', text: FIX }] }] } }
+    if (system.startsWith('Somebody wants to add a text')) return { says: { allows_more: false } }
+    if (system.startsWith('You read the names of groups')) return { says: { same: [] } }
+    if (system.startsWith('You read what was written')) {
+      const [groups = '', cases = ''] = said.split('The cases:')
+      const known = /^(\d+)\. Goes by the old form/m.exec(groups)?.[1]
+      const [ours, others] = [true, false].map((of) => [...cases.matchAll(/^(\d+)\. (.*)$/gm)].filter(([, , text]) => text!.includes('altes Formular') === of).map(([, n]) => Number(n)))
+      const alone = others!.map((n, at) => ({ cases: [n], name: `Something else, ${'abcdefghijklmnop'[at % 16]}`, cause: 'other', kind: 'other' }))
+      return { says: { groups: [{ cases: ours!, ...(known ? { group: Number(known) } : { name: NAME, cause: 'instructions', kind: 'outdated' }) }, ...alone].filter((one) => one.cases.length > 0) } }
+    }
+    if (system.startsWith('You look for one mistake in the work of another program')) {
+      const isGood = said.slice(said.lastIndexOf('source="what the program wrote"')).includes('second page')
+      return { says: { good: 'It takes the amount of the second page.', work: 'It names a page.', fact: null, stands: null, result: isGood ? 'good' : 'mistake' } }
+    }
+    return { says: { text: system.includes(FIX) && !isNewForm ? 'We took the amount of the second page.' : 'We took the amount of the first page.' } }
+  }
+  const { id, code, shown } = await makeRuntime('Nordstern IV')
+  const there = await startRuntime()
+  expect(await pairWith(code)).toMatchObject({ code: 0, err: '' })
+  await untilShown('Studio hears of the areas', async () => (await shown()).areas.length === 3)
+  /** What the job of platform-api does each minute. */
+  const minute = () => lookAround(w.t.db, { env: improveEnv(w.deps), enabled: () => true, logger: { warn: (message, fields) => void console.error(message, fields) } })
+
+  // ── the project as it is, at work in the company. An editor turns the looks on, and the first one finds nothing of this
+  const fresh = () => r.fresh(c.members.A.editor)
+  const files = await r.files(project)
+  const helper = textOf(files.files, 'agents/helper.yaml')
+  await r.m.save(project, [{ path: 'workflows/letter.yaml', content: LETTER }, { path: 'agents/helper.yaml', content: `${helper.trimEnd()}\n` }], [], await fresh())
+  const first = await release('6.0.0')
+  let desk = await letterDesk(there)
+  await desk.install(first.digest)
+  const improve = async (method: string, rest: string, body?: unknown) => {
+    const answer = await r.call(await fresh(), method, project, `/improve${rest}`, body)
+    expect([rest, answer.status, answer.body.error]).toEqual([rest, 200, undefined])
+    return answer.body
+  }
+  await untilShown('Studio hears where', async () => (await improve('GET', '')).places.some((one: Record<string, any>) => one.runtimeId === id && one.area === 'finance' && one.isThere && one.hasPackage))
+  const set = { runtimeId: id, area: 'finance', agent: 'helper', isOn: true, every: 'day', afterLow: null, monthUsd: '20', proposeFrom: 'medium', timeZone: 'Europe/Berlin' }
+  await improve('PUT', '/watches', { ...set, version: 0 })
+  const watch = async () => (await improve('GET', '/watches')).watches.find((one: Record<string, any>) => one.agent === 'helper' && one.runtime.id === id)
+  let lookedAt: string | null = null
+  /** The look that is due has ended, and so has what it began: the Runtime has told what came of it. */
+  const looked = async () => {
+    await untilShown('nothing is at work', async () => {
+      const { looks, changes, failed } = await minute()
+      expect(failed).toBe(0)
+      const now = await watch()
+      const { changes: all } = await improve('GET', '')
+      return looks + changes === 0 && now.lookedAt !== lookedAt && !now.isLooking && all.every((one: Record<string, any>) => !['waiting', 'running'].includes(one.state))
+    }, 90_000)
+    lookedAt = (await watch()).lookedAt
+  }
+  await looked()
+  const mine = async () => (await w.call(await fresh(), 'GET', `/api/v1/orgs/${c.orgA.id}/studio/findings?projectId=${project}&state=new,back,seen,working,repaired,dismissed`)).body.findings.filter((one: Record<string, any>) => one.name === NAME)
+  expect(await mine()).toEqual([])
+
+  // ── Monday: the form has changed. Six of ten answers go by the old one, and a person says so
+  arrived.length = 0
+  for (let n = 1; n <= 10; n++) await desk.letter(`${FORM}, Beleg ${n}. Hans Kundenname, 0170 5551234`, n <= 6 ? `Das ist ein altes Formular, Hans Kundenname hat Seite 2 gemeint. (${n})` : null)
+  // the numbers of the day arrive with the next hello
+  await Bun.sleep(1_500)
+  /** Until seven in the morning of the next day, in the time zone of the look. */
+  const toMorning = async () => {
+    const hour = Number(new Intl.DateTimeFormat('en-GB', { timeZone: 'Europe/Berlin', hour: '2-digit', hourCycle: 'h23' }).format(w.clock.now))
+    await pass(((31 - hour) % 24 || 24) * 60 * MINUTE)
+    desk = await letterDesk(there)
+    // it asks for work again as on every morning. Who looks before gives no order to a Runtime that said nothing all night
+    await untilShown('the Runtime is there', async () => Date.parse((await shown()).lastSeenAt!) > w.clock.now - MINUTE)
+  }
+
+  // ── Tuesday morning: one finding of the right kind, and a proposal that repairs it and breaks no test. Nobody has asked for either
+  const [calls, heard] = [model.calls, model.heard]
+  await toMorning()
+  await looked()
+  const [found, ...more] = await mine()
+  expect([found, more]).toMatchObject([{ kind: 'outdated', state: 'working', agent: 'helper', cases: 6, change: { state: 'done', verdict: 'better', decision: null } }, []])
+  const { examples, events, releases } = await improve('GET', `/findings/${found.id}`)
+  expect([examples.length, releases.map((one: Record<string, any>) => [one.release, one.cases])]).toEqual([5, [['6.0.0', 6]]])
+  expect(events.map((one: Record<string, any>) => [one.what, one.by])).toEqual(expect.arrayContaining([['opened', null], ['proposal', null]]))
+  const { change, tried, newestVersion } = { ...(await improve('GET', `/changes/${found.change.id}`)), newestVersion: (await improve('GET', '')).newestVersion }
+  const { cases, fell, isComplete } = compareChange(tried)
+  expect([change.isByItself, isComplete, cases.before, fell]).toEqual([true, true, { good: 0, of: 6 }, []])
+  expect(cases.after.good).toBeGreaterThanOrEqual(4)
+  expect(tried.tests.length).toBeGreaterThan(0)
+  console.log(`a look and a change for ${cases.before.of} cases and ${tried.tests.length} tests: ${model.calls - calls} calls, ${model.heard - heard} tokens read, ${(await watch()).spentUsd} dollars of ${set.monthUsd}`)
+
+  // ── a person takes it over, and it is released and used
+  expect((await r.files(project)).version).toBe(newestVersion)
+  await improve('POST', `/changes/${change.id}/take`, { newestVersion })
+  expect((await mine())[0]).toMatchObject({ id: found.id, state: 'repaired' })
+  const second = await release('6.1.0')
+  await desk.install(second.digest)
+  for (let n = 11; n <= 14; n++) await desk.letter(`${FORM}, Beleg ${n}.`, null)
+  await toMorning()
+  await looked()
+  expect((await mine()).map((one: Record<string, any>) => [one.id, one.state, one.cases])).toEqual([[found.id, 'repaired', 6]])
+
+  // ── the week after the form is another one again: the same finding, with its history
+  isNewForm = true
+  for (let n = 15; n <= 17; n++) await desk.letter(`${FORM}, Beleg ${n}. Hans Kundenname`, `Wieder ein altes Formular, sagt Hans Kundenname. (${n})`)
+  await toMorning()
+  await looked()
+  expect((await mine()).map((one: Record<string, any>) => [one.id, one.state, one.cases])).toEqual([[found.id, expect.stringMatching(/^(?:back|working)$/), 9]])
+  const history = (await improve('GET', `/findings/${found.id}`)).events.map((one: Record<string, any>) => one.what).toReversed()
+  expect(history.filter((what: string) => what === 'opened')).toHaveLength(1)
+  expect(history.indexOf('back')).toBeGreaterThan(history.indexOf('taken'))
+
+  // ── sentences, numbers and the change have left the company, and no word of a letter or of a person
+  const all = arrived.map(({ text }) => text).join('\n')
+  expect(all).toContain(NAME)
+  for (const word of ['Hans', 'Kundenname', '5551234', 'altes Formular', 'Beleg', 'Brief-', 'Olga', 'Adele', 'Personenname', 'nordstern.test']) expect([word, all.includes(word)]).toEqual([word, false])
+  expect(there.log.filter(({ level }) => level === 'error')).toEqual([])
+  expect(await there.stop()).toBe(0)
+  settings = before
+  writeFileSync(settingsFile, settings)
+}, 400_000)
