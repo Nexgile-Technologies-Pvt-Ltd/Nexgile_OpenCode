@@ -14,10 +14,11 @@ import { Cell, Row, RowName, Table } from '../../ui/Table.tsx'
 import { momentIn } from '../../ui/time.ts'
 import { basePath, documentPath, sourcePath } from '../address.ts'
 import type { SystemConnection } from '../document-systems.ts'
-import { CHANGED, GROUP_TONES, groupName, GROUPS, isOfSystem, type PageGroup, type Reading, type Report, type ReportedPage, type Source, whyOfPage, whyOfReading } from '../sources.ts'
+import { CHANGED, GROUP_TONES, groupName, GROUPS, isOfSystem, isWebsite, type NoBrowser, type PageGroup, type Reading, type Report, type ReportedPage, secondWayText, type Source, tookText, whyOfPage, whyOfReading } from '../sources.ts'
 import { systemCalled } from '../systems.ts'
 import { makerName } from '../words.ts'
 import { useAct } from './act.tsx'
+import { HowPagesAreRead } from './HowPagesAreRead.tsx'
 import { Counts, type OfSource, SourceHead } from './SourceCard.tsx'
 import { SystemForm } from './SystemForm.tsx'
 import { useAskAgain } from './use-ask-again.ts'
@@ -26,7 +27,8 @@ const [ON_A_PAGE, READINGS] = [50, 10]
 const isGroup = (word: string): word is PageGroup => (GROUPS as readonly string[]).includes(word)
 
 /** `connections`: to document systems, for whoever may choose a place in them. */
-export function SourceReport({ connections, ...of }: OfSource & { connections: readonly SystemConnection[] | null }) {
+/** `noBrowser`: why no page can be opened in one here. */
+export function SourceReport({ connections, noBrowser, ...of }: OfSource & { connections: readonly SystemConnection[] | null; noBrowser: NoBrowser }) {
   const { area, base, source } = of
   const { t } = useTexts()
   return (
@@ -41,6 +43,7 @@ export function SourceReport({ connections, ...of }: OfSource & { connections: r
           {isOfSystem(source) && source.may.set && <SystemForm {...of} source={source} connections={connections} />}
         </section>
       </div>
+      {isWebsite(source) && source.may.set && <HowPagesAreRead {...of} source={source} noBrowser={noBrowser} />}
       {source.last ? <Pages {...of} /> : <p className="text-label">{t('bases.sources.report.notYet')}</p>}
       <Readings area={area} base={base} source={source} />
     </div>
@@ -105,7 +108,13 @@ function Pages({ area, base, source, known: ofSources }: OfSource) {
         {data && data.pages.length > 0 && (
           <Table
             label={t(isOfFiles ? 'bases.sources.report.files' : 'bases.sources.report')}
-            columns={[{ id: 'page', name: t(isOfFiles ? 'bases.sources.column.file' : 'bases.sources.column.page') }, { id: 'what', name: t('bases.sources.column.what'), className: 'sm:w-2/5' }, { id: 'version', name: t('bases.version.column'), className: 'sm:w-32' }]}
+            {...(!isThere && { look: 'many' as const })}
+            columns={[
+              { id: 'page', name: t(isOfFiles ? 'bases.sources.column.file' : 'bases.sources.column.page') }, { id: 'what', name: t('bases.sources.column.what'), className: isThere ? 'sm:w-2/5' : 'w-3/10' },
+              // a document system gives its files in one way only
+              ...(isThere ? [] : [{ id: 'read', name: t('bases.sources.column.read'), className: 'w-28' }, { id: 'took', name: t('bases.sources.column.took'), className: 'w-20' }, { id: 'why', name: t('bases.sources.column.why'), className: 'w-1/6' }]),
+              { id: 'version', name: t('bases.version.column'), className: isThere ? 'sm:w-32' : 'w-24' },
+            ]}
           >
             {data.pages.map((page) => (
               <PageRow key={page.address} area={area} base={base} source={source} page={page} known={known} refresh={ofSources.refresh} />
@@ -221,7 +230,8 @@ function PageRow({ area, base, source, page, known, refresh }: Pick<OfSource, 'a
           </div>
         )}
       </Cell>
-      <Cell of="version" className={change === null ? '@max-xl:hidden' : '@max-xl:pt-1.5'}>
+      {!isThere && <HowRead page={page} />}
+      <Cell of="version" className={change === null ? (isThere ? '@max-xl:hidden' : '@max-4xl:hidden') : '@max-xl:pt-1.5'}>
         {change !== null && (
           <>
             <Link to={basePath(area.id, base.id, 'versions', { from: change - 1, to: change })} className="underline underline-offset-2 pointer-coarse:inline-flex pointer-coarse:min-h-11 pointer-coarse:items-center">
@@ -236,6 +246,32 @@ function PageRow({ area, base, source, page, known, refresh }: Pick<OfSource, 'a
         )}
       </Cell>
     </Row>
+  )
+}
+
+/** Of these there is a text. */
+const READ: ReadonlySet<PageGroup> = new Set(['new', 'changed', 'same', 'double', 'moved', 'left_out'])
+
+/** In which way it was read, how long that took, and why a second way was tried. */
+function HowRead({ page: { group, how } }: { page: ReportedPage }) {
+  const texts = useTexts()
+  const { t } = texts
+  if (how === null) return READ.has(group) ? <><Cell>{null}</Cell><Cell>{null}</Cell><Cell>{null}</Cell></> : <><Cell of="read"><span className="text-destructive">{t('bases.sources.read.not')}</span></Cell><Cell>{null}</Cell><Cell>{null}</Cell></>
+  const { way, refused = [], isWhole = true } = how
+  const said = [secondWayText(texts, how), !isWhole && t('bases.sources.second.notWhole.short'), refused.length > 0 && t('bases.sources.second.wanted', { hosts: refused.map(visible).join(', ') })].filter(Boolean)
+  return (
+    <>
+      <Cell of="read" className="leading-6">
+        {t(`bases.sources.way.${way}`)}
+        {!READ.has(group) && <span className="block text-destructive">{t('bases.sources.read.not')}</span>}
+      </Cell>
+      <Cell of="took" className="leading-6 tabular-nums">
+        <span className="whitespace-nowrap">{tookText(texts, how)}</span>
+      </Cell>
+      <Cell of="why" className="leading-6">
+        {said.length > 0 ? said.map((one) => <span key={String(one)} className="block">{one}</span>) : null}
+      </Cell>
+    </>
   )
 }
 

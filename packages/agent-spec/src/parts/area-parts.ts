@@ -105,7 +105,7 @@ export const AREA_PARTS = {
     title: { en: 'Knowledge bases', de: 'Wissensbasen' },
     does: { en: 'Collections of documents that agents search, with the place each answer comes from.', de: 'Sammlungen von Dokumenten, die Agenten durchsuchen, mit der Stelle, von der eine Antwort kommt.' },
     beside: ['settings'],
-    needs: [{ kind: 'model', roles: ['embedding'], must: false, why: { en: 'to find what has the same meaning in other words', de: 'um zu finden, was mit anderen Worten dasselbe sagt' } }],
+    needs: [{ kind: 'model', roles: ['embedding'], must: false, why: { en: 'to find what has the same meaning in other words', de: 'um zu finden, was mit anderen Worten dasselbe sagt' } }, { kind: 'browser_box', must: false, why: { en: 'for websites that show their text only after their scripts have run', de: 'für Websites, die ihren Text erst zeigen, wenn ihre Skripte gelaufen sind' } }],
     leaves: TO_THE_MODELS({ en: 'The parts of the documents and the questions go to the model for the search by meaning, when the area has one.', de: 'Die Teile der Dokumente und die Fragen gehen an das Modell für die Suche nach der Bedeutung, wenn der Bereich eines hat.' }),
     tried: { with: 'made_up', on: '2026-12-29', how: { en: 'The search with a real model on our own machine. Models of vendors and document systems with made-up services, not with a real account yet.', de: 'Die Suche mit einem echten Modell auf unserem eigenen Rechner. Modelle von Anbietern und Dokumentsysteme mit nachgebauten Diensten, noch nicht mit einem echten Konto.' } },
     guide: 'knowledge-bases',

@@ -4,7 +4,7 @@
  * administrator say which websites there are, and only an administrator chooses a place in a document system.
  * docs/agents/knowledge-bases.md and docs/agents/document-systems.md are the pages.
  */
-import { DEEPEST, MOST_PAGES, MOST_PATTERNS, MOST_STARTS, PAGE_GROUPS, type SourceView, whyClosed, whyOfPage, whyOfReading } from '@nexgile/agent-runtime/knowledge-sources'
+import { DEEPEST, LONGEST_SELECTOR, MOST_PAGES, MOST_PATTERNS, MOST_PLACES, MOST_STARTS, NO_BROWSER_WHYS, PAGE_GROUPS, type SourceView, WAYS_TO_READ, whyClosed, whyNoBrowser, whyOfPage, whyOfReading } from '@nexgile/agent-runtime/knowledge-sources'
 import type { ReadingRow } from '@nexgile/agent-runtime/store'
 import { z } from 'zod'
 import { Id, Name, Search, Time } from '../http/fields.ts'
@@ -55,6 +55,28 @@ const Website = z.object({
   files: z.boolean(),
   /** The connection of the area whose sign-in goes along, below its address only. Null: none does. */
   connection: z.string().nullable(),
+  /** `plain`: as the site gives them. `browser`: each page is opened in a browser that runs its scripts. `auto`: plain first, and in a browser only when a page comes back empty. */
+  read: z.enum(WAYS_TO_READ),
+  /** An element that must be there before a browser reads the page, as a style sheet names it, such as `main article`. Null: when the text does not change any more. */
+  waitsFor: z.string().nullable(),
+  /** Elements that are no part of the text, such as `nav, .cookie`. Null: only what every website has, such as a menu. */
+  leavesOut: z.string().nullable(),
+  /** Hosts beside those of the first pages from which a page may take its scripts and its data in a browser, such as `cdn.example.com`. */
+  places: z.array(z.string()),
+})
+/** How a page was read. */
+const How = z.object({
+  way: z.enum(['plain', 'browser']),
+  /** From the first word to the site to its text. */
+  ms: z.int(),
+  /** Why it was opened in a browser, or would have been: `empty`, `few`, `awaited`, `route`, `always`. */
+  why: z.string().optional(),
+  /** So many words the page has without its scripts. */
+  words: z.int().optional(),
+  /** Hosts from which it wanted something, and which the source does not name. */
+  refused: z.array(z.string()).optional(),
+  /** False: it still changed when its time was over. */
+  isWhole: z.boolean().optional(),
 })
 const System = z.object({
   /** The connection of the area with whose account it is read. */
@@ -125,6 +147,8 @@ const ReportedPage = z.object({
   /** The change of the base in which its text came or went. */
   change: z.int().nullable(),
   leftOutBy: Somebody.nullable(),
+  /** Null: nobody has asked for it, or it is of a document system, or it was read by a program of before. */
+  how: How.nullable(),
   /** Of a document system: where a person opens it, and the names of its folders. */
   url: z.string().nullable(),
   folder: z.string().nullable(),
@@ -141,6 +165,10 @@ const given = {
     most: z.int().min(1).max(MOST_PAGES),
     files: z.boolean(),
     connection: z.string().min(1).max(200).nullable(),
+    read: z.enum(WAYS_TO_READ),
+    waitsFor: z.string().max(LONGEST_SELECTOR).nullable(),
+    leavesOut: z.string().max(LONGEST_SELECTOR).nullable(),
+    places: z.array(z.string().max(300)).max(MOST_PLACES),
   }).partial(),
   system: z.strictObject({
     /** A connection of the area of the kind `document_system`. */
@@ -180,7 +208,7 @@ const somebody = (id: string | null, maker: MakerOf): z.input<typeof Somebody> |
 async function viewsOf({ runtime, area }: Pick<Context, 'runtime' | 'area'>, all: readonly SourceView[]): Promise<Array<z.input<typeof Source>>> {
   const maker = await makersIn(runtime, area, all.flatMap(({ madeBy, pausedBy, last, open }) => [madeBy, person(pausedBy), last?.askedBy ?? null, open?.askedBy ?? null]))
   return all.map(({ base: _base, timeZone: _zone, asked: isAsked, known, last, open, madeBy, pausedBy, website, closed, ...source }) => ({
-    ...source, website: website && { ...website, start: [...website.start], take: [...website.take], leave: [...website.leave] },
+    ...source, website: website && { ...website, start: [...website.start], take: [...website.take], leave: [...website.leave], places: [...website.places] },
     closed: Object.entries(closed).map(([why, count]) => ({ why, message: whyClosed(why), count })),
     madeBy: maker(madeBy), pausedBy: somebody(pausedBy, maker), last: last && readingOf(last, maker), open: open && { ...readingOf(open, maker), asked: isAsked, known },
   }))
@@ -204,11 +232,14 @@ export const knowledgeSourceRoutes = [
       mayAdd: z.boolean(),
       /** The connections to document systems from which the caller may choose a place. Null: only an administrator who may set up the base does. */
       systems: z.array(z.object({ connection: z.string(), system: z.string(), title: z.string() })).nullable(),
+      /** Why no page can be opened in a browser here, with a word for programs and a sentence. Null: it can. */
+      noBrowser: z.object({ why: z.enum(NO_BROWSER_WHYS), message: z.string() }).nullable(),
     }),
     async handle(ctx) {
       const { may } = await asked(ctx.runtime.bases.get(...at(ctx)))
       const isChooser = may.set && rolesOf(ctx.caller, ctx.area).has('administrator')
-      return { timeZone: timeZoneOf(ctx.runtime, ctx.area), sources: await viewsOf(ctx, await asked(ctx.runtime.sourcesOfBases.list(...at(ctx)))), mayAdd: may.set, systems: isChooser ? ctx.runtime.documentSystems.connectionsOf(ctx.area) : null }
+      const missing = await ctx.runtime.sourcesOfBases.withoutBrowser(ctx.area)
+      return { noBrowser: missing && { why: missing, message: whyNoBrowser(missing) }, timeZone: timeZoneOf(ctx.runtime, ctx.area), sources: await viewsOf(ctx, await asked(ctx.runtime.sourcesOfBases.list(...at(ctx)))), mayAdd: may.set, systems: isChooser ? ctx.runtime.documentSystems.connectionsOf(ctx.area) : null }
     },
   }),
   route({
@@ -268,6 +299,51 @@ export const knowledgeSourceRoutes = [
       viewOf(ctx, system
         ? ctx.runtime.sourcesOfBases.addSystem(...at(ctx), { ...said({ title, repeats }), ...said(system), connection: system.connection, place: system.place })
         : ctx.runtime.sourcesOfBases.add(...at(ctx), { ...said({ title, repeats }), ...said(website!), start: website!.start })),
+  }),
+  route({
+    id: 'knowledge_bases.try_page',
+    method: 'POST',
+    path: `${ONE}/try-page`,
+    who,
+    feature,
+    summary: 'Reads one page of a website as a source with these settings would, and shows what it takes, and what a browser saw when one was asked. Nothing of it comes into the knowledge base. The rules of a reading hold here too: robots.txt, the pace, the hosts and the sign-in. For the owner of the base and an administrator.',
+    params: BasePath,
+    body: z.strictObject({
+      address: z.string().min(1).max(2000),
+      /** What `website` leaves out is as in this source. */
+      source: Id.optional(),
+      website: given.website.optional(),
+    }),
+    answer: z.object({
+      /** Where the text stands. The page may have led there. */
+      address: z.string(),
+      /** The addresses that led there, the first one first. */
+      led: z.array(z.string()),
+      /** Null: the site gave no page. */
+      how: How.nullable(),
+      /** A word for programs. Null: its text would be a document. */
+      why: z.string().nullable(),
+      message: z.string().nullable(),
+      status: z.int().nullable(),
+      leadsTo: z.string().nullable(),
+      title: z.string().nullable(),
+      /** In Markdown, as the document would have it. */
+      text: z.string(),
+      words: z.int(),
+      /** There is more of the text than what is shown here. */
+      isCut: z.boolean(),
+      /** So many addresses it leads to. */
+      links: z.int(),
+      /** What looks like an order to a model: `speaks_to_model`, `unseen_text`, `invisible_characters`. */
+      marks: z.array(z.string()),
+      /** What the browser saw first, as a JPEG in base64. Null: no browser was asked. */
+      picture: z.string().nullable(),
+    }),
+    errors: ['conflict', 'too_many', 'unavailable'],
+    async handle({ body: { address, source, website }, ...ctx }) {
+      const found = await asked(ctx.runtime.sourcesOfBases.tryPage(...at(ctx), { ...said(website ?? {}), address, source: source ?? null }, ctx.request.signal))
+      return { ...found, message: whyOfPage(found.why, found.address) }
+    },
   }),
   route({
     id: 'knowledge_bases.source',

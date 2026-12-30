@@ -465,12 +465,30 @@ export interface NextPage {
   /** What the site has said about the text that the base has. Null: it has none. */
   before: { etag: string | null; modified: string | null; mark: string | null } | null
   isLeftOut: boolean
+  /** The way in which it was read the last time. */
+  way: PageWay | null
+}
+/** As the website gives it, or in a browser that has run its scripts. */
+export type PageWay = 'plain' | 'browser'
+/** How a page was read, for whoever looks at the report. */
+export interface HowRead {
+  way: PageWay
+  /** From the first word to the site to the text. */
+  ms: number
+  /** Why it was opened in a browser, or would have been. */
+  why?: string
+  /** So many words the page has without its scripts. */
+  words?: number
+  /** Hosts from which it wanted something and which the source does not name. */
+  refused?: string[]
+  /** False: it still changed when it was read. */
+  isWhole?: boolean
 }
 
 /** The next pages of the same turn that nobody has asked for. Empty: that was all of them. */
 export async function nextPages(tx: AreaTx, source: string, number: number, limit: number): Promise<NextPage[]> {
   const rows = all(await sqlOf(tx)<Omit<NextPage, 'before'> & { isKnown: boolean; etag: string | null; modified: string | null; mark: string | null }>`
-    select p.address, p.depth, p.turn, p.is_known as "isKnown", p.etag, p.modified, p.mark, p.left_out_by is not null as "isLeftOut" from knowledge_source_pages p
+    select p.address, p.depth, p.turn, p.is_known as "isKnown", p.etag, p.modified, p.mark, p.left_out_by is not null as "isLeftOut", p.how->>'way' as way from knowledge_source_pages p
     where p.area_id = ${tx.area} and p.source_id = ${source}::uuid and p.reading = ${number} and p.asked is distinct from ${number} order by p.turn, p.place limit ${limit}`)
   return rows.filter(({ turn }) => turn === rows[0]!.turn).map(({ isKnown, etag, modified, mark, ...page }) => ({ ...page, before: isKnown ? { etag, modified, mark } : null }))
 }
@@ -480,6 +498,7 @@ export interface SavedPage {
   why?: string | null
   status?: number | null
   leadsTo?: string | null
+  how?: HowRead | null
   /** Only with a text. Left out: the site has said that it is the one of before. */
   text?: { title: string | null; canonical: string | null; digest: string; mark: string; etag: string | null; modified: string | null; changedOn: Date | null; file: string | null; marks: readonly string[]; about: JsonObject }
 }
@@ -503,9 +522,9 @@ export async function savePage(tx: AreaTx, held: HeldReading, address: string, p
   const { source, number } = held
   // holds the row: two pages of one reading that are saved at the same moment would each count without the other
   if (!(await holdReading(tx, held, until))) return false
-  const { said, why = null, status = null, leadsTo = null, text } = page
+  const { said, why = null, status = null, leadsTo = null, how = null, text } = page
   const which = partOf(tx)`area_id = ${tx.area} and source_id = ${source}::uuid and address = ${address}`
-  await sql`update knowledge_source_pages set asked = ${number}, said = ${said}, why = ${why}, status = ${status}, leads_to = ${leadsTo} where ${which}`
+  await sql`update knowledge_source_pages set asked = ${number}, said = ${said}, why = ${why}, status = ${status}, leads_to = ${leadsTo}, how = ${how === null ? null : saveableJson(how as unknown as JsonObject)}::text::jsonb where ${which}`
   if (text)
     await sql`
       update knowledge_source_pages set title = ${unlessLeftOut(tx, partOf(tx)`${text.title}::text`)}, canonical = ${text.canonical}, digest = ${text.digest}, mark = ${text.mark}, etag = ${text.etag}, modified = ${text.modified}, changed_on = ${text.changedOn}, file_id = ${text.file},
@@ -594,6 +613,8 @@ export interface ReportedPage {
   /** Of a document system: where a person opens it, and the names of its folders. */
   url: string | null
   folder: string | null
+  /** Of a website. Null: nobody has written it down. */
+  how: HowRead | null
 }
 
 export interface PageFilter {
@@ -619,9 +640,9 @@ const whichPages = (tx: AreaTx, source: string, { groups = null, words: some = n
 
 /** The report of the last reading that came to an end, by its addresses. */
 export async function listPages(tx: AreaTx, source: string, { after = null, limit, ...filter }: PageFilter & { after?: string | null; limit?: number } = {}): Promise<ReportedPage[]> {
-  return all(await sqlOf(tx)<Omit<ReportedPage, 'marks'> & { marks: string }>`
-    select p.address, p.title, p.result as "group", p.result_why as why, p.same_as as "sameAs", p.leads_to as "leadsTo", p.status, p.found_on as "foundOn", p.depth, p.missed, to_jsonb(p.marks)::text as marks, p.change, p.left_out_by as "leftOutBy", p.url, p.folder
-    from knowledge_source_pages p where ${whichPages(tx, source, filter)} and (${after}::text is null or p.address > ${after}::text) order by p.address limit ${pageSize(limit, 201, 50)}`).map(({ marks, ...page }) => ({ ...page, marks: JSON.parse(marks) as string[] }))
+  return all(await sqlOf(tx)<Omit<ReportedPage, 'marks' | 'how'> & { marks: string; how: string | null }>`
+    select p.address, p.title, p.result as "group", p.result_why as why, p.same_as as "sameAs", p.leads_to as "leadsTo", p.status, p.found_on as "foundOn", p.depth, p.missed, to_jsonb(p.marks)::text as marks, p.change, p.left_out_by as "leftOutBy", p.url, p.folder, p.how::text as how
+    from knowledge_source_pages p where ${whichPages(tx, source, filter)} and (${after}::text is null or p.address > ${after}::text) order by p.address limit ${pageSize(limit, 201, 50)}`).map(({ marks, how, ...page }) => ({ ...page, marks: JSON.parse(marks) as string[], how: how === null ? null : (JSON.parse(how) as HowRead) }))
 }
 
 export async function countPages(tx: AreaTx, source: string, filter: PageFilter = {}): Promise<{ groups: Record<string, number>; marked: number }> {

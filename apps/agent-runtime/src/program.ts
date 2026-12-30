@@ -533,7 +533,7 @@ export async function startProgram(given: Settings, options: ProgramOptions = {}
     }
     const indexes = new CompanyIndexes({ settings, now: connectionsNow, store, network, secrets, env, search, stops, clock, log })
     const systems = new DocumentSystemsOfAreas({ settings, now: connectionsNow, store, network, secrets, stops, clock, log })
-    const knowledge = createKnowledge({ settings, areaSettings, newParts, store, files, search, indexes, systems, models: tape ? vendors : models, labelsOf: labelsOfAgents(releases), releases, stops, engine, isInTests: options.inTest !== undefined, network, signInOf: (...args) => connectors.signInOfSite(...args), clock, log })
+    const knowledge = createKnowledge({ settings, areaSettings, newParts, store, files, search, indexes, systems, models: tape ? vendors : models, labelsOf: labelsOfAgents(releases), releases, stops, engine, isInTests: options.inTest !== undefined, network, boxes, signInOf: (...args) => connectors.signInOfSite(...args), clock, log })
     const personAccess = createPersonAccess({ settings, store, network, secrets, questions, clock })
     const areaAccess = createAreaAccess({ settings, store, network, secrets, clock })
     const { workers, part: workersPart } = createWorkers({ settings, store, engine, secrets, stops, clock, log }, options.workerTimes)

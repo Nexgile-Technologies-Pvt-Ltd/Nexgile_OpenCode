@@ -396,10 +396,10 @@ describe('what a part gets from the shell', () => {
   })
 
   test('the command and its helpers import nothing of local:dev, of staging or of platform-api', () => {
-    for (const file of ['scripts/agents-dev.ts', 'scripts/agents-dev/cluster.ts', 'scripts/agents-dev/processes.ts', 'scripts/cloud-dev/local-postgres.ts', 'infra/dev/fake-business/stockly.ts', 'infra/dev/fake-business/ledgerly.ts', 'infra/dev/fake-warehouses/core.ts', 'infra/dev/fake-website.ts', 'infra/dev/fake-web/portal.ts', 'infra/dev/fake-web/searches.ts']) {
+    for (const file of ['scripts/agents-dev.ts', 'scripts/agents-dev/cluster.ts', 'scripts/agents-dev/processes.ts', 'scripts/cloud-dev/local-postgres.ts', 'infra/dev/fake-business/stockly.ts', 'infra/dev/fake-business/ledgerly.ts', 'infra/dev/fake-warehouses/core.ts', 'infra/dev/fake-drawn-site.ts', 'infra/dev/fake-website.ts', 'infra/dev/fake-web/portal.ts', 'infra/dev/fake-web/searches.ts']) {
       const imports = [...readFileSync(join(ROOT, file), 'utf8').matchAll(/^import .* from '([^']+)'$/gm)].map(m => m[1] as string)
       expect(imports.length).toBeGreaterThan(0)
-      for (const from of imports) expect(from).toMatch(/^(bun|node:[a-z_/]+|\.\/agents-dev\/[a-z]+\.ts|\.\/[a-z]+\.ts|\.\.?\/cloud-dev\/(env|local-postgres|loopback|paths|ports)\.ts|\.\.\/infra\/dev\/fake-business\/(stockly|ledgerly|servicely)\.ts|\.\.\/infra\/dev\/fake-warehouses\/core\.ts|\.\.\/infra\/dev\/fake-website\.ts|\.\.\/infra\/dev\/fake-web\/(portal|searches)\.ts|\.\.\/infra\/dev\/fake-document-company\/connections\.ts|\.\.\/infra\/dev\/fake-memories\/hosts\.ts|\.\.\/infra\/dev\/fake-apps\/(slack|telegram|microsoft\/entra)\.ts|\.\.\/packages\/text-vectors\/src\/model\.ts)$/)
+      for (const from of imports) expect(from).toMatch(/^(bun|node:[a-z_/]+|\.\/agents-dev\/[a-z]+\.ts|\.\/[a-z]+\.ts|\.\/fake-(?:drawn-site|website)\.ts|\.\.?\/cloud-dev\/(env|local-postgres|loopback|paths|ports)\.ts|\.\.\/infra\/dev\/fake-business\/(stockly|ledgerly|servicely)\.ts|\.\.\/infra\/dev\/fake-warehouses\/core\.ts|\.\.\/infra\/dev\/fake-website\.ts|\.\.\/infra\/dev\/fake-web\/(portal|searches)\.ts|\.\.\/infra\/dev\/fake-document-company\/connections\.ts|\.\.\/infra\/dev\/fake-memories\/hosts\.ts|\.\.\/infra\/dev\/fake-apps\/(slack|telegram|microsoft\/entra)\.ts|\.\.\/packages\/text-vectors\/src\/model\.ts)$/)
       expect(imports).not.toContain('./local-dev.ts')
     }
     // words and addresses only: the program beside it plays the systems with parts of platform-api's tests
@@ -944,7 +944,6 @@ describe('the settings that the Runtime gets', () => {
     const service = (hasGvisor: boolean) => parseBoxesSettings(boxesSettings(ports, { address: 'unix:///var/run/docker.sock', hasGvisor, hasBrowser: true, benches: [] }), { folder, env: {}, file: 'boxes.yaml' })
     expect(service(true)).toMatchObject({ listen: { host: '127.0.0.1', port: 4155 }, key: 'k'.repeat(64), image: BOX_IMAGE, maker: { kind: 'docker', gvisor: 'runsc' }, unreachable: [{ what: 'the Runtime', port: 4150 }, { what: 'the database', port: 5443 }] })
     expect(service(false).maker).toMatchObject({ gvisor: null })
-    // a browser is there for the web alone
     expect(service(true).browser).toBeNull()
   })
 
@@ -960,6 +959,13 @@ describe('the settings that the Runtime gets', () => {
     const web = (boxes: boolean | 'with a browser') => read(runtimeSettings(ports, 'a-client', null, ['web'], boxes)).areas[0]!.connections.find(({ name }) => name === 'the-web')!.settings
     expect(web('with a browser')).toMatchObject({ browser: true, forms: ['customs.example.test'] })
     expect(web(true)).not.toHaveProperty('browser')
+  })
+
+  test('with knowledge bases and the image of the browser their websites are read in one, which goes nowhere by itself', () => {
+    writeFileSync(join(folder, BOXES_KEY_FILE), `${'k'.repeat(64)}\n`)
+    const service = (hasBrowser: boolean, features: string[]) => parseBoxesSettings(boxesSettings(ports, { address: 'unix:///var/run/docker.sock', hasGvisor: true, hasBrowser, benches: [] }, features), { folder, env: {}, file: 'boxes.yaml' })
+    expect(service(true, ['knowledge'])).toMatchObject({ browser: { image: BROWSER_IMAGE, readers: 2 }, network: { otherProxies: [] } })
+    expect([service(false, ['knowledge']).browser, service(true, ['files']).browser]).toEqual([null, null])
   })
 
   test('with computers too, an agent works at the portal of the made-up supplier, whose password comes from the command', () => {

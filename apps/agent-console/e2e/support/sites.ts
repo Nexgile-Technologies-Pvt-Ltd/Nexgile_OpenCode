@@ -13,7 +13,7 @@ export interface Site {
   /** Something else on it. The paths that were asked for until now. */
   change(more: { path?: string; text?: string; isGone?: boolean; slowMs?: number; isDown?: boolean; robots?: string }): Promise<string[]>
 }
-export async function madeSite(bench: Bench, given: { guides?: number; isOdd?: boolean } = {}): Promise<Site> {
+export async function madeSite(bench: Bench, given: { guides?: number; isOdd?: boolean; isDrawn?: boolean } = {}): Promise<Site> {
   const site = await bench.tell('website', given)
   return { ...site, change: async (more) => (await bench.tell('changeWebsite', { origin: site.origin, ...more })).asked }
 }

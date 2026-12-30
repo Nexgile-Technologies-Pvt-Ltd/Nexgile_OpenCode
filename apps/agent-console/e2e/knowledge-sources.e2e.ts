@@ -303,6 +303,112 @@ test('1,000 pages: the report is there in a second, somebody finds one of them, 
   await expect(pagesOf(page)).toHaveCount(10)
 })
 
+test('a page that shows its text only after its scripts have run is tried in a closed box, and the report says how each page was read', async ({ page, context, bench }) => {
+  test.slow()
+  const site = await madeSite(bench, { isDrawn: true })
+  const base = await madeBase(bench, { area: SITE_AREA, title: 'Help for lamps' })
+  await asOwner(bench, context)
+  await page.goto(sourcesOf(bench, base, '/new'))
+  await main(page).getByLabel('Address of the website').fill(`${site.origin}/app/faq/3\n${site.origin}/plain\n${site.origin}/shop#/lamp-7\n${site.origin}/odd/sign-in`)
+  await main(page).getByLabel('Clicks deep, at most').fill('0')
+  await main(page).getByText('How pages are read: Plain').press('Enter')
+  const way = (name: string): Locator => main(page).getByRole('radio', { name, exact: true })
+  const found = main(page).locator('[data-tried]')
+  await expect(way('Plain')).toBeChecked()
+
+  // as before, the page comes back empty, and the try says why. The key Enter tries it and does not add the source
+  await main(page).getByLabel('Page to try').press('Enter')
+  await expect(found).toContainText('The page shows its text only to a browser that runs its scripts.', { timeout: 20_000 })
+  await expect(page).toHaveURL(sourcesOf(bench, base, '/new'))
+  await way('Plain').press('ArrowRight')
+  await expect(way('In a browser')).toBeChecked()
+  await way('In a browser').press('ArrowRight')
+  await expect(way('By itself')).toBeChecked()
+  await expect(found).toContainText('The settings are others by now. Try it once more to see what they do.')
+  await main(page).getByLabel('Leave this out').fill('nav, footer >')
+  await button(page, 'Try it with one page').press('Enter')
+  await expect(main(page)).toContainText('Write it as a style sheet does, such as main article or .cookie.')
+  await main(page).getByLabel('Leave this out').fill('nav, footer')
+  await button(page, 'Try it with one page').press('Enter')
+  await expect(found).toContainText('Plain gave 0 words, so the browser was asked.', { timeout: 60_000 })
+  await expect(found).toContainText(/In a browser · \d/)
+  await expect(found).toContainText('# Which shade fits model 3?')
+  await expect(found).toContainText('| Kitchen | 7 | 3.90 euros |')
+  await expect(found).not.toContainText('All rights reserved')
+  // the picture is one of the page, and not an empty field
+  const picture = found.getByRole('img')
+  expect(await picture.evaluate((image: HTMLImageElement) => [image.complete, image.naturalWidth > 600])).toEqual([true, true])
+  await expect(page.getByRole('status').filter({ hasText: 'The page is read. What is taken stands on the page.' })).toHaveCount(1)
+  for (const colorScheme of ['light', 'dark'] as const) {
+    await page.emulateMedia({ colorScheme })
+    await expectAccessible(page)
+  }
+  for (const width of [1280, 640, 390, 320]) {
+    await page.setViewportSize({ width, height: 800 })
+    await fits(page)
+  }
+  await page.setViewportSize({ width: 1280, height: 800 })
+
+  await button(page, 'Add and read it').click()
+  await expect(card(page)).toContainText(/Read today, \d\d:\d\d/, { timeout: 90_000 })
+  await expect(card(page)).toContainText('3 new')
+  await expect(card(page)).toContainText('How pages are read: By itself')
+  await card(page).getByRole('link', { name: 'Change it or try it with one page' }).click()
+  const row = (path: string): Locator => main(page).locator(`[data-page="${site.origin}${path}"]`)
+  await expect(row('/app/faq/3')).toContainText(/In a browser.*\d s.*Plain: 0 words/)
+  await expect(row('/plain')).toContainText(/Plain.*\d s/)
+  await expect(row('/shop#/lamp-7')).toContainText('Address behind #/')
+  await expect(row('/odd/sign-in')).toContainText('not read')
+  await expect(row('/odd/sign-in')).toContainText('The page is behind a sign-in.')
+  // a page that has its text without its scripts was never opened in a browser
+  expect(await site.change({})).not.toContain('/count.js')
+
+  // what a try shows is not saved until somebody saves it, and then the site is read once more
+  await main(page).getByLabel('Page to try').fill(`${site.origin}/odd/part`)
+  await button(page, 'Try it with one page').click()
+  await expect(found).toContainText('The page takes its scripts from another place', { timeout: 60_000 })
+  await expect(main(page).getByLabel('Scripts may come from here too')).toHaveValue('')
+  await button(page, 'Let it come from there: cdn.nordwind.test').click()
+  await expect(main(page).getByLabel('Scripts may come from here too')).toHaveValue('cdn.nordwind.test')
+  await expectAccessible(page)
+  await button(page, 'Discard').click()
+  await expect(main(page).getByLabel('Scripts may come from here too')).toHaveValue('')
+  await main(page).getByLabel('Wait until this is there').fill('main')
+  await button(page, 'Save').click()
+  await expect(page.getByRole('status').filter({ hasText: 'The source is saved, and it is being read now.' })).toHaveCount(1)
+  await expect(button(page, 'Save')).toHaveCount(0)
+
+  // whoever searches comes to the place behind the "#"
+  await page.goto(`${bench.address}/areas/${SITE_AREA}/knowledge-bases/${base}/test`)
+  await main(page).getByLabel('Question', { exact: true }).fill('Which desk lamp fits model 207?')
+  await button(page, 'Search').click()
+  const part = main(page).locator('[data-part]').filter({ hasText: 'NW-7207' }).first()
+  await expect(part.getByRole('link', { name: /^Open the original/ })).toHaveAttribute('href', `${site.origin}/shop#/lamp-7`)
+})
+
+test('without browsers "In a browser" is not offered, the page says what is missing, and a try whose answer is lost can be made again', async ({ page, context, bench }) => {
+  await bench.tell('boxes', { hasNoReaders: true })
+  try {
+    const site = await madeSite(bench, { isDrawn: true })
+    const base = await madeBase(bench, { area: SITE_AREA })
+    await asOwner(bench, context)
+    await page.goto(sourcesOf(bench, base, '/new'))
+    await main(page).getByLabel('Address of the website').fill(`${site.origin}/plain`)
+    await main(page).getByText('How pages are read: Plain').click()
+    await expect(main(page).getByRole('radio', { name: 'Plain', exact: true })).toBeChecked()
+    for (const name of ['In a browser', 'By itself']) await expect(main(page).getByRole('radio', { name, exact: true })).toHaveCount(0)
+    await expect(main(page)).toContainText('The service of the sealed boxes runs no browsers that read websites')
+    await expectAccessible(page)
+    await page.route('**/try-page', (route) => route.abort(), { times: 1 })
+    await button(page, 'Try it with one page').click()
+    await expect(main(page).getByRole('alert').filter({ hasText: /./ })).toContainText('No answer came')
+    await button(page, 'Try it with one page').click()
+    await expect(main(page).locator('[data-tried]')).toContainText('The depot of Nordwind stands at the harbour')
+  } finally {
+    await bench.tell('boxes')
+  }
+})
+
 test('on a phone and in German nothing is cut off, and each word is there', async ({ page, context, bench }) => {
   await asOwner(bench, context)
   const site = await readSite(bench, context, { site: await madeSite(bench, { isOdd: true }), website: { leave: ['/calendar*'] } })

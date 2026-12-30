@@ -1,6 +1,6 @@
 /** The service of the sealed boxes for the browser tests: the real one over HTTP, whose boxes are made up. */
 import { BoxKeeper, serveBoxes } from '@nexgile/agent-runtime/box'
-import { callOf, MadeUpMaker, ProcessBoxes, until } from '@nexgile/agent-runtime/box/testing'
+import { callOf, MadeUpMaker, ownBrowser, ownReaders, ProcessBoxes, until } from '@nexgile/agent-runtime/box/testing'
 import type { BoxCall, BoxEnd, BoxState, BoxTrial, BoxWay } from '@nexgile/agent-runtime/contracts'
 import { freePort } from './free-port.ts'
 
@@ -23,24 +23,38 @@ export interface BoxesOptions {
   hole?: string | null
   /** Nobody answers at the address. */
   isAway?: boolean
+  /** Without browsers in which a source opens the pages of a website (KNW-3). */
+  hasNoReaders?: boolean
   /** So many programs are in it, and stay there until the next call of `madeUpBoxes`. */
   programs?: number
 }
 
 const settingsFor = (port: number) => ({ settings: `boxes: { address: 'http://127.0.0.1:${port}', key: { env: BOXES_KEY } }\n`, env: { BOXES_KEY: KEY } })
 
+const IS_THERE: BoxState = { way: 'gvisor', why: null, limits: LIMITS, atWork: 0, most: 10, waiting: 0, startMs: 1, trials: [], triedAt: null }
+const runsNothing = async (): Promise<BoxEnd> => ({ kind: 'refused', code: 'no_box', message: 'Nothing but pages of a website is opened here.' })
+/** The browsers in which the sources of a knowledge base open pages: those of this machine, without a box. */
+const readersHere = () => (ownBrowser() === null ? {} : { readers: { keeper: ownReaders().keeper, boxes: { state: IS_THERE, run: runsNothing, stop: async () => {} } } })
+/** The service with nothing but these browsers. Null: this machine has none. */
+export async function readingBoxes(): Promise<{ settings: string; env: Record<string, string>; stop(): Promise<void> } | null> {
+  const its = readersHere()
+  if (!its.readers) return null
+  const port = await freePort()
+  const { stop } = serveBoxes({ keeper: { state: IS_THERE, run: runsNothing, stop: async () => {} }, ...its, key: KEY, listen: { host: '127.0.0.1', port }, onError: (error) => console.error(error) })
+  return { ...settingsFor(port), stop }
+}
+
 /** The service without a box behind it: `answer` says what becomes of each program. */
 export async function answeringBoxes(answer: (call: BoxCall) => BoxEnd | Promise<BoxEnd>): Promise<{ settings: string; env: Record<string, string>; stop(): Promise<void> }> {
   const port = await freePort()
-  const state: BoxState = { way: 'gvisor', why: null, limits: LIMITS, atWork: 0, most: 10, waiting: 0, startMs: 1, trials: [], triedAt: null }
-  const { stop } = serveBoxes({ keeper: { state, run: async (call) => answer(call), stop: async () => {} }, key: KEY, listen: { host: '127.0.0.1', port }, onError: (error) => console.error(error) })
+  const { stop } = serveBoxes({ keeper: { state: IS_THERE, run: async (call) => answer(call), stop: async () => {} }, key: KEY, listen: { host: '127.0.0.1', port }, onError: (error) => console.error(error) })
   return { ...settingsFor(port), stop }
 }
 
 export async function madeUpBoxes(): Promise<{ settings: string; env: Record<string, string>; are(options: BoxesOptions): Promise<void>; stop(): Promise<void> }> {
   const port = await freePort()
   let end = async () => {}
-  const are = async ({ way = 'gvisor', hole = null, isAway = false, programs: atOnce = 0 }: BoxesOptions): Promise<void> => {
+  const are = async ({ way = 'gvisor', hole = null, isAway = false, hasNoReaders = false, programs: atOnce = 0 }: BoxesOptions): Promise<void> => {
     await end()
     end = async () => {}
     if (isAway) return
@@ -55,8 +69,8 @@ export async function madeUpBoxes(): Promise<{ settings: string; env: Record<str
     // what an agent has written runs for real, as a process of this machine: the browser shows what came out of it
     const programs = new ProcessBoxes()
     const withPrograms = { get state() { return keeper.state }, run: (call: BoxCall, signal?: AbortSignal) => (call.writtenBy === 'agent' ? programs.run(call) : keeper.run(call, signal)), stop: () => keeper.stop() }
-    // it says that it has a browser too, so that the pages show what is for one. No page is opened with it
-    const service = serveBoxes({ keeper: withPrograms, browser: keeper, key: KEY, listen: { host: '127.0.0.1', port }, onError: (error) => console.error(error) })
+    // it says that it has a browser too, so that the pages show what is for one. Only a source of a knowledge base opens pages here
+    const service = serveBoxes({ keeper: withPrograms, browser: keeper, ...(!hasNoReaders && readersHere()), key: KEY, listen: { host: '127.0.0.1', port }, onError: (error) => console.error(error) })
     keeper.start()
     await until(() => keeper.state.trials.length > 0)
     const atWork = Array.from({ length: atOnce }, () => keeper.run(callOf('', { limits: LIMITS })))

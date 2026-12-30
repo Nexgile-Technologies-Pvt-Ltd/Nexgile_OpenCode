@@ -140,6 +140,7 @@ internal static class Api
         knowledge_facts.ask POST /api/v1/areas/{area}/knowledge-bases/{base}/facts/questions
         knowledge_bases.sources GET /api/v1/areas/{area}/knowledge-bases/{base}/sources
         knowledge_bases.add_source POST /api/v1/areas/{area}/knowledge-bases/{base}/sources
+        knowledge_bases.try_page POST /api/v1/areas/{area}/knowledge-bases/{base}/try-page
         knowledge_bases.source GET /api/v1/areas/{area}/knowledge-bases/{base}/sources/{source}
         knowledge_bases.set_source PATCH /api/v1/areas/{area}/knowledge-bases/{base}/sources/{source}
         knowledge_bases.delete_source DELETE /api/v1/areas/{area}/knowledge-bases/{base}/sources/{source}

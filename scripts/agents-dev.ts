@@ -574,20 +574,22 @@ name: agents-dev-${ports.boxes}
 unreachable:
   - { name: the Runtime, host: 127.0.0.1, port: ${ports.runtime} }
   - { name: the database, host: 127.0.0.1, port: ${ports.postgres} }
-${withBrowser(docker, features) ? `# pages of the made-up web, for the connection "the-web"
-browser: { image: ${BROWSER_IMAGE}, most: 2 }${features.includes('computers') ? `
+${withBrowser(docker, features) ? `# pages of the made-up web, for the connection "the-web", and those of a website that a knowledge base reads in a browser
+browser: { image: ${BROWSER_IMAGE}, most: 2 }${hasBrowserForWeb(docker, features) && features.includes('computers') ? `
 # computers that agents work on, which stay open for the time of a step
 computers: { most: 2 }` : ''}
 ` : ''}${docker.hasGvisor && docker.benches.length > 0 && withBenches(features) ? `# workbenches with a shell, which stay open for the time of a step
 workbenches: { most: 4, images: { ${docker.benches.map((name) => `${name}: '${benchImage(name)}'`).join(', ')} } }
-` : ''}${features.includes('web') && (withBrowser(docker, features) || withBenches(features)) ? `network:
+` : ''}${hasBrowserForWeb(docker, features) || withBenches(features) ? `network:
   noProxy: [127.0.0.1, localhost]
 ${wayToMadeUp(ports, ['web'])}` : ''}`
 }
 /** A workbench goes out through a connection of the web. */
 const withBenches = (features: readonly string[]): boolean => features.includes('workbench') && features.includes('web')
-/** A browser is only there for the web. */
-const withBrowser = ({ hasBrowser }: DockerHere, features: readonly string[]): boolean => hasBrowser && features.includes('web')
+/** Where a browser goes by itself. The one that reads a website for a knowledge base hands every request to the Runtime. */
+const hasBrowserForWeb = ({ hasBrowser }: DockerHere, features: readonly string[]): boolean => hasBrowser && features.includes('web')
+/** A browser is there for the web, and for the sources of knowledge bases. */
+const withBrowser = (docker: DockerHere, features: readonly string[]): boolean => hasBrowserForWeb(docker, features) || (docker.hasBrowser && features.includes('knowledge'))
 
 export interface DockerHere {
   address: string
@@ -1210,7 +1212,7 @@ export async function runAgentsDev(argv: readonly string[], options: AgentsDevOp
   io.out(`${'Logs'.padEnd(18)}${logOf('*')}`)
   if (studio) io.out(`${'Studio'.padEnd(18)}${studio}   (not connected yet? In Studio: Runtimes, "Connect a Runtime". Then: bun run agents:dev pair <code>)`)
   if (docker && !docker.hasGvisor) io.out(`${'Weaker walls'.padEnd(18)}Docker has no gVisor here, so only programs of people run, and none that an agent has written: sudo sh infra/agent-runtime/box/install-gvisor.sh`)
-  if (docker && !docker.hasBrowser && args.features?.includes('web')) io.out(`${'No browser'.padEnd(18)}The image of the box with a browser is not on this machine, so an agent only searches the web and reads pages. Build it once: ${BUILD_BROWSER}`)
+  if (docker && !docker.hasBrowser && args.features?.some((one) => one === 'web' || one === 'knowledge')) io.out(`${'No browser'.padEnd(18)}The image of the box with a browser is not on this machine, so an agent only searches the web and reads pages, and a knowledge base reads websites without their scripts. Build it once: ${BUILD_BROWSER}`)
   if (docker && withBenches(args.features ?? [])) {
     for (const name of BENCHES_OF_EXAMPLE) if (!docker.benches.includes(name)) io.out(`${'No workbench'.padEnd(18)}The image "${name}" of the workbenches is not on this machine. Build it once: ${buildBench(name)}`)
   }

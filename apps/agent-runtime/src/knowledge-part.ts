@@ -5,14 +5,14 @@
  */
 import type { Connectors } from '@nexgile/agent-runtime/connectors'
 import { createKnowledgeConnector } from '@nexgile/agent-runtime/connectors/knowledge'
-import type { Clock, DurableEngine, ModelClient, Stops, ToolConnector } from '@nexgile/agent-runtime/contracts'
+import type { Clock, DurableEngine, ModelClient, PageReaders, ServiceState, Stops, ToolConnector } from '@nexgile/agent-runtime/contracts'
 import { createDocumentReader, type OpensOldFiles } from '@nexgile/agent-runtime/documents'
 import type { Files } from '@nexgile/agent-runtime/files'
 import type { OpenNetwork } from '@nexgile/agent-runtime/http'
 import { type BaseDesk, BaseKeeper, BaseSearching, Drafts, KnowledgeBases, KnownQuestions, Measurements, Measurer, StepsInBases, usersIn } from '@nexgile/agent-runtime/knowledge-bases'
 import { FactKeeper, FactQuestions, KnowledgeFacts } from '@nexgile/agent-runtime/knowledge-facts'
 import { createSealer } from '@nexgile/agent-runtime/content-checks'
-import { FreshRights, FreshSearch, KnowledgeSources, SourceKeeper, SourceRights } from '@nexgile/agent-runtime/knowledge-sources'
+import { type BrowsersForPages, createPageReader, FreshRights, FreshSearch, Gates, KnowledgeSources, SourceKeeper, SourceRights } from '@nexgile/agent-runtime/knowledge-sources'
 import { DRAFT_ROLE } from '@nexgile/agent-runtime/models'
 import type { ReadPages } from '@nexgile/agent-runtime/recognition'
 import type { StoredReleases } from '@nexgile/agent-runtime/releases'
@@ -52,6 +52,8 @@ interface Base {
   /** The program does the tests of a package. */
   isInTests: boolean
   network: Pick<OpenNetwork, 'fetch' | 'isOverProxy'>
+  /** The service of the sealed boxes, with the browsers in which sources open pages. Null: this installation has none. */
+  boxes: { readers: PageReaders; state(): Promise<ServiceState | null> } | null
   /** What goes along when a source reads a site with this connection. */
   signInOf: Connectors['signInOfSite']
   clock: Clock
@@ -83,7 +85,7 @@ export const documentPath = ({ areaId, base, name, version }: { areaId: string; 
   // what stands in an index of the company has no version here
   `/areas/${encodeURIComponent(areaId)}/knowledge-bases/${encodeURIComponent(base)}/document?name=${encodeURIComponent(name)}${version === 0 ? '' : `&version=${version}`}`
 
-export function createKnowledge({ settings, areaSettings, newParts, store, files, search, indexes, systems, models, labelsOf, releases, stops, engine, isInTests, network, signInOf, clock, log }: Base): KnowledgeInProgram {
+export function createKnowledge({ settings, areaSettings, newParts, store, files, search, indexes, systems, models, labelsOf, releases, stops, engine, isInTests, network, boxes, signInOf, clock, log }: Base): KnowledgeInProgram {
   const isOn = (area: string): boolean => hasFeature(settings, area, 'knowledge')
   const areas = (): string[] => settings.areas.map(({ id }) => id).filter(isOn)
   const { origin, path } = settings.address
@@ -120,7 +122,17 @@ export function createKnowledge({ settings, areaSettings, newParts, store, files
   const hostsOf = new Map(settings.areas.map(({ id, connectionHosts }) => [id, [...hostsInside(settings), ...connectionHosts]]))
   const insideOf = (area: string) => ({ insideHosts: hostsOf.get(area) ?? [], isOverProxy: network.isOverProxy })
   const onChange = () => keeper.ring()
-  const reader = new SourceKeeper({ store, clock, files, log, fetch: network.fetch, areas, isStopped, insideOf, signInOf, onChange, documents: { systems, rights, sealer: createSealer(settings.encryptionKeys) } })
+  // a page that somebody tries stands in the same line in front of its site as those of the readings
+  const [gates, pageReader] = [new Gates(clock), createPageReader()]
+  const browsers: BrowsersForPages | null = boxes && {
+    readers: boxes.readers,
+    async missing(area) {
+      if (!hasFeature(settings, area, 'sealed_box')) return 'switched_off'
+      const state = await boxes.state()
+      return state === null ? 'away' : state.readers?.way ? null : 'no_readers'
+    },
+  }
+  const reader = new SourceKeeper({ store, clock, files, log, fetch: network.fetch, areas, isStopped, insideOf, signInOf, onChange, browsers, gates, reader: pageReader, documents: { systems, rights, sealer: createSealer(settings.encryptionKeys) } })
   /** Where the part or the page of its connection rests, an index over there stays as it is: nobody has said that it shall go. */
   const keepsIndexes = (area: string): boolean => !newParts.rests(area, 'outside_index') && !newParts.rests(area, 'settings')
   const ownIndexes = new OwnIndexWriter({ store, clock, log, places: indexes.places, areas: () => areas().filter(keepsIndexes), isStopped, isHeld: indexes.isHeld, mayLeave: indexes.mayLeave })
@@ -137,7 +149,7 @@ export function createKnowledge({ settings, areaSettings, newParts, store, files
     questions: new KnownQuestions({ store, clock, outside: indexes, there, ring }),
     measurements: new Measurements({ store, clock, outside: indexes, there, modelOf, ring }),
     facts: new KnowledgeFacts({ store, clock, drafts, there, outside: indexes, hasModel: (area) => roleOf(area) !== null, ring: () => factKeeper.ring(), onAsked }),
-    sources: new KnowledgeSources({ store, clock, outside: indexes, insideOf, signInOf, documents: { systems, rights: there }, ring: () => reader.ring(), onChange }),
+    sources: new KnowledgeSources({ store, clock, outside: indexes, insideOf, signInOf, documents: { systems, rights: there }, pages: { clock, fetch: network.fetch, gates, reader: pageReader, browsers, isStopped }, ring: () => reader.ring(), onChange }),
     connectorOf: (areaId) => (isOn(areaId) ? connector : null),
     part: {
       name: 'knowledge',

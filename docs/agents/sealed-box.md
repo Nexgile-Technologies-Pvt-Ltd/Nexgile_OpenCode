@@ -206,7 +206,7 @@ The program finds `prices.csv` in its folder. What it prints comes to the termin
 | `endsWithInput` | no | `true`: it stops when its standard input ends. For a program that starts it, as `nexgile-agents dev` does |
 | `sitesInside` | no | Sites in your own network that a call may name, such as `*.intranet.example.com`. Without it, a name that leads into your network is refused also when a call names it |
 | `unreachable` | no | More places for the trial at the start, each with `name`, `host` and `port`. Name your database, and what else must never be reached |
-| `browser` | no | Boxes with a browser, in which an agent opens pages of allowed sites: their `image`, and `most`, `warm`, `processors` and `limits` ([web.md](web.md#install-the-browser)). Only with gVisor |
+| `browser` | no | Boxes with a browser, in which an agent opens pages of allowed sites: their `image`, and `most`, `warm`, `processors` and `limits` ([web.md](web.md#install-the-browser)). `readers`: so many browsers that read [websites for knowledge bases](knowledge-bases.md#websites-that-need-their-scripts). Only with gVisor |
 | `computers` | no | Computers that stay open for an agent, made from the image of `browser`: `most`, `processors` and `limits` ([computer.md](computer.md#install-it)). Only with gVisor |
 | `workbenches` | no | Computers with a shell that stay open for an agent: their `images`, and `most`, `processors` and `limits` ([workbench.md](workbench.md#install-it)). Only with gVisor |
 | `network` | no | How the service reaches the sites that a call names: `proxy`, `noProxy`, `otherProxies` and `certificates`, as in the [settings of the Runtime](runtime.md#settings). A program in a box trusts these certificates too when it may reach a site |

@@ -27,8 +27,8 @@ declare module '@mixmark-io/domino' {
     readonly documentElement: HtmlElement
     readonly body: HtmlElement | null
     createElement(name: string): HtmlElement
-    /** Throws when it is no selector. */
-    querySelectorAll(selector: string): Iterable<HtmlElement>
+    /** Throws when it is no selector. For one name alone, such as `nav`, the answer is a list that nobody can walk through with `for`. */
+    querySelectorAll(selector: string): { readonly length: number; item(index: number): HtmlElement }
     createTextNode(text: string): HtmlNode
   }
   export function createDocument(html: string, force: boolean): HtmlDocument

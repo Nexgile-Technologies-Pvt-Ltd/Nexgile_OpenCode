@@ -120,6 +120,10 @@ curl -X POST "$RUNTIME/api/v1/areas/finance/knowledge-bases/refund-rules/sources
 | `most` | So many pages of one reading, at most 10,000 | 2,000 |
 | `files` | Files behind links are read too: PDF, Word, text, and what else [the area reads](#make-one-and-bring-documents) | No files |
 | `connection` | [Pages behind a sign-in](#pages-behind-a-sign-in) | Everybody may read the pages |
+| `read` | `plain`: the pages as the site gives them. `browser`: each page in a browser. `auto`: plain first, and in a browser only what comes back empty ([websites that need their scripts](#websites-that-need-their-scripts)) | `plain` |
+| `waitsFor` | An element that has to be there before a page is read, as a style sheet names it: `main article` | A page is read when its text does not change any more |
+| `leavesOut` | Elements that are no part of the text: `nav, footer, .cookie`. It holds for each way to read, and links in such an element are still followed | Menus, heads, feet and cookie questions are left out anyway |
+| `places` | Up to 10 other hosts from which the pages take their scripts and their text, such as `cdn.example.com` | Only the hosts of `start` |
 | `repeats` | When it is read again, as a [schedule](starts.md) in the time zone of the area, no more often than once in an hour. `null`: only when somebody asks for it | Every night at two |
 
 The links on a first page are followed also when `take` leaves the page itself out. So a list of contents can be the first page without being a document.
@@ -135,7 +139,7 @@ The links on a first page are followed also when `take` leaves the page itself o
 - **Each part has an address.** A person who follows an answer lands at the heading where it stands, `https://help.example.com/guides/2/#steps`, or on the page of the PDF.
 - **The second time it takes only what is new.** It asks the site whether a page has changed since then, and remembers the links of one that has not. A page whose text is the same makes no version, also when its date or its advertisements are others.
 - **What a site keeps from programs, it does not get around.** Cloudflare hides the email addresses of a site from programs, and then the text says "an email address that this page shows only to people". When agents shall know such an address, put `<!--email_off-->` before it and `<!--/email_off-->` behind it on your page, or switch the protection off at Cloudflare.
-- **It fills in no form** and presses no button. A page that shows its text only to a browser that runs its scripts stands in the report with "The page shows its text only to a browser that runs its scripts": there is nothing to read in it.
+- **It fills in no form** and presses no button. A page that shows its text only to a browser that runs its scripts stands in the report with "The page shows its text only to a browser that runs its scripts": there is nothing to read in it, unless the source [opens it in a browser](#websites-that-need-their-scripts).
 
 The text of a page goes through the [content checks](content-checks.md) of the area like every text from outside when an agent finds it. Words on a page that look like an order to a model, or that a person cannot see, are marked in the report (`?marked=true`). What nobody can see never becomes a part of the text.
 
@@ -160,6 +164,34 @@ The text of a page goes through the [content checks](content-checks.md) of the a
 - **When the Runtime itself fails at a page,** it tries once more after a few seconds and then after 1, 5 and 15 minutes. After that the reading is over: what it has read comes in, and the source says that the mistake is one of the Runtime. The next reading begins at its usual time.
 - With `needsApproval` a new version waits for the owner like any other. What an owner has refused is offered again only when the page says something else.
 
+`how` of a page says how it was read: `way` (`plain` or `browser`), `ms`, and for a page that a browser has opened `why`: `empty` and `few` (plain gave no words, or only `words` of them), `route` (its address stands behind `#/`), `awaited` (the element of `waitsFor` was not there), or `always`. `refused` names other hosts from which it wanted something, and `isWhole: false` says that its text still changed when it was read. The page of the source shows the same in the columns **Read**, **Took** and **Why**.
+
+### Websites that need their scripts
+
+Some websites send an empty page and a program that writes the text into it. Under **How pages are read** the owner of the base chooses for each source:
+
+| | What happens | For |
+| --- | --- | --- |
+| **Plain** | The page as the site gives it, without its scripts. About a tenth of a second for each | Most websites |
+| **By itself** | Plain first. Only a page that comes back empty or nearly so, that lacks the element for which it waits, or whose address stands behind `#/`, is opened in a browser. A page that has its text never is | A website of which you do not know it, or with both kinds of pages |
+| **In a browser** | Each page is opened in a browser. A few seconds for each | A website whose pages have some text at once, and the rest later |
+
+In the browser a page is read when its text has not changed for half a second, or when the element of **Wait until this is there** has come. What never becomes quiet is read after 25 seconds as it stands, and the report says so. Before that the program closes the notice about cookies, with "only necessary" where the notice offers it. It scrolls, so that what comes while one scrolls is there too, up to the number of links that the source may take. It opens folded answers, tabs and "Show more". Text in frames of the same website, in elements of their own (web components), and words drawn on a canvas come along. The text has its headings, lists, tables, links and address, as on every other page.
+
+**Try it with one page** reads one page with the settings as they stand in the form, saved or not. It shows what the browser saw beside the text that is taken, how long it took, and why the browser was asked. When a page wants its scripts from another host, it names the host, and one press puts it on the list. Nothing of a try comes into the base. The same with a command: `POST …/knowledge-bases/<base>/try-page` with `{ "address": "https://help.example.com/faq/bulb", "website": { "read": "auto" }, "source": "<id>" }`. In an area two tries run at the same time.
+
+**What the browser may.** It runs in a [sealed box](sealed-box.md) without any line to a network, not even to the website. Whatever a page asks for is told to the Runtime, which fetches it by the same rules as every page of the source:
+
+- Only from the hosts of `start` and `places`. From your own network a script gets nothing but the website itself, when the settings name it.
+- `robots.txt`, the pause between two answers and the hours of the source hold for each script, picture and piece of data. So a page with 20 parts on a site with `Crawl-delay: 10` takes more than three minutes. A script that several pages need is fetched once for each browser, and one browser reads many pages.
+- The sign-in of a [connection](connections.md) goes along where it belongs, and never into the box. A page cannot read it.
+- A page can ask (`GET`, and a question in GraphQL by `POST`), and it can change nothing: everything else is not sent. No window opens, no place and no camera is given, and no download begins.
+- What comes back goes through the same reader, the same marks for orders to a model, and the same [content checks](content-checks.md) as every other page.
+
+It gets around nothing: a riddle for people, a wall against programs and a paid part stay closed, and the report says so.
+
+**What it needs.** The Runtime has the [service of the sealed boxes with the browser](web.md#install-the-browser), and the area has the part `sealed_box` beside `knowledge`. The permission for code on the page **Sealed box** is not needed: no program of a package runs there. Where something is missing, only **Plain** is offered, and the page says what is missing. A source that opened its pages in a browser before keeps its documents, and says `no_browser` until one is there again.
+
 ### Pages behind a sign-in
 
 An administrator names a [connection](connections.md) of the area as `connection`, of the kind `http` with a key in a header (`bearer`, `header`), or with a name and a password (`basic`). Its sign-in goes along with every page that lies below the address of the connection, and with no other one. The secret stays where [the secrets of the area](secrets.md) are. The source keeps its name only.
@@ -173,7 +205,11 @@ A page that asks for a sign-in with a form cannot be read. An address in your ow
 | The first reading ends with `no_answer` | None of the first pages could be read. The report of the source says why for each: no such host, a certificate that nobody trusts, a sign-in |
 | "The address is in your own network …" | See [pages behind a sign-in](#pages-behind-a-sign-in): the host has to be named |
 | Pages are missing that a person finds | `GET …/pages?search=…` finds the page with its reason. When it is not there at all, no link leads to it within `depth` clicks. Name it as a first page |
-| "The page shows its text only to a browser that runs its scripts" | The site is built by scripts. Ask its owner for pages that work without them, or bring the text by hand |
+| "The page shows its text only to a browser that runs its scripts" | The site is built by scripts. Choose **By itself** under **How pages are read** ([websites that need their scripts](#websites-that-need-their-scripts)) |
+| "The page takes its scripts from another place …" | Its text comes from a host that nobody has named. **Try it with one page** says which one. Name it under **Scripts may come from here too**, when you trust it |
+| "The element for which the reading waits did not come …" | The site is built in another way by now, or the element stands only on some pages. Try one page, and name another element or none |
+| "The page needs more memory in a browser than one page may have." | Such a page is given up, and the others go on. Leave it out, or ask its owner for a smaller one |
+| "Pages cannot be opened in a browser here" | The sentence below it says what is missing: the service of the boxes, its browsers (`browser.readers`), or the part `sealed_box` of the area |
 | It takes long | A site with `Crawl-delay: 10` gives six pages in a minute. Nothing else is held up by that |
 | `state: stopped`, `changed` | Somebody has changed the settings of the source while it was read. The next reading has begun already |
 
@@ -488,6 +524,8 @@ A base in which an agent or a workflow searches, or into which a workflow brings
 | Sources of a base | 20. Of [document systems](document-systems.md#limits) each with up to 50,000 files, and of websites each with up to 10 first pages and 50 entries in `take` and in `leave` |
 | Pages of one reading of a website / clicks from a first page | 10,000 / 20 |
 | A page of a website / a file behind a link | 5 MB / 50 MB |
+| A page in a browser | 60 MB with everything that it loads, 640 MB of memory, 25 seconds beside the time that the site takes for its answers, and two minutes altogether (longer when the site wants pauses) |
+| Pages of an area that somebody tries at the same time | 2 |
 | One reading of a website | 24 hours |
 | Fields of a document | 30, each with up to 50 values |
 | Conditions of a base / of a read | 10 / 20 |
@@ -538,8 +576,12 @@ A base in which an agent or a workflow searches, or into which a workflow brings
 | `apps/agent-runtime/src/knowledge-part.ts`, `src/routes/knowledge-bases.ts`, `src/routes/knowledge-questions.ts`, `src/routes/knowledge-sources.ts` | All of it in the program, as `runtime.bases`, `runtime.questionsOfBases`, `runtime.measurements` and `runtime.sourcesOfBases`, and the routes |
 | `packages/agent-runtime/migrations/0137_knowledge_sources.sql`, `0141_links_of_pages.sql`, `src/store/knowledge-sources.ts` | The websites, their readings and their pages |
 | `packages/agent-runtime/src/knowledge-sources` | `sources.ts`: what people and programs may do. `keeper.ts`: which reading is whose turn. `website.ts`: one reading, page by page. `site.ts`: asks a site, with `robots.ts` and `gates.ts` for its rules and pauses. `page.ts`: the text of a page, in a process of its own. `settle.ts`: what became of each page, without a clock and without a database. `finish.ts`: the change of the base. `words.ts`: the reasons in sentences |
+| `packages/agent-runtime/src/knowledge-sources`: `look.ts`, `in-browser.ts`, `try-page.ts` | One page as a reading takes it and as **Try it with one page** shows it. `in-browser.ts` fetches for the browser. [ADR 0042](../adr/0042-the-runtime-fetches-for-the-browser.md) says why |
+| `packages/agent-runtime/src/box/readers.ts`, `infra/agent-runtime/browser/read.ts`, `in-page.ts` | The browsers that stay open for the pages of a source, and the program in the box |
+| `packages/agent-runtime/migrations/0195_how_pages_were_read.sql` | How each page was read |
+| `infra/dev/fake-drawn-site.ts` | Made-up websites that need their scripts, in three ways, and pages with everything that is odd on real ones. `bun run agents:dev --boxes --features=knowledge` has them at http://127.0.0.1:4166/app/, `/parts/0` and `/shop` |
 | `infra/dev/fake-website.ts` | A made-up site with everything that goes wrong on real ones: circles, doubles, redirects to places that nobody may ask, broken pages, pauses. `bun run agents:dev --features=knowledge` starts it on http://127.0.0.1:4166 |
 | `apps/agent-runtime/src/knowledge/question-table.ts`, `src/runs/search-of-run.ts` | The tables of questions and measurements, and what a run has asked |
 | `apps/agent-runtime/src/package-tests/bases.ts` | The bases of a test of a package |
 
-What a program holds in work is held for a minute and goes to another one when it ends in the middle: a document is never lost and never there twice. `packages/agent-runtime/src/knowledge-bases/__tests__/killed.integration.ts` ends a program 50 times while it reads 500 documents, `rebuild-killed.integration.ts` 50 times while it makes a new index, `scans-killed.integration.ts` 40 times while it reads two scans of 50 pages, `measuring-killed.integration.ts` 50 times while it measures 200 questions, and `packages/agent-runtime/src/knowledge-sources/__tests__/killed.integration.ts` 50 times while it reads a website again and again.
+What a program holds in work is held for a minute and goes to another one when it ends in the middle: a document is never lost and never there twice. `packages/agent-runtime/src/knowledge-bases/__tests__/killed.integration.ts` ends a program 50 times while it reads 500 documents, `rebuild-killed.integration.ts` 50 times while it makes a new index, `scans-killed.integration.ts` 40 times while it reads two scans of 50 pages, `measuring-killed.integration.ts` 50 times while it measures 200 questions, and `packages/agent-runtime/src/knowledge-sources/__tests__/killed.integration.ts` 50 times while it reads a website again and again. `killed-in-browser.integration.ts` does the same with pages in browsers, 10 times, or as often as `KILLS=50` says.

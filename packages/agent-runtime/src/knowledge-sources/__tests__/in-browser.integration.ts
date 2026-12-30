@@ -8,7 +8,7 @@ import { FAKE_SITE_PASSWORD, FAKE_SITE_USER, type FakeWebsite, startFakeWebsite 
 import { ownBrowser, type OwnReaders, ownReaders } from '../../box/testing/index.ts'
 import { systemClock } from '../../clock/index.ts'
 import { Gates } from '../gates.ts'
-import { InBrowser, type InBrowserRules, isLeftOut, NoBrowser, type Opened } from '../in-browser.ts'
+import { InBrowser, type InBrowserRules, leftOut, NoBrowser, type Opened } from '../in-browser.ts'
 import { type ReadPage, readPage } from '../page.ts'
 import { hostsOf, Site, type SiteRules } from '../site.ts'
 
@@ -145,7 +145,7 @@ describe.skipIf(ownBrowser() === null)('a page that needs its scripts', () => {
     expect(broken!.opened.lacks).toEqual({ how: 'broken', why: 'status', status: 500 })
     expect(soft!.opened.lacks).toEqual({ how: 'gone', why: 'not_found', status: 404 })
     expect(fine!.opened.lacks).toBeNull()
-    expect([signIn!, broken!, soft!].map(({ text, opened }) => isLeftOut(opened.lacks!, text))).toEqual([true, true, true])
+    expect([signIn!, broken!, soft!].map(({ text, opened }) => leftOut(opened.lacks!, text)?.how)).toEqual(['closed', 'broken', 'gone'])
   }, 60_000)
 
   test('a page that needs more memory than it may have, or whose script has no end, is given up, and the next page is read', async () => {

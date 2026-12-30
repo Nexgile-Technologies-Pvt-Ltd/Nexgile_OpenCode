@@ -61,6 +61,24 @@ An agent can open pages of allowed sites in a browser ([web.md](../agents/web.md
 
 **What is left.** A mistake in gVisor and in Chromium at the same time can open the box. Chromium comes from Debian with its security updates, so take each release. A site on the list learns which pages are opened and what is filled in on `forms`, also with a picture or an address that it makes up itself: name only sites that may know. A button that costs money and does not say so is not known as one. There is no sign-in and no card behind it, so nobody can be charged.
 
+## The browser that reads websites for a knowledge base
+
+A source of a knowledge base can open the pages of a website in a browser ([knowledge-bases.md](../agents/knowledge-bases.md#websites-that-need-their-scripts)). It is the same browser in the same box. It stays open for many pages of one source, and its box has less than the others: no line out at all. Whatever a page asks for is told to the Runtime, and the Runtime fetches it. Read on 30 December 2026 against `infra/agent-runtime/browser/read.ts`, `packages/agent-runtime/src/box/readers.ts` and `packages/agent-runtime/src/knowledge-sources/site.ts`.
+
+**Who attacks:** the page of the website, or somebody who can write on it: in a comment, a forum, an advertisement.
+
+| What a page tries | What holds it | Shown by |
+| --- | --- | --- |
+| Reach the network of the company through the Runtime, which can reach more than the box | The Runtime fetches only from the hosts of the source and those that its owner has named. A name that leads into the own network counts only for the website itself, and the metadata address of a cloud for nobody. Each new address of a redirect is held to the same rule | pages that ask for other hosts, numbers, ports and names that lead inside, and a made-up site that counts what arrived |
+| Change something at the website with the sign-in of the source | Only `GET` and a question in GraphQL are sent. A form, a beacon and every other method are not | the page that tries each of them |
+| Read the sign-in | The Runtime adds it after the box has asked, and it is in no answer to the box. A cookie that the site sets with its answer is in the browser of this one page, as in every browser, and gone with it | the test with a page behind a sign-in |
+| Send out what stands on another page, in the address of a picture or a script | Only to the hosts of the source and those that its owner has named, and `robots.txt` holds there too | the same pages |
+| Leave something for the next page | Each page has a context of its own, without cookies and storage of the one before. Scripts are kept for the next page only as the site has given them | the page that counts its visits |
+| Take all the memory, never come to an end, open windows, ask for a place, a camera or a file | A limit for each page. One that breaks ends its own browser, and the page beside it goes on in the other one | pages that try each of them |
+| Give an order to the model that reads it later, in words that a person does not see | Hidden words do not become text. What looks like an order is marked in the report, and the content checks of the area look at it when an agent finds it | the page with white words and words beside the screen |
+
+**What is left.** A host that the owner has named under **Scripts may come from here too** can change the text of the pages: name only those that the website itself trusts. Whoever sets a source of the area can also try a page, and so make the Runtime ask a public website for something. It is held to the same pace, two at a time, and stands in the record (`base.source_tried`).
+
 ## The computer that stays open
 
 An agent can work on [a computer of its own](../agents/computer.md): the same browser in the same box, open for the time of a step, with a sign-in and with acts that change something at a site. Everything of the part before holds for it too. Read on 29 December 2026 against `infra/agent-runtime/browser/computer.ts` and `packages/agent-runtime/src/box/computers.ts`.

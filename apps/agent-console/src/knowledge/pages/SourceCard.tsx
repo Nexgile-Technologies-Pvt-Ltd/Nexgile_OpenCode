@@ -13,7 +13,7 @@ import { useFocusAfterDrawing } from '../../ui/use-focus.ts'
 import { basePath, sourcePath } from '../address.ts'
 import { pathText, whatText, whoText, whyClosed } from '../document-systems.ts'
 import {
-  CHANGED, changedSource, countsOf, isOfSystem, isWebsite, nameOf, readsAnew, repeatText, siteOf, type Source, stateOfSource, takenText, type WebsiteSource, whyNothing, whyOfReading, type WrittenSource, type WrongSource, writtenOf, wrongSource,
+  CHANGED, changedSource, countsOf, isOfSystem, isWebsite, nameOf, type NoBrowser, readsAnew, repeatText, siteOf, type Source, stateOfSource, takenText, type WebsiteSource, whyNothing, whyOfReading, type WrittenSource, type WrongSource, writtenOf, wrongSource,
 } from '../sources.ts'
 import { systemCalled } from '../systems.ts'
 import type { OfBase } from './BasePage.tsx'
@@ -22,7 +22,7 @@ import { Refused } from './Refused.tsx'
 import { MainFields, MoreFields, StartField } from './SourceFields.tsx'
 import { SystemMark } from './SystemMark.tsx'
 
-export type SourcesAnswer = { sources: Source[] }
+export type SourcesAnswer = { sources: Source[]; noBrowser?: NoBrowser }
 export interface OfSource extends Pick<OfBase, 'area' | 'base'> {
   source: Source
   /** All sources of the base. */
@@ -184,8 +184,8 @@ export function SourceCard(of: OfSource & { source: WebsiteSource }) {
   )
 }
 
-function SourceForm(of: OfSource & { source: WebsiteSource }) {
-  const { area, base, source, known } = of
+/** What somebody changes at a website: until it is saved nothing of it holds. `isHidden`: whether a field stands behind something that has to be opened first. */
+export function useSourceForm({ area, base, source, known }: OfSource & { source: WebsiteSource }, onHidden: (field: string) => void = () => {}) {
   const texts = useTexts()
   const { t } = texts
   const { client } = useConsole()
@@ -194,11 +194,9 @@ function SourceForm(of: OfSource & { source: WebsiteSource }) {
   const [written, setWritten] = useState<WrittenSource>(() => writtenOf(texts, source))
   const [wrong, setWrong] = useState<WrongSource>({})
   const [round, setRound] = useState(0)
-  const [isMore, setMore] = useState(false)
   const form = useRef<HTMLDivElement>(null)
   const focusOn = useFocusAfterDrawing()
   const act = useAct(known)
-  const id = useId()
   const isWrong = Object.keys(wrongSource(written, { isNew: false })).length > 0
   const changed = isWrong ? null : changedSource(first, written)
   const isDirty = isWrong || changed !== null
@@ -216,7 +214,7 @@ function SourceForm(of: OfSource & { source: WebsiteSource }) {
     setWrong(found)
     const [field] = Object.keys(found)
     if (field !== undefined) {
-      if (['start', 'title'].includes(field)) setMore(true)
+      onHidden(field)
       return focusOn(() => form.current?.querySelector<HTMLElement>(`[data-field="${field}"] :is(input, select, textarea)`))
     }
     if (changed === null) return
@@ -225,15 +223,59 @@ function SourceForm(of: OfSource & { source: WebsiteSource }) {
       said: t(readsAnew(changed) ? 'bases.sources.kept.reads' : 'bases.sources.kept'),
     })
   }
+  const trouble = act.trouble
+  const isFaster = isDirty && first.seen !== source.seen
+  return { form, fields, round, changed, isDirty, isFaster, isBusy: act.isBusy, keep, discard: takeNew, trouble }
+}
+
+/** To save what was changed, or to go back to what holds. */
+export function KeepSource({ changed, isDirty, isBusy, keep, discard, trouble }: Pick<ReturnType<typeof useSourceForm>, 'changed' | 'isDirty' | 'isBusy' | 'keep' | 'discard' | 'trouble'>) {
+  const { t } = useTexts()
+  const id = useId()
+  return (
+    <>
+      {isDirty && (
+        <div className="flex flex-wrap items-center gap-3">
+          <Button look="main" disabled={isBusy} aria-describedby={id} onClick={keep}>
+            {t('bases.sources.keep')}
+          </Button>
+          <Button disabled={isBusy} onClick={discard}>
+            {t('bases.sources.discard')}
+          </Button>
+          <p id={id} className="min-w-0 flex-1 basis-48 text-label text-secondary">
+            {readsAnew(changed) && t('bases.sources.keep.reads')}
+          </p>
+        </div>
+      )}
+      {trouble}
+    </>
+  )
+}
+export function FasterThanYou() {
+  const { t } = useTexts()
+  return (
+    <div role="alert">
+      <Notice title={t('bases.sources.faster')}>{t('bases.sources.faster.more')}</Notice>
+    </div>
+  )
+}
+
+function SourceForm(of: OfSource & { source: WebsiteSource }) {
+  const { area, base, source } = of
+  const { t } = useTexts()
+  const [isMore, setMore] = useState(false)
+  const { form, fields, round, isDirty, isFaster, ...rest } = useSourceForm(of, (field) => ['start', 'title'].includes(field) && setMore(true))
   return (
     <div ref={form} className="space-y-3">
       <MainFields key={round} {...fields} />
       {!isDirty && <Counts {...of} />}
-      {isDirty && first.seen !== source.seen && (
-        <div role="alert">
-          <Notice title={t('bases.sources.faster')}>{t('bases.sources.faster.more')}</Notice>
-        </div>
-      )}
+      {isFaster && <FasterThanYou />}
+      <p className="text-label">
+        <span className="text-secondary">{t('bases.sources.way')}:</span> {t(`bases.sources.way.${source.website.read}`)} ·{' '}
+        <Link to={sourcePath(area.id, base.id, source.id)} aria-label={t('bases.sources.way.change.of', { site: visible(nameOf(source)) })} className="inline-flex min-h-6 items-center underline underline-offset-2 pointer-coarse:min-h-11">
+          {t('bases.sources.way.change')}
+        </Link>
+      </p>
       <details open={isMore} onToggle={(event) => setMore(event.currentTarget.open)}>
         <summary className="min-h-6 cursor-pointer text-label font-medium pointer-coarse:min-h-11">{t('bases.sources.more')}</summary>
         {isMore && (
@@ -244,20 +286,7 @@ function SourceForm(of: OfSource & { source: WebsiteSource }) {
           </div>
         )}
       </details>
-      {isDirty && (
-        <div className="flex flex-wrap items-center gap-3">
-          <Button look="main" disabled={act.isBusy} aria-describedby={id} onClick={keep}>
-            {t('bases.sources.keep')}
-          </Button>
-          <Button disabled={act.isBusy} onClick={takeNew}>
-            {t('bases.sources.discard')}
-          </Button>
-          <p id={id} className="min-w-0 flex-1 basis-48 text-label text-secondary">
-            {readsAnew(changed) && t('bases.sources.keep.reads')}
-          </p>
-        </div>
-      )}
-      {act.trouble}
+      <KeepSource isDirty={isDirty} {...rest} />
     </div>
   )
 }

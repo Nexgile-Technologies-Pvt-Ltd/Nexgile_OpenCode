@@ -10381,6 +10381,10 @@ export interface ApiRoutes {
           most: number
           files: boolean
           connection: string | null
+          read: "plain" | "browser" | "auto"
+          waitsFor: string | null
+          leavesOut: string | null
+          places: Array<string>
         } | null
         system: {
           connection: string
@@ -10463,6 +10467,10 @@ export interface ApiRoutes {
         system: string
         title: string
       }> | null
+      noBrowser: {
+        why: "no_service" | "switched_off" | "no_readers" | "away"
+        message: string
+      } | null
     }
   }
   /** Adds a website, or a place in a document system, to a knowledge base. It is read at once in the background, and then as often as `repeats` says: each page is a document, and only pages that are new, changed or gone make a new version. For the owner of the base and an administrator; only an administrator lets it sign in with a connection, and chooses a place in a document system. */
@@ -10483,6 +10491,10 @@ export interface ApiRoutes {
         most?: number
         files?: boolean
         connection?: string | null
+        read?: "plain" | "browser" | "auto"
+        waitsFor?: string | null
+        leavesOut?: string | null
+        places?: Array<string>
       }
       system?: {
         connection: string
@@ -10502,6 +10514,10 @@ export interface ApiRoutes {
         most: number
         files: boolean
         connection: string | null
+        read: "plain" | "browser" | "auto"
+        waitsFor: string | null
+        leavesOut: string | null
+        places: Array<string>
       } | null
       system: {
         connection: string
@@ -10611,6 +10627,54 @@ export interface ApiRoutes {
       more?: boolean
     }
   }
+  /** Reads one page of a website as a source with these settings would, and shows what it takes, and what a browser saw when one was asked. Nothing of it comes into the knowledge base. The rules of a reading hold here too: robots.txt, the pace, the hosts and the sign-in. For the owner of the base and an administrator. */
+  'knowledge_bases.try_page': {
+    params: {
+      area: string
+      base: string
+    }
+    query: undefined
+    body: {
+      address: string
+      source?: string
+      website?: {
+        start?: Array<string>
+        take?: Array<string>
+        leave?: Array<string>
+        depth?: number
+        most?: number
+        files?: boolean
+        connection?: string | null
+        read?: "plain" | "browser" | "auto"
+        waitsFor?: string | null
+        leavesOut?: string | null
+        places?: Array<string>
+      }
+    }
+    answer: {
+      address: string
+      led: Array<string>
+      how: {
+        way: "plain" | "browser"
+        ms: number
+        why?: string
+        words?: number
+        refused?: Array<string>
+        isWhole?: boolean
+      } | null
+      why: string | null
+      message: string | null
+      status: number | null
+      leadsTo: string | null
+      title: string | null
+      text: string
+      words: number
+      isCut: boolean
+      links: number
+      marks: Array<string>
+      picture: string | null
+    }
+  }
   /** One source of a knowledge base, with its last reading and the one that goes on. */
   'knowledge_bases.source': {
     params: {
@@ -10632,6 +10696,10 @@ export interface ApiRoutes {
         most: number
         files: boolean
         connection: string | null
+        read: "plain" | "browser" | "auto"
+        waitsFor: string | null
+        leavesOut: string | null
+        places: Array<string>
       } | null
       system: {
         connection: string
@@ -10728,6 +10796,10 @@ export interface ApiRoutes {
         most?: number
         files?: boolean
         connection?: string | null
+        read?: "plain" | "browser" | "auto"
+        waitsFor?: string | null
+        leavesOut?: string | null
+        places?: Array<string>
       }
       system?: {
         connection?: string
@@ -10748,6 +10820,10 @@ export interface ApiRoutes {
         most: number
         files: boolean
         connection: string | null
+        read: "plain" | "browser" | "auto"
+        waitsFor: string | null
+        leavesOut: string | null
+        places: Array<string>
       } | null
       system: {
         connection: string
@@ -10861,6 +10937,10 @@ export interface ApiRoutes {
         most: number
         files: boolean
         connection: string | null
+        read: "plain" | "browser" | "auto"
+        waitsFor: string | null
+        leavesOut: string | null
+        places: Array<string>
       } | null
       system: {
         connection: string
@@ -10959,6 +11039,10 @@ export interface ApiRoutes {
         most: number
         files: boolean
         connection: string | null
+        read: "plain" | "browser" | "auto"
+        waitsFor: string | null
+        leavesOut: string | null
+        places: Array<string>
       } | null
       system: {
         connection: string
@@ -11057,6 +11141,10 @@ export interface ApiRoutes {
         most: number
         files: boolean
         connection: string | null
+        read: "plain" | "browser" | "auto"
+        waitsFor: string | null
+        leavesOut: string | null
+        places: Array<string>
       } | null
       system: {
         connection: string
@@ -11170,6 +11258,14 @@ export interface ApiRoutes {
         leftOutBy: {
           id: string
           name: string | null
+        } | null
+        how: {
+          way: "plain" | "browser"
+          ms: number
+          why?: string
+          words?: number
+          refused?: Array<string>
+          isWhole?: boolean
         } | null
         url: string | null
         folder: string | null
@@ -23008,6 +23104,7 @@ knowledge_facts.ask POST ~/knowledge-bases/{base}/facts/questions *
 knowledge_bases.sources GET ~/knowledge-bases/{base}/sources *
 knowledge_bases.add_source POST ~/knowledge-bases/{base}/sources *
 knowledge_bases.source_places GET ~/knowledge-bases/{base}/source-places administrator
+knowledge_bases.try_page POST ~/knowledge-bases/{base}/try-page *
 knowledge_bases.source GET ~/knowledge-bases/{base}/sources/{source} *
 knowledge_bases.set_source PATCH ~/knowledge-bases/{base}/sources/{source} *
 knowledge_bases.delete_source DELETE ~/knowledge-bases/{base}/sources/{source} *

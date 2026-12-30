@@ -82517,6 +82517,32 @@
                                       "string",
                                       "null"
                                     ]
+                                  },
+                                  "read": {
+                                    "type": "string",
+                                    "enum": [
+                                      "plain",
+                                      "browser",
+                                      "auto"
+                                    ]
+                                  },
+                                  "waitsFor": {
+                                    "type": [
+                                      "string",
+                                      "null"
+                                    ]
+                                  },
+                                  "leavesOut": {
+                                    "type": [
+                                      "string",
+                                      "null"
+                                    ]
+                                  },
+                                  "places": {
+                                    "type": "array",
+                                    "items": {
+                                      "type": "string"
+                                    }
                                   }
                                 },
                                 "required": [
@@ -82526,7 +82552,11 @@
                                   "depth",
                                   "most",
                                   "files",
-                                  "connection"
+                                  "connection",
+                                  "read",
+                                  "waitsFor",
+                                  "leavesOut",
+                                  "places"
                                 ],
                                 "additionalProperties": false
                               },
@@ -83139,13 +83169,43 @@
                           "type": "null"
                         }
                       ]
+                    },
+                    "noBrowser": {
+                      "anyOf": [
+                        {
+                          "type": "object",
+                          "properties": {
+                            "why": {
+                              "type": "string",
+                              "enum": [
+                                "no_service",
+                                "switched_off",
+                                "no_readers",
+                                "away"
+                              ]
+                            },
+                            "message": {
+                              "type": "string"
+                            }
+                          },
+                          "required": [
+                            "why",
+                            "message"
+                          ],
+                          "additionalProperties": false
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
                     }
                   },
                   "required": [
                     "timeZone",
                     "sources",
                     "mayAdd",
-                    "systems"
+                    "systems",
+                    "noBrowser"
                   ],
                   "additionalProperties": false
                 }
@@ -83323,6 +83383,44 @@
                             "type": "null"
                           }
                         ]
+                      },
+                      "read": {
+                        "type": "string",
+                        "enum": [
+                          "plain",
+                          "browser",
+                          "auto"
+                        ]
+                      },
+                      "waitsFor": {
+                        "anyOf": [
+                          {
+                            "type": "string",
+                            "maxLength": 500
+                          },
+                          {
+                            "type": "null"
+                          }
+                        ]
+                      },
+                      "leavesOut": {
+                        "anyOf": [
+                          {
+                            "type": "string",
+                            "maxLength": 500
+                          },
+                          {
+                            "type": "null"
+                          }
+                        ]
+                      },
+                      "places": {
+                        "maxItems": 10,
+                        "type": "array",
+                        "items": {
+                          "type": "string",
+                          "maxLength": 300
+                        }
                       }
                     },
                     "required": [
@@ -83424,6 +83522,32 @@
                                 "string",
                                 "null"
                               ]
+                            },
+                            "read": {
+                              "type": "string",
+                              "enum": [
+                                "plain",
+                                "browser",
+                                "auto"
+                              ]
+                            },
+                            "waitsFor": {
+                              "type": [
+                                "string",
+                                "null"
+                              ]
+                            },
+                            "leavesOut": {
+                              "type": [
+                                "string",
+                                "null"
+                              ]
+                            },
+                            "places": {
+                              "type": "array",
+                              "items": {
+                                "type": "string"
+                              }
                             }
                           },
                           "required": [
@@ -83433,7 +83557,11 @@
                             "depth",
                             "most",
                             "files",
-                            "connection"
+                            "connection",
+                            "read",
+                            "waitsFor",
+                            "leavesOut",
+                            "places"
                           ],
                           "additionalProperties": false
                         },
@@ -84372,6 +84500,413 @@
         "x-feature": "knowledge"
       }
     },
+    "/api/v1/areas/{area}/knowledge-bases/{base}/try-page": {
+      "post": {
+        "operationId": "knowledge_bases.try_page",
+        "summary": "Reads one page of a website as a source with these settings would, and shows what it takes, and what a browser saw when one was asked. Nothing of it comes into the knowledge base. The rules of a reading hold here too: robots.txt, the pace, the hosts and the sign-in. For the owner of the base and an administrator.",
+        "description": "Needs a role in the area, also one that only a package names. Only where the area has the part \"knowledge\" switched on; else there is nothing at this address (404).",
+        "parameters": [
+          {
+            "name": "area",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "base",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "address": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 2000
+                  },
+                  "source": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 200,
+                    "pattern": "^[^\\p{Cc}\\p{Cs}]*$"
+                  },
+                  "website": {
+                    "type": "object",
+                    "properties": {
+                      "start": {
+                        "maxItems": 10,
+                        "type": "array",
+                        "items": {
+                          "type": "string",
+                          "maxLength": 2000
+                        }
+                      },
+                      "take": {
+                        "maxItems": 50,
+                        "type": "array",
+                        "items": {
+                          "type": "string",
+                          "maxLength": 500
+                        }
+                      },
+                      "leave": {
+                        "maxItems": 50,
+                        "type": "array",
+                        "items": {
+                          "type": "string",
+                          "maxLength": 500
+                        }
+                      },
+                      "depth": {
+                        "type": "integer",
+                        "minimum": 0,
+                        "maximum": 20
+                      },
+                      "most": {
+                        "type": "integer",
+                        "minimum": 1,
+                        "maximum": 10000
+                      },
+                      "files": {
+                        "type": "boolean"
+                      },
+                      "connection": {
+                        "anyOf": [
+                          {
+                            "type": "string",
+                            "minLength": 1,
+                            "maxLength": 200
+                          },
+                          {
+                            "type": "null"
+                          }
+                        ]
+                      },
+                      "read": {
+                        "type": "string",
+                        "enum": [
+                          "plain",
+                          "browser",
+                          "auto"
+                        ]
+                      },
+                      "waitsFor": {
+                        "anyOf": [
+                          {
+                            "type": "string",
+                            "maxLength": 500
+                          },
+                          {
+                            "type": "null"
+                          }
+                        ]
+                      },
+                      "leavesOut": {
+                        "anyOf": [
+                          {
+                            "type": "string",
+                            "maxLength": 500
+                          },
+                          {
+                            "type": "null"
+                          }
+                        ]
+                      },
+                      "places": {
+                        "maxItems": 10,
+                        "type": "array",
+                        "items": {
+                          "type": "string",
+                          "maxLength": 300
+                        }
+                      }
+                    },
+                    "additionalProperties": false
+                  }
+                },
+                "required": [
+                  "address"
+                ],
+                "additionalProperties": false
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Done",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "address": {
+                      "type": "string"
+                    },
+                    "led": {
+                      "type": "array",
+                      "items": {
+                        "type": "string"
+                      }
+                    },
+                    "how": {
+                      "anyOf": [
+                        {
+                          "type": "object",
+                          "properties": {
+                            "way": {
+                              "type": "string",
+                              "enum": [
+                                "plain",
+                                "browser"
+                              ]
+                            },
+                            "ms": {
+                              "type": "integer",
+                              "minimum": -9007199254740991,
+                              "maximum": 9007199254740991
+                            },
+                            "why": {
+                              "type": "string"
+                            },
+                            "words": {
+                              "type": "integer",
+                              "minimum": -9007199254740991,
+                              "maximum": 9007199254740991
+                            },
+                            "refused": {
+                              "type": "array",
+                              "items": {
+                                "type": "string"
+                              }
+                            },
+                            "isWhole": {
+                              "type": "boolean"
+                            }
+                          },
+                          "required": [
+                            "way",
+                            "ms"
+                          ],
+                          "additionalProperties": false
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
+                    },
+                    "why": {
+                      "type": [
+                        "string",
+                        "null"
+                      ]
+                    },
+                    "message": {
+                      "type": [
+                        "string",
+                        "null"
+                      ]
+                    },
+                    "status": {
+                      "anyOf": [
+                        {
+                          "type": "integer",
+                          "minimum": -9007199254740991,
+                          "maximum": 9007199254740991
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
+                    },
+                    "leadsTo": {
+                      "type": [
+                        "string",
+                        "null"
+                      ]
+                    },
+                    "title": {
+                      "type": [
+                        "string",
+                        "null"
+                      ]
+                    },
+                    "text": {
+                      "type": "string"
+                    },
+                    "words": {
+                      "type": "integer",
+                      "minimum": -9007199254740991,
+                      "maximum": 9007199254740991
+                    },
+                    "isCut": {
+                      "type": "boolean"
+                    },
+                    "links": {
+                      "type": "integer",
+                      "minimum": -9007199254740991,
+                      "maximum": 9007199254740991
+                    },
+                    "marks": {
+                      "type": "array",
+                      "items": {
+                        "type": "string"
+                      }
+                    },
+                    "picture": {
+                      "type": [
+                        "string",
+                        "null"
+                      ]
+                    }
+                  },
+                  "required": [
+                    "address",
+                    "led",
+                    "how",
+                    "why",
+                    "message",
+                    "status",
+                    "leadsTo",
+                    "title",
+                    "text",
+                    "words",
+                    "isCut",
+                    "links",
+                    "marks",
+                    "picture"
+                  ],
+                  "additionalProperties": false
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "bad_request",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "not_signed_in",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "forbidden",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "not_found",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "conflict",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "413": {
+            "description": "too_large",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "415": {
+            "description": "wrong_type",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "too_many",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "internal",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "unavailable",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "session": []
+          },
+          {
+            "accessKey": []
+          }
+        ],
+        "x-roles": [
+          "*"
+        ],
+        "x-feature": "knowledge"
+      }
+    },
     "/api/v1/areas/{area}/knowledge-bases/{base}/sources/{source}": {
       "get": {
         "operationId": "knowledge_bases.source",
@@ -84467,6 +85002,32 @@
                                 "string",
                                 "null"
                               ]
+                            },
+                            "read": {
+                              "type": "string",
+                              "enum": [
+                                "plain",
+                                "browser",
+                                "auto"
+                              ]
+                            },
+                            "waitsFor": {
+                              "type": [
+                                "string",
+                                "null"
+                              ]
+                            },
+                            "leavesOut": {
+                              "type": [
+                                "string",
+                                "null"
+                              ]
+                            },
+                            "places": {
+                              "type": "array",
+                              "items": {
+                                "type": "string"
+                              }
                             }
                           },
                           "required": [
@@ -84476,7 +85037,11 @@
                             "depth",
                             "most",
                             "files",
-                            "connection"
+                            "connection",
+                            "read",
+                            "waitsFor",
+                            "leavesOut",
+                            "places"
                           ],
                           "additionalProperties": false
                         },
@@ -85241,6 +85806,44 @@
                             "type": "null"
                           }
                         ]
+                      },
+                      "read": {
+                        "type": "string",
+                        "enum": [
+                          "plain",
+                          "browser",
+                          "auto"
+                        ]
+                      },
+                      "waitsFor": {
+                        "anyOf": [
+                          {
+                            "type": "string",
+                            "maxLength": 500
+                          },
+                          {
+                            "type": "null"
+                          }
+                        ]
+                      },
+                      "leavesOut": {
+                        "anyOf": [
+                          {
+                            "type": "string",
+                            "maxLength": 500
+                          },
+                          {
+                            "type": "null"
+                          }
+                        ]
+                      },
+                      "places": {
+                        "maxItems": 10,
+                        "type": "array",
+                        "items": {
+                          "type": "string",
+                          "maxLength": 300
+                        }
                       }
                     },
                     "additionalProperties": false
@@ -85339,6 +85942,32 @@
                                 "string",
                                 "null"
                               ]
+                            },
+                            "read": {
+                              "type": "string",
+                              "enum": [
+                                "plain",
+                                "browser",
+                                "auto"
+                              ]
+                            },
+                            "waitsFor": {
+                              "type": [
+                                "string",
+                                "null"
+                              ]
+                            },
+                            "leavesOut": {
+                              "type": [
+                                "string",
+                                "null"
+                              ]
+                            },
+                            "places": {
+                              "type": "array",
+                              "items": {
+                                "type": "string"
+                              }
                             }
                           },
                           "required": [
@@ -85348,7 +85977,11 @@
                             "depth",
                             "most",
                             "files",
-                            "connection"
+                            "connection",
+                            "read",
+                            "waitsFor",
+                            "leavesOut",
+                            "places"
                           ],
                           "additionalProperties": false
                         },
@@ -86279,6 +86912,32 @@
                                 "string",
                                 "null"
                               ]
+                            },
+                            "read": {
+                              "type": "string",
+                              "enum": [
+                                "plain",
+                                "browser",
+                                "auto"
+                              ]
+                            },
+                            "waitsFor": {
+                              "type": [
+                                "string",
+                                "null"
+                              ]
+                            },
+                            "leavesOut": {
+                              "type": [
+                                "string",
+                                "null"
+                              ]
+                            },
+                            "places": {
+                              "type": "array",
+                              "items": {
+                                "type": "string"
+                              }
                             }
                           },
                           "required": [
@@ -86288,7 +86947,11 @@
                             "depth",
                             "most",
                             "files",
-                            "connection"
+                            "connection",
+                            "read",
+                            "waitsFor",
+                            "leavesOut",
+                            "places"
                           ],
                           "additionalProperties": false
                         },
@@ -87041,6 +87704,32 @@
                                 "string",
                                 "null"
                               ]
+                            },
+                            "read": {
+                              "type": "string",
+                              "enum": [
+                                "plain",
+                                "browser",
+                                "auto"
+                              ]
+                            },
+                            "waitsFor": {
+                              "type": [
+                                "string",
+                                "null"
+                              ]
+                            },
+                            "leavesOut": {
+                              "type": [
+                                "string",
+                                "null"
+                              ]
+                            },
+                            "places": {
+                              "type": "array",
+                              "items": {
+                                "type": "string"
+                              }
                             }
                           },
                           "required": [
@@ -87050,7 +87739,11 @@
                             "depth",
                             "most",
                             "files",
-                            "connection"
+                            "connection",
+                            "read",
+                            "waitsFor",
+                            "leavesOut",
+                            "places"
                           ],
                           "additionalProperties": false
                         },
@@ -87803,6 +88496,32 @@
                                 "string",
                                 "null"
                               ]
+                            },
+                            "read": {
+                              "type": "string",
+                              "enum": [
+                                "plain",
+                                "browser",
+                                "auto"
+                              ]
+                            },
+                            "waitsFor": {
+                              "type": [
+                                "string",
+                                "null"
+                              ]
+                            },
+                            "leavesOut": {
+                              "type": [
+                                "string",
+                                "null"
+                              ]
+                            },
+                            "places": {
+                              "type": "array",
+                              "items": {
+                                "type": "string"
+                              }
                             }
                           },
                           "required": [
@@ -87812,7 +88531,11 @@
                             "depth",
                             "most",
                             "files",
-                            "connection"
+                            "connection",
+                            "read",
+                            "waitsFor",
+                            "leavesOut",
+                            "places"
                           ],
                           "additionalProperties": false
                         },
@@ -88725,6 +89448,52 @@
                               }
                             ]
                           },
+                          "how": {
+                            "anyOf": [
+                              {
+                                "type": "object",
+                                "properties": {
+                                  "way": {
+                                    "type": "string",
+                                    "enum": [
+                                      "plain",
+                                      "browser"
+                                    ]
+                                  },
+                                  "ms": {
+                                    "type": "integer",
+                                    "minimum": -9007199254740991,
+                                    "maximum": 9007199254740991
+                                  },
+                                  "why": {
+                                    "type": "string"
+                                  },
+                                  "words": {
+                                    "type": "integer",
+                                    "minimum": -9007199254740991,
+                                    "maximum": 9007199254740991
+                                  },
+                                  "refused": {
+                                    "type": "array",
+                                    "items": {
+                                      "type": "string"
+                                    }
+                                  },
+                                  "isWhole": {
+                                    "type": "boolean"
+                                  }
+                                },
+                                "required": [
+                                  "way",
+                                  "ms"
+                                ],
+                                "additionalProperties": false
+                              },
+                              {
+                                "type": "null"
+                              }
+                            ]
+                          },
                           "url": {
                             "type": [
                               "string",
@@ -88753,6 +89522,7 @@
                           "marks",
                           "change",
                           "leftOutBy",
+                          "how",
                           "url",
                           "folder"
                         ],

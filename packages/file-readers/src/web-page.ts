@@ -83,7 +83,8 @@ export function isSelector(text: string): boolean {
 /** Null: this is no selector. */
 function elementsFor(page: HtmlElement, selector: string): HtmlElement[] | null {
   try {
-    return [...page.ownerDocument.querySelectorAll(selector)]
+    const found = page.ownerDocument.querySelectorAll(selector)
+    return Array.from({ length: found.length }, (_, n) => found.item(n))
   } catch {
     return null
   }
@@ -93,10 +94,9 @@ export function readWebPage(html: string, { waitsFor = null, leavesOut = null }:
   // a sign that no text can have, and that no browser shows
   const page = parseHtml(withoutMarks(html).replaceAll('\0', ''))
   const hasAwaited = waitsFor === null ? null : (elementsFor(page, waitsFor) ?? []).some((el) => hasWords(el.textContent) || HOLDS.has(el.localName) || elementsOf(el).some(({ localName }) => HOLDS.has(localName)))
-  for (const el of leavesOut === null ? [] : (elementsFor(page, leavesOut) ?? [])) if (el !== page && el.localName !== 'html' && el.parentNode) remove(el)
   const head = page.parentNode && isElement(page.parentNode) ? page.parentNode : page
-  const all = elementsOf(head)
-  const named = Map.groupBy(all, ({ localName }) => localName)
+  let all = elementsOf(head)
+  let named = Map.groupBy(all, ({ localName }) => localName)
   const of = (name: string): HtmlElement[] => named.get(name) ?? []
   const meta = (...names: string[]): string => of('meta').flatMap((el) => (names.includes((attribute(el, 'name') || attribute(el, 'property') || attribute(el, 'itemprop')).toLowerCase()) ? [attribute(el, 'content')] : [])).find((content) => content !== '') ?? ''
 
@@ -110,6 +110,15 @@ export function readWebPage(html: string, { waitsFor = null, leavesOut = null }:
     goesTo: of('meta').flatMap((el) => (attribute(el, 'http-equiv').toLowerCase() === 'refresh' ? (/^\s*0*(?:\.\d+)?\s*[;,]\s*(?:url\s*=\s*)?["']?([^"']+)/i.exec(attribute(el, 'content'))?.[1]?.trim() ?? []) : []))[0] ?? null,
     isClosed: says('noindex'), isEnd: says('nofollow'),
     changedOn: meta('article:modified_time', 'og:updated_time', 'datemodified', 'last-modified', 'dcterms.modified') || null,
+  }
+  // what is left out is no text. A menu among it still says where the other pages are, and what the page asks of programs holds
+  const without = leavesOut === null ? [] : (elementsFor(page, leavesOut) ?? []).filter((el) => el !== page && el.localName !== 'html' && el.parentNode)
+  if (without.length > 0) {
+    without.forEach(remove)
+    all = elementsOf(head)
+    named = Map.groupBy(all, ({ localName }) => localName)
+  }
+  const shown = {
     asksForPassword: of('input').some((el) => attribute(el, 'type').toLowerCase() === 'password'),
     hasPictures: [...of('img'), ...of('svg'), ...of('canvas'), ...of('picture')].length > 0,
   }
@@ -134,9 +143,9 @@ export function readWebPage(html: string, { waitsFor = null, leavesOut = null }:
   const { markdown, notes } = convertPage(text, { hasStyleSheet: hasStyles(html) })
   const count = words(markdown)
   return {
-    ...about, links, markdown, notes, headings,
+    ...about, ...shown, links, markdown, notes, headings,
     title: (ones.length === 1 ? ones[0]! : titles.shown || titles.site || ones[0]) || null,
-    needsScripts: hasScripts && (count === 0 ? isDrawn || !about.hasPictures : isDrawn && count < 10),
+    needsScripts: hasScripts && (count === 0 ? isDrawn || !shown.hasPictures : isDrawn && count < 10),
     comesEmpty: (isElsewhere && count < NEARLY_EMPTY) || (hasScripts && (count === 0 || (count < NEARLY_EMPTY && (isDrawn || places.length > 0 || WAITS.test(markdown))) || (count < HARDLY_ANY && places.some(isForTheText)))),
     hasAwaited, hidden,
   }

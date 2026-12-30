@@ -2,11 +2,11 @@
 import { describe, expect, test } from 'bun:test'
 import { textsOf } from '../../i18n/all.ts'
 import {
-  addressIn, changedSource, countsOf, cronOf, dayAndTime, DAYS, givenOf, newSource, numberOf, readsAnew, REPEATS, repeatText, siteOf, type Source, stateOfSource, takenOf, takenText, type Website, whyNothing, type WebsiteSource, whyOfPage, whyOfReading, type WrittenSource, writtenOf, wrongSource,
+  addressIn, changedSource, countsOf, cronOf, dayAndTime, DAYS, givenOf, newSource, numberOf, readsAnew, REPEATS, repeatText, secondWayText, siteOf, type Source, stateOfSource, takenOf, takenText, tookText, type Website, whyNothing, type WebsiteSource, whyOfPage, whyOfReading, type WrittenSource, writtenOf, wrongSource,
 } from '../sources.ts'
 
 const [en, de] = [textsOf('en'), textsOf('de')]
-const WEBSITE: Website = { start: ['https://help.example.test/'], take: [], leave: [], depth: 4, most: 2_000, files: false, connection: null }
+const WEBSITE: Website = { start: ['https://help.example.test/'], take: [], leave: [], depth: 4, most: 2_000, files: false, connection: null, read: 'plain', waitsFor: null, leavesOut: null, places: [] }
 const source = (more: Partial<WebsiteSource> = {}): WebsiteSource => ({ id: 's1', kind: 'website', title: 'Help', repeats: '0 2 * * *', website: WEBSITE, system: null, closed: [], open: null, last: null, pausedAt: null, pausedBy: null, failures: 0, ...more }) as WebsiteSource
 const written = (more: Partial<WrittenSource> = {}): WrittenSource => ({ ...newSource(en), start: 'help.example.test', ...more })
 const wrong = (more: Partial<WrittenSource>, isNew = true) => wrongSource(written(more), { isNew })
@@ -135,5 +135,36 @@ describe('how a source stands', () => {
   })
   test('a site is named without the stroke at its end', () => {
     expect([siteOf(source()), siteOf(source({ website: { ...WEBSITE, start: ['https://a.example.test/guides/', 'https://b.example.test/'] } }))]).toEqual(['https://help.example.test', 'https://a.example.test/guides'])
+  })
+})
+
+describe('how the pages are read', () => {
+  test('other hosts are hosts, whatever somebody has copied, and an empty field is none', () => {
+    const { website } = givenOf(written({ read: 'auto', waitsFor: ' main article ', leavesOut: '  ', places: 'https://cdn.example.test/app.js?v=2\ncdn.example.test\n\ndata.example.test:8443' }))
+    expect(website).toMatchObject({ read: 'auto', waitsFor: 'main article', leavesOut: null, places: ['cdn.example.test', 'data.example.test:8443'] })
+    expect(changedSource(source({ website: { ...WEBSITE, places: ['cdn.example.test'] } }), { ...writtenOf(en, source()), places: 'https://cdn.example.test/' })).toBeNull()
+    for (const places of ['cdn', 'cdn example.test', 'ftp://x.example.test', 'http://', '*.example.test']) expect([places, wrong({ places }).places]).toEqual([places, 'bases.sources.wrong.place'])
+    expect(wrong({ places: Array.from({ length: 11 }, (_, n) => `c${n}.example.test`).join('\n') }).places).toBe('bases.sources.wrong.places')
+  })
+
+  test('another way reads the site anew, and so does another element', () => {
+    for (const more of [{ read: 'browser' }, { waitsFor: 'main' }, { leavesOut: '.cookie' }, { places: 'cdn.example.test' }] as const) {
+      const changed = changedSource(source(), { ...writtenOf(en, source()), ...more })
+      expect([Object.keys(changed?.website ?? {}), readsAnew(changed)]).toEqual([Object.keys(more), true])
+    }
+  })
+
+  test('the report says how long it took and why a second way was tried, in both languages', () => {
+    expect([tookText(en, { ms: 3_412 }), tookText(de, { ms: 3_412 }), tookText(en, { ms: 20 })]).toEqual(['3.4 s', '3,4 s', '0.1 s'])
+    const said = (texts: typeof en, isShort: boolean) => (['empty', 'few', 'awaited', 'route', 'always'] as const).map((why) => secondWayText(texts, { why, words: why === 'empty' ? 0 : 12 }, isShort))
+    expect(said(en, true)).toEqual(['Plain: 0 words', 'Plain: 12 words', 'The awaited element was not there', 'Address behind #/', null])
+    expect(said(en, false).slice(0, 2)).toEqual(['Plain gave 0 words', 'Plain gave 12 words'])
+    expect(said(de, true)).toEqual(['Einfach: 0 Wörter', 'Einfach: 12 Wörter', 'Das erwartete Element war nicht da', 'Adresse hinter #/', null])
+    expect(secondWayText(en, {})).toBeNull()
+  })
+
+  test('a reading without a browser says what is missing', () => {
+    expect(whyOfReading(en, { why: 'no_browser', aboutWhy: 'no_readers', message: null })).toBe('There was no browser in which its pages could be opened. The service of the sealed boxes runs no browsers that read websites. Whoever runs it sets browser.readers in its settings.')
+    expect(whyOfReading(en, { why: 'no_browser', aboutWhy: null, message: null })).toBe('There was no browser in which its pages could be opened.')
   })
 })

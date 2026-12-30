@@ -13,6 +13,20 @@ const NEXT_MS = 20_000
 const LAST_PAGES_MS = 250_000
 /** Without an ask for so long the service ends the browser: the Runtime that has opened it is gone. */
 const KEEP_SECONDS = 90
+/** The browsers in which sources can open pages. */
+export interface BrowsersForPages {
+  readers: PageReaders
+  /** Why there is none for this area. Null: there is one. */
+  missing(areaId: string): Promise<WhyNoBrowser | null>
+}
+/**
+ * - `no_service`: the installation runs no sealed boxes
+ * - `switched_off`: the area has the part `sealed_box` switched off
+ * - `no_readers`: the service of the boxes runs none of these browsers
+ * - `away`: the service does not answer now
+ */
+export type WhyNoBrowser = 'no_service' | 'switched_off' | 'no_readers' | 'away'
+
 export interface InBrowserParts {
   readers: PageReaders
   /** What the pages are told that their reader speaks. */
@@ -207,14 +221,16 @@ function lackOf(parts: Asked): Lack | null {
 }
 
 /**
- * Whether what a page shows without a part of it is no text to keep. A program answers 200 for every address, and says in a few words of its own that
+ * Why what a page shows without a part of it is no text to keep. Null: it is one. A program answers 200 for every address, and says in a few words of its own that
  * the page is not there, that somebody has to sign in, or that something went wrong.
  */
-export function isLeftOut(lack: Lack, text: string): boolean {
+export function leftOut(lack: Lack, text: string): Lack | null {
   const count = text.match(/[\p{L}\p{N}]+/gu)?.length ?? 0
-  if (count === 0) return true
-  if (count >= 60) return false
-  return SAYS[lack.how].test(text) || (lack.how !== 'gone' && count < 20)
+  if (count === 0) return lack
+  if (count >= 60) return null
+  if (SAYS[lack.how].test(text) || (lack.how !== 'gone' && count < 20)) return lack
+  // "Something went wrong" says nothing about whether it is there: the text of before stays, and somebody asks again
+  return lack.how === 'gone' && count < 20 && SAYS.broken.test(text) ? { how: 'broken', why: 'status', status: lack.status } : null
 }
 const SAYS: Record<Lack['how'], RegExp> = {
   gone: /(?<!\p{L})(?:404|not found|no longer|does(?: not|n['’]t) exist|could(?: not|n['’]t) find|nicht (?:gefunden|mehr|vorhanden)|existiert nicht|introuvable|n['’]existe pas|no (?:encontrad\p{L}|existe)|non trovat\p{L}|niet gevonden|nie znaleziono)/iu,

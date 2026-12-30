@@ -159,6 +159,7 @@ browser:
 | `image` | The image, with its digest |
 | `most` | So many browsers work at the same time (4). Another call waits for one, as long as `waitSeconds` of the service says |
 | `warm` | So many wait for the next call (1) |
+| `readers` | So many browsers read websites for [knowledge bases](knowledge-bases.md#websites-that-need-their-scripts) at the same time (2), beside `most`. Each stays open for many pages and has the same `processors` and `limits`, but 20 minutes in place of `seconds`. `0`: none, and such a website is not offered |
 | `processors` | So much of a processor each of them has (2) |
 | `limits` | What one call may have: `seconds` (80), `memoryMb` (1536), `processes` (400), `diskMb` (300), `outputKb` (256) and `files` (50) |
 
