@@ -51,6 +51,17 @@ describe('which addresses an organisation allows', () => {
     expect(rows.slice(-2).map(({ details }) => details)).toEqual([{ rule: 'all', before: 'none', lines: 0, reason: 'For the test.' }, { rule: 'list', before: 'all', lines: 2, reason: 'For the test.' }])
   })
 
+  test('"none" is a decision too, and so is another reason for the same', async () => {
+    const first = await s.allowed('none')
+    expect(first).toMatchObject({ rule: 'none', number: 1, reason: 'For the test.', changedBy: { id: s.c.members.A.admin.userId } })
+    // somebody who began before it does not write over it
+    expect(said(await s.allow({ base: 0, rule: 'all' }))).toEqual([409, 'newer_version'])
+    expect((await s.allow({ base: 0, rule: 'none' })).status).toBe(200)
+    const again = await s.allow({ rule: 'none', reason: 'We only take our own.' })
+    expect(StudioSkillAddresses.parse(again.body)).toMatchObject({ rule: 'none', number: 2, reason: 'We only take our own.' })
+    expect((await auditRows(s.w.t.admin, s.A, 'studio.skill.addresses')).slice(-2).map(({ details }) => details!.reason)).toEqual(['For the test.', 'We only take our own.'])
+  })
+
   test('two people at once do not write over each other; a line that is no address, or no reason, is refused', async () => {
     await s.allowed('all')
     expect(said(await s.allow({ base: 0, rule: 'none' }))).toEqual([409, 'newer_version'])

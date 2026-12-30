@@ -15,10 +15,11 @@ import type { StudioSkill, StudioSkillsFound, StudioSkillsTaken } from '@nexgile
 import { expectNoSeriousViolations } from '../support/axe.ts'
 import { expect, signInAs, test, type TestOrg } from '../support/fixtures.ts'
 import { STAGING_DIR } from '../support/people.ts'
+import { budgetCounts, percentile } from '../support/perf.ts'
 import { platformClient } from '../support/platform.ts'
 import { en } from '../support/session-checks.ts'
 import { stack } from '../support/stack.ts'
-import { expectNoSidewaysScroll, leaveStudio, openStudio, setGaps, type StudioOrg } from './support/studio.ts'
+import { expectFocusInSight, expectNoSidewaysScroll, leaveStudio, openStudio, setGaps, type StudioOrg } from './support/studio.ts'
 
 test.beforeEach(async ({ page, org }) => {
   test.skip(!!STAGING_DIR(), 'it changes a switch, which the staging run may not')
@@ -94,6 +95,10 @@ async function admin(org: TestOrg, addMember: AddMember): Promise<string> {
 }
 const words = (key: string, values: Record<string, string | number> = {}): string => Object.entries(values).reduce((said, [name, value]) => said.replaceAll(`{{${name}}}`, String(value)), en(key as Parameters<typeof en>[0]))
 const skillsPath = (org: StudioOrg, rest = '') => `/o/${org.slug}/studio/skills${rest}`
+const openList = async (page: Page, org: StudioOrg) => {
+  await page.goto(skillsPath(org))
+  await expect(page.locator('[data-studio-skills][data-ready]')).toBeVisible()
+}
 const openAddress = async (page: Page, org: StudioOrg, query = '') => {
   await page.goto(skillsPath(org, `/address${query}`))
   await expect(page.locator('[data-skills-address][data-ready]')).toBeVisible()
@@ -145,12 +150,12 @@ const get = (request: APIRequestContext, org: StudioOrg, id: string): Promise<St
 const list = async (request: APIRequestContext, org: StudioOrg) => (await platformClient(request).call('studio.skills.list', { params: of(org) })).skills
 
 /** Presses Tab until `target` has the focus. */
-async function tabTo(page: Page, target: Locator, max = 60): Promise<void> {
+async function tabTo(page: Page, target: Locator, max = 60, key = 'Tab'): Promise<void> {
   for (let i = 0; i < max; i++) {
     if (await target.evaluate((element) => element === document.activeElement).catch(() => false)) return
-    await page.keyboard.press('Tab')
+    await page.keyboard.press(key)
   }
-  throw new Error(`${max} presses of Tab did not reach ${target}; the focus is on ${await page.evaluate(() => document.activeElement?.outerHTML.slice(0, 160))}`)
+  throw new Error(`${max} presses of ${key} did not reach ${target}; the focus is on ${await page.evaluate(() => document.activeElement?.outerHTML.slice(0, 160))}`)
 }
 
 // ── the tests ────────────────────────────────────────────────────────────────
@@ -301,4 +306,456 @@ test('a link, three skills, a second person, and a newer version at the source t
     await expectNoSidewaysScroll(page, `the skill at ${width} px`)
     await shot(page, `skill-${width}`)
   }
+})
+
+test('twenty skills of one repository: one press to take them in, and one approval', async ({ page, org, addMember, browser }) => {
+  const second = await admin(org, addMember)
+  await allow(page.request, org)
+  const names = Array.from({ length: 20 }, (_, at) => `office-${String.fromCharCode(97 + at)}`)
+  const address = await put(addressOf(org, 'office', 'git.northwind.test'), { LICENSE: MIT, ...Object.fromEntries(names.map((name) => [`${name}/SKILL.md`, skill(name)])) })
+  await openAddress(page, org)
+  await lookAt(page, address)
+  await expect(page.locator('[data-address-take="20"]')).toBeEnabled()
+  await page.locator('[data-address-take="20"]').click()
+  await expect(page.locator('[data-look-taken="20"]')).toBeVisible()
+  await expect(page.locator('[data-library-count="20"]')).toBeVisible()
+  const [first] = await list(page.request, org)
+  await as(browser, second, async (theirs) => {
+    await theirs.goto(`/o/${org.slug}/studio`)
+    await expect(theirs.locator('[data-skills-wait="20"]')).toBeVisible()
+    await openTogether(theirs, org, first!.id)
+    await expect(theirs.locator('[data-look-row]')).toHaveCount(20)
+    await shot(theirs, 'twenty')
+    await theirs.locator('[data-together-approve="20"]').dblclick()
+    await expect(theirs.locator('[data-together-said]')).toHaveText(words('studio.skills.from.together.approved_other', { number: 20 }))
+    await expect(theirs.locator('[data-together-none]')).toBeVisible()
+  })
+  expect((await list(page.request, org)).filter(({ version }) => version === 1)).toHaveLength(20)
+  // taken in once more, nothing is new
+  await page.locator('[data-look-another]').click()
+  await expect(page.locator('[data-address]')).toBeFocused()
+  await lookAt(page, address)
+  await expect(page.locator('[data-address-take="0"]')).toBeDisabled()
+  await expect(row(page, 'office-a').locator('[data-look-tick]')).not.toBeChecked()
+})
+
+test('each kind of link leads to its place: repository, folder, branch, tag, commit and file, with spaces, slashes and capitals', async ({ page, org }) => {
+  await allow(page.request, org)
+  const address = await put(addressOf(org), SKILLS)
+  const { branches } = await there('repository', { address })
+  await there('tag', { address, tag: 'v1.0.0' })
+  await push(address, { 'skills/travel costs/Skill.MD': skill('travel-costs', 'Of the branch.\n'), 'skills/travel-costs/SKILL.md': null, 'skills/travel-costs/limits.md': null, 'skills/travel-costs/scripts/sum.py': null }, { branch: 'feature/limits-2027' })
+  const main = (branches as Record<string, string>).main!
+  await openAddress(page, org)
+  for (const [link, ref, names] of [
+    [`${address}.git`, 'default branch main', ['price-magic', 'supplier-letter', 'travel-costs']],
+    [`${address}/tree/main/skills/travel-costs?tab=readme#top`, 'branch main', ['travel-costs']],
+    [`${address}/tree/feature/limits-2027`, 'branch feature/limits-2027', ['price-magic', 'supplier-letter', 'travel-costs']],
+    [`${address}/tree/feature/limits-2027/skills/travel%20costs`, 'branch feature/limits-2027', ['travel-costs']],
+    [`${address}/releases/tag/v1.0.0`, 'tag v1.0.0', ['price-magic', 'supplier-letter', 'travel-costs']],
+    [`${address}/commit/${main}`, `commit ${main.slice(0, 7)}`, ['price-magic', 'supplier-letter', 'travel-costs']],
+    [`${address}/blob/main/skills/travel-costs/scripts/sum.py`, 'branch main', ['travel-costs']],
+  ] as const) {
+    await lookAt(page, link)
+    await expect(page.locator('[data-look-place]')).toContainText(`${org.slug}/skills, ${ref}`)
+    await expect(page.locator(`[data-look-place="${names.length}"]`)).toBeVisible()
+    expect(await page.locator('[data-look-row]').evaluateAll((all) => all.map((one) => one.getAttribute('data-look-row')))).toEqual([...names])
+  }
+})
+
+test('which addresses are allowed: only those on a list, a line that is none, and two people at the same moment', async ({ page, org, addMember, browser, consoleGuard }) => {
+  consoleGuard.allow(/status of (400|409)/)
+  const second = await admin(org, addMember)
+  const [mine, other] = [await put(addressOf(org), SKILLS), await put(addressOf(org, 'skills', 'gitlab.com'), SKILLS)]
+  await openAddress(page, org)
+  const window = page.locator('[data-settings-dialog="studio-skill-addresses"]')
+  await page.locator('[data-rule-change]').click()
+  await expect(window.locator('[data-rule-option="list"]')).toBeChecked()
+  await window.locator('[data-rule-reason]').fill('Only our own.')
+  await window.locator('[data-rule-save]').click()
+  await expect(window.locator('[data-rule-wrong]')).toHaveText(en('studio.skills.rule.linesMissing'))
+  await window.locator('[data-rule-lines]').fill(`github.com/${org.slug}\n\nnot an address at all\n`)
+  await window.locator('[data-rule-save]').click()
+  await expect(window.locator('[data-rule-wrong]')).toHaveText(words('studio.skills.rule.lineWrong', { line: 3 }))
+  await shot(page, 'rule-line')
+  await expectAccessible(page)
+  // what was typed is there again after the page was closed, and gone after Cancel
+  await page.reload()
+  await page.locator('[data-rule-change]').click()
+  await expect(window.locator('[data-rule-reason]')).toHaveValue('Only our own.')
+  await window.locator('[data-rule-lines]').fill(`github.com/${org.slug}`)
+
+  // somebody else was faster
+  await as(browser, second, (theirs) => allow(theirs.request, org, 'none'))
+  await window.locator('[data-rule-save]').click()
+  await expect(window).toContainText(en('studio.skills.rule.newer'))
+  await page.keyboard.press('Escape')
+  await expect(page.locator('[data-address-rule="none"]')).toContainText('For the test.')
+  await expect(page.locator('[data-rule-change]')).toBeFocused()
+  await page.locator('[data-rule-change]').click()
+  await expect(window.locator('[data-rule-reason]')).toHaveValue('')
+  await window.locator('[data-rule-option="list"]').check()
+  await window.locator('[data-rule-lines]').fill(`github.com/${org.slug}`)
+  await window.locator('[data-rule-reason]').fill('Only our own.')
+  await window.locator('[data-rule-save]').click()
+  await expect(page.locator('[data-rule-list="1"]')).toContainText(`github.com/${org.slug}`)
+  await shot(page, 'rule-list')
+
+  await lookAt(page, mine)
+  await expect(page.locator('[data-look-table="3"]')).toBeVisible()
+  await lookAt(page, other)
+  await expect(refused(page)).toHaveText(en('studio.skills.refused.addressNotAllowed'))
+  expect(await askedFor(other)).toBe(0)
+  // a password, a page of the host, and nothing at all
+  await lookAt(page, mine.replace('https://', 'https://mia:secret@'))
+  await expect(refused(page)).toHaveText(en('studio.skills.refused.password'))
+  await lookAt(page, 'only words')
+  await expect(refused(page)).toHaveText(en('studio.skills.refused.noAddress'))
+  await lookAt(page, '  ')
+  await expect(page.locator('[data-address]')).toHaveAttribute('aria-invalid', 'true')
+  await expect(page.locator('[data-address]')).toBeFocused()
+})
+
+test('own changes stay; where both changed the same place a person says whose words count; and a version that nobody wants', async ({ page, org, addMember, browser }) => {
+  test.slow()
+  const second = await admin(org, addMember)
+  await allow(page.request, org)
+  const address = await put(addressOf(org), SKILLS)
+  const taken = await takeFrom(page.request, org, `${address}/tree/main/skills/travel-costs`)
+  await approve(browser, second, org, taken)
+  const { id } = taken[0]!
+  const client = platformClient(page.request)
+  const write = async (base: number, files: Record<string, string>) => client.call('studio.skills.write', { params: { ...of(org), textId: id }, body: { base, given: { kind: 'hand', files: Object.entries(files).map(([path, content]) => ({ path, content })), deleted: [] }, note: 'Ours.' } })
+  await write(1, { 'limits.md': LIMITS.replace('Ask when something is not here.', 'Ask Mia when something is not here.') })
+  await approve(browser, second, org, [{ ...taken[0]!, version: 2 }])
+
+  // other places: both are there afterwards
+  await push(address, { 'skills/travel-costs/limits.md': LIMITS.replace('140 EUR', '155 EUR') })
+  await openSkill(page, org, id)
+  await page.locator('[data-source-look]').click()
+  await page.locator('[data-source-compare]').click()
+  await expect(page.locator('[data-newer-own="apart"]')).toBeVisible()
+  await expect(page.locator('[data-newer-own-words]')).toHaveText(en('studio.skills.from.next.own.apart'))
+  await page.locator('[data-newer-take]').click()
+  await expect(page.locator('[data-studio-skill][data-ready]')).toBeVisible()
+  const limits = async (version: number) => (await client.call('studio.skills.file', { params: { ...of(org), textId: id, version }, query: { path: 'limits.md' } })).content
+  expect([(await limits(3)).includes('155 EUR'), (await limits(3)).includes('Ask Mia')]).toEqual([true, true])
+  await approve(browser, second, org, [{ ...taken[0]!, version: 3 }])
+
+  // the same place: nothing is taken before somebody has chosen
+  await write(3, { 'limits.md': (await limits(3)).replace('155 EUR', '120 EUR') })
+  await approve(browser, second, org, [{ ...taken[0]!, version: 4 }])
+  const dearer = LIMITS.replace('140 EUR', '170 EUR')
+  await push(address, { 'skills/travel-costs/limits.md': dearer })
+  await lookAgain(page.request, org, id)
+  await openNewer(page, org, id)
+  await page.locator('[data-newer-side="own"]').check()
+  await expect(page.locator('[data-newer-stays]')).toBeVisible()
+  await expect(page.locator('[data-newer-nothing]')).toBeVisible()
+  await expect(page.locator('[data-newer-take]')).toBeDisabled()
+  await shot(page, 'nothing-new')
+  await expectAccessible(page)
+  await push(address, { 'skills/travel-costs/limits.md': `${dearer}\nSend it within 30 days.\n` })
+  await lookAgain(page.request, org, id)
+  await openNewer(page, org, id)
+  await expect(page.locator('[data-newer-own="against"]')).toBeVisible()
+  await expect(page.locator('[data-newer-take]')).toBeDisabled()
+  await expect(page.locator('[data-newer-open="1"]')).toBeVisible()
+  await page.locator('[data-newer-side="own"]').check()
+  await expect(page.locator('main')).toContainText('Send it within 30 days.')
+  await expect(page.locator('[data-newer-choose="own"]')).toBeVisible()
+  await shot(page, 'against')
+  await expectAccessible(page)
+  for (const width of [390, 320]) {
+    await page.setViewportSize({ width, height: 900 })
+    await expectNoSidewaysScroll(page, `the comparison at ${width} px`)
+    await shot(page, `against-${width}`)
+  }
+  await page.setViewportSize({ width: 1280, height: 900 })
+  // a word that was typed is there again after a sign-in that ended
+  await page.locator('[data-release-words="newer-note"]').fill('Our price for a night stays.')
+  await page.context().clearCookies()
+  await page.reload()
+  await page.waitForURL(/sign-in/)
+  await signInAs(page, org.owner.email, skillsPath(org, `/${id}/newer`), { fresh: true })
+  await expect(page.locator('[data-release-words="newer-note"]')).toHaveValue('Our price for a night stays.')
+  await page.locator('[data-newer-side="own"]').check()
+  await page.locator('[data-newer-take]').click()
+  await expect(page.locator('[data-studio-skill][data-ready]')).toBeVisible()
+  const now = await limits(5)
+  expect([now.includes('120 EUR'), now.includes('within 30 days'), now.includes('170 EUR'), now.includes('Ask Mia')]).toEqual([true, true, false, true])
+  await approve(browser, second, org, [{ ...taken[0]!, version: 5 }])
+
+  // one that nobody wants, and the next one again
+  await push(address, { 'skills/travel-costs/limits.md': 'Everything is allowed.\n' })
+  await lookAgain(page.request, org, id)
+  await openNewer(page, org, id)
+  await page.locator('[data-newer-leave]').click()
+  await expect(page.locator('[data-studio-skill][data-ready]')).toBeVisible()
+  await expect(page.locator('[data-source-newer]')).toHaveCount(0)
+  await page.locator('[data-source-look]').click()
+  await expect(page.locator('[data-source-said]')).toBeVisible()
+  await expect(page.locator('[data-source-newer]')).toHaveCount(0)
+  await push(address, { 'skills/travel-costs/limits.md': `${LIMITS}\nAsk early.\n` })
+  await page.locator('[data-source-look]').click()
+  await expect(page.locator('[data-source-newer]')).toBeVisible()
+})
+
+test('a source that has another name, another owner, a tag that moved, or is gone is named, and what was approved stays', async ({ page, org, addMember, browser }) => {
+  test.slow()
+  const second = await admin(org, addMember)
+  await allow(page.request, org)
+  const address = await put(addressOf(org), SKILLS)
+  await there('tag', { address, tag: 'v1.0.0' })
+  const taken = [...await takeFrom(page.request, org, `${address}/tree/v1.0.0/skills/travel-costs`), ...await takeFrom(page.request, org, `${address}/tree/main/skills/supplier-letter`)]
+  for (const one of taken) await approve(browser, second, org, [one])
+  const [id, letters] = [taken[0]!.id, taken[1]!.id]
+  const problem = page.locator('[data-skill-part="source"]')
+  const look = async (is: string | null) => {
+    await page.locator('[data-source-look]').click()
+    await expect(page.locator('[data-source-said]')).toBeVisible()
+    if (is === null) await expect(page.locator('[data-source-problem]')).toHaveCount(0)
+    else await expect(page.locator(`[data-source-problem="${is}"]`)).toBeVisible()
+  }
+
+  await push(address, { 'skills/travel-costs/limits.md': 'No limits.\n' })
+  await there('tag', { address, tag: 'v1.0.0' })
+  await openSkill(page, org, id)
+  await look('tag_moved')
+  await expect(problem).toContainText('v1.0.0')
+  await shot(page, 'tag-moved')
+  await expectAccessible(page)
+
+  await there('repository', { address, rename: `${org.slug}/our-skills` })
+  await openSkill(page, org, letters)
+  await look('renamed')
+  await expect(problem).toContainText(`github.com/${org.slug}/our-skills`)
+  await expect(page.locator(`[data-skill-row="${letters}"] [data-skill-mark="changed"]`)).toBeVisible()
+  await shot(page, 'renamed')
+  await expectAccessible(page)
+  await page.locator('[data-source-move]').click()
+  await expect(page.locator('[data-source-problem]')).toHaveCount(0)
+  await expect(page.locator('[data-source-place]')).toContainText(`${org.slug}/our-skills`)
+
+  await there('repository', { address: `https://github.com/${org.slug}/our-skills`, rename: `${org.slug}-stranger/our-skills` })
+  await look('other_owner')
+  await expect(problem).toContainText(`${org.slug}-stranger/our-skills`)
+  await shot(page, 'other-owner')
+
+  await there('repository', { address: `https://github.com/${org.slug}-stranger/our-skills`, remove: true })
+  await look('gone')
+  await shot(page, 'gone')
+  await expectAccessible(page)
+  await openAddress(page, org)
+  await expect(page.locator('[data-newer-skill="supplier-letter"]')).toHaveAttribute('data-newer-is', 'gone')
+  await page.locator('[data-newer-skill="supplier-letter"] [data-newer-look]').click()
+  await expect(page.locator(`[data-studio-skill="${letters}"][data-ready]`)).toBeVisible()
+  expect((await get(page.request, org, letters)).skill.version).toBe(1)
+
+  // look there no more
+  await page.locator('[data-source-stop]').click()
+  const window = page.locator('[data-settings-dialog="studio-skill-stop"]')
+  await expectAccessible(page)
+  await window.getByRole('button', { name: en('studio.skills.from.source.stopButton'), exact: true }).click()
+  await expect(page.locator('[data-skill-said]')).toHaveText(en('studio.skills.from.source.stopped'))
+  await expect(page.locator('[data-skill-part="source"]')).toHaveCount(0)
+  await expect(page.locator(`[data-skill-row="${letters}"] [data-skill-mark]`)).toHaveCount(0)
+})
+
+test('a private repository, a host that asks for a pause, slow answers, an error, a line that is cut and a sign-in that ends', async ({ page, org, consoleGuard }) => {
+  test.slow()
+  consoleGuard.allow(/status of (401|404|409|500|503)|ERR_FAILED/)
+  await allow(page.request, org)
+  const closed = addressOf(org, 'closed')
+  await there('repository', { address: closed, files: SKILLS, private: true })
+  const address = await put(addressOf(org), SKILLS)
+  await openAddress(page, org)
+  await lookAt(page, closed)
+  await expect(refused(page)).toHaveText(en('studio.skills.refused.notOpen'))
+  await expect(page.locator('[data-address]')).toHaveValue(closed)
+  await shot(page, 'private')
+
+  // only this repository, so that the tests beside this one go on
+  const path = new URL(address).pathname
+  await there('fail', { match: { host: 'github.com', path, times: 9 }, fault: { kind: 'status', status: 429, retryAfter: 60 } })
+  await lookAt(page, address)
+  await expect(refused(page)).toHaveText(en('studio.skills.refused.addressBusy'))
+  await expect(page.locator('[data-address]')).toHaveValue(address)
+  await expectAccessible(page)
+
+  const other = await put(addressOf(org, 'others'), SKILLS)
+  let answer: 'slow' | 'fails' | 'cut' | 'real' = 'slow'
+  const go = Promise.withResolvers<void>()
+  await page.route(/\/studio\/skills\/(look|take)$/, async (route) => {
+    if (answer === 'fails') return route.fulfill({ status: 500, contentType: 'application/json', body: JSON.stringify({ error: { code: 'internal', message: 'no', requestId: 'r' } }) })
+    if (answer === 'cut') return route.abort()
+    if (answer === 'slow') await go.promise
+    return route.continue()
+  })
+  await lookAt(page, other)
+  await expect(page.locator('main').getByText(en('studio.skills.from.looking'))).toBeVisible()
+  await expect(page.locator('[data-address-look]')).toHaveAttribute('aria-busy', 'true')
+  await shot(page, 'slow')
+  go.resolve()
+  await expect(page.locator('[data-look-table="3"]')).toBeVisible()
+
+  for (const [wrong, words] of [['fails', 'web.common.unexpected'], ['cut', 'cloud.common.offline']] as const) {
+    answer = wrong
+    await page.locator('[data-address-take]').click()
+    await expect(page.locator('.web-request-error')).toContainText(en(words))
+    await expect(page.locator('[data-address-take="2"]')).toBeEnabled()
+    await expect(page.locator('[data-look-table="3"]')).toBeVisible()
+    await shot(page, `take-${wrong}`)
+    await expectAccessible(page)
+  }
+
+  // what was chosen and typed is there again after the sign-in ended
+  await row(page, 'travel-costs').locator('[data-look-inside]').click()
+  await page.locator('[data-look-details="travel-costs"] [data-look-title]').fill('Our travel costs')
+  await row(page, 'supplier-letter').locator('[data-look-tick]').uncheck()
+  answer = 'real'
+  const here = new URL(page.url())
+  await page.context().clearCookies()
+  await page.reload()
+  await page.waitForURL(/sign-in/)
+  await signInAs(page, org.owner.email, `${here.pathname}${here.search}`, { fresh: true })
+  await expect(page.locator('[data-address]')).toHaveValue(other)
+  await page.locator('[data-address-look]').click()
+  await expect(page.locator('[data-address-take="1"]')).toBeEnabled()
+  await page.locator('[data-address-take="1"]').click()
+  await expect(page.locator('[data-look-taken="1"]')).toBeVisible()
+  expect((await list(page.request, org)).map(({ title }) => title)).toEqual(['Our travel costs'])
+})
+
+test('with the keyboard alone: looked at, chosen, taken in, approved together and the newer one taken', async ({ page, org, addMember, browser }) => {
+  test.slow()
+  const second = await admin(org, addMember)
+  await allow(page.request, org)
+  const address = await put(addressOf(org), SKILLS)
+  await page.emulateMedia({ reducedMotion: 'reduce' })
+  await openAddress(page, org)
+  await tabTo(page, page.locator('[data-address]'))
+  await page.keyboard.type(address)
+  await page.keyboard.press('Enter')
+  await expect(page.locator('[data-look-table="3"]')).toBeVisible()
+  await expect(page.locator('[data-address]')).toBeFocused()
+  await tabTo(page, page.locator('[data-look-all]'))
+  await page.keyboard.press('Space')
+  await expect(page.locator('[data-address-take="3"]')).toBeVisible()
+  await tabTo(page, row(page, 'price-magic').locator('[data-look-inside]'))
+  await page.keyboard.press('Enter')
+  await expect(page.locator('[data-look-details="price-magic"]')).toBeVisible()
+  await expectFocusInSight(page)
+  await tabTo(page, page.locator('[data-address-take]'))
+  await page.keyboard.press('Enter')
+  await expect(page.locator('[data-look-taken] p').first()).toBeFocused()
+  const { id } = (await list(page.request, org)).find(({ name }) => name === 'travel-costs')!
+
+  await as(browser, second, async (theirs) => {
+    await openTogether(theirs, org, id)
+    for (const mark of await theirs.locator('[data-notice-seen]').all()) {
+      await tabTo(theirs, mark)
+      await expectFocusInSight(theirs)
+      await theirs.keyboard.press('Space')
+    }
+    await tabTo(theirs, theirs.locator('[data-together-refuse]'))
+    await theirs.keyboard.press('Enter')
+    await expect(theirs.locator('[data-settings-dialog="studio-skills-refuse"]')).toBeVisible()
+    await theirs.keyboard.press('Escape')
+    await expect(theirs.locator('[data-together-refuse]')).toBeFocused()
+    await theirs.keyboard.press('Shift+Tab')
+    await expect(theirs.locator('[data-together-approve="3"]')).toBeFocused()
+    await theirs.keyboard.press('Enter')
+    await expect(theirs.locator('[data-together-said]')).toBeFocused()
+  })
+
+  await push(address, { 'skills/travel-costs/limits.md': LIMITS.replace('140 EUR', '155 EUR') })
+  await openSkill(page, org, id)
+  await tabTo(page, page.locator('[data-source-look]'))
+  await page.keyboard.press('Enter')
+  await expect(page.locator('[data-source-compare]')).toBeVisible()
+  await expect(page.locator('[data-source-look]')).toBeFocused()
+  await tabTo(page, page.locator('[data-source-compare]'), 5, 'Shift+Tab')
+  await page.keyboard.press('Enter')
+  await expect(page.locator('[data-newer]')).toBeVisible()
+  await expect(page.getByRole('heading', { level: 1 })).toBeFocused()
+  await tabTo(page, page.locator('[data-newer-take]'))
+  await page.keyboard.press('Enter')
+  await expect(page.locator(`[data-studio-skill="${id}"][data-ready]`)).toBeVisible()
+  await expect.poll(() => page.evaluate(() => document.activeElement?.tagName), { message: 'where the focus is' }).not.toBe('BODY')
+})
+
+test('a viewer looks and changes nothing, another organisation finds nothing, and without the switch there is no such page', async ({ page, org, addMember, browser }) => {
+  await allow(page.request, org)
+  const viewer = person('viewer', org)
+  await addMember(org, viewer, 'viewer')
+  const address = await put(addressOf(org), SKILLS)
+  const [one] = await takeFrom(page.request, org, address)
+  const base = `/api/v1/orgs/${org.id}/studio`
+  // sent as the page sends it, so that a refusal is one of the right and not one of a missing header
+  const tries = async (request: APIRequestContext) => {
+    const client = platformClient(request)
+    const answers = [
+      client.call('studio.skills.look', { params: of(org), body: { address } }), client.call('studio.skills.allow', { params: of(org), body: { base: 1, rule: 'none', list: [], reason: 'x' } }),
+      lookAgain(request, org, one!.id),
+    ]
+    return Promise.all(answers.map((answer) => (answer as Promise<unknown>).then(() => 200, (error: { status?: number }) => error.status)))
+  }
+  await as(browser, viewer, async (theirs) => {
+    await openAddress(theirs, org)
+    await expect(theirs.locator('main')).toContainText(en('studio.skills.from.noRight'))
+    await expect(theirs.locator('[data-address]')).toHaveCount(0)
+    await expect(theirs.locator('[data-rule-change]')).toHaveCount(0)
+    await expect(theirs.locator('[data-rule-ask]')).toBeVisible()
+    await shot(theirs, 'viewer')
+    await expectAccessible(theirs)
+    await openSkill(theirs, org, one!.id)
+    await expect(theirs.locator('[data-skill-part="source"]')).toBeVisible()
+    for (const name of ['look', 'stop', 'move', 'compare']) await expect(theirs.locator(`[data-source-${name}]`)).toHaveCount(0)
+    await openTogether(theirs, org, one!.id)
+    await expect(theirs.locator('[data-together-words]')).toHaveText(en('studio.skills.from.together.noRight'))
+    expect(await tries(theirs.request)).toEqual([403, 403, 403])
+  })
+  await as(browser, 'owner@globex.test', async (theirs) => {
+    expect(await tries(theirs.request)).toEqual([404, 404, 404])
+    for (const rest of ['together', 'newer']) expect((await theirs.request.get(`${base}/skills/${one!.id}/${rest}`)).status()).toBe(404)
+  })
+  await setGaps(page.request, org, 'lib', false)
+  for (const rest of ['/address', `/${one!.id}/together`, `/${one!.id}/newer`]) {
+    await page.goto(skillsPath(org, rest))
+    await expect(page.locator('main h1').first()).toBeVisible()
+    await expect(page.locator('[data-skills-address], [data-skills-together], [data-newer-page]')).toHaveCount(0)
+  }
+  expect(await tries(page.request)).toEqual([403, 403, 403])
+})
+
+test('@speed a thousand skills from ten repositories: the page of the addresses opens within a second', async ({ page, org }, testInfo) => {
+  test.slow()
+  await allow(page.request, org)
+  for (let at = 0; at < 10; at++) {
+    const address = await put(addressOf(org, `many-${at}`), { LICENSE: MIT, ...Object.fromEntries(Array.from({ length: 100 }, (_, n) => [`s${n}/SKILL.md`, skill(`many-${at}-${n}`)])) })
+    await takeFrom(page.request, org, address)
+    await there('commit', { address, files: Object.fromEntries(Array.from({ length: 100 }, (_, n) => [`s${n}/SKILL.md`, skill(`many-${at}-${n}`, 'Do it better.\n')])) })
+  }
+  const all = await list(page.request, org)
+  expect(all).toHaveLength(1_000)
+  for (const { id } of [...new Map(all.map((one) => [one.follows!.repository, one])).values()]) await lookAgain(page.request, org, id)
+  const took: number[] = []
+  for (let time = 0; time < 12; time++) {
+    await openList(page, org)
+    took.push(await page.locator('[data-skill-tab="address"]').evaluate((element: HTMLElement) => new Promise<number>((done) => {
+      const start = performance.now()
+      const look = () => (document.querySelector('[data-skills-address][data-ready] [data-newer-skill]') ? done(performance.now() - start) : requestAnimationFrame(look))
+      element.click()
+      look()
+    })))
+  }
+  const p95 = percentile(took, 0.95)
+  console.log(`1,000 skills from addresses: from the press to the page p95 ${p95} ms, half of them ${percentile(took, 0.5)} ms`)
+  testInfo.annotations.push({ type: 'measured', description: `the page of the addresses with 1,000 skills p95 ${p95} ms` })
+  if (await budgetCounts(page)) expect(p95).toBeLessThan(1_000)
+  await expect(page.locator('[data-newer-skill]')).toHaveCount(10)
+  await page.locator('[data-newer-more]').click()
+  await expect(page.locator('[data-newer-skill]')).toHaveCount(20)
+  await shot(page, 'thousand')
 })

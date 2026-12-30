@@ -19,6 +19,7 @@ import { CARD, SECTION_TITLE } from '../layout'
 import { useOnce } from '../once'
 import { textOf } from '../project/name'
 import { useStep, WordsField } from '../release/parts'
+import { useUnsentText } from '../unsent'
 import { Refused } from './parts'
 import { markedCodes, noticeGroups, noticeWords, skillProblem, type NoticeCode, type NoticeGroup } from './skill-words'
 
@@ -139,7 +140,7 @@ export function LookedAt({ client, of: { skill, shown }, pathOf, onChanged, chil
 
 function RefuseDialog({ client, params, onClose, onDone }: { client: StudioClient; params: { orgId: string; textId: string; version: number }; onClose(): void; onDone(next: StudioSkill): void }) {
   const { t } = useTranslation()
-  const [reason, setReason] = useState('')
+  const [reason, setReason] = useUnsentText(`skills.refuse.${params.textId}.${params.version}`)
   const [isMissing, setIsMissing] = useState(false)
   const once = useOnce()
   const { busy, error, run } = useStep(undefined, skillProblem)
@@ -148,7 +149,11 @@ function RefuseDialog({ client, params, onClose, onDone }: { client: StudioClien
     setIsMissing(said === '')
     if (said === '') return
     const body = { decision: 'refuse' as const, reason: said }
-    void run('refuse', async () => onDone(await once({ ...params, ...body }, (idempotencyKey) => client.call('studio.skills.decide', { params, body }, { idempotencyKey }))))
+    void run('refuse', async () => {
+      const next = await once({ ...params, ...body }, (idempotencyKey) => client.call('studio.skills.decide', { params, body }, { idempotencyKey }))
+      setReason('')
+      onDone(next)
+    })
   }
   return (
     <SettingsDialog

@@ -26,6 +26,7 @@ import { useOnce } from '../../once'
 import { studioSkillPath, studioSkillsPath } from '../../paths'
 import { textOf } from '../../project/name'
 import { useStep, WordsField } from '../../release/parts'
+import { keepUnsent, useUnsentText } from '../../unsent'
 import { useWhileOn } from '../../while-on'
 import { FoundLines } from '../LookedAt'
 import { Refused } from '../parts'
@@ -36,9 +37,9 @@ import { LookTable, type LookRow } from './LookTable'
 type Waiting = StudioSkillsTogether['skills'][number]
 const NONE: ReadonlySet<NoticeCode> = new Set()
 
-function RefuseDialog({ count, busy, error, onClose, onRefuse }: { count: number; busy: boolean; error: unknown; onClose(): void; onRefuse(reason: string): void }) {
+function RefuseDialog({ place, count, busy, error, onClose, onRefuse }: { /** Where the words are kept until they are sent. */ place: string; count: number; busy: boolean; error: unknown; onClose(): void; onRefuse(reason: string): void }) {
   const { t } = useTranslation()
-  const [reason, setReason] = useState('')
+  const [reason, setReason] = useUnsentText(place)
   const [isMissing, setMissing] = useState(false)
   const send = () => {
     const said = textOf(reason)
@@ -56,7 +57,7 @@ function RefuseDialog({ count, busy, error, onClose, onRefuse }: { count: number
   )
 }
 
-function Decide({ client, waiting, onDecided }: { client: StudioClient; waiting: readonly Waiting[]; onDecided(words: string | null): void }) {
+function Decide({ client, place, waiting, onDecided }: { client: StudioClient; place: string; waiting: readonly Waiting[]; onDecided(words: string | null): void }) {
   const { t } = useTranslation()
   const { orgId, slug } = useCurrentOrg()
   /** Those that the person has taken out. All others are decided about. */
@@ -74,6 +75,7 @@ function Decide({ client, waiting, onDecided }: { client: StudioClient; waiting:
     const body: StudioSkillsDecide = { decision, reason, skills: chosen.map(({ id, version }) => ({ id, version, seen: [...(seen.get(id) ?? NONE)] })) }
     await once({ orgId, ...body }, (idempotencyKey) => client.call('studio.skills.decideAll', { params: { orgId }, body }, { idempotencyKey }))
     setRefusing(false)
+    keepUnsent(place, null)
     // those that were taken out come next
     setLeft(new Set())
     onDecided(t(decision === 'approve' ? 'studio.skills.from.together.approved' : 'studio.skills.from.together.refused', { count, number: formatNumber(count) }))
@@ -114,7 +116,7 @@ function Decide({ client, waiting, onDecided }: { client: StudioClient; waiting:
           {open > 0 && <p id="together-first" className="text-label-sm text-secondary wrap-anywhere" data-together-open={open}>{t('studio.skills.from.together.seeFirst', { count: open, number: formatNumber(open), names: formatList(missing.map(({ name }) => written(name))) })}</p>}
         </div>
       )}
-      {isRefusing && <RefuseDialog count={count} busy={isBusy} error={error} onClose={() => setRefusing(false)} onRefuse={(reason) => decide('refuse', reason)} />}
+      {isRefusing && <RefuseDialog place={place} count={count} busy={isBusy} error={error} onClose={() => setRefusing(false)} onRefuse={(reason) => decide('refuse', reason)} />}
     </>
   )
 }
@@ -154,7 +156,7 @@ function OpenTogether({ client, textId }: { client: StudioClient; textId: string
             {from?.url && <> <a href={from.url} target="_blank" rel="noreferrer noopener" className={`${LINK} underline underline-offset-2`}>{t('studio.skills.from.openCommit')}<span className="sr-only"> {t('studio.skills.source.newTab')}</span></a></>}
           </p>
           <SaidHere>{said !== null && <p ref={sentence} tabIndex={-1} className="text-label font-medium outline-none" data-together-said="">{said}</p>}</SaidHere>
-          {waiting.length === 0 ? <p className={said === null ? SECTION_TITLE : 'text-label'} data-together-none="">{t('studio.skills.from.together.none')}</p> : <Decide client={client} waiting={waiting} onDecided={(words) => { setSaid(words); again() }} />}
+          {waiting.length === 0 ? <p className={said === null ? SECTION_TITLE : 'text-label'} data-together-none="">{t('studio.skills.from.together.none')}</p> : <Decide client={client} place={`skills.together.${textId}`} waiting={waiting} onDecided={(words) => { setSaid(words); again() }} />}
         </section>
       )}
     </div>

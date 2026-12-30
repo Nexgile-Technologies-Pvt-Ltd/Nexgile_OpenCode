@@ -50,7 +50,8 @@ export async function setAddresses(env: Pick<StudioEnv, 'audit' | 'now'>, tx: Or
   // one after the other, also the first one of all
   await tx.named('studio.skills.addresses_lock')`select pg_advisory_xact_lock(hashtextextended(${`studio-skill-addresses:${tx.orgId}`}, 0))`
   const before = await ruleOf(tx)
-  if (before.rule === rule && before.allowed.length === allowed.length && before.allowed.every((line, at) => line === allowed[at])) return json(before, true)
+  // sent again after an answer that got lost. The first word of all is kept too when it says "none", as is another reason for the same
+  if (before.number > 0 && before.rule === rule && before.reason === reason && before.allowed.length === allowed.length && before.allowed.every((line, at) => line === allowed[at])) return json(before, true)
   if (before.number !== base) throw new ApiError('conflict', 'Somebody has just changed which addresses are allowed.', { details: { reason: 'newer_version', number: before.number } })
   await tx.named('studio.skills.allow')`
     insert into studio_skill_addresses (org_id, rule, allowed, number, reason, changed_by, changed_at)

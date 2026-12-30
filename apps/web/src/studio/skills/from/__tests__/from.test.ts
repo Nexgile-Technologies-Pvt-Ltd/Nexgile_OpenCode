@@ -4,7 +4,7 @@ import { STUDIO_SOURCE_PROBLEMS, StudioSkillsTake, type StudioSkillFollows, type
 import en from '@nexgile/shared/i18n/locales/en.json' with { type: 'json' }
 import { matchStudioRoute, studioSkillPath, studioSkillsAddressPath } from '../../../paths'
 import { linesOf } from '../AddressRule'
-import { chosenOf, faultyOf, firstChoices, hasNew, takeOf, type Choices } from '../choosing'
+import { choicesAgain, chosenOf, faultyOf, firstChoices, hasNew, isKeptChoices, takeOf, type Choices } from '../choosing'
 import { checkWords, differenceWords, isPassing, licenceName, licenceWords, placeName, problemWords, refWords, sinceWords, sourceMark } from '../from-words'
 
 /** The words of the key with the values behind them, so that a test sees both. */
@@ -119,4 +119,20 @@ describe('what became of the place', () => {
 test('the list of allowed addresses: one in each line, without the empty ones', () => {
   expect(linesOf(' github.com/acme \r\n\n  git.acme.test\n')).toEqual(['github.com/acme', 'git.acme.test'])
   expect(linesOf(' \n ')).toEqual([])
+})
+
+describe('what a person had chosen before the page was gone', () => {
+  const skills = [found('a/letters'), found('a/travel', { has: { id: ID, title: 'Their title', newest: 3, same: false } })]
+  const kept = { commit: COMMIT, choices: [...firstChoices(skills)].map(([folder, one]): [string, typeof one] => [folder, { ...one, isChosen: false, title: 'Mine' }]) }
+  test('is there again as long as the same commit stands there', () => {
+    expect([...choicesAgain(all(...skills), kept).values()].map(({ title, isChosen }) => [title, isChosen])).toEqual([['Mine', false], ['Mine', false]])
+    expect(choicesAgain({ ...all(...skills), commit: 'd'.repeat(40) }, kept)).toEqual(firstChoices(skills))
+    expect(choicesAgain(all(...skills), null)).toEqual(firstChoices(skills))
+  })
+  test('is made anew where it is not possible any more, or was never one', () => {
+    const now = [found('a/letters', { mistakes: [{ file: 'SKILL.md', message: 'x' }] }), found('a/travel'), found('a/more')]
+    expect(choicesAgain(all(...now), kept)).toEqual(firstChoices(now))
+    expect(isKeptChoices(kept)).toBe(true)
+    for (const wrong of [null, [], {}, { commit: 'x' }, { commit: 'x', choices: [['a', {}]] }, { commit: 'x', choices: [['a', { ...kept.choices[0]![1], as: 'else' }]] }]) expect(isKeptChoices(wrong)).toBe(false)
+  })
 })

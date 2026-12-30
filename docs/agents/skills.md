@@ -129,7 +129,8 @@ Once a day Studio looks at the places that your skills come from, one time for e
 says so: since when, how many lines differ, and whether you changed the same places. You compare them file by file and take the newer version, and then it waits for a second person like every other. Until that
 person approves it, projects get the version that was approved.
 
-What you changed yourself stays. Where the newer version changed the same place, you say for each file whose words count. **Not this version** leaves one out, and the next one is said again.
+What you changed yourself stays. Where the newer version changed the same place, you say for each file whose words count: in a text a place is one paragraph or one table, in a program one line.
+When yours count everywhere and nothing else is new, there is nothing to approve. **Not this version** leaves one out, and the next one is said again.
 
 | Where the skill came from | What Studio follows |
 | --- | --- |

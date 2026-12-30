@@ -28,6 +28,7 @@ import { useOnce } from '../../once'
 import { studioSkillPath } from '../../paths'
 import { textOf } from '../../project/name'
 import { LABEL, useStep, WordsField } from '../../release/parts'
+import { useUnsentText } from '../../unsent'
 import { useWhileOn } from '../../while-on'
 import { FoundLines } from '../LookedAt'
 import { Refused } from '../parts'
@@ -37,6 +38,8 @@ import { licenceName, refWords, shortCommit, sinceWords } from './from-words'
 type NewerFile = StudioSkillNewer['files'][number]
 type SideOf = NonNullable<StudioSkillTakeNewer['choices']>[number]['side']
 const WHAT: Readonly<Record<NewerFile['change'], FilePair['what']>> = { new: 'new', gone: 'deleted', changed: 'changed' }
+/** The person chose the own places, and nothing else of this file is new. */
+const staysAsItIs = ({ own, before, kept }: NewerFile, side: SideOf | undefined): boolean => own === 'against' && side === 'own' && before !== null && kept === before
 const OWN = { none: 'studio.skills.from.next.own.none', apart: 'studio.skills.from.next.own.apart' } as const
 
 /** The lines of one file as it would be. With the own places, when the person chose them. */
@@ -59,6 +62,7 @@ function OneNewer({ file, side, onSide, disabled }: { file: NewerFile; side: Sid
       {own === 'apart' && <p className="text-label-sm text-secondary">{t('studio.skills.from.next.isOwn')}</p>}
       {isLong ? <p className="text-label-sm" data-newer-long="">{t('studio.skills.from.next.isLong')}</p>
         : hunks === null ? <p className="text-label-sm" data-newer-no-text="">{t(change === 'gone' ? 'studio.changes.files.deleted' : 'studio.skills.from.next.noText')}</p>
+        : staysAsItIs(file, side) ? <p className="text-label-sm" data-newer-stays="">{t('studio.skills.from.next.stays')}</p>
         : <Lines key={`${path} ${side}`} hunks={hunks} wanted={null} name={t('studio.changes.files.linesOf', { file: path })} />}
     </div>
   )
@@ -70,18 +74,21 @@ function Newer({ client, now, next, onAgain }: { client: StudioClient; now: Stud
   const textId = now.skill.id
   const query = new URLSearchParams(useShellSearch())
   const [sides, setSides] = useState<ReadonlyMap<string, SideOf>>(new Map())
-  const [note, setNote] = useState('')
+  const [note, setNote] = useUnsentText(`skills.newer.${textId}.${next.commit}`)
   const once = useOnce()
   const { busy, error, run } = useStep(undefined, skillProblem)
   const { commit, url, ref, since, version, base, files, own, notices, licence, licenceBefore } = next
   const against = files.filter((file) => file.own === 'against')
   const open = against.filter(({ path }) => !sides.has(path)).length
+  // then there is nothing to ask a second person for
+  const isNothing = files.length > 0 && files.every((file) => staysAsItIs(file, sides.get(file.path)))
   const isBusy = busy !== null
   const params = { orgId, textId }
   const back = () => navigateShell(studioSkillPath(slug, textId))
   const take = () => void run('take', async () => {
     const body: StudioSkillTakeNewer = { base, commit, note: textOf(note), choices: against.flatMap(({ path }) => { const side = sides.get(path); return side ? [{ path, side }] : [] }) }
     await once({ ...params, ...body }, (idempotencyKey) => client.call('studio.skills.takeNewer', { params, body }, { idempotencyKey }))
+    setNote('')
     back()
   })
   const leave = () => void run('leave', async () => {
@@ -117,9 +124,10 @@ function Newer({ client, now, next, onAgain }: { client: StudioClient; now: Stud
         <Refused error={error} />
         {isOvertaken && <SecondaryButton onClick={onAgain} className="self-start" data-newer-again="">{t('common.retry')}</SecondaryButton>}
         <div className="flex min-w-0 flex-wrap items-center gap-x-3 gap-y-2">
-          <PrimaryButton onClick={take} disabled={isBusy || open > 0} aria-busy={busy === 'take'} aria-describedby={open > 0 ? 'newer-open' : undefined} data-newer-take="">{t('studio.skills.from.next.take')}</PrimaryButton>
+          <PrimaryButton onClick={take} disabled={isBusy || open > 0 || isNothing} aria-busy={busy === 'take'} aria-describedby={open > 0 ? 'newer-open' : isNothing ? 'newer-nothing' : undefined} data-newer-take="">{t('studio.skills.from.next.take')}</PrimaryButton>
           <SecondaryButton onClick={leave} disabled={isBusy} aria-describedby="newer-leave" data-newer-leave="">{t('studio.skills.from.next.leave')}</SecondaryButton>
           {open > 0 ? <p id="newer-open" className={LABEL} data-newer-open={open}>{t('studio.skills.from.next.sideOpen', { count: open, number: formatNumber(open) })}</p> : null}
+          {isNothing && <p id="newer-nothing" className={LABEL} data-newer-nothing="">{t('studio.skills.from.next.nothing')}</p>}
           <p id="newer-leave" className="text-label-sm text-secondary">{t('studio.skills.from.next.leaveHint')}</p>
         </div>
       </section>

@@ -28,13 +28,14 @@ import { studioPath, studioSkillPath, studioSkillsAddressPath } from '../../path
 import { LABEL, useStep } from '../../release/parts'
 import { UnitField } from '../../units/Belongs'
 import type { UnitId } from '../../units/unit-words'
+import { keepUnsent, unsentOf } from '../../unsent'
 import { useWhileOn } from '../../while-on'
 import { FoundLines } from '../LookedAt'
 import { Mistakes, Refused } from '../parts'
 import { noteWords, skillProblem } from '../skill-words'
 import { canComeIn, choiceFault, isThere, type Choice } from '../taking-in'
 import { AddressRule } from './AddressRule'
-import { chosenOf, faultyOf, firstChoices, hasNew, takeOf, type Choices } from './choosing'
+import { choicesAgain, chosenOf, faultyOf, hasNew, isKeptChoices, takeOf, type Choices } from './choosing'
 import { refWords, shortCommit } from './from-words'
 import { LookTable, type LookRow } from './LookTable'
 import { NewerSkills } from './NewerSkills'
@@ -161,6 +162,7 @@ function FromAddress({ client, onTaken }: { client: StudioClient; onTaken(): voi
   const [isAsked, setAsked] = useState(false)
   const [taken, setTaken] = useState<StudioSkillsTaken['skills'] | null>(null)
   const field = useRef<HTMLInputElement>(null)
+  const place = `skills.address.${orgId}`
   const once = useOnce()
   const look = useStep(undefined, skillProblem)
   const take = useStep(undefined, skillProblem)
@@ -176,7 +178,7 @@ function FromAddress({ client, onTaken }: { client: StudioClient; onTaken(): voi
     void look.run('look', async () => {
       const found = await client.call('studio.skills.look', { params: { orgId }, body: { address: said } })
       setSeen({ address: said, found })
-      setChoices(firstChoices(found.skills))
+      setChoices(choicesAgain(found, unsentOf(place, isKeptChoices)))
       setAsked(false)
     })
   }
@@ -189,12 +191,18 @@ function FromAddress({ client, onTaken }: { client: StudioClient; onTaken(): voi
     const body = takeOf(seen.address, seen.found, choices, unitId)
     void take.run('take', async () => {
       const { skills: came } = await once({ orgId, ...body }, (idempotencyKey) => client.call('studio.skills.take', { params: { orgId }, body }, { idempotencyKey }))
+      keepUnsent(place, null)
       setTaken(came)
       setSeen(null)
       onTaken()
     })
   }
-  const choose = (folder: string, next: Choice) => setChoices((before) => new Map(before).set(folder, next))
+  /** They are there again after a reload and after a sign-in that ended, once the same address was looked at. */
+  const change = (next: Choices) => {
+    keepUnsent(place, { commit: seen!.found.commit, choices: [...next] })
+    setChoices(next)
+  }
+  const choose = (folder: string, next: Choice) => change(new Map(choices).set(folder, next))
   /** The skill that a refusal speaks of. */
   const refusedFolder = take.error === null ? null : detailString(take.error, 'folder') ?? null
   const refused = skills.find(({ folder }) => folder === refusedFolder)
@@ -230,7 +238,7 @@ function FromAddress({ client, onTaken }: { client: StudioClient; onTaken(): voi
           <Place of={seen} />
           <LookTable
             caption={t('studio.skills.from.table')} lastColumn={t('studio.skills.from.column.changed')} rows={rows} disabled={isSending} toOpen={faulty?.folder ?? refusedFolder}
-            onAll={(isChosen) => setChoices(new Map(skills.map((skill) => { const choice = choices.get(skill.folder)!; return [skill.folder, canComeIn(skill) ? { ...choice, isChosen } : choice] })))}
+            onAll={(isChosen) => change(new Map(skills.map((skill) => { const choice = choices.get(skill.folder)!; return [skill.folder, canComeIn(skill) ? { ...choice, isChosen } : choice] })))}
           />
           {hasNew(skills, choices) && <UnitField client={client} value={unitId} onChange={setUnitId} disabled={isSending} hint={t('studio.unit.place.text.skill')} />}
           {take.error !== null && <div className="flex min-w-0 flex-col gap-1" data-take-refused={refusedFolder ?? ''}>{refused && <p className="text-label-sm font-medium wrap-anywhere">{t('studio.skills.from.about.skill', { name: written(refused.name) })}</p>}<Refused error={take.error} /></div>}
