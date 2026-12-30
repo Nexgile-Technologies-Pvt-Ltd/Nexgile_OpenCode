@@ -212,7 +212,7 @@ function One({ area, about, one, others, rule, fields = [], times, at, refresh }
   const deeds = (
     <>
       <Lingers isShown={isAsked}>
-        <Sure text={t('inbox.outside.takeBack.sure', { who: visible(name ?? address) })} sure={t('inbox.outside.takeBack.now')} isSending={isOff} onSure={() => void takeBack()} onBack={() => setAsked(false)} />
+        <Sure text={t(rule.enough === null ? 'inbox.outside.takeBack.sure' : 'inbox.outside.takeBack.sureOfSeveral', { who: visible(name ?? address) })} sure={t('inbox.outside.takeBack.now')} isSending={isOff} onSure={() => void takeBack()} onBack={() => setAsked(false)} />
       </Lingers>
       {(one.mayRenew || one.mayTakeBack || one.mayReplace) && (
         <div className={isAsked ? 'contents' : 'flex flex-wrap gap-3'}>

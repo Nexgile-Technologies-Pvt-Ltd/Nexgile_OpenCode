@@ -85,6 +85,10 @@ test('eight suppliers, three have to say yes: the links of the email choose the 
   await row(inside, 'Supplier 3').getByText('Steps, email and link').click()
   await expect(row(inside, 'Supplier 3').getByRole('button')).toHaveText(['Send a new link', 'Another address', 'Take back'])
   await expect(row(inside, 'Supplier 3')).toContainText('€4,200.00')
+  // nobody of the area is asked for this one: the others can still settle it
+  await row(inside, 'Supplier 3').getByRole('button', { name: 'Take back' }).click()
+  await expect(row(inside, 'Supplier 3')).toContainText('People here are asked when too few others are left.')
+  await row(inside, 'Supplier 3').getByRole('button', { name: 'Go back' }).click()
   await expectAccessible(inside)
   await picture(inside, 'card-begins')
 

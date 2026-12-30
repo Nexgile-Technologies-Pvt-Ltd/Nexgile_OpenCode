@@ -7875,6 +7875,7 @@
   "inbox.outside.takeBack.now": "Jetzt zurücknehmen",
   "inbox.outside.takeBack.of": "Frage an {{who}} zurücknehmen",
   "inbox.outside.takeBack.sure": "{{who}} kann nicht mehr antworten und bekommt eine E-Mail, dass keine Antwort gebraucht wird. An dieser Stelle werden Personen hier gefragt.",
+  "inbox.outside.takeBack.sureOfSeveral": "{{who}} kann nicht mehr antworten und bekommt eine E-Mail, dass keine Antwort gebraucht wird. Personen hier werden gefragt, wenn zu wenige andere übrig sind.",
   "inbox.outside.takenBack.by": "{{who}} hat es zurückgenommen.",
   "inbox.outside.taken_back": "Zurückgenommen",
   "inbox.outside.times": "Eine Erinnerung nach {{remind}}, das Ende nach {{end}}.",

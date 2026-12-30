@@ -33,6 +33,11 @@ const everywhere = async (bench: Bench, context: BrowserContext, areas: string[]
 test.beforeEach(async ({ bench }) => {
   await bench.tell('noDesign', {})
 })
+// the tests of other pages count on an installation without one
+test.afterEach(async ({ bench }) => {
+  await bench.tell('leaveStudio')
+  await bench.tell('noDesign', {})
+})
 
 test('an area takes a design of the organisation into use, looks at it before, and goes back to plain emails', async ({ page, context, bench }) => {
   await asAdmin(bench, context, page)
@@ -371,5 +376,4 @@ test('a design in use in Studio whose key does not count here is named, with the
     await expect(row(page, 'Autumn <b>2027</b>')).toContainText('Version 4 · from Studio', { timeout: 1000 })
   }).toPass({ timeout: 20_000 })
   await expect(block(page)).not.toContainText('does not count here')
-  await bench.tell('leaveStudio')
 })

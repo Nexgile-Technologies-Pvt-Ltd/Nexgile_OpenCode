@@ -156,7 +156,7 @@ With a rule it is called **Who has to say yes**, and shows the rule, how it stan
 - **Half of the time later** they get a reminder with the same link, and the people of the area are asked too. Whoever answers first counts. With a rule, people of the area are asked only when those outside are too few.
 - **When nobody answers,** it goes on as with everybody else: the stand-in, and then the end ([Time](approvals.md#time)). The link is good until the deadline.
 - **Send a new link** when an email was lost or the link was closed. The one before opens nothing any more.
-- **Take back** what they do not need to answer any more. They hear it by email, when the first one went out. People of the area are asked in their place.
+- **Take back** what they do not need to answer any more. They hear it by email, when the first one went out. People of the area are asked in their place, with a rule only when too few others are left.
 
 - **Remind now** sends the reminder at once to everybody who has not answered. It is the only one that they get.
 - **+ Person** asks one more, up to 20. They read the words of the package in their language. The rules of the area hold for them too, and an address that was asked already is not asked again.

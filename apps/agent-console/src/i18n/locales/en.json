@@ -7875,6 +7875,7 @@
   "inbox.outside.takeBack.now": "Take it back",
   "inbox.outside.takeBack.of": "Take back the question to {{who}}",
   "inbox.outside.takeBack.sure": "{{who}} cannot answer any more and gets an email that no answer is needed. People here are asked in their place.",
+  "inbox.outside.takeBack.sureOfSeveral": "{{who}} cannot answer any more and gets an email that no answer is needed. People here are asked when too few others are left.",
   "inbox.outside.takenBack.by": "{{who}} took it back.",
   "inbox.outside.taken_back": "Taken back",
   "inbox.outside.times": "A reminder after {{remind}}, an end after {{end}}.",
