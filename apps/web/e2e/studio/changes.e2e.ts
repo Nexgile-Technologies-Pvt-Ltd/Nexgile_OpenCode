@@ -12,6 +12,7 @@
 import type { APIRequestContext, Page } from '@playwright/test'
 import type { StudioSaved } from '@nexgile/platform-client'
 import { ACTION, AGENT, change, moved, otherSteps, raisedLimit, refund, thirtyChanges, WORKFLOW, type TextFiles } from '../../src/studio/changes/__tests__/made-up.ts'
+import { alone } from '../support/alone.ts'
 import { expectNoSeriousViolations } from '../support/axe.ts'
 import { expect, test } from '../support/fixtures.ts'
 import { signedInRequestContext, STAGING_DIR } from '../support/people.ts'
@@ -275,13 +276,17 @@ test('30 changes: the raised limit is there without scrolling. 200 files open in
   expect(Object.keys(files.after).length).toBeGreaterThan(200)
   const large = await makeProject(page.request, org, '200 files', list(files.before))
   await save(page.request, org, large, 1, files.before, files.after)
-  const times: number[] = []
-  for (let round = 0; round < 3; round++) {
-    await page.goto(versionsPath(org, large))
-    // The page is new, so the line is folded again
-    times.push(await openingMs(page, 2))
-    await expect(sentences(page)).toHaveCount(188)
-  }
+  // With the machine to itself (support/alone.ts): beside another worker's test Safari's engine took a tenth of a second too long
+  const { value: times } = await alone(async () => {
+    const rounds: number[] = []
+    for (let round = 0; round < 3; round++) {
+      await page.goto(versionsPath(org, large))
+      // The page is new, so the line is folded again
+      rounds.push(await openingMs(page, 2))
+      await expect(sentences(page)).toHaveCount(188)
+    }
+    return rounds
+  })
   test.info().annotations.push({ type: 'opening 200 files', description: `${times.map(Math.round).join(', ')} ms` })
   console.log(`opening a comparison of ${Object.keys(files.after).length} files: ${times.map(Math.round).join(', ')} ms`)
   expect(Math.min(...times)).toBeLessThan(2_000)
