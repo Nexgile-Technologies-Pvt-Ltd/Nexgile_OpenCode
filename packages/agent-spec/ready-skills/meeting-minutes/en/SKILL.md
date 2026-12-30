@@ -32,6 +32,13 @@ who said what in which order.
 - Numbers, prices and days exactly as they were said. When two people named different numbers and nobody cleared it up, name both under open questions.
 - One page is enough for an hour. Nobody reads three.
 
+## When a program wrote the transcript
+
+- It mishears. Numbers that sound alike (fifteen and fifty), names and short forms are the usual places. When one does not fit the rest, write it with "(heard so)" and name it below the minutes.
+- "Speaker 2" is nobody. Say who it is only when the text shows it, because somebody calls them by name. Else it is "name missing".
+- Several people at once give sentences that nobody said. Take a decision from such a place only when it comes up again later.
+- When it begins or ends in the middle of a sentence, a part is missing. Say so above the minutes.
+
 ## What stays out
 
 - Jokes, illness, quarrels, and what somebody said about a person who was not there. When it matters for a decision, write only the decision.

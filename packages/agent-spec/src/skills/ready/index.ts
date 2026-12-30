@@ -2,8 +2,8 @@
  * The ready skills (BLD-6, docs/agents/skills.md#ready-skills): know-how for tasks that every company has, in our own words, in English and in German. They come with the program and
  * not from the internet, so a closed network has them too. Each has its text, files beside it, what it needs, ten cases, and a version.
  *
- * Whoever takes one has a copy that they can change. `metadata` in the head of the copy says which skill and which version it is a copy of, so a copy also knows it after a way through
- * Git or a zip.
+ * Whoever takes one has a copy that they can change. The head of the copy says which skill and which version it is a copy of (`./copy.ts`), so a copy also knows it after a way through
+ * Git or a zip, in a branch, and when somebody goes back to an old version of a project. All versions that ever were come with the program: a copy is compared with the one that it is of.
  *
  * They are written in `packages/agent-spec/ready-skills/<id>`, and `scripts/ready-skills.ts` makes modules of them, so that nobody loads the texts of one that they do not look at.
  */
@@ -12,6 +12,7 @@ import { SHELF } from './files/shelf.ts'
 import { READY_SKILL_IDS, type ReadySkillId } from './ids.ts'
 
 export { READY_SKILL_IDS, type ReadySkillId } from './ids.ts'
+export { READY_COPY, readyCopyOf, type ReadyCopy } from './copy.ts'
 export { projectOfSkill, TRY_AGENT, type ProjectOfSkill } from './project.ts'
 
 /** What a skill is for, in the order in which a page offers them. */
@@ -86,9 +87,12 @@ export interface ReadySkillCase {
   judge?: readonly string[]
 }
 
+export type ReadyFiles = Readonly<Record<string, string>>
 /** As `scripts/ready-skills.ts` writes it. The paths are those in the folder of the skill. */
 export interface ReadySkillFiles {
-  files: Readonly<Record<ReadySkillLanguage, Readonly<Record<string, string>>>>
+  files: Readonly<Record<ReadySkillLanguage, ReadyFiles>>
+  /** The versions before this one, by their numbers. */
+  before: Readonly<Record<string, Readonly<Record<ReadySkillLanguage, ReadyFiles>>>>
   cases: readonly ReadySkillCase[]
 }
 

@@ -34,6 +34,13 @@ nicht, wer was in welcher Reihenfolge gesagt hat.
   offenen Fragen.
 - Eine Seite reicht für eine Stunde. Drei liest niemand.
 
+## Wenn ein Programm mitgeschrieben hat
+
+- Es verhört sich. Zahlen, die ähnlich klingen (fünfzehn und fünfzig), Namen und Abkürzungen sind die üblichen Stellen. Passt etwas nicht zum Rest, schreib es mit „(so gehört)“ und nenn es unter dem Protokoll.
+- „Sprecher 2“ ist niemand. Sag nur dann, wer es ist, wenn der Text es zeigt, weil ihn jemand mit Namen anspricht. Sonst heißt es „Name fehlt“.
+- Reden mehrere zugleich, entstehen Sätze, die niemand gesagt hat. Nimm aus so einer Stelle nur dann eine Entscheidung, wenn sie später noch einmal vorkommt.
+- Fängt es mitten in einem Satz an oder hört so auf, fehlt ein Teil. Sag das über dem Protokoll.
+
 ## Was draußen bleibt
 
 - Witze, Krankheit, Streit, und was jemand über eine Person sagt, die nicht dabei war. Wenn es für eine Entscheidung zählt, schreib nur die Entscheidung.

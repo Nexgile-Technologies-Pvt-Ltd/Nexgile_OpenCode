@@ -3,14 +3,14 @@ import { describe, expect, test } from 'bun:test'
 import { existsSync, readdirSync, readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { parse } from 'yaml'
-import { readySkillModules, SKILLS_FOLDER } from '../../../../scripts/ready-skills.ts'
+import { readySkillModules, SKILLS_FOLDER, versionsNow } from '../../../../scripts/ready-skills.ts'
 import { privatePlaces } from '../../../app-store/index.ts'
 import { checkPackage } from '../../../check/index.ts'
 import { bytesOfWords } from '../../../files/bytes.ts'
 import { splitMarkdown } from '../../../files/read.ts'
 import { readPackage } from '../../../files/index.ts'
 import { licenceOf, lookAtSkill } from '../../index.ts'
-import { contentOfReadySkill, findReadySkills, isNewerVersion, isReadySkillId, projectOfSkill, READY_SKILL_AREAS, READY_SKILL_IDS, READY_SKILL_LANGUAGES, READY_SKILLS, readySkill } from '../index.ts'
+import { contentOfReadySkill, findReadySkills, isNewerVersion, isReadySkillId, projectOfSkill, READY_SKILL_AREAS, readyCopyOf, READY_SKILL_IDS, READY_SKILL_LANGUAGES, READY_SKILLS, readySkill } from '../index.ts'
 
 const FILES = join(import.meta.dir, '../files')
 /** What an agent reads: a longer one belongs into files beside it. The plan allows 2,500 words. */
@@ -24,7 +24,9 @@ test('the modules are those that the folder makes', () => {
   const made = readySkillModules()
   expect([...made].filter(([name, text]) => !existsSync(join(FILES, name)) || readFileSync(join(FILES, name), 'utf8') !== text).map(([name]) => name)).toEqual([])
   expect(readdirSync(FILES).sort()).toEqual([...made.keys()].sort())
-  expect(readdirSync(SKILLS_FOLDER).sort()).toEqual([...READY_SKILL_IDS].sort())
+  expect(readdirSync(SKILLS_FOLDER).sort()).toEqual([...READY_SKILL_IDS, 'versions.json'].sort())
+  // a version that people have copies of never changes
+  expect(`${JSON.stringify(versionsNow(), null, 2)}\n`).toBe(readFileSync(join(SKILLS_FOLDER, 'versions.json'), 'utf8'))
 })
 
 test('there are 25, each area has some, and no two say the same', () => {
@@ -68,11 +70,16 @@ describe.each([...READY_SKILLS])('$id', (skill) => {
     }
   })
 
-  test('its head says which skill and which version a copy is of', async () => {
-    const { files } = await contentOfReadySkill(skill.id)
-    for (const language of READY_SKILL_LANGUAGES) {
-      expect(files[language]['SKILL.md']).toStartWith(`---\nname: ${skill.id}\ndescription: `)
-      expect(files[language]['SKILL.md']).toContain(`license: Apache-2.0\nmetadata:\n  from: Nexgile\n  version: "${skill.version}"\n  language: ${language}\n---\n`)
+  test('its head says which skill and which version a copy is of, and all versions before are there', async () => {
+    const { files, before } = await contentOfReadySkill(skill.id)
+    expect(skill.changes.map(({ version }) => version)).toEqual([skill.version, ...Object.keys(before)])
+    expect(skill.changes.slice(1).every(({ version }, at) => isNewerVersion(skill.changes[at]!.version, version))).toBeTrue()
+    for (const [version, of] of [[skill.version, files], ...Object.entries(before)] as const) {
+      for (const language of READY_SKILL_LANGUAGES) {
+        expect(of[language]['SKILL.md']).toStartWith(`---\nname: ${skill.id}\ndescription: `)
+        expect(of[language]['SKILL.md']).toContain(`license: Apache-2.0\nmetadata:\n  author: Nexgile\n  nexgile-skill: ${skill.id} ${version} ${language}\n---\n`)
+        expect(readyCopyOf(of[language]['SKILL.md']!)).toEqual({ id: skill.id, version, language })
+      }
     }
   })
 
@@ -135,4 +142,12 @@ describe('looking for one', () => {
 test('versions are compared as numbers', () => {
   expect([isNewerVersion('1.10', '1.9'), isNewerVersion('1.9', '1.10'), isNewerVersion('2.0', '1.99'), isNewerVersion('1.0', '1.0'), isNewerVersion('1.1', '1'), isNewerVersion('1', '1.0')]).toEqual([true, false, true, false, true, false])
   expect([isReadySkillId('translation'), isReadySkillId('constructor'), isReadySkillId('')]).toEqual([true, false, false])
+})
+
+test('the head of a copy is read as people write it, and all else is no copy', () => {
+  const head = (line: string) => `---\nname: ours\ndescription: Ours.\nmetadata:\n  ${line}\n---\n\nText.\n`
+  expect(readyCopyOf(head('"nexgile-skill": "translation 1.10 de"'))).toEqual({ id: 'translation', version: '1.10', language: 'de' })
+  for (const line of ['nexgile-skill: translation', 'nexgile-skill: translation 1.0 fr', 'nexgile-skill: 1.0', 'nexgile-skill: [translation 1.0 en]', 'other: translation 1.0 en', 'nexgile-skill: ../x 1.0 en', 'nexgile-skill: "']) expect(readyCopyOf(head(line))).toBeNull()
+  expect(readyCopyOf('nexgile-skill: translation 1.0 en')).toBeNull()
+  expect(readyCopyOf('---\nname: ours\ndescription: Ours.\n---\n\nnexgile-skill: translation 1.0 en\n')).toBeNull()
 })

@@ -1,0 +1,78 @@
+{
+  "reading-invoices": {
+    "1.0": "7ef5279c6410d2dd1470fa3a0895111168ff2fb8b38eba11529cca7bb0071296"
+  },
+  "excel-files": {
+    "1.0": "f20fae90c1208b8259cc10d1c9ee9f286ee28caf2eed7e5ebd46c3e270892b8e"
+  },
+  "meeting-minutes": {
+    "1.1": "733661adb785100d29e371df2982936597cba7e38ce2749bf7e935ff05a443e9",
+    "1.0": "412a676a4233127edaa10a85a61b53f8ece18cefba97b5138e315151c142ce68"
+  },
+  "letters-to-customers": {
+    "1.0": "f7619272fc64d2f5ea662d63b98d99f765a60091ded217e03b27e9a6cbb939c5"
+  },
+  "comparing-offers": {
+    "1.0": "bae959a7d79a4dcfb2f231b5d981a6577c282fc8a0cddb3a9ad16a6c378f3e2c"
+  },
+  "plain-language": {
+    "1.0": "0ae7a8dcae65f1dd8ccdfaa2558c7747d19f7bc004071675ee6b94dd0eb01a6b"
+  },
+  "research-with-sources": {
+    "1.0": "f538088579d6ada1f826727572202f1317672921d07602b6cb52d50831f6af80"
+  },
+  "rule-tables": {
+    "1.0": "5a974856fc25d956cc850f2b62030fdd1093a0e9cd92b1d2016aa019526251cd"
+  },
+  "word-files": {
+    "1.0": "419ca10872413360454f3226aa969e2dbba128f7114e602592296a4a96d99977"
+  },
+  "powerpoint-files": {
+    "1.0": "0e24a35735347368292e304d82ebd0e2a20a042e057d0e5f80156fb43c1530df"
+  },
+  "pdf-files": {
+    "1.0": "6b379e3f5bf7b407658c2b2f96628c4b606be594992c35f891a818c3d7f45b7f"
+  },
+  "tables-from-texts": {
+    "1.0": "fa3fb3775fbc32a320f32a1bbff10a4aff72a5be4af61d01054ce6bf600664a2"
+  },
+  "complaints": {
+    "1.0": "cd21ae6db087525f96d1f6b78c493829639a41084b32b413ea4cb663f5f3c885"
+  },
+  "translation": {
+    "1.0": "526935b7860059faf6e8079f4b27fbce5c544ae2076753836379b682aa9a1b1a"
+  },
+  "summaries": {
+    "1.0": "f5841d51a8638cd3c252200777d3ba3d0b333e926962c1cfdde25bc9d7e91207"
+  },
+  "reading-contracts": {
+    "1.0": "c8be4e417165a2157e936920a73a172e59600ef14f7f69af264827ffa6d64604"
+  },
+  "travel-costs": {
+    "1.0": "11ac1ed8b988c167d0fd2e6edbf5f501db27c6ca413502f106cff6fb44f79cf5"
+  },
+  "checking-data": {
+    "1.0": "10b2ee21116bc1209cc2eca0bec1cfa1f69c479ff0e54910c9087c61f8a0abb0"
+  },
+  "it-tickets": {
+    "1.0": "0d71b56123dc00d01bb5ba9b23599cde7949865127e4dc48ef9fbf51ebc50d40"
+  },
+  "questions-to-a-database": {
+    "1.0": "50948d92fc688e43a2fdbe8259fed7375305443fa1f4934e30bbd7f67ac67fb0"
+  },
+  "test-plans": {
+    "1.0": "156f3893fe4792b3fcca616c0ed268db81c267b57072fd60e9521735ecfd77d6"
+  },
+  "planning-a-project": {
+    "1.0": "77002d457bf86573f92218e1c1d98d9f7e363ba06e52620b043f9d4c4afd90a0"
+  },
+  "weekly-reports": {
+    "1.0": "a78ab23215d0e7dc0bb040b82d19394dafcc6b88f22a8d6b2badb115555b7ee8"
+  },
+  "job-advertisements": {
+    "1.0": "3bed764137abd7219d629ff8f2eeac1543c4d0d83ef2005de76e196dd31e7982"
+  },
+  "onboarding": {
+    "1.0": "9f4e16edafee512db8e74bb65e7d80379094b47da507df2a563f0b739daaf7b1"
+  }
+}
