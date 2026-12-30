@@ -364,7 +364,8 @@ test('a Commenter suggests a criterion with Enter below the last one: it shows t
   await item!.locator('[data-suggestion-accept]').click()
   const criteria = editorContent(owner).locator('li', { hasText: 'THEN the system SHALL' })
   await expect(criteria).toHaveCount(2)
-  await expect(criteria.nth(1)).toHaveText('WHEN a link is used twice THEN the system SHALL say so')
+  // the mark of a criterion without a test comes when the tests are read, now before this line and now after it
+  await expect(criteria.nth(1)).toHaveText(new RegExp(`^WHEN a link is used twice THEN the system SHALL say so\\s*(${en('specs.tests.criterion.none')})?$`))
   await expect(editorContent(commenter).locator('li', { hasText: 'THEN the system SHALL' })).toHaveCount(2)
   // the words stay where they were read
   const after = (await criteria.nth(1).boundingBox())!
