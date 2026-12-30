@@ -4,6 +4,7 @@
  * takes secrets out of headers and breadcrumbs.
  */
 import { describe, expect, test } from 'bun:test'
+import { createRequire } from 'node:module'
 import { createDesktopCrashReporter, type DesktopSentry } from '../desktop/crash'
 import { crashBeforeSend, IGNORED_CONSOLE_PATTERNS, setCrashRedactionContext } from '../crash-filter'
 
@@ -66,6 +67,14 @@ describe('the desktop crash reporter', () => {
     createDesktopCrashReporter(sentry)
     expect(calls.init).toEqual([])
     expect(calls.consoleIntegration).toEqual([])
+  })
+
+  test('Sentry for Electron and Sentry for React bring the same version of the core: with two, what the first one captures finds no client and is lost', () => {
+    // React's init starts the client, Electron's captureException looks for it, and the core keeps clients by its version.
+    // So an upgrade of @sentry/electron to 8 needs the @sentry/react of the same version of the core in the same step
+    const ours = createRequire(import.meta.url)
+    const coreOf = (entry: string): string => (createRequire(ours.resolve(entry))('@sentry/core/package.json') as { version: string }).version
+    expect(coreOf('@sentry/electron/renderer')).toBe(coreOf('@sentry/react'))
   })
 })
 

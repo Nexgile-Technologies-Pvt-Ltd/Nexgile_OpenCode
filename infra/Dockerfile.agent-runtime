@@ -19,7 +19,7 @@
 # Release rules (OPS-03, infra/images.json and infra/tests/): every stage names its image by tag and digest, the image runs as a numeric
 # non-root uid, has a HEALTHCHECK, and carries the OCI labels; CI passes GIT_SHA and VERSION.
 
-FROM --platform=$BUILDPLATFORM oven/bun:1.5.0-slim@sha256:87bb0c95059d336a4f0eeb75385e4035a6027e7323ac0d91587c2fa83e44123d AS deps
+FROM --platform=$BUILDPLATFORM oven/bun:1.4.4-slim@sha256:1846adf22496bd711036aae8be147e57bdebbaea2e5264e3e0b5af1db187d9a4 AS deps
 WORKDIR /app
 
 # Workspace manifests and the lockfile first, so the install layer is cached until a dependency changes.
@@ -85,7 +85,7 @@ RUN --mount=type=secret,id=extra_ca,required=false \
 
 # `--build-arg SEARCH_MODEL=granite` puts the models for the search by meaning into the image: the one that makes vectors, 347 MB (#1994), and
 # beside it the one that reads what was found once more, 195 MB (#1997). Two files of each publisher by revision and checksum. Without it the folder is empty, and whoever wants to search by meaning gives a folder or a model of a vendor.
-FROM --platform=$BUILDPLATFORM oven/bun:1.5.0-slim@sha256:87bb0c95059d336a4f0eeb75385e4035a6027e7323ac0d91587c2fa83e44123d AS search-model
+FROM --platform=$BUILDPLATFORM oven/bun:1.4.4-slim@sha256:1846adf22496bd711036aae8be147e57bdebbaea2e5264e3e0b5af1db187d9a4 AS search-model
 ARG SEARCH_MODEL=none
 WORKDIR /src
 COPY packages/text-vectors/src/model.ts packages/text-vectors/src/fetch-model.ts packages/text-vectors/src/
@@ -136,7 +136,7 @@ COPY scripts/licenses/texts/ /app/scripts/licenses/texts/
 WORKDIR /
 RUN bun /app/scripts/licenses/collect.ts --entry apps/agent-runtime --check --out /licenses
 
-FROM oven/bun:1.5.0-slim@sha256:87bb0c95059d336a4f0eeb75385e4035a6027e7323ac0d91587c2fa83e44123d
+FROM oven/bun:1.4.4-slim@sha256:1846adf22496bd711036aae8be147e57bdebbaea2e5264e3e0b5af1db187d9a4
 # Debian's security and point-release updates, as in Dockerfile.api.
 # DAT-3: libgssapi-krb5-2 is the library with which a connection to SQL Server signs in as a Windows account (docs/agents/databases.md)
 # FIL-3: `--build-arg OFFICE=libreoffice` adds LibreOffice, without its screen, for the service that opens files of old Office programs
