@@ -103,6 +103,8 @@ export type BenchAsk =
   | { do: 'begin_in'; folder: string }
   /** Git for the Runtime itself, without the hooks of the repository. The body is what it reads, and the answer has what it writes, up to `most` bytes. */
   | { do: 'git'; id: string; args: readonly string[]; folder: string; seconds: number; most: number }
+/** `most` of Git: more does not come in one answer. */
+export const MOST_OF_GIT = 60 * 1024 * 1024
 
 export interface BenchLook {
   running: boolean

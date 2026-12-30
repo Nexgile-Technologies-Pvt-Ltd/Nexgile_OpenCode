@@ -39,9 +39,17 @@ export interface DecideProps {
   at: number | null
   refresh(): Promise<void>
   times: Times
+  /** It stands in a card that has said already what happens, and that is gone when the question is. */
+  card?: DecideCard
+}
+export interface DecideCard {
+  /** An answer is on its way, or it is not known yet what became of it, or something is said about it: the card has to stay. */
+  holds(isHeld: boolean): void
+  /** The answer got lost, the question is over, and these words say what became of the answer. */
+  over(words: string): void
 }
 
-export function Decide({ place, view, at, refresh, times }: DecideProps) {
+export function Decide({ place, view, at, refresh, times, card }: DecideProps) {
   const texts = useTexts()
   const { t } = texts
   const { client } = useConsole()
@@ -64,6 +72,12 @@ export function Decide({ place, view, at, refresh, times }: DecideProps) {
   useEffect(() => {
     if (hasArrived) setPanel(null)
   }, [hasArrived])
+  const isHeld = state.kind !== 'idle' || said !== null
+  const isOver = state.kind === 'unsure' && isHeard(at, state.since) && view.state !== 'open'
+  useEffect(() => card?.holds(isHeld), [isHeld])
+  useEffect(() => {
+    if (isOver) card?.over(t(isThere ? 'inbox.arrived' : 'inbox.late'))
+  }, [isOver])
 
   /** Sends it, and shows what holds now. Then `taken` goes on. */
   const tell = (what: Sent['what'], ask: () => Promise<Outcome>, taken: (answer: Outcome) => Promise<void> | void): Promise<void> => {
@@ -100,13 +114,16 @@ export function Decide({ place, view, at, refresh, times }: DecideProps) {
       <div role="alert" className="empty:hidden">
         {said && <Notice kind="bad">{said}</Notice>}
       </div>
-      <SendingNotice
-        state={state}
-        at={at}
-        sent={sent.what === 'answer' ? 'answer' : 'other'}
-        became={isThere ? 'arrived' : view.state === 'open' ? 'nothing' : { late: t('inbox.late') }}
-        arrived={{ answer: undefined, question: t('inbox.done.asked'), hand: handedOver }[sent.what]}
-      />
+      {/* the card says it when it goes */}
+      {!(card && isOver) && (
+        <SendingNotice
+          state={state}
+          at={at}
+          sent={sent.what === 'answer' ? 'answer' : 'other'}
+          became={isThere ? 'arrived' : view.state === 'open' ? 'nothing' : { late: t('inbox.late') }}
+          arrived={{ answer: undefined, question: t('inbox.done.asked'), hand: handedOver }[sent.what]}
+        />
+      )}
     </>
   )
   const opener = (of: Panel): ReactNode => (
@@ -126,46 +143,47 @@ export function Decide({ place, view, at, refresh, times }: DecideProps) {
     )
   const canHand = you.mayHandOver && view.standIn !== null
   const yeses = view.decisions.filter(({ answer }) => answer === 'yes').length
-  return (
+  const all = (
     <>
-      <Section title={t('inbox.decide')}>
-        <div className="space-y-3 rounded-lg border bg-paper px-4 py-4">
-          <div id={ids.about} className="space-y-1">
-            <p className="font-medium break-words">{deed}</p>
-            <Undo effect={view.effect} />
-            {you.may && <p className="text-label">{t('inbox.decide.forGood')}</p>}
-          </div>
-          {you.why !== null && you.why !== 'closed' && <Notice>{t(`inbox.problem.${you.why}`)}</Notice>}
-          {you.asStandIn && you.may && <p className="text-label break-words">{t('inbox.decide.standIn', { role: roleName(texts, view.role) })}</p>}
-          {view.peopleNeeded > 1 && <p className="text-label">{t('inbox.decide.people', { needed: view.peopleNeeded, have: yeses })}</p>}
-          {you.may && view.ownAllowed && view.run.startedBy.id === place.me.id && <p className="text-label break-words">{t('inbox.decide.own', { reason: visible(view.ownAllowed) })}</p>}
-          <div className="flex flex-wrap gap-3">
-            {you.may && (
-              <Button look={view.effect === 'final' ? 'danger' : 'main'} disabled={isOff} aria-describedby={ids.about} onClick={yes} className="max-w-full text-left break-words">
-                {view.computer ? t('inbox.decide.press', { on: visible(String((view.input as { on?: unknown }).on ?? '')) }) : deed}
+      <div id={ids.about} className="space-y-1">
+        {!card && <p className="font-medium break-words">{deed}</p>}
+        <Undo effect={view.effect} />
+        {you.may && <p className="text-label">{t('inbox.decide.forGood')}</p>}
+      </div>
+      {you.why !== null && you.why !== 'closed' && <Notice>{t(`inbox.problem.${you.why}`)}</Notice>}
+      {you.asStandIn && you.may && <p className="text-label break-words">{t('inbox.decide.standIn', { role: roleName(texts, view.role) })}</p>}
+      {view.peopleNeeded > 1 && <p className="text-label">{t('inbox.decide.people', { needed: view.peopleNeeded, have: yeses })}</p>}
+      {you.may && view.ownAllowed && view.run.startedBy.id === place.me.id && <p className="text-label break-words">{t('inbox.decide.own', { reason: visible(view.ownAllowed) })}</p>}
+      <div className="flex flex-wrap gap-3">
+        {you.may && (
+          <Button look={view.effect === 'final' ? 'danger' : 'main'} disabled={isOff} aria-describedby={ids.about} onClick={yes} className="max-w-full text-left break-words">
+            {view.computer ? t('inbox.decide.press', { on: visible(String((view.input as { on?: unknown }).on ?? '')) }) : deed}
+          </Button>
+        )}
+        {you.may && opener('no')}
+        {you.mayAskBack && opener('ask')}
+        {canHand && opener('hand')}
+      </div>
+      {panel && (
+        <div id={ids.panel} className="border-t border-subtle pt-3">
+          {panel === 'no' && <SayNo view={view} isOff={isOff} onSend={no} />}
+          {panel === 'ask' && <AskBack isOff={isOff} onSend={askBack} endsAt={times.moment(view.endsAt)} />}
+          {panel === 'hand' && (
+            <div className="space-y-3">
+              <p className="text-label break-words">{t('inbox.hand.more', { role: roleName(texts, view.standIn!), at: times.moment(view.endsAt) })}</p>
+              <Button disabled={isOff} onClick={handOver}>
+                {t('inbox.hand.send', { role: roleName(texts, view.standIn!) })}
               </Button>
-            )}
-            {you.may && opener('no')}
-            {you.mayAskBack && opener('ask')}
-            {canHand && opener('hand')}
-          </div>
-          {panel && (
-            <div id={ids.panel} className="border-t border-subtle pt-3">
-              {panel === 'no' && <SayNo view={view} isOff={isOff} onSend={no} />}
-              {panel === 'ask' && <AskBack isOff={isOff} onSend={askBack} endsAt={times.moment(view.endsAt)} />}
-              {panel === 'hand' && (
-                <div className="space-y-3">
-                  <p className="text-label break-words">{t('inbox.hand.more', { role: roleName(texts, view.standIn!), at: times.moment(view.endsAt) })}</p>
-                  <Button disabled={isOff} onClick={handOver}>
-                    {t('inbox.hand.send', { role: roleName(texts, view.standIn!) })}
-                  </Button>
-                </div>
-              )}
             </div>
           )}
-          {notices}
         </div>
-      </Section>
+      )}
+      {notices}
+    </>
+  )
+  return (
+    <>
+      {card ? <div className="space-y-3">{all}</div> : <Section title={t('inbox.decide')}><div className="space-y-3 rounded-lg border bg-paper px-4 py-4">{all}</div></Section>}
       {together}
     </>
   )

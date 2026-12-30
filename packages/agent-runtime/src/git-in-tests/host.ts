@@ -17,6 +17,9 @@ const USUAL_TIME = '1m'
 /** Where it is. Nobody has this name. */
 export const SITE_IN_TESTS = 'https://git.example.test'
 
+/** A test names files of text. A made-up server for people has pictures, too. */
+export type MadeUpRepository = Omit<TestRepository, 'files'> & { files: Readonly<Record<string, string | Uint8Array>> }
+
 export class RepositoryOnHost {
   readonly git: RepositoryInMemory
   readonly pulls: MadeUpPull[] = []
@@ -24,8 +27,8 @@ export class RepositoryOnHost {
   readonly pushes: Array<{ branch: string; commit: string; at: Date }> = []
   private nextId = 1
 
-  constructor(readonly spec: TestRepository, private readonly now: () => Date) {
-    this.git = new RepositoryInMemory(spec.files, spec.branch ?? 'main', now())
+  constructor(readonly spec: MadeUpRepository, private readonly now: () => Date, begun = now()) {
+    this.git = new RepositoryInMemory(spec.files, spec.branch ?? 'main', begun)
   }
 
   fetch = (body: Uint8Array): Uint8Array => this.git.uploadPack(body)
@@ -71,11 +74,20 @@ export interface MadeUpGitHost {
   fetch: Fetch
   /** What stands in it now, for whoever looks at how a test has ended. */
   repository(name: string): RepositoryOnHost | null
+  /** One more, or a new one in the place of an old one. */
+  add(repository: MadeUpRepository): RepositoryOnHost
+  all(): RepositoryOnHost[]
 }
 
 /** Whoever asks may read and write in all of them: the rules of the connection stand before it. */
-export function createGitHost(repositories: readonly TestRepository[], { now = () => new Date(), site = SITE_IN_TESTS }: { now?: () => Date; site?: string } = {}): MadeUpGitHost {
-  const all = new Map(repositories.map((spec) => [spec.name.toLowerCase(), new RepositoryOnHost(spec, now)]))
+export function createGitHost(repositories: readonly MadeUpRepository[], { now = () => new Date(), site = SITE_IN_TESTS, begun }: { now?: () => Date; site?: string; /** When the first commits were made. The same time gives the same commits. */ begun?: Date } = {}): MadeUpGitHost {
+  const all = new Map<string, RepositoryOnHost>()
+  const add: MadeUpGitHost['add'] = (spec) => {
+    const one = new RepositoryOnHost(spec, now, begun)
+    all.set(spec.name.toLowerCase(), one)
+    return one
+  }
+  for (const spec of repositories) add(spec)
   const repository: MadeUpGitHost['repository'] = (name) => all.get(name.toLowerCase()) ?? null
   const answer = async (request: Request): Promise<Response> => {
     const url = new URL(request.url)
@@ -95,7 +107,7 @@ export function createGitHost(repositories: readonly TestRepository[], { now = (
     if (!at) return json({ message: 'Not Found' }, 404)
     return rest(at, `${site}/${at.spec.name}`, request.method, api[2]!, url.searchParams, request.method === 'POST' ? ((await request.json()) as JsonObject) : {})
   }
-  return { repository, fetch: (input, init) => answer(new Request(input as string, init as RequestInit)) }
+  return { repository, add, all: () => [...all.values()], fetch: (input, init) => answer(new Request(input as string, init as RequestInit)) }
 }
 
 async function bytesOf(request: Request): Promise<Uint8Array> {

@@ -95,7 +95,10 @@ export function createGitConnector({ changes, serverFor, ...options }: GitConnec
     if (tip === commit) return
     if (tip !== NO_ID && !change.rests.includes(tip) && !change.commits.includes(tip)) throw new CallFailure('refused', 'branch_moved', `Somebody else has pushed to "${branch}". Fetch it and merge it first, or take another name for the branch. Nothing is pushed with force.`)
     const objects = await change.objects(system.signal)
-    const pushed = await git.push({ from: tip, to: commit, branch, can, objects })
+    const pushed = await orSeen(
+      () => git.push({ from: tip, to: commit, branch, can, objects }),
+      async () => ((await git.branches()).refs.get(`refs/heads/${branch}`) === commit ? { kind: 'done' as const } : null),
+    )
     if (pushed.kind === 'refused') throw new CallFailure('refused', 'server_refused', `The server does not take the push to "${branch}" of "${repository}": ${pushed.why.slice(0, 1_000)}`)
   }
   const openOf = async ({ host, api, repository }: Asked, branch: string): Promise<PullRequest | null> => (await host!.pullRequests(api, repository, { branch, state: 'open', most: 10 })).find((one) => one.branch === branch) ?? null
@@ -151,8 +154,7 @@ export function createGitConnector({ changes, serverFor, ...options }: GitConnec
       const before = await openOf(at, branch)
       if (before) return asOpen(before, false)
       try {
-        const opened = await host.open(api, repository, { branch, into, title: input.must('title'), text: input.must('text').slice(0, host.longestText) })
-        return asOpen(opened, true)
+        return asOpen(await orSeen(() => host.open(api, repository, { branch, into, title: input.must('title'), text: input.must('text').slice(0, host.longestText) }), () => openOf(at, branch)), true)
       } catch (error) {
         if (!(error instanceof CallFailure) || error.kind !== 'refused') throw error
         // two that open the same one at the same moment: the server takes one, and it is that of both
@@ -253,6 +255,17 @@ export function createGitConnector({ changes, serverFor, ...options }: GitConnec
   }
 }
 
+/** The answer to a write was lost, and the server itself shows at once whether it was done. When it shows nothing, nobody knows it yet. */
+async function orSeen<Outcome>(write: () => Promise<Outcome>, look: () => Promise<Outcome | null>): Promise<Outcome> {
+  try {
+    return await write()
+  } catch (error) {
+    if (error instanceof CallFailure && (error.kind === 'refused' || error.kind === 'not_sent')) throw error
+    const seen = await look().catch(() => null)
+    if (seen === null) throw error
+    return seen
+  }
+}
 const orRefuse = (why: Refusal | null): void => {
   if (why !== null) throw new CallFailure('refused', why.code, why.message)
 }

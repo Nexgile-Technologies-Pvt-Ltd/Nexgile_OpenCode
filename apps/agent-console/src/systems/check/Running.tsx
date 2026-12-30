@@ -7,6 +7,7 @@ import { Button } from '../../ui/Button.tsx'
 import { Notice } from '../../ui/Notice.tsx'
 import { visible } from '../../ui/outside.ts'
 import { useHeard } from '../../ui/Voice.tsx'
+import { isWeb } from '../../ui/web.ts'
 import { endWords, type LastCheck, type Look, nameOf, progressOf } from './words.ts'
 
 export interface RunningProps {
@@ -102,6 +103,3 @@ function Asked({ question: { number, words, link, isAgreed }, act, onAnswer }: {
     </Notice>
   )
 }
-
-/** What a system gives as an address can be anything. */
-export const isWeb = (address: string): boolean => URL.canParse(address) && new URL(address).protocol === 'https:'
