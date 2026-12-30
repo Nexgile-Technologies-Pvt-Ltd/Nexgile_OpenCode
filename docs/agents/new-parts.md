@@ -65,7 +65,20 @@ The last column of [the parts of an area](runtime.md#new-parts-of-an-area) and o
 
 **To turn a step on**, whoever makes a release writes its number into the one line `ON_FROM_THE_START` of `packages/agent-spec/src/parts/by-default.ts`, and renews the tables with `cd packages/agent-spec && bun run docs`. The tests hold both directions: `new-parts-start.integration.ts` of the Runtime, `from-start.integration.ts` of Studio. It is the decision of the owner of the product, so nobody writes a number there along the way.
 
-To run a test, or a Runtime on your own machine, with every part on: `bun run agents:dev --features=all`, and `NEXGILE_TEST_PARTS=all` for the tests of the Runtime.
+## Tests with every part on
+
+A test runs with its part and without all others, because that is what a company has at first. Whoever turns on everything finds other mistakes: two parts that want the same place, a menu that is too long, work in the background that adds up. So the same tests run a second time with every part on:
+
+| What | How |
+| --- | --- |
+| A Runtime on your own machine | `bun run agents:dev --features=all` |
+| Integration tests of the Runtime | `NEXGILE_TEST_PARTS=all bun test ./apps/agent-runtime/src/__tests__/<file>.integration.ts` |
+| The Console in a browser | `cd apps/agent-console && NEXGILE_TEST_PARTS=all bun run test:e2e --project=chromium` |
+| Studio in a browser | `NEXGILE_TEST_PARTS=all bun run test:e2e:web -- studio/ --project=chromium` |
+
+In CI the workflow **Every part on** (`every-part-on.yml`, [added by the owner](../ci.md)) does it for each push to `main`, one run after the other.
+
+**A test that is about how something is without a part** has to say which one it means. Then it means the same in both runs: `createInstallation(change, sound, { off: ['alerts'] })` or `start({}, change, { finance: ['settings'] })` for the Runtime, `setGaps(page.request, org, 'lib', false)` for Studio. `off: 'as-written'` leaves everything as the test writes it, for one that turns parts on and off itself.
 
 ## New parts of an organisation
 
