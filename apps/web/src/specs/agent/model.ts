@@ -187,6 +187,9 @@ export const KIND_KEYS: Readonly<Record<string, string>> = {
   comment_checks: 'specs.agent.panel.kindCommentChecks',
   // WHL-2: a person said in words what the tree of the product should be
   change_feature_tree: 'specs.agent.panel.kindFeatureTree',
+  // WHL-5: what a line of the report of a run costs when it is wrong
+  weigh_report: 'specs.agent.panel.kindRunReport',
+  report_change: 'specs.agent.panel.kindPageChange',
   // MAP-4: the design of a feature follows a finished spec
   design_update: 'specs.agent.panel.kindDesignUpdate',
 }

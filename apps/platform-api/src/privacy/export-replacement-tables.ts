@@ -358,6 +358,19 @@ export const REPLACEMENT_TABLE_FILES: Record<string, TableFile> = {
           and (${afterKey(after)}::uuid is null or t.id > ${afterKey(after)}::uuid)
         order by t.id limit ${limit}`,
   },
+  // WHL-5: what people decided in the report of a run, and what a line of it costs; not of a file that is closed to who asks
+  recovery_report_lines: {
+    columns: ['id', 'org_id', 'project_id', 'score', 'costs', 'reason', 'weighed_by', 'point_id', 'asked_at', 'choice', 'decision', 'why', 'decided_by', 'decided_in', 'decided_at', 'created_at'],
+    page: (tx, after, limit) => tx.named('privacy.export_t_recovery_report_lines')<Row>`
+        select t.id, t.org_id, t.project_id, t.score, to_json(t.costs) as costs, t.reason, t.weighed_by, t.point_id, t.asked_at, t.choice, t.decision, t.why, t.decided_by,
+        t.decided_in, t.decided_at, t.created_at
+        from recovery_report_lines t
+        where t.org_id = ${tx.orgId}
+          and exists (select 1 from spec_projects p where p.org_id = t.org_id and p.id = t.project_id)
+          and not exists (select 1 from unnest(t.files) x(id) where not exists (select 1 from knowledge_files f where f.org_id = t.org_id and f.id = x.id))
+          and (${afterKey(after)}::uuid is null or t.id > ${afterKey(after)}::uuid)
+        order by t.id limit ${limit}`,
+  },
   recovery_documents: {
     columns: ['id', 'org_id', 'run_id', 'area_id', 'kind', 'name', 'title', 'parent', 'created_at', 'document_id', 'rules_from'],
     page: (tx, after, limit) => tx.named('privacy.export_t_recovery_documents')<Row>`

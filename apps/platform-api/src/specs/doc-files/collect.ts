@@ -59,7 +59,7 @@ interface FileOptions {
 export interface DocumentsRequest extends FileOptions {
   /** PGE-7: everything on one page of this paper (one document only). */
   onePage?: 'a4' | 'letter'
-  of: { documentId: string } | Exclude<DocumentFileSet, { parityPlanId: string } | { cutoverPlanId: string }>
+  of: { documentId: string } | Exclude<DocumentFileSet, { parityPlanId: string } | { cutoverPlanId: string } | { recoveryRunId: string }>
 }
 /** A file of a parity plan's list (`parity.ts`). */
 export interface ParityRequest extends FileOptions {
@@ -71,11 +71,18 @@ export interface ParityRequest extends FileOptions {
 export interface CutoverRequest extends FileOptions {
   of: Extract<DocumentFileSet, { cutoverPlanId: string }>
 }
+/** A file of the report of a long run (`report.ts`). */
+export interface ReportRequest extends FileOptions {
+  of: Extract<DocumentFileSet, { recoveryRunId: string }>
+  /** Lines that the person did not get when they asked, because they may not open what these are from. */
+  closed?: number
+}
 /** What a file is made of: `spec_document_files.request`. */
-export type DocumentFileRequest = DocumentsRequest | ParityRequest | CutoverRequest
+export type DocumentFileRequest = DocumentsRequest | ParityRequest | CutoverRequest | ReportRequest
 
 export const isParity = (request: DocumentFileRequest): request is ParityRequest => 'parityPlanId' in request.of
 export const isCutover = (request: DocumentFileRequest): request is CutoverRequest => 'cutoverPlanId' in request.of
+export const isReport = (request: DocumentFileRequest): request is ReportRequest => 'recoveryRunId' in request.of
 
 export interface CollectEnv {
   db: Db

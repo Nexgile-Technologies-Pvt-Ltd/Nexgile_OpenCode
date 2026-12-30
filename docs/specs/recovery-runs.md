@@ -419,6 +419,8 @@ The page is then a report: the areas that are done, failed and left out, the doc
 what it cost and how long it took, how many files changed since, and **the same under two names**: the features that the agent would put
 together, with the reason. Nothing is put together by itself.
 
+With `specs.full_depth` such a run has [a report](#the-report) as well.
+
 ### Notifications
 
 The person the agent works for is told, in the app and by email as they [chose](../cloud/notifications.md):
@@ -428,9 +430,62 @@ The person the agent works for is told, in the app and by email as they [chose](
 | areas are ready | documents to create or questions to answer; at most one an hour, by email only for who turns that on |
 | most of the budget is spent | at 80 %, once for each budget |
 | the run is paused | with the reason; the limit of the day only the first time |
-| the run ended | done, or stopped |
+| the run ended | done, or stopped; with [a report](#the-report) three lines of it and the link: how much is written, how much a person has to decide, and that nothing counts before that |
 
 Nobody is told of what they did themselves.
+
+## The report
+
+`specs.full_depth` (WHL-5). A run that wrote documents and is over, or that is paused, has a report at `/recovery/report?run=…`: what is written, what does not
+agree, what nobody knows, and what comes next. It is no document that somebody has to keep: **every number is counted when you open it**, from the pages, the open
+points, the rules and the areas, so a decision made anywhere stands in it at once. The code is `apps/platform-api/src/specs/recovery/report*.ts`.
+
+### Its lines
+
+| What | From |
+| --- | --- |
+| **Contradicts** | a difference that the tree names, a rule for which no check found words that the code bears out, an open point with two sides on a page of the run |
+| **Only on paper** | a promise of a document or a ticket that no area found in the code |
+| **Written twice** | two features that the agent would put together |
+| **Missing**, **Unclear** | a question of an area without an answer: without one that the agent holds for right it is missing, with one it is unclear |
+
+The first three are "documents and code differ", the last two "nobody could say". A question that several areas asked in the same words is one line. Each line has
+its sources with the words that they say. A line that rests on a file which you may not open is not shown: the report says how many there are. All of them come out of
+`linesOfRun` in `report-lines.ts`, which is where another kind of line goes in.
+
+### The order
+
+The most costly line comes first. At the end of a run the agent weighs the lines, up to 80 in one answer: how much it costs when the line stays wrong, what it is
+about (safety, the law, money, something that happens often) and one sentence why (`specs.recovery.report` in the queue, the agent job `weigh_report`, prompt and
+answer in `@nexgile/spec-model/run-report-order`). It gets the lines and nothing else, and it can only order: it decides nothing and leaves none out. Until it
+answered, and when it cannot, the order is a guess from the kind of the line and its words, and the report says so. A person can move a line and say what it costs;
+that stays, whatever the agent says later.
+
+### What a person does with a line
+
+- **Decide**: what is on paper holds, what the code does holds, something else holds (in words, or one of the answers that the agent offered), or it is not worth a
+  decision. The line becomes an [open point](open-points.md) with that decision, linked to the pages that it is about, or goes on with the one it has. The
+  decision is one thing in the report, in the list of open points and beside the page.
+- **Have the page changed**: the agent writes what was decided on the page that the line is about, or on one of those that were written where it was found, once
+  somebody took it over (agent job `report_change`). It gets the page and the decision, no file and no tool, and names whole sections; the edits are made by the
+  program and stand on the page as [suggestions](suggestions.md) that a person accepts or rejects. A requirement that says something else afterwards has the
+  decision as its source. The agent works on one page at a time (409 `report_changing`), and a second decision about it goes into one suggestion with those that
+  still wait. When a decision is taken back or made anew, what the agent suggested because of it and nobody accepted goes.
+- **Ask**: one line or several, each an open point of the person who is asked, with a day. The report suggests who may know: whoever keeps or brought the file, or
+  who [owns the code](code-owners.md) that the question is about. Nobody is asked by themselves.
+- **Take back**: the line waits again.
+
+Everybody of a project reads its open points. So a line from a file that not everybody may open becomes none: its decision is kept at the line, for those who
+see the line, and nobody can be asked about it here. Rules are decided at the rules, and two features are put together where features are.
+
+What was said of a line is kept for the project and not for the run (`recovery_report_lines`, by a digest of what the line is about). So the report of the next run
+says what is **new since the last one**, and what was decided stays decided.
+
+### What else it says
+
+How many feature and design pages there are, with their requirements and criteria and how many of these are about errors and limits; how long something worked on it and
+what it cost, the order with it; how many rules agree with the code; what is missing (areas that were not written, repositories and files that nobody read, rules that were
+not compared, sections without a word) and what was left out on purpose. A run that was stopped or paused says what ended it.
 
 ## For programs
 
@@ -450,11 +505,16 @@ Below `/api/v1/orgs/:orgId/spec-projects/:projectId/recovery-runs`
 | `POST /:runId/tree/changes` (`Idempotency-Key`), `/undo`, `/asks` (202, `Idempotency-Key`) | up to 50 changes, all of them or none; take the last one back; say it in words. Each answers the tree |
 | `POST /:runId/tree/approval` | approve all of it, or `only` some features; `version` is that of the tree |
 | `GET /:runId/tree/place?repositoryId=&path=&file=` | the files of a place that the tree names, or the text of one |
+| `GET /:runId/report` | [the report](#the-report); 409 `report_not_ready` while the run works, or when it never began |
+| `POST /:runId/report/decisions` (`Idempotency-Key`) | decide `line` (`choice` `paper`, `code`, `other`, `nothing`), or take that back (`open`); `seen` is that of the line, and another one is a 409 `version_conflict` with the line as it is |
+| `POST /:runId/report/questions` (`Idempotency-Key`) | ask people, up to 100 lines at once, all or none |
+| `POST /:runId/report/changes` (202, `Idempotency-Key`) | have the agent write the decision of `line` on the page `documentId`, one of the line's `pages`; `change` of the line says how far it is |
+| `PATCH /:runId/report/order`, `POST …/order` (202) | move a line or say what it costs; have the agent weigh those that nobody weighed yet |
 
 An area says how many documents it proposed and questions it asked, what it cost, its tries, why the last one failed, and the chat
 (`chatId`) of the person the agent worked for (`chatOf`). `areasMark` of the run is another value whenever one of its areas changed.
 
-What does not fit the state is a 409 `conflict` with `details.reason`, one of `RECOVERY_REFUSALS` or (of a tree) `RECOVERY_TREE_REFUSALS`: `recovery_active` names
+What does not fit the state is a 409 `conflict` with `details.reason`, one of `RECOVERY_REFUSALS`, (of a tree) `RECOVERY_TREE_REFUSALS` or (of a report) `RECOVERY_REPORT_REFUSALS`: `recovery_active` names
 the run that goes on. An area that changed meanwhile is a 409 `version_conflict`. Without an AI connection a run does not start (409
 `agent_not_ready`). Limits: [limits.md](../cloud/limits.md).
 

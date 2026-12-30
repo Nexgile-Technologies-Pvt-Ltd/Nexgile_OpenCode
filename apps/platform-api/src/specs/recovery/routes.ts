@@ -3,10 +3,10 @@
  * project's documents reads its recovery runs; who edits them plans, starts, pauses and stops one; what it may cost is
  * said by who manages the project. While the kill switch `specs.recovery_runs` is off, everything can be read and nothing
  * changes (the route gates of the registry); the answers then say that the person may change nothing. The tree of a run
- * (`specs.recovery.tree.*`, WHL-2) has the same rights, behind `specs.full_depth`.
+ * (`specs.recovery.tree.*`, WHL-2) has the same rights, behind `specs.full_depth`, and so has the report at its end (`specs.recovery.report.*`, WHL-5).
  */
 import type { OrgTx } from '@nexgile/db'
-import { RECOVERY_LIMITS, type RecoveryArea, type RecoveryRun, type RecoveryTree, type SPECS_RECOVERY_ROUTES, type SPECS_RECOVERY_TREE_ROUTES } from '@nexgile/platform-client'
+import { RECOVERY_LIMITS, type RecoveryArea, type RecoveryRun, type RecoveryReport, type RecoveryTree, type SPECS_RECOVERY_REPORT_ROUTES, type SPECS_RECOVERY_ROUTES, type SPECS_RECOVERY_TREE_ROUTES } from '@nexgile/platform-client'
 import { orgScope } from '../../authz/authorize.ts'
 import type { Handlers } from '../../http/bind-routes.ts'
 import type { RequestContext } from '../../http/context.ts'
@@ -22,6 +22,8 @@ import { codeOwnersOn } from '../code-owners/files.ts'
 import { coverageEnv } from '../design-docs/routes.ts'
 import { mapOptionsOf } from '../design-map/routes.ts'
 import { actorOf, OWN_AUDIT, projectResource, READS, specsContext, WRITES } from '../http.ts'
+import { openPointsEnv } from '../open-points/routes.ts'
+import { openPointsOn } from '../open-points/service.ts'
 import { ruleVerdictsEnv } from '../rule-verdicts/env.ts'
 import { RULE_VERDICTS_FLAG } from '../rule-verdicts/work.ts'
 import { fullDepthOf, fullDepthOn } from '../full-depth.ts'
@@ -36,13 +38,17 @@ import type { RecoveryNoticeEnv } from './notices.ts'
 import { dayLimitOf, type RecoveryWorkEnv } from './work.ts'
 import { agentChatEnvOf, configuredAgentChatEnv } from '../agent-chat/env.ts'
 import { areaDocuments, areaPage, areasJson, continueRun, createRun, mergeAreas, pauseRun, RECOVERY_FLAG, runJson, runList, setBudget, splitArea, startRun, stopRun, updateArea, type RecoveryViewer } from './service.ts'
+import { askLines, decideLine, orderLine } from './report-decide.ts'
+import { changePage } from './report-change.ts'
+import { weighEnv, weighNow } from './report-weigh.ts'
+import { reportJson } from './report.ts'
 import { sourcesOfRun } from './source-view.ts'
 import { readArea, readRun, readRuns, type AreaRow, type RunRow } from './store.ts'
 import { cutTree } from './cut.ts'
 import { askTree, treeAskEnv } from './tree-ask.ts'
 import { approveTree, changeRunTree, treeJson, treePlace, undoTree, type TreeViewer } from './tree-service.ts'
 
-type R = typeof SPECS_RECOVERY_ROUTES & typeof SPECS_RECOVERY_TREE_ROUTES
+type R = typeof SPECS_RECOVERY_ROUTES & typeof SPECS_RECOVERY_TREE_ROUTES & typeof SPECS_RECOVERY_REPORT_ROUTES
 
 /** A look at the files of a place asks the Git host. */
 const PLACE_READS: RateLimitRule = { key: 'user', limit: 120, windowSeconds: 60 }
@@ -122,6 +128,15 @@ export function recoveryHandlers(deps: AppDeps): Handlers<R> {
     return treeJson(orgScope(ctx).tx, row, await viewer(ctx, projectId))
   }
   const changeTreeOf = async (ctx: RequestContext, projectId: string, make: Change<RunRow>): Promise<RecoveryTree> => tree(ctx, projectId, await make(orgScope(ctx).tx, specsContext(deps, ctx), actorOf(ctx)))
+  const report = async (ctx: RequestContext, projectId: string, row: RunRow | null): Promise<RecoveryReport> => {
+    if (!row) throw new ApiError('not_found')
+    const { tx } = orgScope(ctx)
+    const { userId, mayPlan } = await viewer(ctx, projectId)
+    return reportJson(deps.db, tx, row, { userId, mayEdit: mayPlan, mayAsk: openPointsOn(openPointsEnv(deps), tx.orgId, userId) }, new Date(deps.now()))
+  }
+  type ReportChange<B> = (tx: OrgTx, env: ReturnType<typeof openPointsEnv>, sctx: SpecsContext, actor: SpecsChangeActor, projectId: string, runId: string, body: B) => Promise<RunRow>
+  const changeReport = async <B>(ctx: RequestContext, params: { projectId: string; runId: string }, body: B, make: ReportChange<B>): Promise<RecoveryReport> =>
+    report(ctx, params.projectId, await make(orgScope(ctx).tx, openPointsEnv(deps), specsContext(deps, ctx), actorOf(ctx), params.projectId, params.runId, body))
   /** Refuses while the project's agent has no AI connection. */
   const ready = (ctx: RequestContext, projectId: string) => () => refuseWhenNotReady(orgScope(ctx).tx, projectId, hostedModelGate(deps))
 
@@ -188,6 +203,24 @@ export function recoveryHandlers(deps: AppDeps): Handlers<R> {
       handle: async (ctx, { params, body }) => {
         const may = await viewer(ctx, params.projectId)
         return change(ctx, params.projectId, (tx, sctx, actor) => approveTree(tx, sctx, actor, may, { ready: ready(ctx, params.projectId), cut: cutTree }, params.projectId, params.runId, body))
+      },
+    },
+    'specs.recovery.report.get': { ...read, handle: async (ctx, { params }) => report(ctx, params.projectId, await readRun(orgScope(ctx).tx, params.runId, { projectId: params.projectId })) },
+    'specs.recovery.report.decide': { ...edit, handle: (ctx, { params, body }) => changeReport(ctx, params, body, decideLine) },
+    'specs.recovery.report.ask': { ...edit, handle: (ctx, { params, body }) => changeReport(ctx, params, body, askLines) },
+    'specs.recovery.report.order': { ...edit, handle: (ctx, { params, body }) => changeReport(ctx, params, body, orderLine) },
+    'specs.recovery.report.weigh': {
+      ...edit,
+      handle: async (ctx, { params }) => {
+        await ready(ctx, params.projectId)()
+        return report(ctx, params.projectId, await weighNow(weighEnv(deps), orgScope(ctx).tx, params.projectId, params.runId, actorOf(ctx).userId))
+      },
+    },
+    'specs.recovery.report.change': {
+      ...edit,
+      handle: async (ctx, { params, body }) => {
+        await ready(ctx, params.projectId)()
+        return report(ctx, params.projectId, await changePage(weighEnv(deps), orgScope(ctx).tx, params.projectId, params.runId, body, actorOf(ctx).userId))
       },
     },
     // the files are read at the Git host, outside of the transaction

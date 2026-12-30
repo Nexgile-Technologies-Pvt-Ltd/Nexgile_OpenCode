@@ -1306,6 +1306,11 @@ export function mergePath(orgSlug: string, key: string): string {
   return `${projectPath(orgSlug, key)}/merge`
 }
 
+/** The report of a long recovery run (WHL-5); the email at its end names the same address. */
+export function runReportPath(orgSlug: string, key: string, runId: string): string {
+  return `${projectPath(orgSlug, key)}/recovery/report?run=${enc(runId)}`
+}
+
 /** The project's long recovery runs, or one of them (RPO-7.3); the emails and the agent's tool name the same address. */
 export function recoveryPath(orgSlug: string, key: string, runId?: string): string {
   return `${projectPath(orgSlug, key)}/recovery${runId ? `?run=${enc(runId)}` : ''}`

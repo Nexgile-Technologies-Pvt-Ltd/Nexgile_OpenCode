@@ -168,7 +168,7 @@ export function defaultDevPayload(type: NotificationType, ctx: { workspace: { id
     case 'specs.recovery_run.paused':
       return { projectId: crypto.randomUUID(), projectKey: 'NEX', runId: crypto.randomUUID(), reason: 'budget' }
     case 'specs.recovery_run.ended':
-      return { projectId: crypto.randomUUID(), projectKey: 'NEX', runId: crypto.randomUUID(), state: 'done', done: 38, failed: 2, documents: 12 }
+      return { projectId: crypto.randomUUID(), projectKey: 'NEX', runId: crypto.randomUUID(), state: 'done', done: 38, failed: 2, documents: 12, report: { pages: 42, requirements: 161, criteria: 1284, minutes: 52, costUsd: 7.8, differs: 9, nobody: 5 } }
     case 'specs.agent_work.ended':
       return { projectId: crypto.randomUUID(), projectKey: 'NEX', chatId: crypto.randomUUID(), why: 'done', pages: 1, written: 14, left: 0, waiting: 1 }
     case 'specs.feature_retirement.changed':

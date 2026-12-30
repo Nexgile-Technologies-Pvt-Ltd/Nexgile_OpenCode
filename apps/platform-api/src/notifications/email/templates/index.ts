@@ -969,6 +969,7 @@ function recoveryReadyEmail(data: NotificationPayload<'specs.recovery_run.areas_
 
 /** Every area of the run is done and its rules are checked, or somebody else stopped it. */
 function recoveryEndedEmail(data: NotificationPayload<'specs.recovery_run.ended'>, ctx: RenderContext): EmailBody {
+  if (data.report) return recoveryReportEmail(data, data.report, ctx)
   const about = (part: string, count: number) => (count > 0 ? [{ key: `${P}.specs.recovery_run.ended.${part}`, params: { count } }] : [])
   return {
     ...recoveryBody(data, ctx, { key: `${P}.specs.recovery_run.ended.${data.kind === 'check' ? 'check.' : ''}${data.state}.subject`, params: { projectKey: data.projectKey } }),
@@ -978,6 +979,26 @@ function recoveryEndedEmail(data: NotificationPayload<'specs.recovery_run.ended'
       ...about('documents', data.documents),
       ...(data.rules ? [{ key: `${P}.specs.recovery_run.ended.rules`, params: { count: data.rules.agree } }, ...about('toAccept', data.rules.toAccept ?? 0), ...about('person', data.rules.person)] : []),
     ],
+  }
+}
+
+/** WHL-5: the short version of the report of a run in three lines: what is written, what a person has to decide, and that nothing counts before that. */
+function recoveryReportEmail(data: NotificationPayload<'specs.recovery_run.ended'>, report: NonNullable<NotificationPayload<'specs.recovery_run.ended'>['report']>, ctx: RenderContext): EmailBody {
+  const key = `${P}.specs.recovery_run.report`
+  const { pages, requirements, criteria, minutes, costUsd, differs, nobody } = report
+  const things = differs + nobody
+  const took = { minutes: String(minutes ?? 1), cost: costUsd === null ? '' : usd(costUsd) }
+  const subject: Msg = { key: `${key}.${data.state}.${things > 0 ? 'subject' : 'nothing.subject'}`, params: { projectKey: data.projectKey, ...(things > 0 ? { count: things } : {}) } }
+  return {
+    subject,
+    heading: subject,
+    paragraphs: [
+      { key: `${key}.${costUsd === null ? 'written' : 'writtenFor'}`, params: { count: pages, requirements: String(requirements), criteria: String(criteria), ...took } },
+      { key: `${key}.${things > 0 ? 'decide' : 'agrees'}`, params: things > 0 ? { differs: String(differs), nobody: String(nobody) } : {} },
+      { key: `${key}.${data.state === 'done' && data.failed === 0 ? 'counts' : 'missing'}` },
+    ],
+    action: { label: { key: `${key}.action` }, href: `${orgPath(ctx)}/specs/${enc(data.projectKey)}/recovery/report?run=${enc(data.runId)}` },
+    reason: reason(ctx),
   }
 }
 

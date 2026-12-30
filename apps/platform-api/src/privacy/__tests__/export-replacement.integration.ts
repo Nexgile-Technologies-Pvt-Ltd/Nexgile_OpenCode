@@ -89,6 +89,7 @@ function rowsAbout(about: About, tail: string): Array<[string, Fields]> {
     of('recovery_runs', (w) => ({ id: recovery, project_id, state: 'paused', pause: 'failures', error: NEVER, files_per_area: 40, with_covered: false, with_tests: true, repository_ids: [id()], repositories: [{ name: w('repositories') }], budget_usd: 12.5, spent_usd: 3.25, failures: 4, budget_told_usd: 9, tree: { read: [{ name: w('tree') }] }, model_word: 'strong', way: 'tree', read_at: AT, created_by: by, started_by: by })),
     of('recovery_features', (w) => ({ id: id(), project_id, run_id: recovery, position: 1, code: 'ORD', name: w('name'), sentence: w('sentence'), places: [w('places')], sources: [w('sources')], differences: [w('differences')], files: 3, state: 'left_out', reason: w('reason') })),
     of('recovery_tree_changes', (w) => ({ id: id(), project_id, run_id: recovery, tree_version: 2, changed_by: 'agent', user_id: by, ask: w('ask'), state: 'made', answer: w('answer'), before: { rows: [NEVER], added: [] }, ended_at: AT })),
+    of('recovery_report_lines', (w) => ({ id: id(), project_id, same_key: NEVER_KEY, files: [], score: 60, costs: ['money'], reason: w('reason'), weighed_by: 'agent', choice: 'other', decision: w('decision'), why: w('why'), decided_by: by, decided_at: AT })),
     of('recovery_areas', (w) => ({ id: area, project_id, run_id: recovery, position: 1, repository_id: id(), repository_name: w('repository_name'), name: w('name'), paths: [w('paths')], files: 3, state: 'left_out', reason: w('reason'), last_error: NEVER, cost_usd: 0.5, branch: { features: [w('branch')], neighbours: [], others: [] } })),
     of('recovery_documents', (w) => ({ id: id(), run_id: recovery, area_id: area, kind: 'feature', name: w('name'), title: w('title'), title_key: NEVER, parent: w('parent'), message_id: id(), proposal_id: NEVER, rules_from: w('rules_from') })),
     of('recovery_promises', (w) => ({ id: id(), run_id: recovery, area_id: area, message_id: id(), says: w('says'), tracker_id: id(), ticket_key: w('ticket_key'), comment: 2, label: w('label'), heading_path: [w('heading_path')], quote: w('quote'), quote_key: NEVER_KEY, found_at: AT, created_at: AT })),
@@ -270,7 +271,9 @@ describe('old systems, what replaces them and features in the code, in the expor
   test('page after page: no row is lost and none comes twice, whatever a table is ordered by', async () => {
     // a project has one run under way
     const ended = { state: 'stopped', pause: null, ended_at: AT }
-    await put(rowsAbout(await twoDocuments('More', p.project.id), 'More').map(([table, row]) => [table, table === 'recovery_runs' ? { ...row, ...ended } : row]))
+    // and one row for each line of its reports
+    const others: Record<string, Fields> = { recovery_runs: ended, recovery_report_lines: { same_key: 'facade00'.repeat(8) } }
+    await put(rowsAbout(await twoDocuments('More', p.project.id), 'More').map(([table, row]) => [table, { ...row, ...others[table] }]))
     // several lines of one day, of one switch-over and of one comparison: their keys have two parts
     for (const [table, key] of [['parity_run_rows', 'n'], ['cutover_entries', 'n']] as const) {
       for (const n of [2, 10, 11]) await put(linesOf(archive, table).map((line): [string, Fields] => [table, { ...line, [key]: n }]))

@@ -30,6 +30,9 @@ const IN_TX = createJobQueue(
   }),
 )
 
+/** Adds a job of a run with what it follows. */
+export const enqueueWith = (tx: OrgTx, job: Parameters<typeof IN_TX.enqueue>[0]) => IN_TX.enqueue(job, tx)
+
 /** Has the work on a run looked at: at once (`why` names what happened, so that one thing asks for it once), or at `at`. */
 export async function enqueueWork(tx: OrgTx, runId: string, why: string, at?: Date): Promise<void> {
   await IN_TX.enqueue({ kind: RECOVERY_WORK_JOB, payload: { runId }, dedupeKey: `specs-recovery-work:${runId}:${why}`, ...(at ? { runAt: at } : {}) }, tx)

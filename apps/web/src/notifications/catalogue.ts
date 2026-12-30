@@ -236,6 +236,9 @@ function recoveryDetail(type: string, payload: Record<string, unknown>): Notific
   if (typeof documents !== 'number') return null
   if (type === 'specs.recovery_run.areas_ready') return { key: 'web.notifications.inbox.recoveryReady', values: { count: documents, questions: typeof questions === 'number' ? questions : 0 } }
   if (type !== 'specs.recovery_run.ended') return null
+  // WHL-5: how many things of its report a person has to decide
+  const { differs, nobody } = (payload.report ?? {}) as { differs?: unknown; nobody?: unknown }
+  if (typeof differs === 'number' && typeof nobody === 'number' && differs + nobody > 0) return { key: 'web.notifications.inbox.recoveryReport', values: { count: differs + nobody } }
   if (documents > 0) return { key: 'web.notifications.inbox.recoveryEnded', values: { count: documents } }
   // OLD-3: rules for which no agent found words that the code bears out
   const { person, toAccept } = (payload.rules ?? {}) as { person?: unknown; toAccept?: unknown }

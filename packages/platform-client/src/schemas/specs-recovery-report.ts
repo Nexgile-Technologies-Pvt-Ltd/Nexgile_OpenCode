@@ -1,0 +1,304 @@
+/**
+ * WHL-5: the report at the end of a long run (docs/specs/recovery-runs.md#the-report; service:
+ * `apps/platform-api/src/specs/recovery/report.ts`). Below `/orgs/:orgId/spec-projects/:projectId/recovery-runs/:runId/report`:
+ *
+ * GET    /            specs.recovery.report.get      specs.document.read
+ * POST   /decisions   specs.recovery.report.decide   specs.document.edit: decides one line, or opens it again
+ * POST   /questions   specs.recovery.report.ask      specs.document.edit: asks people of the project about lines
+ * PATCH  /order       specs.recovery.report.order    specs.document.edit: gives a line another place, or says what it costs when it is wrong
+ * POST   /changes     specs.recovery.report.change   specs.document.edit (202): has the agent write a decision on a page, as suggestions
+ * POST   /order       specs.recovery.report.weigh    specs.document.edit (202): has the agent weigh the lines that nobody weighed yet
+ *
+ * - It is counted from what the run left at the moment it is read, so a decision that was made on a page, at an open point or in the chat of an
+ *   area stands in it. Nothing of it is the text of a model, but for the sentence why a line is costly.
+ * - There is one for each run that writes documents and has ended or is paused. A run that goes on has none (409 `conflict`, `report_not_ready`).
+ * - A line that rests on a file which the reader may not open is not in it: `closed` says how many.
+ * - What a person decides or asks becomes an open point of the project (`specs.openPoints`), so it is one thing here and there.
+ * - Refusals are 409 `conflict` with `details.reason`, one of `RECOVERY_REPORT_REFUSALS`; a line that somebody else changed since is 409
+ *   `version_conflict` with `details.current`, the line as it is now.
+ *
+ * Switch `specs.full_depth`: while off every route answers 403 `feature_disabled`.
+ */
+import { z } from 'zod'
+import { defineRoute } from '../define.ts'
+import { Id, Timestamp } from './common.ts'
+import { RuleVerdictCounts } from './specs-rule-verdicts.ts'
+import { RECOVERY_LEFT_OUT_REASONS } from './specs-recovery.ts'
+import { RECOVERY_NO_FEATURE_REASONS } from './specs-recovery-tree.ts'
+import { linesOfText } from './specs-open-point-words.ts'
+
+export const RECOVERY_REPORT_LIMITS = {
+  /** Lines of one report, the most costly first; `more` says how many there are beside them. */
+  lines: 1_000,
+  /** Lines that are asked about at once. */
+  asks: 100,
+  /** Characters of a line's question, of one thing that is said about it, and of why it is costly. */
+  titleChars: 600,
+  sideChars: 1_200,
+  reasonChars: 200,
+  /** Characters of a decision and of why it was made. */
+  decisionChars: 1_000,
+  whyChars: 1_000,
+  sides: 6,
+  /** Things that a part of the report names; `count` says how many there are. */
+  named: 10,
+  options: 10,
+  /** Pages that one line may be about. */
+  pages: 10,
+  /** Days in which somebody who is asked should answer. */
+  askDays: 14,
+} as const
+const L = RECOVERY_REPORT_LIMITS
+
+/** Equal to `REPORT_LINE_KINDS` and `REPORT_COSTS` of `@nexgile/spec-model/run-report-order`; a test keeps them so. */
+export const RECOVERY_REPORT_KINDS = ['contradicts', 'only_on_paper', 'only_in_code', 'twice', 'missing', 'unclear'] as const
+export type RecoveryReportKind = (typeof RECOVERY_REPORT_KINDS)[number]
+export const RECOVERY_REPORT_COSTS = ['safety', 'law', 'money', 'often'] as const
+export type RecoveryReportCost = (typeof RECOVERY_REPORT_COSTS)[number]
+
+/** `differs`: what people wrote and the code do not agree. `nobody`: neither the code nor a source says it. */
+export const RECOVERY_REPORT_GROUPS = ['differs', 'nobody'] as const
+export type RecoveryReportGroup = (typeof RECOVERY_REPORT_GROUPS)[number]
+export const RECOVERY_REPORT_STATES = ['open', 'asked', 'decided'] as const
+export type RecoveryReportState = (typeof RECOVERY_REPORT_STATES)[number]
+
+/** `paper`: what people wrote holds. `code`: what the code does holds. `other`: something else, in words. `nothing`: there is nothing to decide. */
+export const RECOVERY_REPORT_CHOICES = ['paper', 'code', 'other', 'nothing'] as const
+export type RecoveryReportChoice = (typeof RECOVERY_REPORT_CHOICES)[number]
+
+/** `details.reason` of the 409s. */
+export const RECOVERY_REPORT_REFUSALS = [
+  /** The run goes on, is not started, or writes no documents (`details.state`). */
+  'report_not_ready',
+  /** The line is not in the report any more: the code does it after all, or what it rests on is gone. */
+  'report_line_gone',
+  /** It is decided where it stands: in the list of the run's rules, or by putting two features together. */
+  'report_line_elsewhere',
+  /** Not everybody of the project may open the file that says it, so nobody can be asked about it here. */
+  'report_line_closed',
+  /** Every line is weighed, or the agent is weighing them. */
+  'report_weighed',
+  /** Nobody decided the line, there was nothing to decide, or it is not about that page, or nobody took the page over. */
+  'report_nothing_to_change',
+  /** The agent is writing a decision on the page already. */
+  'report_changing',
+] as const
+export type RecoveryReportRefusal = (typeof RECOVERY_REPORT_REFUSALS)[number]
+
+const Count = z.number().int().min(0)
+const Usd = z.number().min(0)
+const Person = z.strictObject({ id: Id, name: z.string().nullable() })
+/** `promise:…`, `question:…`: what it is and which one. */
+const LineId = z.string().min(3).max(200).regex(/^[a-z]+:[\w:.~-]+$/)
+
+/** Who says something about a line: a file of Knowledge, a ticket, the code, a page of the specs, or the agent about what it saw. */
+export const RECOVERY_REPORT_SIDES = ['file', 'ticket', 'code', 'page', 'agent'] as const
+export const RecoveryReportSide = z.strictObject({
+  who: z.enum(RECOVERY_REPORT_SIDES),
+  /** The file's name, the ticket's key, the place in the code. */
+  name: z.string().max(4_200).nullable(),
+  /** What it says; null: nothing about it. */
+  says: z.string().max(L.sideChars).nullable(),
+  /** The chapters of the file, from the top. */
+  headings: z.array(z.string()).max(50),
+  /** Of a file: it opens at these words, by the promise that has them. */
+  file: z.strictObject({ id: Id, version: z.number().int().min(1).nullable(), passage: Id.nullable() }).nullable(),
+  url: z.string().max(8_000).nullable(),
+})
+export type RecoveryReportSide = z.infer<typeof RecoveryReportSide>
+
+export const RecoveryReportLine = z.strictObject({
+  id: LineId,
+  /** What a person saw of it: a decision names it, and another one answers 409 `version_conflict`. */
+  seen: z.string().max(100),
+  /** One higher with each change that a person makes at its place in the list, or at why it is costly. */
+  version: z.number().int().min(0),
+  group: z.enum(RECOVERY_REPORT_GROUPS),
+  kind: z.enum(RECOVERY_REPORT_KINDS),
+  /** The question, or the sentence that nothing bears out. */
+  title: z.string().max(L.titleChars),
+  sides: z.array(RecoveryReportSide).max(L.sides),
+  /** What the documents say until somebody decides; null: nothing. */
+  now: z.string().max(L.sideChars).nullable(),
+  /** The page it is about. `documentId` null: nobody took it over yet, or it was deleted since. */
+  page: z.strictObject({ title: z.string(), documentId: Id.nullable(), name: z.string().nullable(), isGone: z.boolean() }).nullable(),
+  /** The part of the product that it was found in. */
+  about: z.string().nullable(),
+  /** The answers that the agent offers, the one it recommends first. */
+  options: z.array(z.strictObject({ id: z.string().max(100), label: z.string(), isRecommended: z.boolean() })).max(L.options),
+  /** What it costs when it is wrong, and why; `weighedBy` null: guessed by rules, and nobody said why. */
+  costs: z.array(z.enum(RECOVERY_REPORT_COSTS)).max(RECOVERY_REPORT_COSTS.length),
+  reason: z.string().max(L.reasonChars).nullable(),
+  weighedBy: z.enum(['agent', 'person']).nullable(),
+  /** A person gave it its place in the list. */
+  isMoved: z.boolean(),
+  /** The report of the run before did not have it; false as well in the first one. */
+  isNew: z.boolean(),
+  state: z.enum(RECOVERY_REPORT_STATES),
+  asked: z.strictObject({ person: Person, at: Timestamp }).nullable(),
+  decision: z
+    .strictObject({
+      choice: z.enum(RECOVERY_REPORT_CHOICES).nullable(),
+      /** What holds; null: there was nothing to decide. */
+      text: z.string().nullable(),
+      why: z.string().nullable(),
+      by: Person.nullable(),
+      at: Timestamp.nullable(),
+      /** Where: here, at its open point, in the chat of its area, in the list of the run's rules, in the list of features, or in the report of an earlier run. */
+      where: z.enum(['here', 'point', 'chat', 'rules', 'features', 'before']),
+    })
+    .nullable(),
+  /** The open point that it became. */
+  point: z.number().int().min(1).nullable(),
+  /** `decide`: it is decided here. Else where it is: the run's rules, or the features. */
+  does: z.enum(['decide', 'rules', 'features']),
+  /** Who may know it: whoever owns the code, or brought the file. */
+  mayKnow: Person.nullable(),
+  /** The pages on which the agent can write what is decided: those that the line may be about, and that somebody took over. */
+  pages: z.array(z.strictObject({ title: z.string(), documentId: Id })).max(L.pages),
+  /** What the agent did with the decision: null when nobody asked for it. */
+  change: z
+    .strictObject({
+      state: z.enum(['working', 'done', 'failed']),
+      /** Suggestions that it made on the page, and those that nobody accepted or rejected yet. None at all: the page says it already. */
+      suggested: Count,
+      waiting: Count,
+      /** Why it failed: one of `AGENT_JOB_ERRORS`. */
+      error: z.string().max(80).nullable(),
+    })
+    .nullable(),
+})
+export type RecoveryReportLine = z.infer<typeof RecoveryReportLine>
+
+/** Why a run ended before everything was written: a person, a limit, failures, or some of its areas failed; null: it did all. */
+export const RECOVERY_REPORT_EARLY = ['person', 'budget', 'daily_limit', 'failures', 'agent_unavailable', 'part', 'areas_failed'] as const
+export type RecoveryReportEarly = (typeof RECOVERY_REPORT_EARLY)[number]
+
+/** What nobody wrote or checked. */
+export const RECOVERY_REPORT_MISSING = [
+  'areas_waiting',
+  'areas_failed',
+  /** Repositories that could not be read, or only in part. */
+  'repositories',
+  /** Files of Knowledge that nobody read. */
+  'files',
+  /** Rules that were not compared with the code. */
+  'rules',
+  /** Pages with a heading and nothing below it. */
+  'sections',
+] as const
+export type RecoveryReportMissing = (typeof RECOVERY_REPORT_MISSING)[number]
+
+const Named = z.array(z.string()).max(L.named)
+/** What is no part of the documents on purpose. */
+export const RecoveryReportLeftOut = z.strictObject({
+  why: z.enum([...new Set([...RECOVERY_LEFT_OUT_REASONS, ...RECOVERY_NO_FEATURE_REASONS, 'person'] as const)] as [string, ...string[]]),
+  /** What it is, in a few words, or why a person left it out. */
+  text: z.string().max(600).nullable(),
+  files: Count,
+  names: Named,
+})
+export type RecoveryReportLeftOut = z.infer<typeof RecoveryReportLeftOut>
+
+const GroupCount = z.strictObject({ open: Count, asked: Count, decided: Count })
+
+export const RecoveryReport = z.strictObject({
+  runId: Id,
+  projectId: Id,
+  /** The name of the project. */
+  product: z.string(),
+  state: z.enum(['done', 'stopped', 'paused', 'failed']),
+  early: z.enum(RECOVERY_REPORT_EARLY).nullable(),
+  /** Null while the run is only paused. */
+  endedAt: Timestamp.nullable(),
+  /** Minutes in which something worked on it; null: nothing did. */
+  minutes: Count.nullable(),
+  /** What it cost, the order of its lines with it; null: the model has no known price. */
+  costUsd: Usd.nullable(),
+  written: z.strictObject({
+    features: Count,
+    designs: Count,
+    requirements: Count,
+    criteria: Count,
+    /** Of `criteria`: what happens when something goes wrong or a limit is reached. */
+    edges: Count,
+    /** Parts of the system on the map that the run drew; null: it drew none. */
+    parts: Count.nullable(),
+    /** Pages that somebody took over, those that wait for a person, and those that were taken over and deleted since: these are in no other number. */
+    taken: Count,
+    waiting: Count,
+    gone: Count,
+  }),
+  /** Rules beside the code; null: none was compared. */
+  checked: RuleVerdictCounts.nullable(),
+  missing: z.array(z.strictObject({ what: z.enum(RECOVERY_REPORT_MISSING), count: z.number().int().min(1), names: Named })).max(RECOVERY_REPORT_MISSING.length),
+  leftOut: z.array(RecoveryReportLeftOut).max(100),
+  counts: z.strictObject({ differs: GroupCount, nobody: GroupCount }),
+  /** Those that are open the most costly first, then those that somebody was asked, then those that are decided. */
+  lines: z.array(RecoveryReportLine).max(L.lines),
+  more: Count,
+  /** Lines that rest on files which the reader may not open. */
+  closed: Count,
+  /** The run before, and how many lines are new since its report; null: this is the first one. */
+  before: z.strictObject({ runId: Id, endedAt: Timestamp, fresh: Count }).nullable(),
+  /** How the lines got their order: by rules, and the agent weighs them now; all are weighed; or it could not (`error`). */
+  order: z.strictObject({ state: z.enum(['guessed', 'working', 'weighed', 'failed']), error: z.string().max(80).nullable() }),
+  /** What tests for all criteria would cost; null: not known. */
+  testsUsd: Usd.nullable(),
+  allowed: z.array(z.enum(['decide', 'ask', 'order'])),
+})
+export type RecoveryReport = z.infer<typeof RecoveryReport>
+
+export const DecideReportLineBody = z
+  .strictObject({
+    line: LineId,
+    seen: z.string().max(100),
+    /** `open`: it waits again. */
+    choice: z.enum([...RECOVERY_REPORT_CHOICES, 'open']),
+    /** Of a question: the answer that the agent offered. */
+    optionId: z.string().min(1).max(100).optional(),
+    /** What holds, in words. */
+    text: linesOfText(L.decisionChars).optional(),
+    why: linesOfText(L.whyChars).optional(),
+  })
+  .refine((b) => b.choice !== 'other' || b.text !== undefined || b.optionId !== undefined, { path: ['text'], message: 'must say what holds' })
+  .refine((b) => b.choice === 'other' || b.optionId === undefined, { path: ['optionId'], message: 'belongs to the choice `other` only' })
+export type DecideReportLineBody = z.infer<typeof DecideReportLineBody>
+
+export const AskReportLinesBody = z.strictObject({
+  asks: z
+    .array(z.strictObject({ line: LineId, seen: z.string().max(100), personId: Id }))
+    .min(1)
+    .max(L.asks)
+    .refine((asks) => new Set(asks.map((a) => a.line)).size === asks.length, { message: 'names one twice' }),
+})
+export type AskReportLinesBody = z.infer<typeof AskReportLinesBody>
+
+export const ChangeReportPageBody = z.strictObject({ line: LineId, seen: z.string().max(100), documentId: Id })
+export type ChangeReportPageBody = z.infer<typeof ChangeReportPageBody>
+
+export const OrderReportLineBody = z
+  .strictObject({
+    line: LineId,
+    version: z.number().int().min(0),
+    /** The line of its group that it comes after; null: it is the first one. */
+    after: LineId.nullable().optional(),
+    costs: z.array(z.enum(RECOVERY_REPORT_COSTS)).max(RECOVERY_REPORT_COSTS.length).refine((c) => new Set(c).size === c.length, { message: 'names one twice' }).optional(),
+    reason: z.string().trim().max(L.reasonChars).nullable().optional(),
+  })
+  .refine((b) => b.after !== undefined || b.costs !== undefined || b.reason !== undefined, { message: 'must change something' })
+  .refine((b) => b.after !== b.line, { path: ['after'], message: 'must be another line' })
+export type OrderReportLineBody = z.infer<typeof OrderReportLineBody>
+
+const Params = z.strictObject({ orgId: Id, projectId: Id, runId: Id })
+const REPORT = '/api/v1/orgs/:orgId/spec-projects/:projectId/recovery-runs/:runId/report'
+const session = { auth: 'session', scope: 'org' } as const
+
+export const SPECS_RECOVERY_REPORT_ROUTES = {
+  'specs.recovery.report.get': defineRoute({ id: 'specs.recovery.report.get', method: 'GET', path: REPORT, params: Params, response: RecoveryReport, ...session }),
+  'specs.recovery.report.decide': defineRoute({ id: 'specs.recovery.report.decide', method: 'POST', path: `${REPORT}/decisions`, params: Params, body: DecideReportLineBody, response: RecoveryReport, idempotency: 'supported', ...session }),
+  'specs.recovery.report.ask': defineRoute({ id: 'specs.recovery.report.ask', method: 'POST', path: `${REPORT}/questions`, params: Params, body: AskReportLinesBody, response: RecoveryReport, idempotency: 'supported', ...session }),
+  'specs.recovery.report.order': defineRoute({ id: 'specs.recovery.report.order', method: 'PATCH', path: `${REPORT}/order`, params: Params, body: OrderReportLineBody, response: RecoveryReport, ...session }),
+  'specs.recovery.report.change': defineRoute({ id: 'specs.recovery.report.change', method: 'POST', path: `${REPORT}/changes`, params: Params, body: ChangeReportPageBody, response: RecoveryReport, status: 202, idempotency: 'supported', ...session }),
+  'specs.recovery.report.weigh': defineRoute({ id: 'specs.recovery.report.weigh', method: 'POST', path: `${REPORT}/order`, params: Params, response: RecoveryReport, status: 202, idempotency: 'supported', ...session }),
+} as const

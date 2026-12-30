@@ -2218,6 +2218,10 @@ The base tables:
   `corrected_at`, the items `taken_out_at`, `taken_over_at` and `work_item_id`, the phases `made_phase_id`. A trigger takes the mark from an item that somebody works on
   again, whoever changed its state. Expand only: columns with a default, or empty, that the release before does not know. `0599_past_work_taken_over_indexes.sql` builds
   their indexes while people write.
+- `0600_recovery_report.sql` (WHL-5, [the report of a run](../specs/recovery-runs.md#the-report)) adds `recovery_report_lines` on the tenant convention with
+  `area_limit`: what the agent and people said of one line of a report, once for all runs of the project (`same_key`), so that nobody decides a thing twice: what
+  it costs when it is wrong, whom somebody asked, and what a person decided. `files` are the files of Knowledge that the line rests on: an export has no row of a line
+  from a file that is closed to who asks. `recovery_runs` gets `report`: how the run ended, and how far the agent is with the order. Expand only.
 
 `bun packages/db/src/migrate.ts verify` (also `bun run --cwd packages/db migrate:check`) migrates a scratch database
 from zero and fails when:

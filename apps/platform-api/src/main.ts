@@ -180,6 +180,7 @@ import { readOwnersAfterPush } from './specs/code-owners/pushes.ts'
 import { startCodeOwners } from './specs/code-owners/service.ts'
 import { startCommentChecks } from './specs/comment-checks/env.ts'
 import { startTreeAsks } from './specs/recovery/tree-ask.ts'
+import { registerReportJobs, startReportJobKinds, weighEnv } from './specs/recovery/report-weigh.ts'
 import { startFeatureDesigns } from './specs/feature-designs/env.ts'
 import { registerDesignUpdateJobs } from './specs/feature-designs/updates.ts'
 import { meetingsEnv, startMeetings } from './specs/meetings/env.ts'
@@ -825,7 +826,9 @@ export async function startPlatform(config: PlatformConfig, logger: Logger, opti
     deps.lifecycle.onShutdown('specs.meetings', async () => stopMeetings())
     // WHL-2: a person says in words what the tree of a product should be
     const stopTreeAsks = startTreeAsks(deps)
+    const stopReportJobKinds = startReportJobKinds(deps)
     deps.lifecycle.onShutdown('specs.recovery_tree_asks', async () => stopTreeAsks())
+    deps.lifecycle.onShutdown('specs.recovery_report_weighing', async () => stopReportJobKinds())
     // RVW-6: a person asks the agent whether a comment is right
     const stopCommentChecks = startCommentChecks(deps)
     deps.lifecycle.onShutdown('specs.comment_checks', async () => stopCommentChecks())
@@ -1356,6 +1359,7 @@ export async function startPlatform(config: PlatformConfig, logger: Logger, opti
     // RPO-7: the plan of a long recovery run, the work on its areas, and those compared with the code once it ended
     registerRecoveryJobs(registry, () => recoveryPlanEnv(deps))
     registerRecoveryWork(registry, () => recoveryWorkEnv(deps))
+    registerReportJobs(registry, () => weighEnv(deps))
     registerRuleVerdictJobs(registry, () => ruleVerdictsEnv(deps))
     // RUL-7: what changed in the code since the rules of the features were read, and the agent's reading of it
     registerFeatureRecheckJobs(registry, deps)

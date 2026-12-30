@@ -123,6 +123,10 @@ describe('specsNotificationLink', () => {
   test('RPO-7.3: what a long recovery run says opens the run', () => {
     const runId = '01A2273D-97A2-7000-9E62-918F72541CB0'
     for (const type of ['areas_ready', 'budget_low', 'paused', 'ended']) expect(link(`specs.recovery_run.${type}`, { projectKey: 'NEX', runId })).toBe(`/o/acme-dev/specs/NEX/recovery?run=${runId.toLowerCase()}`)
+    // WHL-5: the end of a run opens its report, when it has one
+    expect(link('specs.recovery_run.ended', { projectKey: 'NEX', runId, report: { pages: 3 } })).toBe(`/o/acme-dev/specs/NEX/recovery/report?run=${runId.toLowerCase()}`)
+    expect(link('specs.recovery_run.ended', { projectKey: 'NEX', runId: '../x', report: { pages: 3 } })).toBe('/o/acme-dev/specs/NEX/recovery')
+    expect(link('specs.recovery_run.paused', { projectKey: 'NEX', runId, report: { pages: 3 } })).toBe(`/o/acme-dev/specs/NEX/recovery?run=${runId.toLowerCase()}`)
     expect(link('specs.recovery_run.ended', { projectKey: 'NEX', runId: '../x' })).toBe('/o/acme-dev/specs/NEX/recovery')
     expect(link('specs.recovery_run.ended', { projectKey: '../NEX', runId })).toBe('/o/acme-dev/specs')
   })

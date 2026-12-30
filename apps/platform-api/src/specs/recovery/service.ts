@@ -51,6 +51,7 @@ import { RULE_VERDICTS_FLAG } from '../rule-verdicts/work.ts'
 import { estimateOf, MEASURED_FROM, timeLeftOf, withChecks } from './estimate.ts'
 import { tellEnded, tellPaused, type RecoveryNoticeEnv } from './notices.ts'
 import { areaName } from './plan.ts'
+import { writeRunReport } from './report-store.ts'
 import { moveSources } from './source-store.ts'
 import { areaWords, wordsTogether } from './source-words.ts'
 import { countNewPages, hasOpenFeatures } from './tree-store.ts'
@@ -61,9 +62,12 @@ import { countAreas, deleteArea, insertAreas, insertRun, isReading, readActiveRu
 export const RECOVERY_FLAG = 'specs.recovery_runs'
 export const RECOVERY_PLAN_JOB = 'specs.recovery.plan'
 export const RECOVERY_COMPARE_JOB = 'specs.recovery.compare'
+/** WHL-5: the lines of the report of a run that ended get their order (report-weigh.ts). */
+export const RECOVERY_REPORT_JOB = 'specs.recovery.report'
 /** A first list of a large repository's files takes some minutes, and the plan waits for it (jobs.ts). */
 export const RECOVERY_PLAN_ATTEMPTS = 60
 export const RECOVERY_COMPARE_ATTEMPTS = 20
+export const RECOVERY_REPORT_ATTEMPTS = 20
 
 const refused = (reason: RecoveryRefusal, message: string, details: Record<string, unknown> = {}) => new ApiError('conflict', message, { details: { reason, ...details } })
 const invalid = (path: string, message: string) => new ApiError('validation_failed', undefined, { details: [{ path, message }] })
@@ -427,6 +431,11 @@ export async function endRun(db: Db, tx: OrgTx, ctx: SpecsEventContext & Recover
   const counts = await countAreas(tx, [run.id])
   const done = counts.find((c) => c.state === 'done')
   if (done) await createJobQueue(db).enqueue({ kind: RECOVERY_COMPARE_JOB, payload: { runId: run.id }, dedupeKey: `specs-recovery-compare:${run.id}`, runAt: at, maxAttempts: RECOVERY_COMPARE_ATTEMPTS }, tx)
+  if (run.kind === 'write' && fullDepthOf(tx.orgId)) {
+    // what stopped it is known now only: the run that ended is not paused any more
+    await writeRunReport(tx, run.id, { early: state === 'stopped' ? (run.pause ?? 'person') : null, order: null })
+    if (run.startedAt) await createJobQueue(db).enqueue({ kind: RECOVERY_REPORT_JOB, payload: { runId: run.id }, dedupeKey: `specs-recovery-report:${run.id}`, runAt: at, maxAttempts: RECOVERY_REPORT_ATTEMPTS }, tx)
+  }
   await said(tx, ctx, actor, run, state, { areas: done?.areas ?? 0 })
   await tellEnded(tx, ctx, next, state, { done: done?.areas ?? 0, failed: counts.find((c) => c.state === 'failed')?.areas ?? 0 }, actor?.userId ?? null)
   return next

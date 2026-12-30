@@ -902,6 +902,9 @@
   "recovery_reads": {
     "optional": true
   },
+  "recovery_report_lines": {
+    "optional": true
+  },
   "recovery_runs": {
     "optional": true
   },

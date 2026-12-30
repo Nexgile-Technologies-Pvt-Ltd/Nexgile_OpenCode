@@ -1889,6 +1889,26 @@ function recoverySourcesFixture(): IsolationFixture {
   }
 }
 
+/** WHL-5: the report of a run of A's project that ended, with one line: a promise that no code keeps, and what somebody decided of it. */
+function recoveryReportFixture(make: (p: { projectId: string; runId: string; line: string; userId: string }, ctx: TwoOrgContext) => { params: Record<string, string>; body?: unknown }): IsolationFixture {
+  const fixture = recoverySourcesFixture()
+  return {
+    setup: async (ctx) => {
+      const made = await fixture.setup!(ctx)
+      const { projectId, runId } = made.input.params as { projectId: string; runId: string }
+      const sql = ctx.world.t.admin
+      const userId = ctx.members.A.owner.userId
+      const [promise] = (await sql`update recovery_promises set quote_key = ${'b'.repeat(64)} where run_id = ${runId} returning id`) as Array<{ id: string }>
+      const words = ['A secret reason why it costs', 'A secret decision about it']
+      await sql`update recovery_runs set state = 'stopped', started_at = now(), ended_at = now() where id = ${runId}`
+      await sql`insert into recovery_report_lines (id, org_id, project_id, same_key, score, costs, reason, weighed_by, choice, decision, decided_by, decided_at, created_at, updated_at)
+        values (${Bun.randomUUIDv7()}, ${A(ctx)}, ${projectId}, ${'b'.repeat(64)}, 9, array['money'], ${words[0]!}, 'agent', 'paper', ${words[1]!}, ${userId}, now(), now(), now())`
+      const input = make({ projectId, runId, line: `promise:${promise!.id}`, userId }, ctx)
+      return { input, ids: [...made.ids, promise!.id, ...words], mixed: underB(ctx, input) }
+    },
+  }
+}
+
 /** OLD-3: a rule of A's project that a run checked against the code, and that a person decides. */
 function ruleVerdictFixture(make: (p: { projectId: string; runId: string; verdictId: string }, ctx: TwoOrgContext) => { params: Record<string, string>; query?: Record<string, string>; body?: unknown }): IsolationFixture {
   return {
@@ -6096,6 +6116,12 @@ export const ISOLATION_FIXTURES: Record<RouteId, IsolationFixture> = {
   'specs.recovery.tree.undo': recoveryTreeFixture((p, ctx) => ({ params: { orgId: A(ctx), projectId: p.projectId, runId: p.runId }, body: { version: 1 } })),
   'specs.recovery.tree.approve': recoveryTreeFixture((p, ctx) => ({ params: { orgId: A(ctx), projectId: p.projectId, runId: p.runId }, body: { version: 1 } })),
   'specs.recovery.tree.place': recoveryTreeFixture((p, ctx) => ({ params: { orgId: A(ctx), projectId: p.projectId, runId: p.runId }, query: { repositoryId: p.repositoryId, path: 'a-secret-folder/' } })),
+  'specs.recovery.report.get': recoveryReportFixture((p, ctx) => ({ params: { orgId: A(ctx), projectId: p.projectId, runId: p.runId } })),
+  'specs.recovery.report.decide': recoveryReportFixture((p, ctx) => ({ params: { orgId: A(ctx), projectId: p.projectId, runId: p.runId }, body: { line: p.line, seen: 'x', choice: 'nothing' } })),
+  'specs.recovery.report.ask': recoveryReportFixture((p, ctx) => ({ params: { orgId: A(ctx), projectId: p.projectId, runId: p.runId }, body: { asks: [{ line: p.line, seen: 'x', personId: p.userId }] } })),
+  'specs.recovery.report.order': recoveryReportFixture((p, ctx) => ({ params: { orgId: A(ctx), projectId: p.projectId, runId: p.runId }, body: { line: p.line, version: 0, after: null } })),
+  'specs.recovery.report.change': recoveryReportFixture((p, ctx) => ({ params: { orgId: A(ctx), projectId: p.projectId, runId: p.runId }, body: { line: p.line, seen: 'x', documentId: p.runId } })),
+  'specs.recovery.report.weigh': recoveryReportFixture((p, ctx) => ({ params: { orgId: A(ctx), projectId: p.projectId, runId: p.runId } })),
   'specs.closing.get': closingFixture((p, ctx) => ({ params: { orgId: A(ctx), projectId: p.projectId, planId: p.planId } })),
   'specs.closing.start': closingFixture((p, ctx) => ({ params: { orgId: A(ctx), projectId: p.projectId, planId: p.planId } })),
   'specs.closing.addPoint': closingFixture((p, ctx) => ({ params: { orgId: A(ctx), projectId: p.projectId, planId: p.planId }, body: { kind: 'job', name: 'B was here' } })),
