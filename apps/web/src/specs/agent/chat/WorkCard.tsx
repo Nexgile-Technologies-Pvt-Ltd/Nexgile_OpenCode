@@ -18,8 +18,6 @@ import { useIsSaidOnPage } from './AgentWorks'
 import { GoesOn, PRESSED, TodoLines } from './TodoCard'
 import { endedEarly, endWords, helpsOn, howFar, isMoney, isNothingWritten, lineWithCount, pagesAtEnd, pagesShown, sinceWords, waitWords } from './work'
 
-const KEY = 'specs.agent.chat.work'
-
 function PageLine({ page }: { page: AgentWrittenPage }) {
   const { t } = useTranslation()
   const isDone = page.planned > 0 && page.written >= page.planned
@@ -49,32 +47,32 @@ export function WorkCard({ message, work, now, locale, busy, onStop }: { message
         <span className="flex h-[1.5em] shrink-0 items-center"><GoesOn /></span>
         <h3 id={`${id}-title`} className="min-w-0 grow font-semibold" data-work-since="">{sinceWords(message, work, now, t)}</h3>
         {work.costUsd !== null && work.maxCostUsd !== null && (
-          <span className="tabular-nums text-foreground/80" title={t(`${KEY}.cost`, { cost: costWords(work.costUsd, locale), most: costWords(work.maxCostUsd, locale) })} data-work-cost={work.costUsd}>
+          <span className="tabular-nums text-foreground/80" title={t('specs.agent.chat.work.cost', { cost: costWords(work.costUsd, locale), most: costWords(work.maxCostUsd, locale) })} data-work-cost={work.costUsd}>
             <span aria-hidden="true">{costWords(work.costUsd, locale)}</span>
-            <span className="sr-only">{t(`${KEY}.cost`, { cost: costWords(work.costUsd, locale), most: costWords(work.maxCostUsd, locale) })}</span>
+            <span className="sr-only">{t('specs.agent.chat.work.cost', { cost: costWords(work.costUsd, locale), most: costWords(work.maxCostUsd, locale) })}</span>
           </span>
         )}
         {onStop && (
-          <DangerButton className="h-7 px-2 text-label-sm pointer-coarse:min-h-11" disabled={busy} onClick={onStop} title={t(`${KEY}.stopHint`)} data-work-stop="">
-            {t(`${KEY}.stop`)}
+          <DangerButton className="h-7 px-2 text-label-sm pointer-coarse:min-h-11" disabled={busy} onClick={onStop} title={t('specs.agent.chat.work.stopHint')} data-work-stop="">
+            {t('specs.agent.chat.work.stop')}
           </DangerButton>
         )}
       </div>
       {work.waitsUntil && <p className="text-foreground" data-work-waits="">{waitWords(work.waitsUntil, t, locale)}</p>}
-      {todo && <TodoLines message={message} todo={todo} count={counted && { id: counted.id, words: t(`${KEY}.of`, { written: counted.written, planned: counted.planned }) }} />}
+      {todo && <TodoLines message={message} todo={todo} count={counted && { id: counted.id, words: t('specs.agent.chat.work.of', { written: counted.written, planned: counted.planned }) }} />}
       {(shown.length > 0 || finished > 0) && (
-        <ul className="min-w-0" aria-label={t(`${KEY}.pages`)}>
+        <ul className="min-w-0" aria-label={t('specs.agent.chat.work.pages')}>
           {finished > 0 && (
             <li className="flex min-w-0 items-start gap-2 py-0.5" data-work-pages-finished={finished}>
               <span className="flex h-[1.5em] shrink-0 items-center"><CircleCheck aria-hidden="true" className="size-4 shrink-0 text-success" /></span>
-              {t(`${KEY}.finishedPages`, { count: finished })}
+              {t('specs.agent.chat.work.finishedPages', { count: finished })}
             </li>
           )}
           {shown.map((page) => <PageLine key={page.documentId ?? page.proposalId ?? page.title} page={page} />)}
-          {more > 0 && <li className="ps-6 text-foreground/70">{t(`${KEY}.morePages`, { count: more })}</li>}
+          {more > 0 && <li className="ps-6 text-foreground/70">{t('specs.agent.chat.work.morePages', { count: more })}</li>}
         </ul>
       )}
-      {!isOnPage && <p className="pt-0.5 text-foreground/70" data-work-leave="">{t(`${KEY}.leave`)}</p>}
+      {!isOnPage && <p className="pt-0.5 text-foreground/70" data-work-leave="">{t('specs.agent.chat.work.leave')}</p>}
     </section>
   )
 }
@@ -100,16 +98,16 @@ export function WorkEnd({ message, onGoOn, onTell, busy, locale }: WorkEndProps)
   const pages = pagesAtEnd(work, t, locale)
   const help = helpsOn(why)
   const Icon = why === 'stopped' ? CirclePause : TriangleAlert
-  const button = help === 'none' ? null : help === 'tell' && onTell ? { words: t(`${KEY}.tell`), press: onTell } : onGoOn ? { words: t(`${KEY}.goOn`), press: onGoOn } : null
+  const button = help === 'none' ? null : help === 'tell' && onTell ? { words: t('specs.agent.chat.work.tell'), press: onTell } : onGoOn ? { words: t('specs.agent.chat.work.goOn'), press: onGoOn } : null
   const organisation = org && !org.personal ? org.name : null
   return (
     <div className="flex min-w-0 flex-col gap-1.5 rounded-lg border border-border bg-raised px-3 py-2 text-label-sm" role="note" data-work-end={why} {...(hasNothing ? { 'data-work-nothing': '' } : {})}>
       <p className="flex min-w-0 gap-1.5">
         <Icon aria-hidden="true" className={`mt-0.5 size-3.5 shrink-0 ${why === 'stopped' ? 'text-info' : 'text-destructive'}`} />
         <span className="min-w-0 wrap-anywhere">
-          {hasNothing && <strong className="font-semibold">{t(`${KEY}.nothing`)} </strong>}
+          {hasNothing && <strong className="font-semibold">{t('specs.agent.chat.work.nothing')} </strong>}
           {endWords(why, work, { organisation }, t, locale)}
-          {!hasNothing && <> {t(`${KEY}.stays`)}</>}
+          {!hasNothing && <> {t('specs.agent.chat.work.stays')}</>}
         </span>
       </p>
       {pages.length > 0 && (
@@ -119,16 +117,16 @@ export function WorkEnd({ message, onGoOn, onTell, busy, locale }: WorkEndProps)
       )}
       {isMoney(why) && (
         <p className="ps-5" data-work-money="">
-          {work.needsUsd != null && <>{t(`${KEY}.needs`, { cost: costWords(work.needsUsd, locale) })} </>}
+          {work.needsUsd != null && <>{t('specs.agent.chat.work.needs', { cost: costWords(work.needsUsd, locale) })} </>}
           {org && mayConnect(org) ? (
             <>
-              {t(`${KEY}.allowYou`)}{' '}
+              {t('specs.agent.chat.work.allowYou')}{' '}
               <ShellLink href={`/o/${encodeURIComponent(org.slug)}/settings/ai`} className={`inline-flex min-h-6 items-center rounded-sm font-medium underline underline-offset-2 hover:text-accent pointer-coarse:min-h-11 ${PRESSED}`} data-work-settings="">{t('specs.agent.setup.openSettings')}</ShellLink>
             </>
           ) : (
-            t(`${KEY}.allowOthers`)
+            t('specs.agent.chat.work.allowOthers')
           )}
-          {why === 'cost' && button && <> {t(`${KEY}.goOnNew`)}</>}
+          {why === 'cost' && button && <> {t('specs.agent.chat.work.goOnNew')}</>}
         </p>
       )}
       {button && (

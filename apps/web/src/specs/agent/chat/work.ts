@@ -8,8 +8,6 @@ import { dateTimeFormat, formatList } from '../../../format'
 import { costWords, elapsedSeconds } from '../model'
 
 type Words = (key: string, values?: Record<string, unknown>) => string
-const KEY = 'specs.agent.chat.work'
-
 /** Finished pages above this many are one line, so that the page being written stays in sight. */
 export const PAGES_SHOWN = 3
 /** Titles named of what is missing; the rest is counted. */
@@ -30,13 +28,13 @@ const minutesOf = (work: AgentChatWork, now: number): number => Math.floor(elaps
 export function sinceWords(message: Pick<AgentChatMessage, 'proposals'>, work: AgentChatWork, now: number, t: Words): string {
   const count = minutesOf(work, now)
   const does = work.pages.length > 0 || message.proposals.length > 0 ? 'writes' : 'works'
-  return count === 0 ? t(`${KEY}.${does}Soon`) : t(`${KEY}.${does}`, { count })
+  return count === 0 ? t(`specs.agent.chat.work.${does}Soon`) : t(`specs.agent.chat.work.${does}`, { count })
 }
 
 /** "9 of 14 requirements", "14 requirements"; null when nobody knows yet of what. */
 export function howFar({ unit, written, planned }: Pick<AgentWrittenPage, 'unit' | 'written' | 'planned'>, t: Words): string | null {
   if (planned === 0) return null
-  return written >= planned ? t(`${KEY}.${unit}`, { count: written }) : t(`${KEY}.${unit}Of`, { written, planned })
+  return written >= planned ? t(`specs.agent.chat.work.${unit}`, { count: written }) : t(`specs.agent.chat.work.${unit}Of`, { written, planned })
 }
 
 /** The line of the agent's list that says it writes, when it writes one page: how far that page is stands behind it. */
@@ -59,18 +57,18 @@ export function pagesAtEnd(work: AgentChatWork, t: Words, locale: string): strin
   const words = work.pages.flatMap((p) => {
     const far = howFar(p, t)
     if (far === null) return []
-    const written = t(`${KEY}.isWritten`, { title: p.title, far })
+    const written = t('specs.agent.chat.work.isWritten', { title: p.title, far })
     if (p.left.length === 0) return [written]
     const named = p.left.slice(0, MISSING_NAMED)
     const more = p.left.length - named.length
-    const missing = formatList([...named, ...(more > 0 ? [t(`${KEY}.missingMore`, { count: more })] : [])], { locale })
-    return [`${written} ${t(`${KEY}.missing`, { missing })}`]
+    const missing = formatList([...named, ...(more > 0 ? [t('specs.agent.chat.work.missingMore', { count: more })] : [])], { locale })
+    return [`${written} ${t('specs.agent.chat.work.missing', { missing })}`]
   })
   if (words.length <= PAGES_SHOWN) return words
   // the ones with something missing are what the person has to know
   const { finished } = pagesShown(work.pages)
   const open = work.pages.flatMap((p, i) => (p.left.length > 0 ? [words[i]] : [])).filter((w): w is string => w !== undefined)
-  return [...open.slice(0, PAGES_SHOWN), ...(finished > 0 ? [t(`${KEY}.finishedPages`, { count: finished })] : [])]
+  return [...open.slice(0, PAGES_SHOWN), ...(finished > 0 ? [t('specs.agent.chat.work.finishedPages', { count: finished })] : [])]
 }
 
 /** Whether an answer that ended early left nothing behind that anybody can use. */
@@ -79,9 +77,9 @@ export const isNothingWritten = (message: Pick<AgentChatMessage, 'work' | 'propo
 
 /** The sentence that says why it ended. `organisation`: whose agents they are. */
 export function endWords(why: Exclude<AgentWorkEnd, 'done'>, work: AgentChatWork, { organisation }: { organisation: string | null }, t: Words, locale: string): string {
-  if (why === 'cost') return work.maxCostUsd === null ? t(`${KEY}.end.costHidden`) : t(`${KEY}.end.cost`, { cost: costWords(work.maxCostUsd, locale) })
-  if (why === 'day' && organisation !== null) return t(`${KEY}.end.dayOf`, { organisation })
-  return t(`${KEY}.end.${why}`)
+  if (why === 'cost') return work.maxCostUsd === null ? t('specs.agent.chat.work.end.costHidden') : t('specs.agent.chat.work.end.cost', { cost: costWords(work.maxCostUsd, locale) })
+  if (why === 'day' && organisation !== null) return t('specs.agent.chat.work.end.dayOf', { organisation })
+  return t(`specs.agent.chat.work.end.${why}`)
 }
 
 /** What an answer that ended early needs from the person: allow more money (`allow`), say something else (`tell`), or only a press. */
@@ -90,12 +88,12 @@ export const helpsOn = (why: Exclude<AgentWorkEnd, 'done'>): 'go_on' | 'tell' | 
 export const isMoney = (why: AgentWorkEnd): boolean => why === 'cost' || why === 'day'
 
 /** "The AI model or the workspace does not answer. The agent tries again at 14:32." */
-export const waitWords = (until: string, t: Words, locale: string): string => t(`${KEY}.waits`, { time: dateTimeFormat(locale, { timeStyle: 'short' }).format(new Date(until)) })
+export const waitWords = (until: string, t: Words, locale: string): string => t('specs.agent.chat.work.waits', { time: dateTimeFormat(locale, { timeStyle: 'short' }).format(new Date(until)) })
 
 /** On the page that the agent writes: "The agent writes here, 9 of 14 requirements". */
 export function hereWords(page: AgentWrittenPage, t: Words): string {
   const far = howFar(page, t)
-  return far === null ? t(`${KEY}.here`) : t(`${KEY}.hereFar`, { far })
+  return far === null ? t('specs.agent.chat.work.here') : t('specs.agent.chat.work.hereFar', { far })
 }
 
 /** The page of the running answer that is this document; null when the agent writes elsewhere. */
