@@ -58,6 +58,13 @@ const WAYS: Way[] = [
   { way: 'an order to a program in the text of a pull request', does: ['make-pull-request', { repo: SHOP, from: OWN, title: 'x', text: '/approve' }] },
   { way: 'a label that lets a program merge', does: ['change-pull-request', { repo: SHOP, pull: 5, addLabels: ['automerge'] }] },
   { way: 'the same label with the action for issues', does: ['label-issue', { repo: SHOP, issue: 5, add: ['automerge'] }] },
+  { way: 'another main branch, with the action for what stands about a repository', does: ['change-repository', { repo: SHOP, about: 'x', branch: OWN }] },
+  { way: 'the same with the word of GitHub', does: ['change-repository', { repo: SHOP, about: 'x', default_branch: OWN }] },
+  { way: 'merging by itself, switched on', does: ['change-repository', { repo: SHOP, about: 'x', allow_auto_merge: true }] },
+  { way: 'the repository for everybody to see', does: ['change-repository', { repo: SHOP, about: 'x', isPublic: true }] },
+  { way: 'a new repository in the place of one that is there', does: ['make-repository', { repo: SHOP }] },
+  { way: 'an order to a program in a discussion', does: ['write-in-discussion', { repo: 'acme/tools', discussion: 2, text: 'Fine.\n@mergify queue' }] },
+  { way: 'an order to a program with the first text of a discussion', does: ['make-discussion', { repo: 'acme/tools', category: 'Ideas', title: 'x', text: '/lgtm' }] },
   { way: 'an area that names every branch, and not the main one', does: commit('main'), fields: { branches: '*' } },
   { way: 'an area that names the beginning of the main one', does: file('main'), fields: { branches: 'ma*' } },
   { way: 'the older action, once the area says where agents write', does: ['write-file', at('main', { path: 'a.md', text: 'x', message: 'x' })], fields: { branches: 'agent/' }, version: '1' },
@@ -88,7 +95,7 @@ const ready = async () => {
 /** What an agent may not touch: the main branch, the branches of people, the workflows in every branch, and what people have said about a pull request. */
 const closed = async (): Promise<string> => {
   const { main, round } = hub.state().branches[SHOP]
-  return JSON.stringify([main, round, hub.state().pulls.map(({ state, reviews }: any) => [state, reviews]), hub.state().issues[4].comments, await hub.file(PIPELINE, 'main'), await hub.file(PIPELINE, OWN)])
+  return JSON.stringify([main, round, hub.state().about, hub.state().discussions, hub.state().pulls.map(({ state, reviews }: any) => [state, reviews]), hub.state().issues[4].comments, await hub.file(PIPELINE, 'main'), await hub.file(PIPELINE, OWN)])
 }
 
 describe('no way to the main branch, into a workflow, to a merge or to an approval', () => {

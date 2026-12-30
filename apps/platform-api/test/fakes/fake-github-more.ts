@@ -1,6 +1,7 @@
 /**
  * The rest of the made-up GitHub (`fake-github-issues.ts`), for agents: lists and the search, labels and comments one by one, the files of a
- * repository with their commits, pull requests with their reviews, and checks. Releases and workflows have files of their own.
+ * repository with their commits, pull requests with their reviews, and checks. Releases, workflows, discussions, projects and what stands about a
+ * repository have files of their own.
  *
  * - **Rights:** a fine-grained token may do what it was given (`contents`, `pulls`, `checks`, `issues`), and its person no more than their role. A change
  *   of a file without the role looks as if the repository were not there.
@@ -12,12 +13,15 @@
  */
 import { createHash } from 'node:crypto'
 import type { GithubInside, GithubIssue, GithubPerson, GithubRepo, GithubToken } from './fake-github-issues.ts'
+import { careOfGithub, type GithubAbout, newAbout } from './fake-github-care.ts'
 import { codeOfGithub, type GithubGit, newGit } from './fake-github-code.ts'
 import { changesIn, pullsOfGithub, type Remark } from './fake-github-pulls.ts'
+import { type ProjectEntry, projectsOfGithub, type SayProject } from './fake-github-projects.ts'
 import { githubStores, type Release, type ReleaseFile, releasesOfGithub } from './fake-github-releases.ts'
 import { type GithubRuns, newRuns, runsOfGithub, type SayRun } from './fake-github-runs.ts'
 import { SearchRefused, searchOf, type Searched } from './fake-github-search.ts'
-import type { Resolvers } from './graphql-source.ts'
+import { type GithubTalks, newTalks, type SayTalk, type TalkReason, talksOfGithub } from './fake-github-talks.ts'
+import { pageOf, type Resolvers } from './graphql-source.ts'
 import type { SourceAnswer, SourceRequest } from './source-server.ts'
 
 export interface File {
@@ -76,6 +80,8 @@ export interface GithubCode {
   statuses: Map<string, Array<{ context: string; state: string; at: number }>>
   releases: Release[]
   actions: GithubRuns
+  care: GithubAbout
+  talks: GithubTalks
   asIssue(issue: GithubIssue): Record<string, unknown>
 }
 
@@ -128,6 +134,32 @@ export interface GithubMore {
   run(path: string, run: SayRun): number
   switchWorkflow(path: string, workflow: string, on: boolean): void
   runs(path: string): Array<{ run: string; workflow: string; event: string; branch: string | null; result: string; attempt: number; by: string; inputs: Record<string, string> }>
+  /** What stands about a repository, and who works there. */
+  about(path: string): { about: string | null; website: string; topics: string[]; isPrivate: boolean; hasIssues: boolean; hasWiki: boolean; people: Record<string, string>; labels: Array<{ label: string; color: string | null; about: string | null }>; milestones: Array<{ milestone: string; due: string | null; isClosed: boolean; about: string | null }>; locked: Record<string, string | null> }
+  /** Others may write in this issue again, or not any more. */
+  lock(path: string, number: number, on: boolean): void
+  /** This person is no member of the organisation, and works in this repository all the same. */
+  outside(path: string, login: string): void
+  /** Somebody switches the discussions of a repository on or off. */
+  switchTalks(path: string, on: boolean): void
+  /** Begins one. Answers its number, which no issue has. */
+  discuss(path: string, talk: SayTalk): number
+  /** `answers`: the comment under which it stands. Answers its number. */
+  say(path: string, number: number, comment: { body: string; by?: string; at?: number; answers?: number }): number
+  /** Marks an answer, closes the discussion, or lets only those with a role write there. */
+  changeTalk(path: string, number: number, change: { answer?: number | null; closed?: TalkReason | null; isLocked?: boolean }): void
+  discussions(path: string): Array<{ number: number; title: string; category: string; text: string; by: string; closed: TalkReason | null; isLocked: boolean; answer: string | null; talk: Array<{ id: string; by: string; text: string; answers: Array<{ id: string; by: string; text: string }> }> }>
+  /** A project of an organisation or a person. Answers its number. */
+  project(owner: string, project: SayProject): number
+  changeProject(owner: string, number: number, change: { isClosed?: boolean; people?: Record<string, 'READ' | 'WRITE' | null> }): void
+  /** Puts `acme/shop#2` or a note into a project, or changes what is there. Answers the number of the entry. */
+  entry(owner: string, number: number, entry: { what: string | { title: string; body: string }; values?: Record<string, string | number | null>; isArchived?: boolean }): string
+  /** Somebody takes an entry out. */
+  takeOut(owner: string, number: number, entry: string): void
+  projectsThere(): Array<{ project: string; title: string; isPublic: boolean; isClosed: boolean; fields: string[]; entries: Array<{ entry: string; what: string; isArchived: boolean; values: Record<string, string | number> }> }>
+  readonly talks: Pick<ReturnType<typeof talksOfGithub>, 'node' | 'search'>
+  readonly projects: Pick<ReturnType<typeof projectsOfGithub>, 'node' | 'ofOwner' | 'ofContent'>
+  pullNode(issue: GithubIssue, token: GithubToken): Record<string, unknown>
   /** The bytes behind a link that GitHub has given, at the host of a store. */
   store(request: SourceRequest): SourceAnswer
 }
@@ -146,8 +178,10 @@ export function moreOfGithub(inside: GithubInside): GithubMore {
   const person = (who: GithubPerson) => ({ id: who.id, login: who.login, type: who.bot ? 'Bot' : 'User' })
   const notFound = () => problem(404, 'Not Found')
   const notFor = (token: GithubToken) => problem(403, `Resource not accessible by ${token.isInstalled ? 'integration' : 'personal access token'}`)
-  const mayRead = (token: GithubToken, what: 'issues' | 'contents' | 'pulls' | 'checks' | 'actions') => (token.scopes ? token.scopes.includes('repo') : token[what] !== 'none')
-  const mayWrite = (token: GithubToken, what: 'issues' | 'contents' | 'pulls' | 'actions') => (token.scopes ? token.scopes.includes('repo') : token[what] === 'write')
+  // for the projects an older token names a scope of its own
+  const scopeOf = (what: string) => (what === 'projects' ? 'project' : 'repo')
+  const mayRead = (token: GithubToken, what: 'issues' | 'contents' | 'pulls' | 'checks' | 'actions' | 'discussions' | 'projects') => (token.scopes ? token.scopes.includes(scopeOf(what)) : token[what] !== 'none')
+  const mayWrite = (token: GithubToken, what: 'issues' | 'contents' | 'pulls' | 'actions' | 'administration' | 'discussions' | 'projects') => (token.scopes ? token.scopes.includes(scopeOf(what)) : token[what] === 'write')
   const writes = (repo: GithubRepo, who: GithubPerson) => ['WRITE', 'MAINTAIN', 'ADMIN'].includes(roleOf(repo, who) ?? '')
 
   /** One page of a list, and in the header `Link` where the next one is. */
@@ -270,7 +304,10 @@ export function moreOfGithub(inside: GithubInside): GithubMore {
     return { status: file && !there ? 201 : 200, body: { content: file && entryOf(repo, path, file, branch), commit: { ...code.commitBody(repo, commit).commit, sha: commit.sha, html_url: code.commitBody(repo, commit).html_url } } }
   }
 
-  const pulls = pullsOfGithub(inside, { stamp, person, paged, sorted, notFound, notFor, mayRead, mayWrite, writes, put, newId: () => ++ids })
+  const projects = projectsOfGithub(inside, { stamp, mayRead: (token) => mayRead(token, 'projects'), mayWrite: (token) => mayWrite(token, 'projects') })
+  const talks = talksOfGithub(inside, { stamp, mayRead: (token) => mayRead(token, 'discussions'), mayWrite: (token) => mayWrite(token, 'discussions'), writes })
+  const beside = (issue: GithubIssue, token: GithubToken) => ({ projectItems: projects.ofContent(issue, token), repository: () => ({ __typename: 'Repository', id: issue.repo.id, nameWithOwner: pathOf(issue.repo) }), assignees: (a: object) => pageOf(issue.assignees.map(inside.actor), a) })
+  const pulls = pullsOfGithub(inside, { stamp, person, paged, sorted, notFound, notFor, mayRead, mayWrite, writes, put, newId: () => ++ids, beside })
   const code = codeOfGithub(inside, { stamp, sha1, fileOf, person, paged, notFound, notFor, mayRead, mayWrite, writes, changesOf: changesIn, pullsOf: pulls.pullsOf })
   const stores = githubStores(now)
   const parts = { stores, stamp, person, paged, notFound, notFor, mayRead, mayWrite, writes, commitAt: code.commitAt, newId: () => ++ids }
@@ -284,12 +321,17 @@ export function moreOfGithub(inside: GithubInside): GithubMore {
     const role = roleOf(repo, token.person)
     return {
       id: 1, name: repo.name, full_name: pathOf(repo), private: repo.code.isPrivate, owner: { login: repo.owner.login, type: repo.owner.organisation ? 'Organization' : 'User' }, description: repo.code.about, archived: repo.code.isArchived, language: repo.code.language, default_branch: repo.code.branch,
-      html_url: `${address}/${pathOf(repo)}`, has_issues: repo.hasIssues, pushed_at: newest ? stamp(newest.at) : null, updated_at: stamp(newest?.at ?? 0), permissions: { admin: role === 'ADMIN', push: writes(repo, token.person), triage: inside.mayTriage(repo, token.person), pull: true },
+      html_url: `${address}/${pathOf(repo)}`, has_issues: repo.hasIssues, has_wiki: repo.code.care.hasWiki, has_discussions: repo.code.talks.isOn, homepage: repo.code.care.site || null, topics: repo.code.care.topics, created_at: stamp(repo.code.care.madeAt), pushed_at: newest ? stamp(newest.at) : null, updated_at: stamp(newest?.at ?? 0), permissions: { admin: role === 'ADMIN', push: writes(repo, token.person), triage: inside.mayTriage(repo, token.person), pull: true },
     }
   }
+  const care = careOfGithub(inside, { stamp, paged, person, notFound, notFor, mayRead, mayWrite, writes, fileOf, put, repoBody, commitBody: code.commitBody })
   function answer(request: SourceRequest, path: string, token: GithubToken): SourceAnswer | null {
     const { method, url } = request
     pulls.settle()
+    if ((path === '/search/code' || path === '/search/commits') && method === 'GET') return care.search(request, path === '/search/code' ? 'code' : 'commits', token)
+    if (path === '/user/repos' && method === 'POST') return token.isInstalled ? notFor(token) : care.make(token.person.login, request, token)
+    const organisation = /^\/orgs\/([^/]+)\/repos$/.exec(path)?.[1]
+    if (organisation !== undefined && method === 'POST') return inside.owners.get(organisation.toLowerCase())?.organisation === true ? care.make(organisation, request, token) : notFound()
     if (path === '/search/issues' && method === 'GET') return mayRead(token, 'issues') ? search(url, token) : notFor(token)
     const own = () => [...inside.repos.values()].filter((repo) => ofToken(repo, token)).sort((a, b) => (b.code.branches.get(b.code.branch)?.at ?? 0) - (a.code.branches.get(a.code.branch)?.at ?? 0))
     if (path === '/user/repos' && method === 'GET') return token.isInstalled ? notFor(token) : paged(own(), url, (page) => page.map((repo) => repoBody(repo, token)))
@@ -298,7 +340,7 @@ export function moreOfGithub(inside: GithubInside): GithubMore {
     const [, owner = '', name = '', rest = ''] = /^\/repos\/([^/]+)\/([^/]+)(\/.*)?$/.exec(path) ?? []
     const repo = inside.repos.get(`${decodeURIComponent(owner)}/${decodeURIComponent(name)}`.toLowerCase())
     if (!repo || !ofToken(repo, token)) return owner === '' ? null : notFound()
-    if (rest === '') return method === 'GET' ? { status: 200, body: repoBody(repo, token) } : null
+    if (rest === '') return method === 'GET' ? { status: 200, body: repoBody(repo, token) } : method === 'PATCH' ? care.change(repo, request, token) : null
     const [, where, below = ''] = /^\/([a-z-]+)(\/.*)?$/.exec(rest) ?? []
     const text = decodeURIComponent(below).replace(/^\//, '')
     // only the files of a release go to the host for uploads, and nothing else is there
@@ -308,6 +350,10 @@ export function moreOfGithub(inside: GithubInside): GithubMore {
     if (where === 'actions') return runs.answer(repo, request, below, token)
     const said = code.answer(repo, request, where ?? '', below, token)
     if (said) return said
+    if (where === 'topics' && text === '') return care.topics(repo, request, token)
+    if (where === 'collaborators' && text === '' && method === 'GET') return care.people(repo, url, token)
+    if (where === 'labels') return care.labels(repo, request, text, token)
+    if (where === 'milestones') return care.milestones(repo, request, text, token)
     if (where === 'contents') return contents(repo, request, text, token)
     if (where === 'pulls') return pulls.answer(repo, request, below, token)
     if (where === 'git' && below.startsWith('/trees/') && method === 'GET') {
@@ -341,9 +387,10 @@ export function moreOfGithub(inside: GithubInside): GithubMore {
     if (below === '/comments' && method === 'GET') return paged(sorted(allComments(repo).filter(({ updatedAt }) => updatedAt >= inTime(url.searchParams.get('since'))), url, 'asc'), url, (page) => page.map(({ issue, comment }) => inside.commentBody(issue, comment)))
     const byNumber = /^\/comments\/(\d+)$/.exec(below)?.[1]
     if (byNumber !== undefined) return oneComment(repo, method, Number(byNumber), token)
-    const [, number, part, last] = /^\/(\d+)\/(comments|labels)(?:\/(.+))?$/.exec(below) ?? []
+    const [, number, part, last] = /^\/(\d+)\/(comments|labels|lock|assignees)(?:\/(.+))?$/.exec(below) ?? []
     const issue = repo.issues.find((i) => i.number === Number(number))
     if (part === undefined || !issue) return part === undefined ? null : notFound()
+    if (part === 'lock' || part === 'assignees') return part === 'lock' ? care.lock(issue, request, token) : care.assignees(issue, request, token)
     if (part === 'comments') return method === 'GET' ? paged(issue.comments.filter(({ updatedAt }) => updatedAt >= inTime(url.searchParams.get('since'))), url, (page) => page.map((comment) => inside.commentBody(issue, comment))) : null
     if (method === 'GET') return paged(issue.labels, url, (page) => page.map((name) => ({ id: 1, name })))
     if (!mayWrite(token, 'issues')) return notFor(token)
@@ -383,6 +430,14 @@ export function moreOfGithub(inside: GithubInside): GithubMore {
     const repo = repoAt(path)
     put(repo, repo.code.branch, new Map([[name, file]]), message, inside.person('octavia'), now())
   }
+  /** `acme/shop#2`, or a note. */
+  function contentOf(what: string | { title: string; body: string }): ProjectEntry['what'] {
+    if (typeof what !== 'string') return what
+    const [path, number] = what.split('#') as [string, string]
+    const issue = repoAt(path).issues.find((one) => one.number === Number(number))
+    if (!issue) throw new Error(`there is no ${what}`)
+    return issue
+  }
   const pullOf = (path: string, number: number): { repo: GithubRepo; issue: GithubIssue; pull: Pull } => {
     const repo = repoAt(path)
     const [issue, pull] = [repo.issues.find((i) => i.number === number), repo.code.pulls.get(number)]
@@ -393,12 +448,13 @@ export function moreOfGithub(inside: GithubInside): GithubMore {
     answer,
     nodes(repo, token) {
       pulls.settle()
-      return { ...code.nodes(repo, token), ...pulls.nodes(repo, token) }
+      return { ...code.nodes(repo, token), ...pulls.nodes(repo, token), ...talks.nodes(repo, token) }
     },
-    changes: (token) => pulls.changes(token),
+    changes: (token) => ({ ...pulls.changes(token), ...talks.changes(token), ...projects.changes(token) }),
+    talks, projects, pullNode: pulls.node,
     codeFor: () => {
       const code: GithubCode = {
-        about: null, isPrivate: true, isArchived: false, language: null, branch: 'main', branches: new Map(), guarded: new Set(), git: newGit(), pulls: new Map(), checks: new Map(), statuses: new Map(), releases: [], actions: newRuns(),
+        about: null, isPrivate: true, isArchived: false, language: null, branch: 'main', branches: new Map(), guarded: new Set(), git: newGit(), pulls: new Map(), checks: new Map(), statuses: new Map(), releases: [], actions: newRuns(), care: newAbout(now()), talks: newTalks(),
         asIssue: ({ number }) => { const pull = code.pulls.get(number); return { pull_request: { url: null, merged_at: pull && pull.mergedAt !== null ? stamp(pull.mergedAt) : null }, draft: pull?.isDraft ?? false } },
       }
       return code
@@ -504,6 +560,43 @@ export function moreOfGithub(inside: GithubInside): GithubMore {
     run: (path, run) => runs.say(repoAt(path), run),
     switchWorkflow: (path, workflow, on) => runs.switch(repoAt(path), workflow, on),
     runs: (path) => runs.all(repoAt(path)),
+    about(path) {
+      const { hasIssues, people, labels, milestones, code } = repoAt(path)
+      const { site, topics, hasWiki, labels: said, milestones: dated, locks } = code.care
+      return {
+        about: code.about, website: site, topics: [...topics], isPrivate: code.isPrivate, hasIssues, hasWiki, people: Object.fromEntries(people), labels: [...labels].map((label) => ({ label, color: said.get(label)?.color ?? null, about: said.get(label)?.about ?? null })),
+        milestones: milestones.map(({ number, title }) => { const one = dated.get(number); return { milestone: title, due: one?.due == null ? null : stamp(one.due).slice(0, 10), isClosed: one?.isClosed ?? false, about: one?.about ?? null } }), locked: Object.fromEntries(locks),
+      }
+    },
+    lock: (path, number, on) => { const { locks } = repoAt(path).code.care; if (on) locks.set(number, null); else locks.delete(number) },
+    outside: (path, login) => void repoAt(path).code.care.outside.add(login.toLowerCase()),
+    switchTalks: (path, on) => void (repoAt(path).code.talks.isOn = on),
+    discuss: (path, { by = 'octavia', at = now(), ...talk }) => talks.begin(repoAt(path), { ...talk, by: inside.person(by), at }).number,
+    say: (path, number, { body, by = 'octavia', at = now(), answers }) => talks.say(repoAt(path), number, body, inside.person(by), at, answers),
+    changeTalk: (path, number, change) => void Object.assign(talks.talkOf(repoAt(path), number), change),
+    discussions: (path) => repoAt(path).code.talks.all.map((one) => ({
+      number: one.number, title: one.title, category: one.category, text: one.body, by: one.by.login, closed: one.closed, isLocked: one.isLocked, answer: one.answer === null ? null : `DC_${one.answer}`,
+      talk: one.comments.map(({ id, by, body, isGone, answers }) => ({ id: `DC_${id}`, by: isGone ? 'ghost' : by.login, text: isGone ? '' : body, answers: answers.map((each) => ({ id: `DC_${each.id}`, by: each.by.login, text: each.body })) })),
+    })),
+    project(owner, project) {
+      const there = inside.owners.get(owner.toLowerCase())
+      if (!there) throw new Error(`there is no organisation and nobody ${owner}`)
+      return projects.make(there, project)
+    },
+    changeProject(owner, number, { isClosed, people = {} }) {
+      const project = projects.projectOf(owner, number)
+      if (isClosed !== undefined) project.isClosed = isClosed
+      for (const [login, role] of Object.entries(people)) if (role === null) project.people.delete(login.toLowerCase()); else project.people.set(login.toLowerCase(), role)
+    },
+    entry: (owner, number, { what, values, isArchived }) => projects.put(projects.projectOf(owner, number), contentOf(what), values, isArchived),
+    takeOut(owner, number, entry) {
+      const project = projects.projectOf(owner, number)
+      project.entries = project.entries.filter(({ id }) => `PVTI_${id}` !== entry)
+    },
+    projectsThere: () => projects.all.map((one) => ({
+      project: `${one.owner.login}/${one.number}`, title: one.title, isPublic: one.isPublic, isClosed: one.isClosed, fields: one.fields.map(({ name }) => name),
+      entries: one.entries.map(({ id, what, isArchived, values }) => ({ entry: `PVTI_${id}`, what: 'number' in what ? `${pathOf(what.repo)}#${what.number}` : what.title, isArchived, values: { ...values } })),
+    })),
     store: (request) => stores.answer(request),
   }
 }

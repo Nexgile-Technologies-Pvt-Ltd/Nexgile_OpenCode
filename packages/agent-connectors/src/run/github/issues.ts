@@ -38,25 +38,30 @@ const MOST_REPOS = 6
 export const MOST_FOUND = 1_000
 
 /** A value in the language of the search. It knows no way to write a quotation mark inside of one. */
-function quoted(value: string, field: string): string {
+export function quoted(value: string, field: string): string {
   if (/["\r\n]/.test(value)) throw new BadInput(`"${field}" holds a quotation mark or a new line, and the search of GitHub cannot look for one.`)
   return `"${value.trim()}"`
 }
 /** Each word by itself, so that "is:open", "-old" and "OR" are words and no orders. */
-const wordsIn = (value: string): string[] => value.replaceAll('"', ' ').split(/\s+/).filter((one) => /[\p{L}\p{N}]/u.test(one)).map((one) => `"${one}"`)
+export const wordsIn = (value: string): string[] => value.replaceAll('"', ' ').split(/\s+/).filter((one) => /[\p{L}\p{N}]/u.test(one)).map((one) => `"${one}"`)
 const inSearch = (login: string): string => (login.endsWith('[bot]') ? `app/${login.slice(0, -5)}` : login)
 
 type What = 'issue' | 'pull'
 const STATES: Readonly<Record<string, string>> = { open: 'is:open', closed: 'is:closed', merged: 'is:merged' }
 
-function questionOf(input: JsonObject, what: What): string {
-  const { words, owner, labels, kind, status, assignee, author, milestone, changedSince, madeSince, state, query } = input
+/** Which repositories somebody means, for a search. */
+export function whereIn(input: JsonObject): { repos: string[]; owner: string[] } {
   const repos = textsIn(input.repos).map((one) => nameOf(repoOf(one, 'repos')))
   if (repos.length > MOST_REPOS) throw new BadInput(`"repos" has at most ${MOST_REPOS} repositories: GitHub takes no more at once. Name their "owner", or ask again for the others.`)
-  if (repos.length === 0 && !isText(owner)) throw new BadInput('Say where to look: in "repos", or in all repositories of an "owner". Without one of them, GitHub would look in everything that is public.')
+  if (repos.length === 0 && !isText(input.owner)) throw new BadInput('Say where to look: in "repos", or in all repositories of an "owner". Without one of them, GitHub would look in everything that is public.')
+  return { repos, owner: isText(input.owner) ? [`user:${personFor(input.owner, 'owner')}`] : [] }
+}
+function questionOf(input: JsonObject, what: What): string {
+  const { words, labels, kind, status, assignee, author, milestone, changedSince, madeSince, state, query } = input
+  const { repos, owner } = whereIn(input)
   const all = [
     `is:${what === 'issue' ? 'issue' : 'pr'}`,
-    ...(repos.length > 0 ? [repos.length === 1 ? `repo:${repos[0]!}` : `(${repos.map((one) => `repo:${one}`).join(' OR ')})`] : []), ...(isText(owner) ? [`user:${personFor(owner, 'owner')}`] : []),
+    ...(repos.length > 0 ? [repos.length === 1 ? `repo:${repos[0]!}` : `(${repos.map((one) => `repo:${one}`).join(' OR ')})`] : []), ...owner,
     // GitHub also calls a merged one closed
     ...(isText(state) ? [what === 'pull' && state === 'closed' ? 'is:closed is:unmerged' : STATES[state]!] : []),
     ...textsIn(labels).map((one) => `label:${quoted(one, 'labels')}`), ...(isText(kind) ? [`type:${quoted(kind, 'kind')}`] : []), ...(isText(status) ? [`status:${quoted(status, 'status')}`] : []),

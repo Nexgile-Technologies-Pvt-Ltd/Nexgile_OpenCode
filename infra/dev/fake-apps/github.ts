@@ -9,8 +9,10 @@
 import { createHmac, createPublicKey, generateKeyPairSync, type KeyObject } from 'node:crypto'
 import { type ChangeGithubIssue, createFakeGithubIssues, type FakeGithubIssues, type GithubRole } from '../../../apps/platform-api/test/fakes/fake-github-issues.ts'
 import type { GithubVerdict } from '../../../apps/platform-api/test/fakes/fake-github-more.ts'
+import type { ProjectField } from '../../../apps/platform-api/test/fakes/fake-github-projects.ts'
 import { STORES } from '../../../apps/platform-api/test/fakes/fake-github-releases.ts'
 import { type GithubConclusion, zipOf } from '../../../apps/platform-api/test/fakes/fake-github-runs.ts'
+import type { TalkReason } from '../../../apps/platform-api/test/fakes/fake-github-talks.ts'
 import { type Answer, type AppCall, appAddress, type AppService, type Around, BadCommand, bearerOf, isRecord, type Input, listIn, onlyFields, PEOPLE, type Person, personOf, textIn } from './core.ts'
 import { deskToken, DeskSignIn, maybeText } from './desk.ts'
 import { readJwt, signedBy } from './oauth.ts'
@@ -21,15 +23,18 @@ const UPLOADS = 'uploads.github.com'
 /** The app of the company, as it stands on its page and where it is installed. */
 export const DEV_GITHUB = { clientId: 'made-up-github-app', clientSecret: 'made-up-github-secret', installation: '40010001', login: 'acme-agents[bot]' } as const
 /** What the tokens of the app may do. An administrator has chosen it, and the sign-in names no scopes. */
-const WHOLE = { issues: 'write', contents: 'write', pulls: 'write', checks: 'read', actions: 'write' } as const
+const WHOLE = { issues: 'write', contents: 'write', pulls: 'write', checks: 'read', actions: 'write', administration: 'write', discussions: 'write', projects: 'write' } as const
 
 /** "It takes some time until the search knows what is new." How long that is, no page says. */
 const INDEX_MS = 60_000
 /** "Up to 30 requests per minute for authenticated requests" to the search. */
 const SEARCHES = 30
+/** "Up to 10 requests per minute" to the search in code, which counts by itself. */
+const CODE_SEARCHES = 10
 /** "In general, no more than 80 content-generating requests per minute" */
 const CHANGES = 80
 const DAY = 86_400_000
+/** With these it begins. A call or a command can make another one. */
 const REPOSITORIES = ['acme/shop', 'acme/handbook', 'acme/tools', 'acme/payroll', 'mia/notes'] as const
 const ROLES: readonly GithubRole[] = ['READ', 'TRIAGE', 'WRITE', 'MAINTAIN', 'ADMIN']
 const STATES = ['open', 'completed', 'not_planned', 'duplicate'] as const
@@ -54,6 +59,7 @@ class Company {
     for (const { key, name, outside } of PEOPLE) if (!outside) hub.person(key, { name })
     hub.person(DEV_GITHUB.login, { bot: true })
     hub.organisation('acme', {
+      owners: ['olivia'],
       types: ['Bug', 'Feature', 'Task'],
       statuses: [{ name: 'Backlog', category: 'backlog' }, { name: 'Todo', category: 'planned' }, { name: 'In progress', category: 'started' }, { name: 'In review', category: 'started' }, { name: 'Done', category: 'completed' }, { name: 'Not planned', category: 'not_planned' }, { name: 'Duplicate', category: 'duplicate' }],
       fields: [{ name: 'Severity', kind: 'SingleSelect', options: ['Low', 'High', 'Critical'] }, { name: 'Customer', kind: 'Text' }, { name: 'Points', kind: 'Number' }, { name: 'Due', kind: 'Date' }, { name: 'Regions', kind: 'MultiSelect', options: ['Nord', 'Süd', 'West'] }],
@@ -98,6 +104,13 @@ class Company {
     hub.more.merge('acme/tools', hub.more.pull('acme/tools', { title: 'Wide labels', from: 'wide', by: 'mia', at: at(12) }), 'adam')
     hub.more.run('acme/tools', { workflow: 'ci.yml', by: 'adam', at: at(11), title: 'Wide labels', jobs: [{ name: 'tests' }, { name: 'build', step: 'Pack it' }], artifacts: [{ name: 'report', zip: zipOf({ 'report.txt': '12 tests passed.\n' }) }] })
     hub.more.run('acme/tools', { workflow: 'ci.yml', by: 'mia', at: at(2), title: 'Labels with a price', result: 'failure', jobs: [{ name: 'tests', log: FAILS }, { name: 'build', step: 'Pack it', result: 'skipped', log: null }] })
+    hub.more.switchTalks('acme/tools', true)
+    const talk = hub.more.discuss('acme/tools', { title: 'Which printers do you use?', body: 'We want to know before we change the labels.', category: 'Q&A', by: 'adam', at: at(9) })
+    const first = hub.more.say('acme/tools', talk, { body: 'Two with rolls, in the hall.', by: 'mia', at: at(8) })
+    hub.more.say('acme/tools', talk, { body: 'How wide are they?', by: 'adam', at: at(8), answers: first })
+    hub.more.say('acme/tools', talk, { body: 'One for sheets, in the office.', by: 'eddie', at: at(7) })
+    hub.more.changeTalk('acme/tools', talk, { answer: first })
+    hub.more.changeTalk('acme/tools', hub.more.discuss('acme/tools', { title: 'Labels in two languages', body: 'German below English?', category: 'Ideas', by: 'eddie', at: at(50) }), { closed: 'OUTDATED' })
     // whoever is not in it does not even hear that it is there
     hub.repository('acme/payroll', { olivia: 'ADMIN', adam: 'WRITE' })
     hub.add('acme/payroll', { title: 'Salaries of January', by: 'olivia', at: at(30) })
@@ -105,7 +118,26 @@ class Company {
     hub.repository('mia/notes', { mia: 'ADMIN', eddie: 'WRITE' })
     hub.labels('mia/notes', { labels: ['idea'] })
     hub.add('mia/notes', { title: 'A better name for the shop', by: 'mia', labels: ['idea'], at: at(40) })
+    const day = (days: number) => new Date(at(days)).toISOString().slice(0, 10)
+    hub.more.project('acme', {
+      title: 'The shop this year', about: 'What we do, and when', readme: '# The shop\n\nWe look at it every Monday.\n', at: at(3), people: { olivia: 'WRITE', adam: 'WRITE', eddie: 'WRITE', mia: 'WRITE', victor: 'READ', [DEV_GITHUB.login]: 'WRITE' },
+      fields: [{ name: 'Status', type: 'SINGLE_SELECT', options: ['Todo', 'In progress', 'Done'] }, { name: 'Sprint', type: 'ITERATION', iterations: [{ title: 'Sprint 1', start: day(19), days: 14 }, { title: 'Sprint 2', start: day(5), days: 14 }, { title: 'Sprint 3', start: day(-9), days: 14 }] }, { name: 'Effort', type: 'NUMBER' }, { name: 'Ship by', type: 'DATE' }, { name: 'Remark', type: 'TEXT' }],
+    })
+    hub.more.entry('acme', 1, { what: 'acme/shop#2', values: { Status: 'In progress', Sprint: 'Sprint 2', Effort: 3 } })
+    hub.more.entry('acme', 1, { what: 'acme/shop#3', values: { Status: 'Todo', 'Ship by': '2027-03-01' } })
+    hub.more.entry('acme', 1, { what: 'acme/shop#5', values: { Status: 'In progress' } })
+    hub.more.entry('acme', 1, { what: 'acme/shop#4', values: { Status: 'Done', Sprint: 'Sprint 1' }, isArchived: true })
+    hub.more.entry('acme', 1, { what: 'acme/payroll#1', values: { Status: 'Todo', Remark: 'Before January' } })
+    hub.more.entry('acme', 1, { what: { title: 'Ask the bank about fees', body: 'By phone.' }, values: { Status: 'Todo' } })
+    hub.more.project('acme', { title: 'The shop last year', isClosed: true, at: at(200), people: { olivia: 'WRITE', eddie: 'READ', mia: 'READ', [DEV_GITHUB.login]: 'WRITE' } })
+    hub.more.project('mia', { title: 'My own things', at: at(20), people: { mia: 'WRITE' } })
     hub.messages()
+  }
+
+  /** With their first names, also when somebody has given one another name since then, and then what came after. */
+  private repositories(): string[] {
+    const known = REPOSITORIES.map((one) => this.hub.nameNow(one))
+    return [...REPOSITORIES, ...this.hub.repositories().filter((one) => !known.includes(one))]
   }
 
   async answer(call: AppCall): Promise<Answer> {
@@ -138,14 +170,19 @@ class Company {
 
   state(): Record<string, unknown> {
     const { hub } = this
+    const all = this.repositories()
+    const each = <T>(of: (repository: string) => T) => Object.fromEntries(all.map((repository) => [repository, of(repository)]))
     return {
-      issues: REPOSITORIES.flatMap((repository) => hub.all(repository).map(({ number, isPull, title, body, ...one }) => ({ issue: `${repository}#${number}`, ...(isPull && { is_pull: true }), title, text: body, ...one }))),
-      files: Object.fromEntries(REPOSITORIES.filter((repository) => repository !== 'mia/notes' && repository !== 'acme/payroll').map((repository) => [repository, Object.fromEntries(Object.entries(hub.more.files(repository)).map(([path, text]) => [path, text.length > 2_000 ? `${text.length} signs` : text]))])),
-      commits: Object.fromEntries(REPOSITORIES.map((repository) => [repository, hub.more.commits(repository)])),
-      pulls: REPOSITORIES.flatMap((repository) => hub.more.pulls(repository).map(({ number, ...one }) => ({ pull: `${repository}#${number}`, ...one }))),
-      branches: Object.fromEntries(REPOSITORIES.map((repository) => [repository, hub.more.branches(repository)])),
-      releases: Object.fromEntries(REPOSITORIES.map((repository) => [repository, hub.more.releases(repository)])),
-      runs: Object.fromEntries(REPOSITORIES.map((repository) => [repository, hub.more.runs(repository)])),
+      issues: all.flatMap((repository) => hub.all(repository).map(({ number, isPull, title, body, ...one }) => ({ issue: `${repository}#${number}`, ...(isPull && { is_pull: true }), title, text: body, ...one }))),
+      files: Object.fromEntries(all.filter((repository) => repository !== 'mia/notes' && repository !== 'acme/payroll').map((repository) => [repository, Object.fromEntries(Object.entries(hub.more.files(repository)).map(([path, text]) => [path, text.length > 2_000 ? `${text.length} signs` : text]))])),
+      commits: each((one) => hub.more.commits(one)),
+      pulls: all.flatMap((repository) => hub.more.pulls(repository).map(({ number, ...one }) => ({ pull: `${repository}#${number}`, ...one }))),
+      branches: each((one) => hub.more.branches(one)),
+      releases: each((one) => hub.more.releases(one)),
+      runs: each((one) => hub.more.runs(one)),
+      about: each((one) => hub.more.about(one)),
+      discussions: all.flatMap((repository) => hub.more.discussions(repository).map(({ number, ...one }) => ({ discussion: `${repository}#${number}`, ...one }))),
+      projects: hub.more.projectsThere(),
       changes: [...hub.writes],
       webhooks: this.hooks.map(({ repository, url }) => ({ repository, url })),
     }
@@ -157,12 +194,12 @@ export function createGithub(around: Around): AppService {
   const signIn = new DeskSignIn(now, { system: 'github', title: 'GitHub', clientId: DEV_GITHUB.clientId, clientSecret: DEV_GITHUB.clientSecret, scopes: ['repo', 'read:org'], between: ' ', lasts: 28_800, replacesRefresh: true, itself: null })
   const searches = new Map<string, { until: number; count: number }>()
   /** Null: this account may search again in this minute. Otherwise when the minute is over. */
-  const searchesEnd = (token: string | null): number | null => {
+  const searchesEnd = (who: string, most: number): number | null => {
     const at = now().getTime()
-    const before = searches.get(token ?? '')
+    const before = searches.get(who)
     const minute = before && before.until > at ? before : { until: at + 60_000, count: 0 }
-    searches.set(token ?? '', minute)
-    return limits.on && ++minute.count > SEARCHES ? minute.until : null
+    searches.set(who, minute)
+    return limits.on && ++minute.count > most ? minute.until : null
   }
   // most tests never ask it
   let company: Company | null = null
@@ -232,16 +269,29 @@ export function createGithub(around: Around): AppService {
     return true
   }
 
-  const repositoryIn = (input: Input): (typeof REPOSITORIES)[number] => {
-    const path = textIn(input, 'repository', 'acme/shop')
-    if (!isOneOf(REPOSITORIES, path)) throw new BadCommand(`repository is one of ${REPOSITORIES.join(', ')}`)
+  const repositoryIn = (input: Input, usual = 'acme/shop'): string => {
+    const path = textIn(input, 'repository', usual)
+    const { hub } = here()
+    if (!hub.has(path) && !isOneOf(REPOSITORIES, path)) throw new BadCommand(`repository is one of ${hub.repositories().join(', ')}`)
     return path
   }
   /** `acme/shop#2`, or `2` in `acme/shop`. */
   const numbered = (input: Input, field: 'issue' | 'pull'): [string, number] => {
     const [, path = 'acme/shop', number] = /^(?:([^#]+)#)?(\d+)$/.exec(String(input[field])) ?? []
-    if (!isOneOf(REPOSITORIES, path) || !here().hub.all(path).some((one) => one.number === Number(number) && (field === 'issue' || one.isPull))) throw new BadCommand(`${field} is one that is there, such as acme/shop#2`)
+    if (!(here().hub.has(path) || isOneOf(REPOSITORIES, path)) || !here().hub.all(path).some((one) => one.number === Number(number) && (field === 'issue' || one.isPull))) throw new BadCommand(`${field} is one that is there, such as acme/shop#2`)
     return [path, Number(number)]
+  }
+  /** `acme/tools#2`, or `2` in `acme/tools`. */
+  const talkIn = (input: Input): [string, number] => {
+    const [, path = 'acme/tools', number] = /^(?:([^#]+)#)?(\d+)$/.exec(String(input.discussion)) ?? []
+    if (!here().hub.has(path) || !here().hub.more.discussions(path).some((one) => one.number === Number(number))) throw new BadCommand('discussion is one that is there, such as acme/tools#2')
+    return [path, Number(number)]
+  }
+  const projectIn = (input: Input): [string, number] => {
+    const project = textIn(input, 'project', 'acme/1')
+    if (!here().hub.more.projectsThere().some((one) => one.project === project)) throw new BadCommand('project is one that is there, such as acme/1')
+    const [owner, number] = project.split('/') as [string, string]
+    return [owner, Number(number)]
   }
   const who = (input: Input, usual: string): string => {
     const { key, outside } = personOf(input.person ?? usual)
@@ -278,9 +328,11 @@ export function createGithub(around: Around): AppService {
         if (token) here().hub.revoke(token)
         return here().answer(call)
       }
-      const endsAt = call.path === '/search/issues' ? searchesEnd(token) : null
+      const isCode = call.path === '/search/code'
+      const most = isCode ? CODE_SEARCHES : SEARCHES
+      const endsAt = call.path.startsWith('/search/') ? searchesEnd(`${token ?? ''}${isCode ? '/code' : ''}`, most) : null
       // the limit of the search says when it ends, and "retry-after" is not there
-      if (endsAt !== null) return problem(403, 'API rate limit exceeded for user ID 1.', { 'x-ratelimit-limit': String(SEARCHES), 'x-ratelimit-remaining': '0', 'x-ratelimit-resource': 'search', 'x-ratelimit-reset': inSeconds(endsAt) })
+      if (endsAt !== null) return problem(403, 'API rate limit exceeded for user ID 1.', { 'x-ratelimit-limit': String(most), 'x-ratelimit-remaining': '0', 'x-ratelimit-resource': isCode ? 'code_search' : 'search', 'x-ratelimit-reset': inSeconds(endsAt) })
       const changes = call.method !== 'GET' && call.path !== '/graphql' ? limits.take(`github/${token}/changes`, CHANGES, CHANGES / 60) : null
       if (changes !== null) return problem(403, 'You have exceeded a secondary rate limit and have been temporarily blocked from content creation. Please retry your request again later.', { 'retry-after': String(changes) })
       return here().answer(call)
@@ -298,9 +350,9 @@ export function createGithub(around: Around): AppService {
     state: () => ({ ...here().state(), sign_ins: signIn.state() }),
     signIns: () => ({ ...signIn.signIns(), app: { client_id: DEV_GITHUB.clientId, installation: DEV_GITHUB.installation, login: DEV_GITHUB.login, key: 'POST /_dev/github/app_key' } }),
     guide: {
-      follows: [`${DOCS}/rest/issues/issues`, `${DOCS}/rest/search/search`, `${DOCS}/rest/repos/contents`, `${DOCS}/rest/git/trees`, `${DOCS}/rest/git/refs`, `${DOCS}/rest/commits/commits`, `${DOCS}/rest/pulls/pulls`, `${DOCS}/rest/pulls/reviews`, `${DOCS}/rest/pulls/comments`, `${DOCS}/rest/releases/releases`, `${DOCS}/rest/releases/assets`, `${DOCS}/rest/actions/workflows`, `${DOCS}/rest/actions/workflow-runs`, `${DOCS}/rest/actions/artifacts`, `${DOCS}/graphql/overview/about-the-graphql-api`, `${DOCS}/apps/creating-github-apps/authenticating-with-a-github-app/generating-a-user-access-token-for-a-github-app`, `${DOCS}/webhooks/webhook-events-and-payloads`],
+      follows: [`${DOCS}/rest/issues/issues`, `${DOCS}/rest/search/search`, `${DOCS}/rest/repos/contents`, `${DOCS}/rest/git/trees`, `${DOCS}/rest/git/refs`, `${DOCS}/rest/commits/commits`, `${DOCS}/rest/pulls/pulls`, `${DOCS}/rest/pulls/reviews`, `${DOCS}/rest/pulls/comments`, `${DOCS}/rest/releases/releases`, `${DOCS}/rest/releases/assets`, `${DOCS}/rest/actions/workflows`, `${DOCS}/rest/actions/workflow-runs`, `${DOCS}/rest/actions/artifacts`, `${DOCS}/rest/repos/repos`, `${DOCS}/rest/collaborators/collaborators`, `${DOCS}/rest/issues/labels`, `${DOCS}/rest/issues/milestones`, `${DOCS}/rest/issues/assignees`, `${DOCS}/graphql/overview/about-the-graphql-api`, `${DOCS}/graphql/guides/using-the-graphql-api-for-discussions`, `${DOCS}/issues/planning-and-tracking-with-projects/automating-your-project/using-the-api-to-manage-projects`, `${DOCS}/apps/creating-github-apps/authenticating-with-a-github-app/generating-a-user-access-token-for-a-github-app`, `${DOCS}/webhooks/webhook-events-and-payloads`],
       read: '2026-12-30',
-      notPlayed: ['discussions, projects and packages', 'what a workflow does: a run that a call has started waits, works and has passed after five seconds', 'a merge by a call', 'the points of a question in GraphQL', 'emoji that people give, and texts as HTML', 'GitHub Enterprise Server, which an address of its own has'],
+      notPlayed: ['packages, polls and votes in a discussion, and the views of a project', 'the main branch, the visibility, the archive and the rules for merging of a repository, by a call', 'what a workflow does: a run that a call has started waits, works and has passed after five seconds', 'a merge by a call', 'the points of a question in GraphQL', 'emoji that people give, and texts as HTML', 'GitHub Enterprise Server, which an address of its own has'],
       refusals: [
         { what: 'A token that ended or is unknown', answer: '401 Bad credentials', document: `${DOCS}/rest/using-the-rest-api/troubleshooting-the-rest-api` },
         { what: 'A call without the header "User-Agent"', answer: '403', document: `${DOCS}/rest/using-the-rest-api/troubleshooting-the-rest-api#user-agent-required` },
@@ -325,7 +377,17 @@ export function createGithub(around: Around): AppService {
         { what: 'A log or an artifact that was deleted because of its age', answer: '410', document: `${DOCS}/rest/actions/artifacts#download-an-artifact` },
         { what: 'A link to a file after a minute, or with a sign-in beside it', answer: '403 or 400 of the store', document: `${DOCS}/rest/actions/workflow-jobs#download-job-logs-for-a-workflow-run` },
         { what: 'A search with more than 256 characters, more than five AND, OR and NOT, or in a repository that this account may not see', answer: '422', document: `${DOCS}/rest/search/search#limitations-on-query-length` },
-        { what: 'More than 30 searches in a minute', answer: '403 with X-RateLimit-Reset', document: `${DOCS}/rest/search/search#rate-limit` },
+        { what: 'More than 30 searches in a minute, or 10 in code', answer: '403 with X-RateLimit-Reset', document: `${DOCS}/rest/search/search#rate-limit` },
+        { what: 'A search in code or in commits without a word', answer: '422 Validation Failed', document: `${DOCS}/rest/search/search#considerations-for-code-search` },
+        { what: 'A repository, a label or a milestone with a name that is taken', answer: '422 Validation Failed', document: `${DOCS}/rest/repos/repos#create-an-organization-repository` },
+        { what: 'A new repository in an organisation, by somebody who does not belong to it', answer: '403', document: `${DOCS}/rest/repos/repos#create-an-organization-repository` },
+        { what: 'The people of a repository, for somebody who may not write there', answer: '403', document: `${DOCS}/rest/collaborators/collaborators#list-repository-collaborators` },
+        { what: 'Who works on an issue, set by an account that may only read', answer: 'nothing: the answer is a success, and nobody is added', document: `${DOCS}/rest/issues/assignees#add-assignees-to-an-issue` },
+        { what: 'A comment on an issue that is locked, by somebody who may not write there', answer: '403', document: `${DOCS}/rest/issues/issues#lock-an-issue` },
+        { what: 'A discussion of the category for announcements, by somebody who does not look after the repository', answer: 'the error FORBIDDEN', document: `${DOCS}/discussions/managing-discussions-for-your-community/managing-categories-for-discussions` },
+        { what: 'An answer to an answer in a discussion', answer: 'the error UNPROCESSABLE', document: `${DOCS}/graphql/guides/using-the-graphql-api-for-discussions#adddiscussioncomment` },
+        { what: 'An issue in a project, of a repository that the account may not see', answer: 'an entry of the kind REDACTED, without its content', document: `${DOCS}/issues/planning-and-tracking-with-projects/automating-your-project/using-the-api-to-manage-projects` },
+        { what: 'A value of a field that belongs to the issue, such as its labels, written into a project', answer: 'the error UNPROCESSABLE', document: `${DOCS}/issues/planning-and-tracking-with-projects/automating-your-project/using-the-api-to-manage-projects#updating-projects` },
         { what: 'More than 80 changes in a minute', answer: '403 with Retry-After', document: `${DOCS}/rest/using-the-rest-api/rate-limits-for-the-rest-api#about-secondary-rate-limits` },
         { what: 'A code or a refresh token that was used before, or a wrong secret', answer: '200 with "error"', document: `${DOCS}/apps/oauth-apps/maintaining-oauth-apps/troubleshooting-oauth-app-access-token-request-errors` },
         { what: 'A statement of the app with a wrong key, or that holds longer than ten minutes', answer: '401', document: `${DOCS}/apps/creating-github-apps/authenticating-with-a-github-app/generating-a-json-web-token-jwt-for-a-github-app` },
@@ -334,7 +396,7 @@ export function createGithub(around: Around): AppService {
     },
     commands: {
       issue: {
-        takes: `{ "title": "…", "repository"?: "acme/shop", "text"?, "person"?: "eddie", "kind"?: "Bug", "status"?, "assignees"?: [], "labels"?: [], "milestone"?, "fields"?: {}, "parent"?: "acme/shop#1" } makes an issue as a person. A repository is one of ${REPOSITORIES.join(', ')}`,
+        takes: `{ "title": "…", "repository"?: "acme/shop", "text"?, "person"?: "eddie", "kind"?: "Bug", "status"?, "assignees"?: [], "labels"?: [], "milestone"?, "fields"?: {}, "parent"?: "acme/shop#1" } makes an issue as a person. It begins with the repositories ${REPOSITORIES.join(', ')}`,
         run: does(({ hub }, input) => {
           onlyFields(input, 'repository', 'title', 'text', 'person', 'kind', 'status', 'assignees', 'labels', 'milestone', 'fields', 'parent')
           const [repository, parent] = [repositoryIn(input), input.parent === undefined ? undefined : numbered({ issue: input.parent }, 'issue').join('#')]
@@ -385,9 +447,15 @@ export function createGithub(around: Around): AppService {
       },
       tag: { takes: '{ "tag": "v1.2", "repository"?: "acme/shop", "branch"?: "main" } gives the last commit of a branch a name', run: does(({ hub }, input) => (onlyFields(input, 'repository', 'tag', 'branch'), hub.more.tag(repositoryIn(input), textIn(input, 'tag'), textIn(input, 'branch', 'main')), undefined)) },
       repository: {
-        takes: '{ "repository": "acme/shop", "archived"?: true, "name"?: "store" }: nobody can change it any more, or it gets another name',
+        takes: '{ "repository": "acme/shop", "archived"?: true, "name"?: "store", "labels"?: [], "milestones"?: [], "new"?: true, "person"?: "olivia" }: nobody can change it any more, or it gets another name, or labels and milestones. "new": this person makes it',
         run: does(({ hub }, input) => {
-          onlyFields(input, 'repository', 'archived', 'name')
+          onlyFields(input, 'repository', 'archived', 'name', 'labels', 'milestones', 'new', 'person')
+          if (input.new === true) {
+            const path = textIn(input, 'repository')
+            if (!/^[\w-]+\/[\w.-]+$/.test(path) || hub.has(path)) throw new BadCommand('repository is a name such as acme/new, which no other one has')
+            hub.repository(path, { olivia: 'ADMIN', [who(input, 'olivia')]: 'ADMIN' })
+          }
+          hub.labels(repositoryIn(input), { ...(input.labels !== undefined && { labels: listIn(input, 'labels') }), ...(input.milestones !== undefined && { milestones: listIn(input, 'milestones') }) })
           if (input.archived !== undefined) hub.more.archive(repositoryIn(input), input.archived === true)
           if (input.name !== undefined) hub.rename(repositoryIn(input), textIn(input, 'name'))
         }),
@@ -462,6 +530,55 @@ export function createGithub(around: Around): AppService {
         takes: '{ "workflow": "ci.yml", "on": false, "repository"?: "acme/tools" } switches a workflow off or on',
         run: does(({ hub }, input) => (onlyFields(input, 'repository', 'workflow', 'on'), hub.more.switchWorkflow(repositoryIn({ repository: 'acme/tools', ...input }), textIn(input, 'workflow'), input.on !== false))),
       },
+      lock: { takes: '{ "issue": "acme/shop#2", "on"?: false }: only those who may write in the repository comment on this issue, or everybody again', run: does(({ hub }, input) => (onlyFields(input, 'issue', 'on'), hub.more.lock(...numbered(input, 'issue'), input.on !== false))) },
+      discussion: {
+        takes: '{ "title": "…", "text"?, "category"?: "General", "repository"?: "acme/tools", "person"?: "eddie" } begins a discussion as a person. With "discussion": "acme/tools#2" in place of the title: { "closed"?: "RESOLVED" or "OUTDATED" or "DUPLICATE" or null, "locked"?: true, "answer"?: "DC_…" or null }. With "on": the repository has discussions, or none',
+        run: does(({ hub }, input) => {
+          onlyFields(input, 'repository', 'title', 'text', 'category', 'person', 'discussion', 'closed', 'locked', 'answer', 'on')
+          if (input.on !== undefined) return hub.more.switchTalks(repositoryIn(input, 'acme/tools'), input.on === true), undefined
+          if (input.discussion !== undefined) {
+            const { closed, locked, answer } = input
+            if (closed !== undefined && closed !== null && !isOneOf<TalkReason>(['RESOLVED', 'OUTDATED', 'DUPLICATE'], closed)) throw new BadCommand('closed is one of RESOLVED, OUTDATED, DUPLICATE, or null')
+            hub.more.changeTalk(...talkIn(input), { ...(closed !== undefined && { closed: closed as TalkReason | null }), ...(locked !== undefined && { isLocked: locked === true }), ...(answer !== undefined && { answer: answer === null ? null : Number(String(answer).replace(/^DC_/, '')) }) })
+            return undefined
+          }
+          const [repository, text, category] = [repositoryIn(input, 'acme/tools'), maybeText(input, 'text'), textIn(input, 'category', 'General')]
+          return { discussion: `${repository}#${hub.more.discuss(repository, { title: textIn(input, 'title'), category, by: who(input, 'eddie'), ...(text !== undefined && { body: text }) })}` }
+        }),
+      },
+      discussion_comment: {
+        takes: '{ "discussion": "acme/tools#2", "text": "…", "answers"?: "DC_…", "person"?: "mia" } writes in a discussion as a person. "answers": below this comment',
+        run: does(({ hub }, input) => {
+          onlyFields(input, 'discussion', 'text', 'answers', 'person')
+          const answers = maybeText(input, 'answers')
+          return { comment: `DC_${hub.more.say(...talkIn(input), { body: textIn(input, 'text'), by: who(input, 'mia'), ...(answers !== undefined && { answers: Number(answers.replace(/^DC_/, '')) }) })}` }
+        }),
+      },
+      project: {
+        takes: '{ "title": "…", "owner"?: "acme", "fields"?: [{ "name": "Status", "type": "SINGLE_SELECT", "options": ["Todo"] }], "public"?: true, "person"?: "olivia" } makes a project, which this person and the app can change. With "project": "acme/1" in place of the title: { "closed"?: true, "person"?: "mia", "role"?: "READ" or "WRITE" or null }',
+        run: does(({ hub }, input) => {
+          onlyFields(input, 'title', 'owner', 'fields', 'public', 'person', 'project', 'closed', 'role')
+          if (input.project !== undefined) {
+            const { role } = input
+            if (role !== undefined && role !== null && !isOneOf(['READ', 'WRITE'] as const, role)) throw new BadCommand('role is one of READ, WRITE, or null')
+            hub.more.changeProject(...projectIn(input), { ...(input.closed !== undefined && { isClosed: input.closed === true }), ...(role !== undefined && { people: { [who(input, 'mia')]: role as 'READ' | 'WRITE' | null } }) })
+            return undefined
+          }
+          const owner = textIn(input, 'owner', 'acme')
+          return { project: `${owner}/${hub.more.project(owner, { title: textIn(input, 'title'), isPublic: input.public === true, people: { [who(input, 'olivia')]: 'WRITE', [DEV_GITHUB.login]: 'WRITE' }, fields: (Array.isArray(input.fields) ? input.fields : []) as ProjectField[] })}` }
+        }),
+      },
+      project_entry: {
+        takes: '{ "project"?: "acme/1", "issue": "acme/shop#2" or "note": "…", "values"?: { "Status": "Done", "Effort": null }, "archived"?: true, "gone"?: true } puts an issue, a pull request or a note into a project as a person, changes its fields there, or takes it out',
+        run: does(({ hub }, input) => {
+          onlyFields(input, 'project', 'issue', 'note', 'values', 'archived', 'gone')
+          const project = projectIn(input)
+          const what = input.note === undefined ? numbered(input, 'issue').join('#') : { title: textIn(input, 'note'), body: '' }
+          const entry = hub.more.entry(...project, { what, ...(isRecord(input.values) && { values: input.values as Record<string, string | number | null> }), ...(input.archived !== undefined && { isArchived: input.archived === true }) })
+          if (input.gone === true) hub.more.takeOut(...project, entry)
+          return { entry }
+        }),
+      },
       role: {
         takes: `{ "person": "mia", "role": "${ROLES.join('" or "')}" or null, "repository"?: "acme/shop" } gives a person a role in a repository, or takes it away`,
         run(input) {
@@ -471,9 +588,9 @@ export function createGithub(around: Around): AppService {
         },
       },
       rights: {
-        takes: '{ "issues"?: "read", "contents"?: "none", "pulls"?, "checks"?, "actions"? }: what the tokens of the app may do from now on. What is not named may be done',
+        takes: '{ "issues"?: "read", "contents"?: "none", "pulls"?, "checks"?, "actions"?, "administration"?, "discussions"?, "projects"? }: what the tokens of the app may do from now on. What is not named may be done',
         run(input) {
-          onlyFields(input, 'issues', 'contents', 'pulls', 'checks', 'actions')
+          onlyFields(input, 'issues', 'contents', 'pulls', 'checks', 'actions', 'administration', 'discussions', 'projects')
           for (const value of Object.values(input)) if (value !== 'read' && value !== 'write' && value !== 'none') throw new BadCommand('a right is one of read, write, none')
           may = { ...WHOLE, ...input }
         },

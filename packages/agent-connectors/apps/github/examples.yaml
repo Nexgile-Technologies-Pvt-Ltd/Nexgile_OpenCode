@@ -148,6 +148,25 @@ choices:
               - { id: 5000009, name: Tests, path: ".github/workflows/ci.yml", state: active }
               - { id: 5000011, name: pages-build-deployment, path: dynamic/pages/pages-build-deployment, state: active }
       gives: [ { value: ci.yml, title: Tests, about: ".github/workflows/ci.yml" }, { value: "5000011", title: pages-build-deployment, about: dynamic/pages/pages-build-deployment } ]
+  category:
+    - within: { repo: acme/tools }
+      asks:
+        - request:
+            method: POST
+            path: /graphql
+            body: { query: "query ($owner: String!, $name: String!) { viewer { login } repository(owner: $owner, name: $name) { nameWithOwner url isArchived defaultBranchRef { name } id hasDiscussionsEnabled discussionCategories(first: 100) { nodes { id name description isAnswerable } } } }", variables: { owner: acme, name: tools } }
+          answer:
+            data:
+              viewer: { login: eddie }
+              repository:
+                nameWithOwner: acme/tools
+                url: https://github.com/acme/tools
+                isArchived: false
+                defaultBranchRef: { name: main }
+                id: R_kgDO1
+                hasDiscussionsEnabled: true
+                discussionCategories: { nodes: [ { id: DIC_1, name: Ideas, description: Share ideas for new features, isAnswerable: false }, { id: DIC_2, name: Q&A, description: "", isAnswerable: true } ] }
+      gives: [ { value: Ideas, title: Ideas, about: Share ideas for new features }, { value: Q&A, title: Q&A } ]
 account: { request: { method: POST, path: /graphql, body: { query: "{ viewer { login id } }" } }, answer: { data: { viewer: { login: eddie, id: U_1003 } } }, name: eddie, id: U_1003 }
 fields_of:
   kind: issue
@@ -4592,6 +4611,1952 @@ actions:
       output: {}
       then: [ { request: { method: POST, path: /repos/acme/tools/actions/runs/5000014/cancel }, status: 202, answer: {}, takes: [ 409 ] } ]
       look: { request: { method: GET, path: /repos/acme/tools/actions/runs/5000014 }, answer: { conclusion: cancelled }, output: {} }
+  make-repository:
+    - title: Once more, because the try before has not arrived
+      input: { repo: acme/new-shop, about: The next shop, ignore: Node, license: mit }
+      request: { method: POST, path: /graphql, body: { query: "{ viewer { login } }", variables: {} } }
+      answer: { data: { viewer: { login: adam } } }
+      prepares: true
+      repeats: true
+      output: { repo: acme/new-shop, branch: main, isPrivate: true, link: https://github.com/acme/new-shop }
+      then:
+        - request:
+            method: POST
+            path: /graphql
+            body:
+              query: "query ($owner: String!, $name: String!) { repository(owner: $owner, name: $name) { nameWithOwner } }"
+              variables: { owner: acme, name: new-shop }
+          answer:
+            data: { repository: null }
+            errors:
+              - { type: NOT_FOUND, message: Could not resolve to a Repository with the name 'acme/new-shop'., locations: [ { line: 1, column: 43 } ], path: [ repository ] }
+          prepares: true
+          repeats: true
+        - request:
+            method: POST
+            path: /orgs/acme/repos
+            body: { name: new-shop, description: The next shop, private: true, auto_init: true, gitignore_template: Node, license_template: mit }
+          status: 201
+          answer: { full_name: acme/new-shop, private: true, default_branch: main, html_url: https://github.com/acme/new-shop }
+      known: { wasFree: true }
+      written: { wasFree: true }
+      look:
+        request: { method: GET, path: /repos/acme/new-shop }
+        answer:
+          full_name: acme/new-shop
+          private: true
+          description: The next shop
+          default_branch: main
+          html_url: https://github.com/acme/new-shop
+          created_at: "2027-03-30T11:00:01Z"
+        output: { repo: acme/new-shop, branch: main, isPrivate: true, link: https://github.com/acme/new-shop }
+    - title: Of the account itself, for everybody to see, and empty
+      input: { repo: adam/notes, isPublic: true, isEmpty: true }
+      request: { method: POST, path: /graphql, body: { query: "{ viewer { login } }", variables: {} } }
+      answer: { data: { viewer: { login: adam } } }
+      prepares: true
+      repeats: true
+      output: { repo: adam/notes, branch: main, isPrivate: false, link: https://github.com/adam/notes }
+      then:
+        - request:
+            method: POST
+            path: /graphql
+            body: { query: "query ($owner: String!, $name: String!) { repository(owner: $owner, name: $name) { nameWithOwner } }", variables: { owner: adam, name: notes } }
+          answer:
+            data: { repository: null }
+            errors:
+              - { type: NOT_FOUND, message: Could not resolve to a Repository with the name 'adam/notes'., locations: [ { line: 1, column: 43 } ], path: [ repository ] }
+          prepares: true
+          repeats: true
+        - request: { method: POST, path: /user/repos, body: { name: notes, description: "", private: false, auto_init: false } }
+          status: 201
+          answer: { full_name: adam/notes, private: false, default_branch: main, html_url: https://github.com/adam/notes }
+      written: { wasFree: true }
+      look:
+        request: { method: GET, path: /repos/adam/notes }
+        answer:
+          full_name: adam/notes
+          private: false
+          description: null
+          default_branch: main
+          html_url: https://github.com/adam/notes
+          created_at: "2027-03-30T11:00:01Z"
+        output: { repo: adam/notes, branch: main, isPrivate: false, link: https://github.com/adam/notes }
+  change-repository:
+    - input: { repo: acme/shop, about: What people buy, website: https://shop.acme.test, topics: [ shop, typescript ], hasWiki: false }
+      request:
+        method: POST
+        path: /graphql
+        body:
+          query: "query ($owner: String!, $name: String!) { viewer { login } repository(owner: $owner, name: $name) { nameWithOwner url isArchived defaultBranchRef { name } } }"
+          variables: { owner: acme, name: shop }
+      answer:
+        data: { viewer: { login: adam }, repository: { nameWithOwner: acme/shop, url: https://github.com/acme/shop, isArchived: false, defaultBranchRef: { name: main } } }
+      prepares: true
+      repeats: true
+      output: {}
+      then:
+        - { request: { method: PATCH, path: /repos/acme/shop, body: { description: What people buy, homepage: https://shop.acme.test, has_wiki: false } }, answer: {} }
+        - { request: { method: PUT, path: /repos/acme/shop/topics, body: { names: [ shop, typescript ] } }, answer: {} }
+      look:
+        request: { method: GET, path: /repos/acme/shop }
+        answer: { description: What people buy, has_wiki: false, homepage: https://shop.acme.test, topics: [ shop, typescript ] }
+        output: {}
+    - title: Only its description, which goes away
+      input: { repo: acme/shop, about: null }
+      request:
+        method: POST
+        path: /graphql
+        body:
+          query: "query ($owner: String!, $name: String!) { viewer { login } repository(owner: $owner, name: $name) { nameWithOwner url isArchived defaultBranchRef { name } } }"
+          variables: { owner: acme, name: shop }
+      answer:
+        data: { viewer: { login: adam }, repository: { nameWithOwner: acme/shop, url: https://github.com/acme/shop, isArchived: false, defaultBranchRef: { name: main } } }
+      prepares: true
+      repeats: true
+      output: {}
+      then: [ { request: { method: PATCH, path: /repos/acme/shop, body: { description: "" } }, answer: {} } ]
+      look: { request: { method: GET, path: /repos/acme/shop }, answer: { description: null }, output: {} }
+  list-people-of-repository:
+    - input: { repo: acme/shop, role: maintain }
+      request: { method: GET, path: /repos/acme/shop/collaborators, query: { affiliation: all, permission: maintain, per_page: "100", page: "1" } }
+      answer:
+        - { login: olivia, type: User, html_url: https://github.com/olivia, role_name: admin }
+        - { login: adam, type: User, html_url: https://github.com/adam, role_name: maintain }
+      output:
+        - { person: olivia, role: admin, isProgram: false, link: https://github.com/olivia }
+        - { person: adam, role: maintain, isProgram: false, link: https://github.com/adam }
+    - title: Nobody from outside works there
+      input: { repo: acme/shop, onlyOutside: true }
+      request: { method: GET, path: /repos/acme/shop/collaborators, query: { affiliation: outside, per_page: "100", page: "1" } }
+      answer: []
+      output: []
+  make-label:
+    - title: Once more, because the try before has not arrived
+      input: { repo: acme/shop, label: needs a picture, color: "#D73A4A", about: Draw it }
+      request:
+        method: POST
+        path: /graphql
+        body:
+          query: "query ($owner: String!, $name: String!) { viewer { login } repository(owner: $owner, name: $name) { nameWithOwner url isArchived defaultBranchRef { name } } }"
+          variables: { owner: acme, name: shop }
+      answer:
+        data: { viewer: { login: adam }, repository: { nameWithOwner: acme/shop, url: https://github.com/acme/shop, isArchived: false, defaultBranchRef: { name: main } } }
+      prepares: true
+      repeats: true
+      output: { repo: acme/shop, label: needs a picture, color: d73a4a }
+      then:
+        - { request: { method: GET, path: /repos/acme/shop/labels/needs%20a%20picture }, status: 404, answer: {}, takes: [ 404 ] }
+        - request: { method: POST, path: /repos/acme/shop/labels, body: { name: needs a picture, color: d73a4a, description: Draw it } }
+          status: 201
+          answer: { name: needs a picture, color: d73a4a }
+      known: { wasFree: true }
+      written: { wasFree: true }
+      look:
+        request: { method: GET, path: /repos/acme/shop/labels/needs%20a%20picture }
+        answer: { name: needs a picture, color: d73a4a, description: Draw it }
+        output: { repo: acme/shop, label: needs a picture, color: d73a4a }
+    - title: GitHub chooses the colour
+      input: { repo: acme/shop, label: printing }
+      request:
+        method: POST
+        path: /graphql
+        body:
+          query: "query ($owner: String!, $name: String!) { viewer { login } repository(owner: $owner, name: $name) { nameWithOwner url isArchived defaultBranchRef { name } } }"
+          variables: { owner: acme, name: shop }
+      answer:
+        data: { viewer: { login: adam }, repository: { nameWithOwner: acme/shop, url: https://github.com/acme/shop, isArchived: false, defaultBranchRef: { name: main } } }
+      prepares: true
+      repeats: true
+      output: { repo: acme/shop, label: printing, color: "008672" }
+      then:
+        - { request: { method: GET, path: /repos/acme/shop/labels/printing }, status: 404, answer: {}, takes: [ 404 ] }
+        - { request: { method: POST, path: /repos/acme/shop/labels, body: { name: printing } }, status: 201, answer: { name: printing, color: "008672" } }
+      written: { wasFree: true }
+      look:
+        request: { method: GET, path: /repos/acme/shop/labels/printing }
+        answer: { name: printing, color: "008672", description: null }
+        output: { repo: acme/shop, label: printing, color: "008672" }
+  make-milestone:
+    - title: Once more, because the try before has not arrived
+      input: { repo: acme/shop, title: Autumn, due: "2027-09-30", text: Leaves }
+      request:
+        method: POST
+        path: /graphql
+        body:
+          query: "query ($owner: String!, $name: String!) { viewer { login } repository(owner: $owner, name: $name) { nameWithOwner url isArchived defaultBranchRef { name } } }"
+          variables: { owner: acme, name: shop }
+      answer:
+        data: { viewer: { login: adam }, repository: { nameWithOwner: acme/shop, url: https://github.com/acme/shop, isArchived: false, defaultBranchRef: { name: main } } }
+      prepares: true
+      repeats: true
+      output: { repo: acme/shop, milestone: Autumn, due: "2027-09-30", isClosed: false, issues: { open: 0, closed: 0 }, link: https://github.com/acme/shop/milestone/3 }
+      then:
+        - request: { method: GET, path: /repos/acme/shop/milestones, query: { state: all, per_page: "100", page: "1" } }
+          answer: [ { title: Spring }, { title: Summer } ]
+        - request: { method: POST, path: /repos/acme/shop/milestones, body: { title: Autumn, description: Leaves, due_on: "2027-09-30T12:00:00Z" } }
+          status: 201
+          answer: { title: Autumn, state: open, open_issues: 0, closed_issues: 0, due_on: "2027-09-30T08:00:00Z", html_url: https://github.com/acme/shop/milestone/3 }
+      known: { wasFree: true }
+      written: { wasFree: true }
+      look:
+        request:
+          method: POST
+          path: /graphql
+          body:
+            query: "query ($owner: String!, $name: String!) { viewer { login } repository(owner: $owner, name: $name) { nameWithOwner url isArchived defaultBranchRef { name } } }"
+            variables: { owner: acme, name: shop }
+        answer:
+          data:
+            viewer: { login: adam }
+            repository: { nameWithOwner: acme/shop, url: https://github.com/acme/shop, isArchived: false, defaultBranchRef: { name: main } }
+        then:
+          - request: { method: GET, path: /repos/acme/shop/milestones, query: { state: all, per_page: "100", page: "1" } }
+            answer:
+              - { title: Spring }
+              - { title: Summer }
+              - title: Autumn
+                state: open
+                creator: { login: adam }
+                open_issues: 0
+                closed_issues: 0
+                created_at: "2027-03-30T11:00:01Z"
+                due_on: "2027-09-30T08:00:00Z"
+                html_url: https://github.com/acme/shop/milestone/3
+        output: { repo: acme/shop, milestone: Autumn, due: "2027-09-30", isClosed: false, issues: { open: 0, closed: 0 }, link: https://github.com/acme/shop/milestone/3 }
+    - title: With its name alone
+      input: { repo: acme/shop, title: Some day }
+      request:
+        method: POST
+        path: /graphql
+        body:
+          query: "query ($owner: String!, $name: String!) { viewer { login } repository(owner: $owner, name: $name) { nameWithOwner url isArchived defaultBranchRef { name } } }"
+          variables: { owner: acme, name: shop }
+      answer:
+        data: { viewer: { login: adam }, repository: { nameWithOwner: acme/shop, url: https://github.com/acme/shop, isArchived: false, defaultBranchRef: { name: main } } }
+      prepares: true
+      repeats: true
+      output: { repo: acme/shop, milestone: Some day, due: null, isClosed: false, issues: { open: 0, closed: 0 }, link: https://github.com/acme/shop/milestone/3 }
+      then:
+        - request: { method: GET, path: /repos/acme/shop/milestones, query: { state: all, per_page: "100", page: "1" } }
+          answer: [ { title: Spring }, { title: Summer } ]
+        - request: { method: POST, path: /repos/acme/shop/milestones, body: { title: Some day } }
+          status: 201
+          answer: { title: Some day, state: open, open_issues: 0, closed_issues: 0, due_on: null, html_url: https://github.com/acme/shop/milestone/3 }
+      written: { wasFree: true }
+      look:
+        request:
+          method: POST
+          path: /graphql
+          body:
+            query: "query ($owner: String!, $name: String!) { viewer { login } repository(owner: $owner, name: $name) { nameWithOwner url isArchived defaultBranchRef { name } } }"
+            variables: { owner: acme, name: shop }
+        answer:
+          data:
+            viewer: { login: adam }
+            repository: { nameWithOwner: acme/shop, url: https://github.com/acme/shop, isArchived: false, defaultBranchRef: { name: main } }
+        then:
+          - request: { method: GET, path: /repos/acme/shop/milestones, query: { state: all, per_page: "100", page: "1" } }
+            answer:
+              - { title: Spring }
+              - { title: Summer }
+              - title: Some day
+                state: open
+                creator: { login: adam }
+                open_issues: 0
+                closed_issues: 0
+                created_at: "2027-03-30T11:00:01Z"
+                due_on: null
+                html_url: https://github.com/acme/shop/milestone/3
+        output: { repo: acme/shop, milestone: Some day, due: null, isClosed: false, issues: { open: 0, closed: 0 }, link: https://github.com/acme/shop/milestone/3 }
+  change-milestone:
+    - input: { repo: acme/shop, milestone: Spring, isClosed: true }
+      request:
+        method: POST
+        path: /graphql
+        body:
+          query: "query ($owner: String!, $name: String!) { viewer { login } repository(owner: $owner, name: $name) { nameWithOwner url isArchived defaultBranchRef { name } } }"
+          variables: { owner: acme, name: shop }
+      answer:
+        data: { viewer: { login: adam }, repository: { nameWithOwner: acme/shop, url: https://github.com/acme/shop, isArchived: false, defaultBranchRef: { name: main } } }
+      prepares: true
+      repeats: true
+      output: { repo: acme/shop, milestone: Spring, due: null, isClosed: true, issues: { open: 1, closed: 0 }, link: https://github.com/acme/shop/milestone/1 }
+      then:
+        - { request: { method: GET, path: /repos/acme/shop/milestones, query: { state: all, per_page: "100", page: "1" } }, answer: [ { number: 1, title: Spring }, {} ] }
+        - request: { method: PATCH, path: /repos/acme/shop/milestones/1, body: { state: closed } }
+          answer: { title: Spring, state: closed, open_issues: 1, closed_issues: 0, due_on: null, html_url: https://github.com/acme/shop/milestone/1 }
+      look:
+        request:
+          method: POST
+          path: /graphql
+          body:
+            query: "query ($owner: String!, $name: String!) { viewer { login } repository(owner: $owner, name: $name) { nameWithOwner url isArchived defaultBranchRef { name } } }"
+            variables: { owner: acme, name: shop }
+        answer:
+          data:
+            viewer: { login: adam }
+            repository: { nameWithOwner: acme/shop, url: https://github.com/acme/shop, isArchived: false, defaultBranchRef: { name: main } }
+        then:
+          - request: { method: GET, path: /repos/acme/shop/milestones, query: { state: all, per_page: "100", page: "1" } }
+            answer:
+              - { title: Spring, state: closed, open_issues: 1, closed_issues: 0, due_on: null, html_url: https://github.com/acme/shop/milestone/1 }
+              - { title: Summer }
+        output: { repo: acme/shop, milestone: Spring, due: null, isClosed: true, issues: { open: 1, closed: 0 }, link: https://github.com/acme/shop/milestone/1 }
+    - title: Another name, another day and no text
+      input: { repo: acme/shop, milestone: spring, title: Early summer, due: "2027-06-01", text: null }
+      request:
+        method: POST
+        path: /graphql
+        body:
+          query: "query ($owner: String!, $name: String!) { viewer { login } repository(owner: $owner, name: $name) { nameWithOwner url isArchived defaultBranchRef { name } } }"
+          variables: { owner: acme, name: shop }
+      answer:
+        data: { viewer: { login: adam }, repository: { nameWithOwner: acme/shop, url: https://github.com/acme/shop, isArchived: false, defaultBranchRef: { name: main } } }
+      prepares: true
+      repeats: true
+      output:
+        repo: acme/shop
+        milestone: Early summer
+        due: "2027-06-01"
+        isClosed: false
+        issues: { open: 1, closed: 0 }
+        link: https://github.com/acme/shop/milestone/1
+      then:
+        - request: { method: GET, path: /repos/acme/shop/milestones, query: { state: all, per_page: "100", page: "1" } }
+          answer: [ { number: 1, title: Spring }, { number: 2, title: Summer } ]
+        - request: { method: PATCH, path: /repos/acme/shop/milestones/1, body: { title: Early summer, description: "", due_on: "2027-06-01T12:00:00Z" } }
+          answer: { title: Early summer, state: open, open_issues: 1, closed_issues: 0, due_on: "2027-06-01T08:00:00Z", html_url: https://github.com/acme/shop/milestone/1 }
+      look:
+        request:
+          method: POST
+          path: /graphql
+          body:
+            query: "query ($owner: String!, $name: String!) { viewer { login } repository(owner: $owner, name: $name) { nameWithOwner url isArchived defaultBranchRef { name } } }"
+            variables: { owner: acme, name: shop }
+        answer:
+          data:
+            viewer: { login: adam }
+            repository: { nameWithOwner: acme/shop, url: https://github.com/acme/shop, isArchived: false, defaultBranchRef: { name: main } }
+        then:
+          - request: { method: GET, path: /repos/acme/shop/milestones, query: { state: all, per_page: "100", page: "1" } }
+            answer:
+              - title: Early summer
+                state: open
+                description: null
+                open_issues: 1
+                closed_issues: 0
+                due_on: "2027-06-01T08:00:00Z"
+                html_url: https://github.com/acme/shop/milestone/1
+              - { title: Summer }
+        output:
+          repo: acme/shop
+          milestone: Early summer
+          due: "2027-06-01"
+          isClosed: false
+          issues: { open: 1, closed: 0 }
+          link: https://github.com/acme/shop/milestone/1
+  find-code:
+    - input: { words: total prices, repos: [ acme/shop ], folder: src, ending: ".ts" }
+      request:
+        method: GET
+        path: /search/code
+        query: { q: "\"total\" \"prices\" repo:acme/shop path:src extension:ts", per_page: "100", page: "1" }
+        headers: { accept: application/vnd.github.text-match+json }
+      answer:
+        total_count: 1
+        incomplete_results: false
+        items:
+          - path: src/checkout.ts
+            html_url: https://github.com/acme/shop/blob/3d1738f68283bf380462bef659c4bc214ff2ebc7/src/checkout.ts
+            repository: { full_name: acme/shop }
+            text_matches: [ { property: content, fragment: "export const total = (prices: number[]) => prices.reduce((a, b) => a + b, 0)" } ]
+      output:
+        - repo: acme/shop
+          path: src/checkout.ts
+          commit: "3d1738f68283bf380462bef659c4bc214ff2ebc7"
+          parts: [ "export const total = (prices: number[]) => prices.reduce((a, b) => a + b, 0)" ]
+          link: https://github.com/acme/shop/blob/3d1738f68283bf380462bef659c4bc214ff2ebc7/src/checkout.ts
+    - title: Nothing is found
+      input: { words: nothing-like-this, owner: acme, file: package.json, language: TypeScript }
+      request:
+        method: GET
+        path: /search/code
+        query: { q: "\"nothing-like-this\" user:acme filename:package.json language:TypeScript", per_page: "100", page: "1" }
+        headers: { accept: application/vnd.github.text-match+json }
+      answer: { total_count: 0, incomplete_results: false, items: [] }
+      output: []
+  find-commits:
+    - input: { words: logo, repos: [ acme/shop ], author: "@mia", from: "2026-01-01T00:00:00Z", until: "2027-03-30T00:00:00Z" }
+      request:
+        method: GET
+        path: /search/commits
+        query: { q: "\"logo\" repo:acme/shop author:mia committer-date:>=2026-01-01T00:00:00Z committer-date:<=2027-03-30T00:00:00Z", per_page: "100", page: "1" }
+      answer:
+        total_count: 1
+        incomplete_results: false
+        items:
+          - sha: "3d1738f68283bf380462bef659c4bc214ff2ebc7"
+            html_url: https://github.com/acme/shop/commit/3d1738f68283bf380462bef659c4bc214ff2ebc7
+            commit: { message: A logo, author: {}, committer: { date: "2026-11-30T11:00:01Z" } }
+            author: { login: mia }
+            repository: { full_name: acme/shop }
+      output:
+        - repo: acme/shop
+          commit: "3d1738f68283bf380462bef659c4bc214ff2ebc7"
+          message: A logo
+          by: mia
+          at: "2026-11-30T11:00:01Z"
+          link: https://github.com/acme/shop/commit/3d1738f68283bf380462bef659c4bc214ff2ebc7
+    - title: Nothing is found
+      input: { words: nothing-like-this, owner: acme }
+      request: { method: GET, path: /search/commits, query: { q: "\"nothing-like-this\" user:acme", per_page: "100", page: "1" } }
+      answer: { total_count: 0, incomplete_results: false, items: [] }
+      output: []
+  assign:
+    - input: { repo: acme/shop, issue: 2, add: [ "@eddie" ], remove: [ mia ] }
+      request: { method: GET, path: /repos/acme/shop/issues/2 }
+      answer: { assignees: [ { login: mia } ] }
+      output: { people: [ eddie ] }
+      then:
+        - request:
+            method: POST
+            path: /graphql
+            body:
+              query: "query ($owner: String!, $name: String!, $after: String) { repository(owner: $owner, name: $name) {\n  nameWithOwner description isPrivate hasIssuesEnabled viewerPermission defaultBranchRef { name }\n  labels(first: 100, after: $after) { nodes { name } pageInfo { hasNextPage endCursor } } milestones(first: 100, states: [OPEN]) { nodes { number title } }\n  issueTypes(first: 100) { nodes { name isEnabled } } planningStatuses(first: 100) { nodes { name } } issueFields(first: 100) { nodes { __typename ... on IssueFieldSingleSelect { fullDatabaseId name description options { name } } ... on IssueFieldMultiSelect { fullDatabaseId name description options { name } } ... on IssueFieldText { fullDatabaseId name description } ... on IssueFieldNumber { fullDatabaseId name description } ... on IssueFieldDate { fullDatabaseId name description } } } } }"
+              variables: { owner: acme, name: shop, after: null }
+          answer:
+            data:
+              repository:
+                nameWithOwner: acme/shop
+                description: null
+                isPrivate: true
+                hasIssuesEnabled: true
+                viewerPermission: MAINTAIN
+                defaultBranchRef: { name: main }
+                labels:
+                  nodes: [ { name: bug }, { name: checkout }, { name: urgent }, { name: good first issue }, { name: "needs: answer" } ]
+                  pageInfo: { hasNextPage: false, endCursor: NA== }
+                milestones: { nodes: [ { number: 1, title: Spring }, { number: 2, title: Summer } ] }
+                issueTypes: { nodes: [ { name: Bug, isEnabled: true }, { name: Feature, isEnabled: true }, { name: Task, isEnabled: true } ] }
+                planningStatuses:
+                  nodes: [ { name: Backlog }, { name: Todo }, { name: In progress }, { name: In review }, { name: Done }, { name: Not planned }, { name: Duplicate } ]
+                issueFields:
+                  nodes:
+                    - __typename: IssueFieldSingleSelect
+                      fullDatabaseId: "501"
+                      name: Severity
+                      description: null
+                      options: [ { name: Low }, { name: High }, { name: Critical } ]
+                    - { __typename: IssueFieldText, fullDatabaseId: "502", name: Customer, description: null }
+                    - { __typename: IssueFieldNumber, fullDatabaseId: "503", name: Points, description: null }
+                    - { __typename: IssueFieldDate, fullDatabaseId: "504", name: Due, description: null }
+                    - __typename: IssueFieldMultiSelect
+                      fullDatabaseId: "505"
+                      name: Regions
+                      description: null
+                      options: [ { name: Nord }, { name: Süd }, { name: West } ]
+          prepares: true
+          repeats: true
+        - { request: { method: GET, path: /repos/acme/shop/assignees/eddie }, status: 204, takes: [ 404 ] }
+        - { request: { method: POST, path: /repos/acme/shop/issues/2/assignees, body: { assignees: [ eddie ] } }, status: 201, answer: {} }
+        - { request: { method: DELETE, path: /repos/acme/shop/issues/2/assignees, body: { assignees: [ mia ] } }, answer: { assignees: [ { login: eddie } ] } }
+      look: { request: { method: GET, path: /repos/acme/shop/issues/2 }, answer: { assignees: [ { login: eddie } ] }, output: { people: [ eddie ] } }
+    - title: Somebody gives it back
+      input: { repo: acme/shop, issue: 2, remove: [ mia ] }
+      request: { method: GET, path: /repos/acme/shop/issues/2 }
+      answer: { assignees: [ { login: mia } ] }
+      output: { people: [] }
+      then: [ { request: { method: DELETE, path: /repos/acme/shop/issues/2/assignees, body: { assignees: [ mia ] } }, answer: { assignees: [] } } ]
+      look: { request: { method: GET, path: /repos/acme/shop/issues/2 }, answer: { assignees: [] }, output: { people: [] } }
+  lock-issue:
+    - input: { repo: acme/shop, issue: 2, reason: heated }
+      request: { method: GET, path: /repos/acme/shop/issues/2 }
+      answer: {}
+      output: {}
+      then: [ { request: { method: PUT, path: /repos/acme/shop/issues/2/lock, body: { lock_reason: too heated } }, status: 204 } ]
+      look: { request: { method: GET, path: /repos/acme/shop/issues/2 }, answer: { locked: true, active_lock_reason: too heated }, output: {} }
+    - title: Without a reason
+      input: { repo: acme/shop, issue: 5 }
+      request: { method: GET, path: /repos/acme/shop/issues/5 }
+      answer: {}
+      output: {}
+      then: [ { request: { method: PUT, path: /repos/acme/shop/issues/5/lock }, status: 204 } ]
+      look: { request: { method: GET, path: /repos/acme/shop/issues/5 }, answer: { locked: true }, output: {} }
+  unlock-issue:
+    - input: { repo: acme/shop, issue: 2 }
+      request: { method: GET, path: /repos/acme/shop/issues/2 }
+      answer: {}
+      output: {}
+      then: [ { request: { method: DELETE, path: /repos/acme/shop/issues/2/lock }, status: 204 } ]
+      look: { request: { method: GET, path: /repos/acme/shop/issues/2 }, answer: { locked: false }, output: {} }
+  find-discussions:
+    - input: { repo: acme/tools, category: q&a, state: open, isAnswered: true, changedSince: "2027-01-01T00:00:00Z" }
+      request:
+        method: POST
+        path: /graphql
+        body:
+          query: "query ($owner: String!, $name: String!) { viewer { login } repository(owner: $owner, name: $name) { nameWithOwner url isArchived defaultBranchRef { name } id hasDiscussionsEnabled discussionCategories(first: 100) { nodes { id name description isAnswerable } } } }"
+          variables: { owner: acme, name: tools }
+      answer:
+        data:
+          viewer: { login: adam }
+          repository:
+            nameWithOwner: acme/tools
+            url: https://github.com/acme/tools
+            isArchived: false
+            defaultBranchRef: { name: main }
+            id: R_kgDO001034
+            hasDiscussionsEnabled: true
+            discussionCategories:
+              nodes:
+                - { id: DIC_0, name: Announcements, description: Updates from maintainers }
+                - { id: DIC_1, name: General, description: Chat about anything and everything here }
+                - { id: DIC_2, name: Ideas, description: Share ideas for new features }
+                - { id: DIC_3, name: Q&A, description: Ask the community for help }
+      prepares: true
+      repeats: true
+      output:
+        - repo: acme/tools
+          discussion: 2
+          title: Which printers do you use?
+          category: Q&A
+          by: adam
+          state: open
+          reason: null
+          isAnswered: true
+          isLocked: false
+          comments: 2
+          madeAt: "2027-03-21T11:00:01Z"
+          changedAt: "2027-03-23T11:00:01Z"
+          link: https://github.com/acme/tools/discussions/2
+      then:
+        - request:
+            method: POST
+            path: /graphql
+            body:
+              query: "query ($owner: String!, $name: String!, $first: Int!, $after: String, $category: ID, $states: [DiscussionState!], $answered: Boolean) { repository(owner: $owner, name: $name) {\n  discussions(first: $first, after: $after, categoryId: $category, states: $states, answered: $answered, orderBy: { field: UPDATED_AT, direction: DESC }) { nodes { number title url createdAt updatedAt closed stateReason isAnswered locked author { login } category { id name isAnswerable } comments { totalCount } } pageInfo { hasNextPage endCursor } } } }"
+              variables: { owner: acme, name: tools, first: 100, after: null, category: DIC_3, states: [ OPEN ], answered: true }
+          answer:
+            data:
+              repository:
+                discussions:
+                  nodes:
+                    - number: 2
+                      title: Which printers do you use?
+                      url: https://github.com/acme/tools/discussions/2
+                      createdAt: "2027-03-21T11:00:01Z"
+                      updatedAt: "2027-03-23T11:00:01Z"
+                      closed: false
+                      isAnswered: true
+                      locked: false
+                      author: { login: adam }
+                      category: { name: Q&A, isAnswerable: true }
+                      comments: { totalCount: 2 }
+                  pageInfo: { hasNextPage: false, endCursor: MA== }
+          prepares: true
+          repeats: true
+    - title: By words
+      input: { repo: acme/tools, words: labels, category: Ideas, state: closed }
+      request:
+        method: POST
+        path: /graphql
+        body:
+          query: "query ($owner: String!, $name: String!) { viewer { login } repository(owner: $owner, name: $name) { nameWithOwner url isArchived defaultBranchRef { name } id hasDiscussionsEnabled discussionCategories(first: 100) { nodes { id name description isAnswerable } } } }"
+          variables: { owner: acme, name: tools }
+      answer:
+        data:
+          viewer: { login: adam }
+          repository:
+            nameWithOwner: acme/tools
+            url: https://github.com/acme/tools
+            isArchived: false
+            defaultBranchRef: { name: main }
+            id: R_kgDO001034
+            hasDiscussionsEnabled: true
+            discussionCategories:
+              nodes:
+                - { id: DIC_0, name: Announcements, description: Updates from maintainers }
+                - { id: DIC_1, name: General, description: Chat about anything and everything here }
+                - { id: DIC_2, name: Ideas, description: Share ideas for new features }
+                - { id: DIC_3, name: Q&A, description: Ask the community for help }
+      prepares: true
+      repeats: true
+      output:
+        - repo: acme/tools
+          discussion: 3
+          title: Labels in two languages
+          category: Ideas
+          by: eddie
+          state: closed
+          reason: outdated
+          isAnswered: null
+          isLocked: false
+          comments: 0
+          madeAt: "2027-02-08T11:00:01Z"
+          changedAt: "2027-02-08T11:00:01Z"
+          link: https://github.com/acme/tools/discussions/3
+      then:
+        - request:
+            method: POST
+            path: /graphql
+            body:
+              query: "query ($question: String!, $first: Int!, $after: String) { search(type: DISCUSSION, query: $question, first: $first, after: $after) { nodes { ... on Discussion { number title url createdAt updatedAt closed stateReason isAnswered locked author { login } category { id name isAnswerable } comments { totalCount } } } pageInfo { hasNextPage endCursor } } }"
+              variables: { question: repo:acme/tools is:closed category:"Ideas" sort:updated-desc "labels", first: 100, after: null }
+          answer:
+            data:
+              search:
+                nodes:
+                  - number: 3
+                    title: Labels in two languages
+                    url: https://github.com/acme/tools/discussions/3
+                    createdAt: "2027-02-08T11:00:01Z"
+                    updatedAt: "2027-02-08T11:00:01Z"
+                    closed: true
+                    stateReason: OUTDATED
+                    locked: false
+                    author: { login: eddie }
+                    category: { name: Ideas, isAnswerable: false }
+                    comments: { totalCount: 0 }
+                pageInfo: { hasNextPage: false, endCursor: MA== }
+          prepares: true
+          repeats: true
+    - title: Nothing is found
+      input: { repo: acme/tools, category: General }
+      request:
+        method: POST
+        path: /graphql
+        body:
+          query: "query ($owner: String!, $name: String!) { viewer { login } repository(owner: $owner, name: $name) { nameWithOwner url isArchived defaultBranchRef { name } id hasDiscussionsEnabled discussionCategories(first: 100) { nodes { id name description isAnswerable } } } }"
+          variables: { owner: acme, name: tools }
+      answer:
+        data:
+          viewer: { login: adam }
+          repository:
+            nameWithOwner: acme/tools
+            url: https://github.com/acme/tools
+            isArchived: false
+            defaultBranchRef: { name: main }
+            id: R_kgDO001034
+            hasDiscussionsEnabled: true
+            discussionCategories:
+              nodes:
+                - { id: DIC_0, name: Announcements, description: Updates from maintainers }
+                - { id: DIC_1, name: General, description: Chat about anything and everything here }
+                - { id: DIC_2, name: Ideas, description: Share ideas for new features }
+                - { id: DIC_3, name: Q&A, description: Ask the community for help }
+      prepares: true
+      repeats: true
+      output: []
+      then:
+        - request:
+            method: POST
+            path: /graphql
+            body:
+              query: "query ($owner: String!, $name: String!, $first: Int!, $after: String, $category: ID, $states: [DiscussionState!], $answered: Boolean) { repository(owner: $owner, name: $name) {\n  discussions(first: $first, after: $after, categoryId: $category, states: $states, answered: $answered, orderBy: { field: UPDATED_AT, direction: DESC }) { nodes { number title url createdAt updatedAt closed stateReason isAnswered locked author { login } category { id name isAnswerable } comments { totalCount } } pageInfo { hasNextPage endCursor } } } }"
+              variables: { owner: acme, name: tools, first: 100, after: null, category: DIC_1, states: null, answered: null }
+          answer: { data: { repository: { discussions: { nodes: [], pageInfo: { hasNextPage: false, endCursor: null } } } } }
+          prepares: true
+          repeats: true
+  read-discussion:
+    - input: { repo: acme/tools, discussion: 2 }
+      request:
+        method: POST
+        path: /graphql
+        body:
+          query: "query ($owner: String!, $name: String!, $discussion: Int!, $after: String) { repository(owner: $owner, name: $name) { discussion(number: $discussion) {\n  number title url createdAt updatedAt closed stateReason isAnswered locked author { login } category { id name isAnswerable } comments { totalCount } body talk: comments(first: 100, after: $after) { nodes { id databaseId body createdAt url isAnswer viewerDidAuthor author { login } replies(first: 50) { totalCount nodes { id databaseId body createdAt url isAnswer viewerDidAuthor author { login } } } } pageInfo { hasNextPage endCursor } } } } }"
+          variables: { owner: acme, name: tools, discussion: 2, after: null }
+      answer:
+        data:
+          repository:
+            discussion:
+              number: 2
+              title: Which printers do you use?
+              url: https://github.com/acme/tools/discussions/2
+              createdAt: "2027-03-21T11:00:01Z"
+              updatedAt: "2027-03-23T11:00:01Z"
+              closed: false
+              isAnswered: true
+              locked: false
+              author: { login: adam }
+              category: { name: Q&A, isAnswerable: true }
+              comments: { totalCount: 2 }
+              body: We want to know before we change the labels.
+              talk:
+                nodes:
+                  - id: DC_9000002
+                    body: Two with rolls, in the hall.
+                    createdAt: "2027-03-22T11:00:01Z"
+                    url: https://github.com/acme/tools/discussions/2#discussioncomment-9000002
+                    isAnswer: true
+                    author: { login: mia }
+                    replies:
+                      totalCount: 1
+                      nodes:
+                        - id: DC_9000003
+                          body: How wide are they?
+                          createdAt: "2027-03-22T11:00:01Z"
+                          url: https://github.com/acme/tools/discussions/2#discussioncomment-9000003
+                          isAnswer: false
+                          author: { login: adam }
+                  - id: DC_9000004
+                    body: One for sheets, in the office.
+                    createdAt: "2027-03-23T11:00:01Z"
+                    url: https://github.com/acme/tools/discussions/2#discussioncomment-9000004
+                    isAnswer: false
+                    author: { login: eddie }
+                    replies: { totalCount: 0, nodes: [] }
+                pageInfo: { hasNextPage: false, endCursor: MQ== }
+      prepares: true
+      repeats: true
+      output:
+        repo: acme/tools
+        discussion: 2
+        title: Which printers do you use?
+        category: Q&A
+        by: adam
+        state: open
+        reason: null
+        isAnswered: true
+        isLocked: false
+        comments: 2
+        madeAt: "2027-03-21T11:00:01Z"
+        changedAt: "2027-03-23T11:00:01Z"
+        link: https://github.com/acme/tools/discussions/2
+        text: We want to know before we change the labels.
+        isWhole: true
+        talk:
+          - comment: DC_9000002
+            by: mia
+            text: Two with rolls, in the hall.
+            at: "2027-03-22T11:00:01Z"
+            isAnswer: true
+            link: https://github.com/acme/tools/discussions/2#discussioncomment-9000002
+            answers:
+              - comment: DC_9000003
+                by: adam
+                text: How wide are they?
+                at: "2027-03-22T11:00:01Z"
+                isAnswer: false
+                link: https://github.com/acme/tools/discussions/2#discussioncomment-9000003
+          - comment: DC_9000004
+            by: eddie
+            text: One for sheets, in the office.
+            at: "2027-03-23T11:00:01Z"
+            isAnswer: false
+            link: https://github.com/acme/tools/discussions/2#discussioncomment-9000004
+            answers: []
+  make-discussion:
+    - title: Once more, because the try before has not arrived
+      input: { repo: acme/tools, category: Ideas, title: Labels with a picture, text: "For [Mia](mention:mia): a small one?" }
+      request:
+        method: POST
+        path: /graphql
+        body:
+          query: "query ($owner: String!, $name: String!) { viewer { login } repository(owner: $owner, name: $name) { nameWithOwner url isArchived defaultBranchRef { name } id hasDiscussionsEnabled discussionCategories(first: 100) { nodes { id name description isAnswerable } } } }"
+          variables: { owner: acme, name: tools }
+      answer:
+        data:
+          viewer: { login: adam }
+          repository:
+            nameWithOwner: acme/tools
+            url: https://github.com/acme/tools
+            isArchived: false
+            defaultBranchRef: { name: main }
+            id: R_kgDO001034
+            hasDiscussionsEnabled: true
+            discussionCategories:
+              nodes:
+                - { id: DIC_0, name: Announcements, description: Updates from maintainers }
+                - { id: DIC_1, name: General, description: Chat about anything and everything here }
+                - { id: DIC_2, name: Ideas, description: Share ideas for new features }
+                - { id: DIC_3, name: Q&A, description: Ask the community for help }
+      prepares: true
+      repeats: true
+      output: { repo: acme/tools, discussion: 4, link: https://github.com/acme/tools/discussions/4 }
+      then:
+        - request:
+            method: POST
+            path: /graphql
+            body:
+              query: "query ($owner: String!, $name: String!) { repository(owner: $owner, name: $name) { discussions(first: 100, orderBy: { field: CREATED_AT, direction: DESC }) { nodes { number title url body createdAt author { login } category { name } } } } }"
+              variables: { owner: acme, name: tools }
+          answer: { data: { repository: { discussions: { nodes: [ { number: 2 }, {} ] } } } }
+          prepares: true
+          repeats: true
+        - request:
+            method: POST
+            path: /graphql
+            body:
+              query: "mutation ($repository: ID!, $category: ID!, $title: String!, $text: String!) { createDiscussion(input: { repositoryId: $repository, categoryId: $category, title: $title, body: $text }) { discussion { number url } } }"
+              variables: { repository: R_kgDO001034, category: DIC_2, title: Labels with a picture, text: "For @mia: a small one?" }
+          answer: { data: { createDiscussion: { discussion: { number: 4, url: https://github.com/acme/tools/discussions/4 } } } }
+      known: { after: 2 }
+      written: { after: 2 }
+      look:
+        request:
+          method: POST
+          path: /graphql
+          body:
+            query: "query ($owner: String!, $name: String!) { viewer { login } repository(owner: $owner, name: $name) { nameWithOwner url isArchived defaultBranchRef { name } } }"
+            variables: { owner: acme, name: tools }
+        answer:
+          data:
+            viewer: { login: adam }
+            repository: { nameWithOwner: acme/tools, url: https://github.com/acme/tools, isArchived: false, defaultBranchRef: { name: main } }
+        then:
+          - request:
+              method: POST
+              path: /graphql
+              body:
+                query: "query ($owner: String!, $name: String!) { repository(owner: $owner, name: $name) { discussions(first: 100, orderBy: { field: CREATED_AT, direction: DESC }) { nodes { number title url body createdAt author { login } category { name } } } } }"
+                variables: { owner: acme, name: tools }
+            answer:
+              data:
+                repository:
+                  discussions:
+                    nodes:
+                      - number: 4
+                        title: Labels with a picture
+                        url: https://github.com/acme/tools/discussions/4
+                        body: "For @mia: a small one?"
+                        author: { login: adam }
+                      - { number: 2 }
+                      - { number: 3, author: { login: eddie } }
+            prepares: true
+            repeats: true
+        output: { repo: acme/tools, discussion: 4, link: https://github.com/acme/tools/discussions/4 }
+  write-in-discussion:
+    - title: Once more, because the try before has not arrived
+      input: { repo: acme/tools, discussion: 2, text: "We have one more, in the cellar." }
+      request:
+        method: POST
+        path: /graphql
+        body:
+          query: "query ($owner: String!, $name: String!, $discussion: Int!) { viewer { login } repository(owner: $owner, name: $name) { nameWithOwner discussion(number: $discussion) { id locked closed\n  comments(last: 100) { nodes { id databaseId body createdAt url isAnswer viewerDidAuthor author { login } replies(last: 50) { nodes { id databaseId body createdAt url isAnswer viewerDidAuthor author { login } } } } } } } }"
+          variables: { owner: acme, name: tools, discussion: 2 }
+      answer:
+        data:
+          viewer: { login: adam }
+          repository:
+            discussion:
+              id: D_9000001
+              locked: false
+              comments:
+                nodes:
+                  - id: DC_9000002
+                    databaseId: 9000002
+                    replies:
+                      nodes:
+                        - id: DC_9000003
+                          databaseId: 9000003
+                          body: How wide are they?
+                          createdAt: "2027-03-22T11:00:01Z"
+                          url: https://github.com/acme/tools/discussions/2#discussioncomment-9000003
+                          isAnswer: false
+                          viewerDidAuthor: true
+                          author: {}
+                  - { databaseId: 9000004, replies: { nodes: [] } }
+      prepares: true
+      repeats: true
+      output: { repo: acme/tools, discussion: 2, comment: DC_9000006, link: https://github.com/acme/tools/discussions/2#discussioncomment-9000006 }
+      then:
+        - request:
+            method: POST
+            path: /graphql
+            body:
+              query: "mutation ($discussion: ID!, $text: String!, $under: ID) { addDiscussionComment(input: { discussionId: $discussion, body: $text, replyToId: $under }) { comment { id url } } }"
+              variables: { discussion: D_9000001, text: "We have one more, in the cellar.", under: null }
+          answer: { data: { addDiscussionComment: { comment: { id: DC_9000006, url: https://github.com/acme/tools/discussions/2#discussioncomment-9000006 } } } }
+      known: { after: 9000004 }
+      written: { after: 9000004 }
+      look:
+        request:
+          method: POST
+          path: /graphql
+          body:
+            query: "query ($owner: String!, $name: String!, $discussion: Int!) { viewer { login } repository(owner: $owner, name: $name) { nameWithOwner discussion(number: $discussion) { id locked closed\n  comments(last: 100) { nodes { id databaseId body createdAt url isAnswer viewerDidAuthor author { login } replies(last: 50) { nodes { id databaseId body createdAt url isAnswer viewerDidAuthor author { login } } } } } } } }"
+            variables: { owner: acme, name: tools, discussion: 2 }
+        answer:
+          data:
+            viewer: { login: adam }
+            repository:
+              discussion:
+                comments:
+                  nodes:
+                    - id: DC_9000002
+                      databaseId: 9000002
+                      replies:
+                        nodes:
+                          - id: DC_9000003
+                            databaseId: 9000003
+                            body: How wide are they?
+                            createdAt: "2027-03-22T11:00:01Z"
+                            url: https://github.com/acme/tools/discussions/2#discussioncomment-9000003
+                            isAnswer: false
+                            viewerDidAuthor: true
+                            author: {}
+                    - { databaseId: 9000004, replies: { nodes: [] } }
+                    - id: DC_9000006
+                      databaseId: 9000006
+                      body: We have one more, in the cellar.
+                      url: https://github.com/acme/tools/discussions/2#discussioncomment-9000006
+                      author: { login: adam }
+                      replies: { nodes: [] }
+        output: { repo: acme/tools, discussion: 2, comment: DC_9000006, link: https://github.com/acme/tools/discussions/2#discussioncomment-9000006 }
+    - title: An answer to a comment
+      input: { repo: acme/tools, discussion: 2, text: Ten centimetres., answerTo: DC_9000003 }
+      request:
+        method: POST
+        path: /graphql
+        body:
+          query: "query ($owner: String!, $name: String!, $discussion: Int!) { viewer { login } repository(owner: $owner, name: $name) { nameWithOwner discussion(number: $discussion) { id locked closed\n  comments(last: 100) { nodes { id databaseId body createdAt url isAnswer viewerDidAuthor author { login } replies(last: 50) { nodes { id databaseId body createdAt url isAnswer viewerDidAuthor author { login } } } } } } } }"
+          variables: { owner: acme, name: tools, discussion: 2 }
+      answer:
+        data:
+          viewer: { login: adam }
+          repository:
+            discussion:
+              id: D_9000001
+              locked: false
+              comments:
+                nodes:
+                  - id: DC_9000002
+                    databaseId: 9000002
+                    replies:
+                      nodes:
+                        - id: DC_9000003
+                          databaseId: 9000003
+                          body: How wide are they?
+                          createdAt: "2027-03-22T11:00:01Z"
+                          url: https://github.com/acme/tools/discussions/2#discussioncomment-9000003
+                          isAnswer: false
+                          viewerDidAuthor: true
+                          author: {}
+                  - { databaseId: 9000004, replies: { nodes: [] } }
+      prepares: true
+      repeats: true
+      output: { repo: acme/tools, discussion: 2, comment: DC_9000006, link: https://github.com/acme/tools/discussions/2#discussioncomment-9000006 }
+      then:
+        - request:
+            method: POST
+            path: /graphql
+            body:
+              query: "query ($comment: ID!) { node(id: $comment) { ... on DiscussionComment { id body viewerDidAuthor author { login } replyTo { id } discussion { id number repository { nameWithOwner } } } } }"
+              variables: { comment: DC_9000003 }
+          answer: { data: { node: { replyTo: { id: DC_9000002 }, discussion: { number: 2, repository: { nameWithOwner: acme/tools } } } } }
+          prepares: true
+          repeats: true
+        - request:
+            method: POST
+            path: /graphql
+            body:
+              query: "mutation ($discussion: ID!, $text: String!, $under: ID) { addDiscussionComment(input: { discussionId: $discussion, body: $text, replyToId: $under }) { comment { id url } } }"
+              variables: { discussion: D_9000001, text: Ten centimetres., under: DC_9000002 }
+          answer: { data: { addDiscussionComment: { comment: { id: DC_9000006, url: https://github.com/acme/tools/discussions/2#discussioncomment-9000006 } } } }
+      written: { after: 9000004 }
+      look:
+        request:
+          method: POST
+          path: /graphql
+          body:
+            query: "query ($owner: String!, $name: String!, $discussion: Int!) { viewer { login } repository(owner: $owner, name: $name) { nameWithOwner discussion(number: $discussion) { id locked closed\n  comments(last: 100) { nodes { id databaseId body createdAt url isAnswer viewerDidAuthor author { login } replies(last: 50) { nodes { id databaseId body createdAt url isAnswer viewerDidAuthor author { login } } } } } } } }"
+            variables: { owner: acme, name: tools, discussion: 2 }
+        answer:
+          data:
+            viewer: { login: adam }
+            repository:
+              discussion:
+                comments:
+                  nodes:
+                    - id: DC_9000002
+                      databaseId: 9000002
+                      replies:
+                        nodes:
+                          - id: DC_9000003
+                            databaseId: 9000003
+                            body: How wide are they?
+                            createdAt: "2027-03-22T11:00:01Z"
+                            url: https://github.com/acme/tools/discussions/2#discussioncomment-9000003
+                            isAnswer: false
+                            viewerDidAuthor: true
+                            author: {}
+                          - id: DC_9000006
+                            databaseId: 9000006
+                            body: Ten centimetres.
+                            createdAt: "2027-03-30T11:00:01Z"
+                            url: https://github.com/acme/tools/discussions/2#discussioncomment-9000006
+                            isAnswer: false
+                            viewerDidAuthor: true
+                            author: { login: adam }
+                    - { databaseId: 9000004, replies: { nodes: [] } }
+        output: { repo: acme/tools, discussion: 2, comment: DC_9000006, link: https://github.com/acme/tools/discussions/2#discussioncomment-9000006 }
+  delete-discussion-comment:
+    - input: { repo: acme/tools, discussion: 2, comment: DC_9000006 }
+      request:
+        method: POST
+        path: /graphql
+        body:
+          query: "query ($comment: ID!) { node(id: $comment) { ... on DiscussionComment { id body viewerDidAuthor author { login } replyTo { id } discussion { id number repository { nameWithOwner } } } } }"
+          variables: { comment: DC_9000006 }
+      answer: { data: { node: { id: DC_9000006, viewerDidAuthor: true, discussion: { number: 2, repository: { nameWithOwner: acme/tools } } } } }
+      prepares: true
+      repeats: true
+      output: {}
+      then:
+        - request:
+            method: POST
+            path: /graphql
+            body: { query: "mutation ($comment: ID!) { deleteDiscussionComment(input: { id: $comment }) { comment { id } } }", variables: { comment: DC_9000006 } }
+          answer: { data: {} }
+      look:
+        request:
+          method: POST
+          path: /graphql
+          body:
+            query: "query ($owner: String!, $name: String!, $discussion: Int!) { viewer { login } repository(owner: $owner, name: $name) { nameWithOwner discussion(number: $discussion) { id locked closed\n  comments(last: 100) { nodes { id databaseId body createdAt url isAnswer viewerDidAuthor author { login } replies(last: 50) { nodes { id databaseId body createdAt url isAnswer viewerDidAuthor author { login } } } } } } } }"
+            variables: { owner: acme, name: tools, discussion: 2 }
+        answer:
+          data:
+            viewer: { login: adam }
+            repository:
+              discussion:
+                comments:
+                  nodes:
+                    - id: DC_9000002
+                      body: Two with rolls, in the hall.
+                      replies:
+                        nodes:
+                          - id: DC_9000003
+                            databaseId: 9000003
+                            body: How wide are they?
+                            createdAt: "2027-03-22T11:00:01Z"
+                            url: https://github.com/acme/tools/discussions/2#discussioncomment-9000003
+                            isAnswer: false
+                            viewerDidAuthor: true
+                            author: {}
+                    - { id: DC_9000004, body: "One for sheets, in the office.", replies: { nodes: [] } }
+        output: {}
+  close-discussion:
+    - input: { repo: acme/tools, discussion: 2, reason: outdated }
+      request:
+        method: POST
+        path: /graphql
+        body:
+          query: "query ($owner: String!, $name: String!, $discussion: Int!) { viewer { login } repository(owner: $owner, name: $name) { nameWithOwner discussion(number: $discussion) { id locked closed\n  comments(last: 100) { nodes { id databaseId body createdAt url isAnswer viewerDidAuthor author { login } replies(last: 50) { nodes { id databaseId body createdAt url isAnswer viewerDidAuthor author { login } } } } } } } }"
+          variables: { owner: acme, name: tools, discussion: 2 }
+      answer:
+        data:
+          viewer: { login: adam }
+          repository:
+            discussion:
+              id: D_9000001
+              closed: false
+              comments:
+                nodes:
+                  - id: DC_9000002
+                    replies:
+                      nodes:
+                        - id: DC_9000003
+                          databaseId: 9000003
+                          body: How wide are they?
+                          createdAt: "2027-03-22T11:00:01Z"
+                          url: https://github.com/acme/tools/discussions/2#discussioncomment-9000003
+                          isAnswer: false
+                          viewerDidAuthor: true
+                          author: {}
+                  - { replies: { nodes: [] } }
+      prepares: true
+      repeats: true
+      output: {}
+      then:
+        - request:
+            method: POST
+            path: /graphql
+            body:
+              query: "mutation ($discussion: ID!, $reason: DiscussionCloseReason) { closeDiscussion(input: { discussionId: $discussion, reason: $reason }) { discussion { id } } }"
+              variables: { discussion: D_9000001, reason: OUTDATED }
+          answer: { data: {} }
+      look:
+        request:
+          method: POST
+          path: /graphql
+          body:
+            query: "query ($owner: String!, $name: String!, $discussion: Int!) { viewer { login } repository(owner: $owner, name: $name) { nameWithOwner discussion(number: $discussion) { id locked closed\n  comments(last: 100) { nodes { id databaseId body createdAt url isAnswer viewerDidAuthor author { login } replies(last: 50) { nodes { id databaseId body createdAt url isAnswer viewerDidAuthor author { login } } } } } } } }"
+            variables: { owner: acme, name: tools, discussion: 2 }
+        answer:
+          data:
+            viewer: { login: adam }
+            repository:
+              discussion:
+                closed: true
+                comments:
+                  nodes:
+                    - id: DC_9000002
+                      replies:
+                        nodes:
+                          - id: DC_9000003
+                            databaseId: 9000003
+                            body: How wide are they?
+                            createdAt: "2027-03-22T11:00:01Z"
+                            url: https://github.com/acme/tools/discussions/2#discussioncomment-9000003
+                            isAnswer: false
+                            viewerDidAuthor: true
+                            author: {}
+                    - { replies: { nodes: [] } }
+        output: {}
+    - title: It is closed already
+      input: { repo: acme/tools, discussion: 3 }
+      request:
+        method: POST
+        path: /graphql
+        body:
+          query: "query ($owner: String!, $name: String!, $discussion: Int!) { viewer { login } repository(owner: $owner, name: $name) { nameWithOwner discussion(number: $discussion) { id locked closed\n  comments(last: 100) { nodes { id databaseId body createdAt url isAnswer viewerDidAuthor author { login } replies(last: 50) { nodes { id databaseId body createdAt url isAnswer viewerDidAuthor author { login } } } } } } } }"
+          variables: { owner: acme, name: tools, discussion: 3 }
+      answer: { data: { viewer: { login: adam }, repository: { discussion: { closed: true, comments: { nodes: [] } } } } }
+      prepares: true
+      repeats: true
+      output: {}
+      look:
+        request:
+          method: POST
+          path: /graphql
+          body:
+            query: "query ($owner: String!, $name: String!, $discussion: Int!) { viewer { login } repository(owner: $owner, name: $name) { nameWithOwner discussion(number: $discussion) { id locked closed\n  comments(last: 100) { nodes { id databaseId body createdAt url isAnswer viewerDidAuthor author { login } replies(last: 50) { nodes { id databaseId body createdAt url isAnswer viewerDidAuthor author { login } } } } } } } }"
+            variables: { owner: acme, name: tools, discussion: 3 }
+        answer: { data: { viewer: { login: adam }, repository: { discussion: { closed: true, comments: { nodes: [] } } } } }
+        output: {}
+  reopen-discussion:
+    - input: { repo: acme/tools, discussion: 3 }
+      request:
+        method: POST
+        path: /graphql
+        body:
+          query: "query ($owner: String!, $name: String!, $discussion: Int!) { viewer { login } repository(owner: $owner, name: $name) { nameWithOwner discussion(number: $discussion) { id locked closed\n  comments(last: 100) { nodes { id databaseId body createdAt url isAnswer viewerDidAuthor author { login } replies(last: 50) { nodes { id databaseId body createdAt url isAnswer viewerDidAuthor author { login } } } } } } } }"
+          variables: { owner: acme, name: tools, discussion: 3 }
+      answer: { data: { viewer: { login: adam }, repository: { discussion: { id: D_9000005, closed: true, comments: { nodes: [] } } } } }
+      prepares: true
+      repeats: true
+      output: {}
+      then:
+        - request:
+            method: POST
+            path: /graphql
+            body:
+              query: "mutation ($discussion: ID!) { reopenDiscussion(input: { discussionId: $discussion }) { discussion { id } } }"
+              variables: { discussion: D_9000005 }
+          answer: { data: {} }
+      look:
+        request:
+          method: POST
+          path: /graphql
+          body:
+            query: "query ($owner: String!, $name: String!, $discussion: Int!) { viewer { login } repository(owner: $owner, name: $name) { nameWithOwner discussion(number: $discussion) { id locked closed\n  comments(last: 100) { nodes { id databaseId body createdAt url isAnswer viewerDidAuthor author { login } replies(last: 50) { nodes { id databaseId body createdAt url isAnswer viewerDidAuthor author { login } } } } } } } }"
+            variables: { owner: acme, name: tools, discussion: 3 }
+        answer: { data: { viewer: { login: adam }, repository: { discussion: { closed: false, comments: { nodes: [] } } } } }
+        output: {}
+  find-projects:
+    - input: { owner: acme, words: shop, isClosed: false }
+      request:
+        method: POST
+        path: /graphql
+        body:
+          query: "query ($owner: String!, $question: String, $first: Int!, $after: String) { repositoryOwner(login: $owner) { ... on ProjectV2Owner { projectsV2(first: $first, after: $after, query: $question, orderBy: { field: UPDATED_AT, direction: DESC }) { nodes { id number title shortDescription public closed updatedAt url owner { ... on Organization { login } ... on User { login } } } pageInfo { hasNextPage endCursor } } } } }"
+          variables: { owner: acme, question: is:open shop, first: 100, after: null }
+      answer:
+        data:
+          repositoryOwner:
+            projectsV2:
+              nodes:
+                - number: 1
+                  title: The shop this year
+                  shortDescription: What we do, and when
+                  public: false
+                  closed: false
+                  updatedAt: "2027-03-30T11:00:01Z"
+                  url: https://github.com/orgs/acme/projects/1
+                  owner: { login: acme }
+              pageInfo: { hasNextPage: false, endCursor: MA== }
+      prepares: true
+      repeats: true
+      output:
+        - project: acme/1
+          title: The shop this year
+          about: What we do, and when
+          isPublic: false
+          isClosed: false
+          changedAt: "2027-03-30T11:00:01Z"
+          link: https://github.com/orgs/acme/projects/1
+    - title: There is none
+      input: { owner: mia }
+      request:
+        method: POST
+        path: /graphql
+        body:
+          query: "query ($owner: String!, $question: String, $first: Int!, $after: String) { repositoryOwner(login: $owner) { ... on ProjectV2Owner { projectsV2(first: $first, after: $after, query: $question, orderBy: { field: UPDATED_AT, direction: DESC }) { nodes { id number title shortDescription public closed updatedAt url owner { ... on Organization { login } ... on User { login } } } pageInfo { hasNextPage endCursor } } } } }"
+          variables: { owner: mia, question: "", first: 100, after: null }
+      answer: { data: { repositoryOwner: { projectsV2: { nodes: [], pageInfo: { hasNextPage: false, endCursor: null } } } } }
+      prepares: true
+      repeats: true
+      output: []
+  read-project:
+    - input: { project: acme/1 }
+      request:
+        method: POST
+        path: /graphql
+        body:
+          query: "query ($owner: String!, $number: Int!) { repositoryOwner(login: $owner) { ... on ProjectV2Owner { projectV2(number: $number) { id number title shortDescription public closed updatedAt url owner { ... on Organization { login } ... on User { login } } readme items(first: 1) { totalCount } fields(first: 100) { nodes { __typename ... on ProjectV2FieldCommon { id name dataType } ... on ProjectV2SingleSelectField { options { id name } } ... on ProjectV2IterationField { configuration { iterations { id title startDate duration } completedIterations { id title startDate duration } } } } } } } } }"
+          variables: { owner: acme, number: 1 }
+      answer:
+        data:
+          repositoryOwner:
+            projectV2:
+              number: 1
+              title: The shop this year
+              shortDescription: What we do, and when
+              public: false
+              closed: false
+              updatedAt: "2027-03-30T11:00:01Z"
+              url: https://github.com/orgs/acme/projects/1
+              owner: { login: acme }
+              readme: "# The shop\n\nWe look at it every Monday.\n"
+              items: { totalCount: 5 }
+              fields:
+                nodes:
+                  - { id: PVTF_11000001_0, name: Title, dataType: TITLE }
+                  - { id: PVTF_11000001_1, name: Assignees, dataType: ASSIGNEES }
+                  - { id: PVTF_11000001_2, name: Labels, dataType: LABELS }
+                  - { id: PVTF_11000001_3, name: Repository, dataType: REPOSITORY }
+                  - id: PVTF_11000001_4
+                    name: Status
+                    dataType: SINGLE_SELECT
+                    options: [ { id: "546f646f", name: Todo }, { id: "72657373", name: In progress }, { id: "446f6e65", name: Done } ]
+                  - id: PVTF_11000001_5
+                    name: Sprint
+                    dataType: ITERATION
+                    configuration:
+                      iterations:
+                        - { id: "6e742032", title: Sprint 2, startDate: "2027-03-25", duration: 14 }
+                        - { id: "6e742033", title: Sprint 3, startDate: "2027-04-08", duration: 14 }
+                      completedIterations: [ { id: "6e742031", title: Sprint 1, startDate: "2027-03-11", duration: 14 } ]
+                  - { id: PVTF_11000001_6, name: Effort, dataType: NUMBER }
+                  - { id: PVTF_11000001_7, name: Ship by, dataType: DATE }
+                  - { id: PVTF_11000001_8, name: Remark, dataType: TEXT }
+      prepares: true
+      repeats: true
+      output:
+        project: acme/1
+        title: The shop this year
+        about: What we do, and when
+        isPublic: false
+        isClosed: false
+        changedAt: "2027-03-30T11:00:01Z"
+        link: https://github.com/orgs/acme/projects/1
+        text: "# The shop\n\nWe look at it every Monday.\n"
+        entries: 5
+        fields:
+          - { field: Title, kind: fixed, choices: [] }
+          - { field: Assignees, kind: fixed, choices: [] }
+          - { field: Labels, kind: fixed, choices: [] }
+          - { field: Repository, kind: fixed, choices: [] }
+          - field: Status
+            kind: choice
+            choices: [ { value: Todo, from: null, days: null }, { value: In progress, from: null, days: null }, { value: Done, from: null, days: null } ]
+          - field: Sprint
+            kind: iteration
+            choices:
+              - { value: Sprint 2, from: "2027-03-25", days: 14 }
+              - { value: Sprint 3, from: "2027-04-08", days: 14 }
+              - { value: Sprint 1, from: "2027-03-11", days: 14 }
+          - { field: Effort, kind: number, choices: [] }
+          - { field: Ship by, kind: date, choices: [] }
+          - { field: Remark, kind: text, choices: [] }
+  list-project-entries:
+    - input: { project: acme/1, query: status:Todo }
+      request:
+        method: POST
+        path: /graphql
+        body:
+          query: "query ($owner: String!, $number: Int!, $question: String, $first: Int!, $after: String) { repositoryOwner(login: $owner) { ... on ProjectV2Owner { projectV2(number: $number) { items(first: $first, after: $after, query: $question) { nodes { id type updatedAt content { __typename ... on Issue { state number title url repository { nameWithOwner } assignees(first: 20) { nodes { login } } } ... on PullRequest { pullState: state number title url repository { nameWithOwner } assignees(first: 20) { nodes { login } } } ... on DraftIssue { title body assignees(first: 20) { nodes { login } } } } fieldValues(first: 100) { nodes { __typename ... on ProjectV2ItemFieldValueCommon { field { ... on ProjectV2FieldCommon { name } } } ... on ProjectV2ItemFieldTextValue { text } ... on ProjectV2ItemFieldNumberValue { number } ... on ProjectV2ItemFieldDateValue { date } ... on ProjectV2ItemFieldSingleSelectValue { name } ... on ProjectV2ItemFieldIterationValue { title } } } } pageInfo { hasNextPage endCursor } } } } } }"
+          variables: { owner: acme, number: 1, question: status:Todo, first: 100, after: null }
+      answer:
+        data:
+          repositoryOwner:
+            projectV2:
+              items:
+                nodes:
+                  - id: PVTI_11000003
+                    type: ISSUE
+                    updatedAt: "2027-03-30T11:00:01Z"
+                    content:
+                      state: OPEN
+                      number: 3
+                      title: Pay with an invoice
+                      url: https://github.com/acme/shop/issues/3
+                      repository: { nameWithOwner: acme/shop }
+                      assignees: { nodes: [] }
+                    fieldValues:
+                      nodes:
+                        - { field: { name: Title }, text: Pay with an invoice }
+                        - { field: { name: Status }, name: Todo }
+                        - { field: { name: Ship by }, date: "2027-03-01" }
+                  - id: PVTI_11000006
+                    type: ISSUE
+                    updatedAt: "2027-03-30T11:00:01Z"
+                    content:
+                      state: OPEN
+                      number: 1
+                      title: Salaries of January
+                      url: https://github.com/acme/payroll/issues/1
+                      repository: { nameWithOwner: acme/payroll }
+                      assignees: { nodes: [] }
+                    fieldValues:
+                      nodes:
+                        - { field: { name: Title }, text: Salaries of January }
+                        - { field: { name: Status }, name: Todo }
+                        - { field: { name: Remark }, text: Before January }
+                  - id: PVTI_11000007
+                    type: DRAFT_ISSUE
+                    updatedAt: "2027-03-30T11:00:01Z"
+                    content: { title: Ask the bank about fees, assignees: { nodes: [] } }
+                    fieldValues: { nodes: [ { field: { name: Title }, text: Ask the bank about fees }, { field: { name: Status }, name: Todo } ] }
+                pageInfo: { hasNextPage: false, endCursor: Mg== }
+      prepares: true
+      repeats: true
+      output:
+        - entry: PVTI_11000003
+          kind: issue
+          repo: acme/shop
+          number: 3
+          title: Pay with an invoice
+          state: open
+          people: []
+          values: [ { field: Status, value: Todo }, { field: Ship by, value: "2027-03-01" } ]
+          changedAt: "2027-03-30T11:00:01Z"
+          link: https://github.com/acme/shop/issues/3
+        - entry: PVTI_11000006
+          kind: issue
+          repo: acme/payroll
+          number: 1
+          title: Salaries of January
+          state: open
+          people: []
+          values: [ { field: Status, value: Todo }, { field: Remark, value: Before January } ]
+          changedAt: "2027-03-30T11:00:01Z"
+          link: https://github.com/acme/payroll/issues/1
+        - entry: PVTI_11000007
+          kind: note
+          repo: null
+          number: null
+          title: Ask the bank about fees
+          state: null
+          people: []
+          values: [ { field: Status, value: Todo } ]
+          changedAt: "2027-03-30T11:00:01Z"
+          link: null
+    - title: It is empty
+      input: { project: acme/3 }
+      request:
+        method: POST
+        path: /graphql
+        body:
+          query: "query ($owner: String!, $number: Int!, $question: String, $first: Int!, $after: String) { repositoryOwner(login: $owner) { ... on ProjectV2Owner { projectV2(number: $number) { items(first: $first, after: $after, query: $question) { nodes { id type updatedAt content { __typename ... on Issue { state number title url repository { nameWithOwner } assignees(first: 20) { nodes { login } } } ... on PullRequest { pullState: state number title url repository { nameWithOwner } assignees(first: 20) { nodes { login } } } ... on DraftIssue { title body assignees(first: 20) { nodes { login } } } } fieldValues(first: 100) { nodes { __typename ... on ProjectV2ItemFieldValueCommon { field { ... on ProjectV2FieldCommon { name } } } ... on ProjectV2ItemFieldTextValue { text } ... on ProjectV2ItemFieldNumberValue { number } ... on ProjectV2ItemFieldDateValue { date } ... on ProjectV2ItemFieldSingleSelectValue { name } ... on ProjectV2ItemFieldIterationValue { title } } } } pageInfo { hasNextPage endCursor } } } } } }"
+          variables: { owner: acme, number: 3, question: "", first: 100, after: null }
+      answer: { data: { repositoryOwner: { projectV2: { items: { nodes: [], pageInfo: { hasNextPage: false, endCursor: null } } } } } }
+      prepares: true
+      repeats: true
+      output: []
+  add-to-project:
+    - input: { project: acme/1, repo: acme/tools, issue: 1 }
+      request:
+        method: POST
+        path: /graphql
+        body:
+          query: "query ($owner: String!, $number: Int!) { repositoryOwner(login: $owner) { ... on ProjectV2Owner { projectV2(number: $number) { id closed } } } }"
+          variables: { owner: acme, number: 1 }
+      answer: { data: { repositoryOwner: { projectV2: { id: PVT_11000001, closed: false } } } }
+      prepares: true
+      repeats: true
+      output: { project: acme/1, entry: PVTI_11000010, wasThere: false }
+      then:
+        - request:
+            method: POST
+            path: /graphql
+            body:
+              query: "query ($owner: String!, $name: String!, $issue: Int!) { repository(owner: $owner, name: $name) { nameWithOwner issueOrPullRequest(number: $issue) { ... on Issue { id projectItems(first: 100, includeArchived: true) { nodes { id isArchived project { id } } } } ... on PullRequest { id projectItems(first: 100, includeArchived: true) { nodes { id isArchived project { id } } } } } } }"
+              variables: { owner: acme, name: tools, issue: 1 }
+          answer: { data: { repository: { issueOrPullRequest: { id: PR_9001035, projectItems: { nodes: [] } } } } }
+          prepares: true
+          repeats: true
+        - request:
+            method: POST
+            path: /graphql
+            body:
+              query: "mutation ($project: ID!, $content: ID!) { addProjectV2ItemById(input: { projectId: $project, contentId: $content }) { item { id } } }"
+              variables: { project: PVT_11000001, content: PR_9001035 }
+          answer: { data: { addProjectV2ItemById: { item: { id: PVTI_11000010 } } } }
+      look:
+        request:
+          method: POST
+          path: /graphql
+          body:
+            query: "query ($owner: String!, $number: Int!) { repositoryOwner(login: $owner) { ... on ProjectV2Owner { projectV2(number: $number) { id } } } }"
+            variables: { owner: acme, number: 1 }
+        answer: { data: { repositoryOwner: { projectV2: { id: PVT_11000001 } } } }
+        then:
+          - request:
+              method: POST
+              path: /graphql
+              body:
+                query: "query ($owner: String!, $name: String!, $issue: Int!) { repository(owner: $owner, name: $name) { nameWithOwner issueOrPullRequest(number: $issue) { ... on Issue { id projectItems(first: 100, includeArchived: true) { nodes { id isArchived project { id } } } } ... on PullRequest { id projectItems(first: 100, includeArchived: true) { nodes { id isArchived project { id } } } } } } }"
+                variables: { owner: acme, name: tools, issue: 1 }
+            answer:
+              data:
+                repository: { issueOrPullRequest: { id: PR_9001035, projectItems: { nodes: [ { id: PVTI_11000010, isArchived: false, project: { id: PVT_11000001 } } ] } } }
+            prepares: true
+            repeats: true
+        output: { project: acme/1, entry: PVTI_11000010, wasThere: false }
+    - title: It is in there already
+      input: { project: acme/1, repo: acme/shop, issue: 2 }
+      request:
+        method: POST
+        path: /graphql
+        body:
+          query: "query ($owner: String!, $number: Int!) { repositoryOwner(login: $owner) { ... on ProjectV2Owner { projectV2(number: $number) { id closed } } } }"
+          variables: { owner: acme, number: 1 }
+      answer: { data: { repositoryOwner: { projectV2: { id: PVT_11000001, closed: false } } } }
+      prepares: true
+      repeats: true
+      output: { project: acme/1, entry: PVTI_11000002, wasThere: true }
+      then:
+        - request:
+            method: POST
+            path: /graphql
+            body:
+              query: "query ($owner: String!, $name: String!, $issue: Int!) { repository(owner: $owner, name: $name) { nameWithOwner issueOrPullRequest(number: $issue) { ... on Issue { id projectItems(first: 100, includeArchived: true) { nodes { id isArchived project { id } } } } ... on PullRequest { id projectItems(first: 100, includeArchived: true) { nodes { id isArchived project { id } } } } } } }"
+              variables: { owner: acme, name: shop, issue: 2 }
+          answer:
+            data:
+              repository: { issueOrPullRequest: { id: I_9001014, projectItems: { nodes: [ { id: PVTI_11000002, isArchived: false, project: { id: PVT_11000001 } } ] } } }
+          prepares: true
+          repeats: true
+  take-out-of-project:
+    - input: { project: acme/1, repo: acme/shop, issue: 2 }
+      request:
+        method: POST
+        path: /graphql
+        body:
+          query: "query ($owner: String!, $number: Int!) { repositoryOwner(login: $owner) { ... on ProjectV2Owner { projectV2(number: $number) { id } } } }"
+          variables: { owner: acme, number: 1 }
+      answer: { data: { repositoryOwner: { projectV2: { id: PVT_11000001 } } } }
+      prepares: true
+      repeats: true
+      output: {}
+      then:
+        - request:
+            method: POST
+            path: /graphql
+            body:
+              query: "query ($owner: String!, $name: String!, $issue: Int!) { repository(owner: $owner, name: $name) { nameWithOwner issueOrPullRequest(number: $issue) { ... on Issue { id projectItems(first: 100, includeArchived: true) { nodes { id isArchived project { id } } } } ... on PullRequest { id projectItems(first: 100, includeArchived: true) { nodes { id isArchived project { id } } } } } } }"
+              variables: { owner: acme, name: shop, issue: 2 }
+          answer: { data: { repository: { issueOrPullRequest: { id: I_9001014, projectItems: { nodes: [ { id: PVTI_11000002, project: { id: PVT_11000001 } } ] } } } } }
+          prepares: true
+          repeats: true
+        - request:
+            method: POST
+            path: /graphql
+            body:
+              query: "query ($entry: ID!) { node(id: $entry) { ... on ProjectV2Item { id type updatedAt content { __typename ... on Issue { state number title url repository { nameWithOwner } assignees(first: 20) { nodes { login } } } ... on PullRequest { pullState: state number title url repository { nameWithOwner } assignees(first: 20) { nodes { login } } } ... on DraftIssue { title body assignees(first: 20) { nodes { login } } } } fieldValues(first: 100) { nodes { __typename ... on ProjectV2ItemFieldValueCommon { field { ... on ProjectV2FieldCommon { name } } } ... on ProjectV2ItemFieldTextValue { text } ... on ProjectV2ItemFieldNumberValue { number } ... on ProjectV2ItemFieldDateValue { date } ... on ProjectV2ItemFieldSingleSelectValue { name } ... on ProjectV2ItemFieldIterationValue { title } } } project { id } } } }"
+              variables: { entry: PVTI_11000002 }
+          answer: { data: { node: { id: PVTI_11000002, type: ISSUE, project: { id: PVT_11000001 } } } }
+          prepares: true
+          repeats: true
+        - request:
+            method: POST
+            path: /graphql
+            body:
+              query: "mutation ($project: ID!, $entry: ID!) { deleteProjectV2Item(input: { projectId: $project, itemId: $entry }) { deletedItemId } }"
+              variables: { project: PVT_11000001, entry: PVTI_11000002 }
+          answer: { data: {} }
+      look:
+        request:
+          method: POST
+          path: /graphql
+          body:
+            query: "query ($owner: String!, $number: Int!) { repositoryOwner(login: $owner) { ... on ProjectV2Owner { projectV2(number: $number) { id } } } }"
+            variables: { owner: acme, number: 1 }
+        answer: { data: { repositoryOwner: { projectV2: { id: PVT_11000001 } } } }
+        then:
+          - request:
+              method: POST
+              path: /graphql
+              body:
+                query: "query ($owner: String!, $name: String!, $issue: Int!) { repository(owner: $owner, name: $name) { nameWithOwner issueOrPullRequest(number: $issue) { ... on Issue { id projectItems(first: 100, includeArchived: true) { nodes { id isArchived project { id } } } } ... on PullRequest { id projectItems(first: 100, includeArchived: true) { nodes { id isArchived project { id } } } } } } }"
+                variables: { owner: acme, name: shop, issue: 2 }
+            answer: { data: { repository: { issueOrPullRequest: { id: I_9001014, projectItems: { nodes: [] } } } } }
+            prepares: true
+            repeats: true
+        output: {}
+    - title: By its number in the project
+      input: { project: acme/1, entry: PVTI_11000003 }
+      request:
+        method: POST
+        path: /graphql
+        body:
+          query: "query ($owner: String!, $number: Int!) { repositoryOwner(login: $owner) { ... on ProjectV2Owner { projectV2(number: $number) { id } } } }"
+          variables: { owner: acme, number: 1 }
+      answer: { data: { repositoryOwner: { projectV2: { id: PVT_11000001 } } } }
+      prepares: true
+      repeats: true
+      output: {}
+      then:
+        - request:
+            method: POST
+            path: /graphql
+            body:
+              query: "query ($entry: ID!) { node(id: $entry) { ... on ProjectV2Item { id type updatedAt content { __typename ... on Issue { state number title url repository { nameWithOwner } assignees(first: 20) { nodes { login } } } ... on PullRequest { pullState: state number title url repository { nameWithOwner } assignees(first: 20) { nodes { login } } } ... on DraftIssue { title body assignees(first: 20) { nodes { login } } } } fieldValues(first: 100) { nodes { __typename ... on ProjectV2ItemFieldValueCommon { field { ... on ProjectV2FieldCommon { name } } } ... on ProjectV2ItemFieldTextValue { text } ... on ProjectV2ItemFieldNumberValue { number } ... on ProjectV2ItemFieldDateValue { date } ... on ProjectV2ItemFieldSingleSelectValue { name } ... on ProjectV2ItemFieldIterationValue { title } } } project { id } } } }"
+              variables: { entry: PVTI_11000003 }
+          answer: { data: { node: { id: PVTI_11000003, type: ISSUE, project: { id: PVT_11000001 } } } }
+          prepares: true
+          repeats: true
+        - request:
+            method: POST
+            path: /graphql
+            body:
+              query: "mutation ($project: ID!, $entry: ID!) { deleteProjectV2Item(input: { projectId: $project, itemId: $entry }) { deletedItemId } }"
+              variables: { project: PVT_11000001, entry: PVTI_11000003 }
+          answer: { data: {} }
+      look:
+        request:
+          method: POST
+          path: /graphql
+          body:
+            query: "query ($owner: String!, $number: Int!) { repositoryOwner(login: $owner) { ... on ProjectV2Owner { projectV2(number: $number) { id } } } }"
+            variables: { owner: acme, number: 1 }
+        answer: { data: { repositoryOwner: { projectV2: { id: PVT_11000001 } } } }
+        then:
+          - request:
+              method: POST
+              path: /graphql
+              body:
+                query: "query ($entry: ID!) { node(id: $entry) { ... on ProjectV2Item { id type updatedAt content { __typename ... on Issue { state number title url repository { nameWithOwner } assignees(first: 20) { nodes { login } } } ... on PullRequest { pullState: state number title url repository { nameWithOwner } assignees(first: 20) { nodes { login } } } ... on DraftIssue { title body assignees(first: 20) { nodes { login } } } } fieldValues(first: 100) { nodes { __typename ... on ProjectV2ItemFieldValueCommon { field { ... on ProjectV2FieldCommon { name } } } ... on ProjectV2ItemFieldTextValue { text } ... on ProjectV2ItemFieldNumberValue { number } ... on ProjectV2ItemFieldDateValue { date } ... on ProjectV2ItemFieldSingleSelectValue { name } ... on ProjectV2ItemFieldIterationValue { title } } } project { id } } } }"
+                variables: { entry: PVTI_11000003 }
+            answer:
+              data: { node: null }
+              errors:
+                - { type: NOT_FOUND, message: Could not resolve to a node with the global id of 'PVTI_11000003', locations: [ { line: 1, column: 23 } ], path: [ node ] }
+            prepares: true
+            repeats: true
+        output: {}
+  change-field-in-project:
+    - input: { project: acme/1, repo: acme/shop, issue: 2, field: Status, value: Done, was: In progress }
+      request:
+        method: POST
+        path: /graphql
+        body:
+          query: "query ($owner: String!, $number: Int!) { repositoryOwner(login: $owner) { ... on ProjectV2Owner { projectV2(number: $number) { id closed fields(first: 100) { nodes { __typename ... on ProjectV2FieldCommon { id name dataType } ... on ProjectV2SingleSelectField { options { id name } } ... on ProjectV2IterationField { configuration { iterations { id title startDate duration } completedIterations { id title startDate duration } } } } } } } } }"
+          variables: { owner: acme, number: 1 }
+      answer:
+        data:
+          repositoryOwner:
+            projectV2:
+              id: PVT_11000001
+              closed: false
+              fields:
+                nodes:
+                  - { id: PVTF_11000001_0, name: Title, dataType: TITLE }
+                  - { id: PVTF_11000001_1, name: Assignees, dataType: ASSIGNEES }
+                  - { id: PVTF_11000001_2, name: Labels, dataType: LABELS }
+                  - { id: PVTF_11000001_3, name: Repository, dataType: REPOSITORY }
+                  - id: PVTF_11000001_4
+                    name: Status
+                    dataType: SINGLE_SELECT
+                    options: [ { id: "546f646f", name: Todo }, { id: "72657373", name: In progress }, { id: "446f6e65", name: Done } ]
+                  - id: PVTF_11000001_5
+                    name: Sprint
+                    dataType: ITERATION
+                    configuration:
+                      iterations:
+                        - { id: "6e742032", title: Sprint 2, startDate: "2027-03-25", duration: 14 }
+                        - { id: "6e742033", title: Sprint 3, startDate: "2027-04-08", duration: 14 }
+                      completedIterations: [ { id: "6e742031", title: Sprint 1, startDate: "2027-03-11", duration: 14 } ]
+                  - { id: PVTF_11000001_6, name: Effort, dataType: NUMBER }
+                  - { id: PVTF_11000001_7, name: Ship by, dataType: DATE }
+                  - { id: PVTF_11000001_8, name: Remark, dataType: TEXT }
+      prepares: true
+      repeats: true
+      output: { project: acme/1, entry: PVTI_11000002, field: Status, value: Done, was: In progress }
+      then:
+        - request:
+            method: POST
+            path: /graphql
+            body:
+              query: "query ($owner: String!, $name: String!, $issue: Int!) { repository(owner: $owner, name: $name) { nameWithOwner issueOrPullRequest(number: $issue) { ... on Issue { id projectItems(first: 100, includeArchived: true) { nodes { id isArchived project { id } } } } ... on PullRequest { id projectItems(first: 100, includeArchived: true) { nodes { id isArchived project { id } } } } } } }"
+              variables: { owner: acme, name: shop, issue: 2 }
+          answer: { data: { repository: { issueOrPullRequest: { id: I_9001014, projectItems: { nodes: [ { id: PVTI_11000002, project: { id: PVT_11000001 } } ] } } } } }
+          prepares: true
+          repeats: true
+        - request:
+            method: POST
+            path: /graphql
+            body:
+              query: "query ($entry: ID!) { node(id: $entry) { ... on ProjectV2Item { id type updatedAt content { __typename ... on Issue { state number title url repository { nameWithOwner } assignees(first: 20) { nodes { login } } } ... on PullRequest { pullState: state number title url repository { nameWithOwner } assignees(first: 20) { nodes { login } } } ... on DraftIssue { title body assignees(first: 20) { nodes { login } } } } fieldValues(first: 100) { nodes { __typename ... on ProjectV2ItemFieldValueCommon { field { ... on ProjectV2FieldCommon { name } } } ... on ProjectV2ItemFieldTextValue { text } ... on ProjectV2ItemFieldNumberValue { number } ... on ProjectV2ItemFieldDateValue { date } ... on ProjectV2ItemFieldSingleSelectValue { name } ... on ProjectV2ItemFieldIterationValue { title } } } project { id } } } }"
+              variables: { entry: PVTI_11000002 }
+          answer:
+            data:
+              node:
+                id: PVTI_11000002
+                fieldValues:
+                  nodes:
+                    - { field: { name: Title }, text: "A payment over 1,000 € fails" }
+                    - { field: { name: Status }, name: In progress }
+                    - { field: { name: Sprint }, title: Sprint 2 }
+                    - { field: { name: Effort }, number: 3 }
+                project: { id: PVT_11000001 }
+          prepares: true
+          repeats: true
+        - request:
+            method: POST
+            path: /graphql
+            body:
+              query: "mutation ($project: ID!, $entry: ID!, $field: ID!, $value: ProjectV2FieldValue!) { updateProjectV2ItemFieldValue(input: { projectId: $project, itemId: $entry, fieldId: $field, value: $value }) { projectV2Item { id } } }"
+              variables: { project: PVT_11000001, entry: PVTI_11000002, field: PVTF_11000001_4, value: { singleSelectOptionId: "446f6e65" } }
+          answer: { data: {} }
+      look:
+        request:
+          method: POST
+          path: /graphql
+          body:
+            query: "query ($owner: String!, $number: Int!) { repositoryOwner(login: $owner) { ... on ProjectV2Owner { projectV2(number: $number) { id fields(first: 100) { nodes { __typename ... on ProjectV2FieldCommon { id name dataType } ... on ProjectV2SingleSelectField { options { id name } } ... on ProjectV2IterationField { configuration { iterations { id title startDate duration } completedIterations { id title startDate duration } } } } } } } } }"
+            variables: { owner: acme, number: 1 }
+        answer:
+          data:
+            repositoryOwner:
+              projectV2:
+                id: PVT_11000001
+                fields:
+                  nodes:
+                    - { id: PVTF_11000001_0, name: Title, dataType: TITLE }
+                    - { id: PVTF_11000001_1, name: Assignees, dataType: ASSIGNEES }
+                    - { id: PVTF_11000001_2, name: Labels, dataType: LABELS }
+                    - { id: PVTF_11000001_3, name: Repository, dataType: REPOSITORY }
+                    - id: PVTF_11000001_4
+                      name: Status
+                      dataType: SINGLE_SELECT
+                      options: [ { id: "546f646f", name: Todo }, { id: "72657373", name: In progress }, { id: "446f6e65", name: Done } ]
+                    - id: PVTF_11000001_5
+                      name: Sprint
+                      dataType: ITERATION
+                      configuration:
+                        iterations:
+                          - { id: "6e742032", title: Sprint 2, startDate: "2027-03-25", duration: 14 }
+                          - { id: "6e742033", title: Sprint 3, startDate: "2027-04-08", duration: 14 }
+                        completedIterations: [ { id: "6e742031", title: Sprint 1, startDate: "2027-03-11", duration: 14 } ]
+                    - { id: PVTF_11000001_6, name: Effort, dataType: NUMBER }
+                    - { id: PVTF_11000001_7, name: Ship by, dataType: DATE }
+                    - { id: PVTF_11000001_8, name: Remark, dataType: TEXT }
+        then:
+          - request:
+              method: POST
+              path: /graphql
+              body:
+                query: "query ($owner: String!, $name: String!, $issue: Int!) { repository(owner: $owner, name: $name) { nameWithOwner issueOrPullRequest(number: $issue) { ... on Issue { id projectItems(first: 100, includeArchived: true) { nodes { id isArchived project { id } } } } ... on PullRequest { id projectItems(first: 100, includeArchived: true) { nodes { id isArchived project { id } } } } } } }"
+                variables: { owner: acme, name: shop, issue: 2 }
+            answer: { data: { repository: { issueOrPullRequest: { id: I_9001014, projectItems: { nodes: [ { id: PVTI_11000002, project: { id: PVT_11000001 } } ] } } } } }
+            prepares: true
+            repeats: true
+          - request:
+              method: POST
+              path: /graphql
+              body:
+                query: "query ($entry: ID!) { node(id: $entry) { ... on ProjectV2Item { id type updatedAt content { __typename ... on Issue { state number title url repository { nameWithOwner } assignees(first: 20) { nodes { login } } } ... on PullRequest { pullState: state number title url repository { nameWithOwner } assignees(first: 20) { nodes { login } } } ... on DraftIssue { title body assignees(first: 20) { nodes { login } } } } fieldValues(first: 100) { nodes { __typename ... on ProjectV2ItemFieldValueCommon { field { ... on ProjectV2FieldCommon { name } } } ... on ProjectV2ItemFieldTextValue { text } ... on ProjectV2ItemFieldNumberValue { number } ... on ProjectV2ItemFieldDateValue { date } ... on ProjectV2ItemFieldSingleSelectValue { name } ... on ProjectV2ItemFieldIterationValue { title } } } project { id } } } }"
+                variables: { entry: PVTI_11000002 }
+            answer:
+              data:
+                node:
+                  id: PVTI_11000002
+                  fieldValues:
+                    nodes:
+                      - { field: { name: Title }, text: "A payment over 1,000 € fails" }
+                      - { field: { name: Status }, name: Done }
+                      - { field: { name: Sprint }, title: Sprint 2 }
+                      - { field: { name: Effort }, number: 3 }
+                  project: { id: PVT_11000001 }
+            prepares: true
+            repeats: true
+        output: { project: acme/1, entry: PVTI_11000002, field: Status, value: Done, was: In progress }
+    - title: An iteration, by where it stands
+      input: { project: acme/1, repo: acme/shop, issue: 3, field: sprint, value: "@next" }
+      request:
+        method: POST
+        path: /graphql
+        body:
+          query: "query ($owner: String!, $number: Int!) { repositoryOwner(login: $owner) { ... on ProjectV2Owner { projectV2(number: $number) { id closed fields(first: 100) { nodes { __typename ... on ProjectV2FieldCommon { id name dataType } ... on ProjectV2SingleSelectField { options { id name } } ... on ProjectV2IterationField { configuration { iterations { id title startDate duration } completedIterations { id title startDate duration } } } } } } } } }"
+          variables: { owner: acme, number: 1 }
+      answer:
+        data:
+          repositoryOwner:
+            projectV2:
+              id: PVT_11000001
+              closed: false
+              fields:
+                nodes:
+                  - { id: PVTF_11000001_0, name: Title, dataType: TITLE }
+                  - { id: PVTF_11000001_1, name: Assignees, dataType: ASSIGNEES }
+                  - { id: PVTF_11000001_2, name: Labels, dataType: LABELS }
+                  - { id: PVTF_11000001_3, name: Repository, dataType: REPOSITORY }
+                  - id: PVTF_11000001_4
+                    name: Status
+                    dataType: SINGLE_SELECT
+                    options: [ { id: "546f646f", name: Todo }, { id: "72657373", name: In progress }, { id: "446f6e65", name: Done } ]
+                  - id: PVTF_11000001_5
+                    name: Sprint
+                    dataType: ITERATION
+                    configuration:
+                      iterations:
+                        - { id: "6e742032", title: Sprint 2, startDate: "2027-03-25", duration: 14 }
+                        - { id: "6e742033", title: Sprint 3, startDate: "2027-04-08", duration: 14 }
+                      completedIterations: [ { id: "6e742031", title: Sprint 1, startDate: "2027-03-11", duration: 14 } ]
+                  - { id: PVTF_11000001_6, name: Effort, dataType: NUMBER }
+                  - { id: PVTF_11000001_7, name: Ship by, dataType: DATE }
+                  - { id: PVTF_11000001_8, name: Remark, dataType: TEXT }
+      prepares: true
+      repeats: true
+      output: { project: acme/1, entry: PVTI_11000003, field: Sprint, value: Sprint 3, was: null }
+      then:
+        - request:
+            method: POST
+            path: /graphql
+            body:
+              query: "query ($owner: String!, $name: String!, $issue: Int!) { repository(owner: $owner, name: $name) { nameWithOwner issueOrPullRequest(number: $issue) { ... on Issue { id projectItems(first: 100, includeArchived: true) { nodes { id isArchived project { id } } } } ... on PullRequest { id projectItems(first: 100, includeArchived: true) { nodes { id isArchived project { id } } } } } } }"
+              variables: { owner: acme, name: shop, issue: 3 }
+          answer: { data: { repository: { issueOrPullRequest: { id: I_9001023, projectItems: { nodes: [ { id: PVTI_11000003, project: { id: PVT_11000001 } } ] } } } } }
+          prepares: true
+          repeats: true
+        - request:
+            method: POST
+            path: /graphql
+            body:
+              query: "query ($entry: ID!) { node(id: $entry) { ... on ProjectV2Item { id type updatedAt content { __typename ... on Issue { state number title url repository { nameWithOwner } assignees(first: 20) { nodes { login } } } ... on PullRequest { pullState: state number title url repository { nameWithOwner } assignees(first: 20) { nodes { login } } } ... on DraftIssue { title body assignees(first: 20) { nodes { login } } } } fieldValues(first: 100) { nodes { __typename ... on ProjectV2ItemFieldValueCommon { field { ... on ProjectV2FieldCommon { name } } } ... on ProjectV2ItemFieldTextValue { text } ... on ProjectV2ItemFieldNumberValue { number } ... on ProjectV2ItemFieldDateValue { date } ... on ProjectV2ItemFieldSingleSelectValue { name } ... on ProjectV2ItemFieldIterationValue { title } } } project { id } } } }"
+              variables: { entry: PVTI_11000003 }
+          answer:
+            data:
+              node:
+                id: PVTI_11000003
+                fieldValues:
+                  nodes:
+                    - { field: { name: Title }, text: Pay with an invoice }
+                    - { field: { name: Status }, name: Todo }
+                    - { field: { name: Ship by }, date: "2027-03-01" }
+                project: { id: PVT_11000001 }
+          prepares: true
+          repeats: true
+        - request:
+            method: POST
+            path: /graphql
+            body:
+              query: "mutation ($project: ID!, $entry: ID!, $field: ID!, $value: ProjectV2FieldValue!) { updateProjectV2ItemFieldValue(input: { projectId: $project, itemId: $entry, fieldId: $field, value: $value }) { projectV2Item { id } } }"
+              variables: { project: PVT_11000001, entry: PVTI_11000003, field: PVTF_11000001_5, value: { iterationId: "6e742033" } }
+          answer: { data: {} }
+      look:
+        request:
+          method: POST
+          path: /graphql
+          body:
+            query: "query ($owner: String!, $number: Int!) { repositoryOwner(login: $owner) { ... on ProjectV2Owner { projectV2(number: $number) { id fields(first: 100) { nodes { __typename ... on ProjectV2FieldCommon { id name dataType } ... on ProjectV2SingleSelectField { options { id name } } ... on ProjectV2IterationField { configuration { iterations { id title startDate duration } completedIterations { id title startDate duration } } } } } } } } }"
+            variables: { owner: acme, number: 1 }
+        answer:
+          data:
+            repositoryOwner:
+              projectV2:
+                id: PVT_11000001
+                fields:
+                  nodes:
+                    - { id: PVTF_11000001_0, name: Title, dataType: TITLE }
+                    - { id: PVTF_11000001_1, name: Assignees, dataType: ASSIGNEES }
+                    - { id: PVTF_11000001_2, name: Labels, dataType: LABELS }
+                    - { id: PVTF_11000001_3, name: Repository, dataType: REPOSITORY }
+                    - id: PVTF_11000001_4
+                      name: Status
+                      dataType: SINGLE_SELECT
+                      options: [ { id: "546f646f", name: Todo }, { id: "72657373", name: In progress }, { id: "446f6e65", name: Done } ]
+                    - id: PVTF_11000001_5
+                      name: Sprint
+                      dataType: ITERATION
+                      configuration:
+                        iterations:
+                          - { id: "6e742032", title: Sprint 2, startDate: "2027-03-25", duration: 14 }
+                          - { id: "6e742033", title: Sprint 3, startDate: "2027-04-08", duration: 14 }
+                        completedIterations: [ { id: "6e742031", title: Sprint 1, startDate: "2027-03-11", duration: 14 } ]
+                    - { id: PVTF_11000001_6, name: Effort, dataType: NUMBER }
+                    - { id: PVTF_11000001_7, name: Ship by, dataType: DATE }
+                    - { id: PVTF_11000001_8, name: Remark, dataType: TEXT }
+        then:
+          - request:
+              method: POST
+              path: /graphql
+              body:
+                query: "query ($owner: String!, $name: String!, $issue: Int!) { repository(owner: $owner, name: $name) { nameWithOwner issueOrPullRequest(number: $issue) { ... on Issue { id projectItems(first: 100, includeArchived: true) { nodes { id isArchived project { id } } } } ... on PullRequest { id projectItems(first: 100, includeArchived: true) { nodes { id isArchived project { id } } } } } } }"
+                variables: { owner: acme, name: shop, issue: 3 }
+            answer: { data: { repository: { issueOrPullRequest: { id: I_9001023, projectItems: { nodes: [ { id: PVTI_11000003, project: { id: PVT_11000001 } } ] } } } } }
+            prepares: true
+            repeats: true
+          - request:
+              method: POST
+              path: /graphql
+              body:
+                query: "query ($entry: ID!) { node(id: $entry) { ... on ProjectV2Item { id type updatedAt content { __typename ... on Issue { state number title url repository { nameWithOwner } assignees(first: 20) { nodes { login } } } ... on PullRequest { pullState: state number title url repository { nameWithOwner } assignees(first: 20) { nodes { login } } } ... on DraftIssue { title body assignees(first: 20) { nodes { login } } } } fieldValues(first: 100) { nodes { __typename ... on ProjectV2ItemFieldValueCommon { field { ... on ProjectV2FieldCommon { name } } } ... on ProjectV2ItemFieldTextValue { text } ... on ProjectV2ItemFieldNumberValue { number } ... on ProjectV2ItemFieldDateValue { date } ... on ProjectV2ItemFieldSingleSelectValue { name } ... on ProjectV2ItemFieldIterationValue { title } } } project { id } } } }"
+                variables: { entry: PVTI_11000003 }
+            answer:
+              data:
+                node:
+                  id: PVTI_11000003
+                  fieldValues:
+                    nodes:
+                      - { field: { name: Title }, text: Pay with an invoice }
+                      - { field: { name: Status }, name: Todo }
+                      - { field: { name: Sprint }, title: Sprint 3 }
+                      - { field: { name: Ship by }, date: "2027-03-01" }
+                  project: { id: PVT_11000001 }
+            prepares: true
+            repeats: true
+        output: { project: acme/1, entry: PVTI_11000003, field: Sprint, value: Sprint 3, was: null }
+    - title: It is empty then
+      input: { project: acme/1, repo: acme/shop, issue: 2, field: Effort, value: null }
+      request:
+        method: POST
+        path: /graphql
+        body:
+          query: "query ($owner: String!, $number: Int!) { repositoryOwner(login: $owner) { ... on ProjectV2Owner { projectV2(number: $number) { id closed fields(first: 100) { nodes { __typename ... on ProjectV2FieldCommon { id name dataType } ... on ProjectV2SingleSelectField { options { id name } } ... on ProjectV2IterationField { configuration { iterations { id title startDate duration } completedIterations { id title startDate duration } } } } } } } } }"
+          variables: { owner: acme, number: 1 }
+      answer:
+        data:
+          repositoryOwner:
+            projectV2:
+              id: PVT_11000001
+              closed: false
+              fields:
+                nodes:
+                  - { id: PVTF_11000001_0, name: Title, dataType: TITLE }
+                  - { id: PVTF_11000001_1, name: Assignees, dataType: ASSIGNEES }
+                  - { id: PVTF_11000001_2, name: Labels, dataType: LABELS }
+                  - { id: PVTF_11000001_3, name: Repository, dataType: REPOSITORY }
+                  - id: PVTF_11000001_4
+                    name: Status
+                    dataType: SINGLE_SELECT
+                    options: [ { id: "546f646f", name: Todo }, { id: "72657373", name: In progress }, { id: "446f6e65", name: Done } ]
+                  - id: PVTF_11000001_5
+                    name: Sprint
+                    dataType: ITERATION
+                    configuration:
+                      iterations:
+                        - { id: "6e742032", title: Sprint 2, startDate: "2027-03-25", duration: 14 }
+                        - { id: "6e742033", title: Sprint 3, startDate: "2027-04-08", duration: 14 }
+                      completedIterations: [ { id: "6e742031", title: Sprint 1, startDate: "2027-03-11", duration: 14 } ]
+                  - { id: PVTF_11000001_6, name: Effort, dataType: NUMBER }
+                  - { id: PVTF_11000001_7, name: Ship by, dataType: DATE }
+                  - { id: PVTF_11000001_8, name: Remark, dataType: TEXT }
+      prepares: true
+      repeats: true
+      output: { project: acme/1, entry: PVTI_11000002, field: Effort, value: null, was: "3" }
+      then:
+        - request:
+            method: POST
+            path: /graphql
+            body:
+              query: "query ($owner: String!, $name: String!, $issue: Int!) { repository(owner: $owner, name: $name) { nameWithOwner issueOrPullRequest(number: $issue) { ... on Issue { id projectItems(first: 100, includeArchived: true) { nodes { id isArchived project { id } } } } ... on PullRequest { id projectItems(first: 100, includeArchived: true) { nodes { id isArchived project { id } } } } } } }"
+              variables: { owner: acme, name: shop, issue: 2 }
+          answer: { data: { repository: { issueOrPullRequest: { id: I_9001014, projectItems: { nodes: [ { id: PVTI_11000002, project: { id: PVT_11000001 } } ] } } } } }
+          prepares: true
+          repeats: true
+        - request:
+            method: POST
+            path: /graphql
+            body:
+              query: "query ($entry: ID!) { node(id: $entry) { ... on ProjectV2Item { id type updatedAt content { __typename ... on Issue { state number title url repository { nameWithOwner } assignees(first: 20) { nodes { login } } } ... on PullRequest { pullState: state number title url repository { nameWithOwner } assignees(first: 20) { nodes { login } } } ... on DraftIssue { title body assignees(first: 20) { nodes { login } } } } fieldValues(first: 100) { nodes { __typename ... on ProjectV2ItemFieldValueCommon { field { ... on ProjectV2FieldCommon { name } } } ... on ProjectV2ItemFieldTextValue { text } ... on ProjectV2ItemFieldNumberValue { number } ... on ProjectV2ItemFieldDateValue { date } ... on ProjectV2ItemFieldSingleSelectValue { name } ... on ProjectV2ItemFieldIterationValue { title } } } project { id } } } }"
+              variables: { entry: PVTI_11000002 }
+          answer:
+            data:
+              node:
+                id: PVTI_11000002
+                fieldValues:
+                  nodes:
+                    - { field: { name: Title }, text: "A payment over 1,000 € fails" }
+                    - { field: { name: Status }, name: In progress }
+                    - { field: { name: Sprint }, title: Sprint 2 }
+                    - { field: { name: Effort }, number: 3 }
+                project: { id: PVT_11000001 }
+          prepares: true
+          repeats: true
+        - request:
+            method: POST
+            path: /graphql
+            body:
+              query: "mutation ($project: ID!, $entry: ID!, $field: ID!) { clearProjectV2ItemFieldValue(input: { projectId: $project, itemId: $entry, fieldId: $field }) { projectV2Item { id } } }"
+              variables: { project: PVT_11000001, entry: PVTI_11000002, field: PVTF_11000001_6 }
+          answer: { data: {} }
+      look:
+        request:
+          method: POST
+          path: /graphql
+          body:
+            query: "query ($owner: String!, $number: Int!) { repositoryOwner(login: $owner) { ... on ProjectV2Owner { projectV2(number: $number) { id fields(first: 100) { nodes { __typename ... on ProjectV2FieldCommon { id name dataType } ... on ProjectV2SingleSelectField { options { id name } } ... on ProjectV2IterationField { configuration { iterations { id title startDate duration } completedIterations { id title startDate duration } } } } } } } } }"
+            variables: { owner: acme, number: 1 }
+        answer:
+          data:
+            repositoryOwner:
+              projectV2:
+                id: PVT_11000001
+                fields:
+                  nodes:
+                    - { id: PVTF_11000001_0, name: Title, dataType: TITLE }
+                    - { id: PVTF_11000001_1, name: Assignees, dataType: ASSIGNEES }
+                    - { id: PVTF_11000001_2, name: Labels, dataType: LABELS }
+                    - { id: PVTF_11000001_3, name: Repository, dataType: REPOSITORY }
+                    - id: PVTF_11000001_4
+                      name: Status
+                      dataType: SINGLE_SELECT
+                      options: [ { id: "546f646f", name: Todo }, { id: "72657373", name: In progress }, { id: "446f6e65", name: Done } ]
+                    - id: PVTF_11000001_5
+                      name: Sprint
+                      dataType: ITERATION
+                      configuration:
+                        iterations:
+                          - { id: "6e742032", title: Sprint 2, startDate: "2027-03-25", duration: 14 }
+                          - { id: "6e742033", title: Sprint 3, startDate: "2027-04-08", duration: 14 }
+                        completedIterations: [ { id: "6e742031", title: Sprint 1, startDate: "2027-03-11", duration: 14 } ]
+                    - { id: PVTF_11000001_6, name: Effort, dataType: NUMBER }
+                    - { id: PVTF_11000001_7, name: Ship by, dataType: DATE }
+                    - { id: PVTF_11000001_8, name: Remark, dataType: TEXT }
+        then:
+          - request:
+              method: POST
+              path: /graphql
+              body:
+                query: "query ($owner: String!, $name: String!, $issue: Int!) { repository(owner: $owner, name: $name) { nameWithOwner issueOrPullRequest(number: $issue) { ... on Issue { id projectItems(first: 100, includeArchived: true) { nodes { id isArchived project { id } } } } ... on PullRequest { id projectItems(first: 100, includeArchived: true) { nodes { id isArchived project { id } } } } } } }"
+                variables: { owner: acme, name: shop, issue: 2 }
+            answer: { data: { repository: { issueOrPullRequest: { id: I_9001014, projectItems: { nodes: [ { id: PVTI_11000002, project: { id: PVT_11000001 } } ] } } } } }
+            prepares: true
+            repeats: true
+          - request:
+              method: POST
+              path: /graphql
+              body:
+                query: "query ($entry: ID!) { node(id: $entry) { ... on ProjectV2Item { id type updatedAt content { __typename ... on Issue { state number title url repository { nameWithOwner } assignees(first: 20) { nodes { login } } } ... on PullRequest { pullState: state number title url repository { nameWithOwner } assignees(first: 20) { nodes { login } } } ... on DraftIssue { title body assignees(first: 20) { nodes { login } } } } fieldValues(first: 100) { nodes { __typename ... on ProjectV2ItemFieldValueCommon { field { ... on ProjectV2FieldCommon { name } } } ... on ProjectV2ItemFieldTextValue { text } ... on ProjectV2ItemFieldNumberValue { number } ... on ProjectV2ItemFieldDateValue { date } ... on ProjectV2ItemFieldSingleSelectValue { name } ... on ProjectV2ItemFieldIterationValue { title } } } project { id } } } }"
+                variables: { entry: PVTI_11000002 }
+            answer:
+              data:
+                node:
+                  id: PVTI_11000002
+                  fieldValues:
+                    nodes:
+                      - { field: { name: Title }, text: "A payment over 1,000 € fails" }
+                      - { field: { name: Status }, name: In progress }
+                      - { field: { name: Sprint }, title: Sprint 2 }
+                  project: { id: PVT_11000001 }
+            prepares: true
+            repeats: true
+        output: { project: acme/1, entry: PVTI_11000002, field: Effort, value: null, was: null }
 starts:
   issue-made:
     - input: { repo: acme/shop }
@@ -5190,3 +7155,30 @@ tasks:
   - { language: de, text: Starte die fehlgeschlagenen Jobs noch einmal, finds: run-again }
   - { language: de, text: Starte den Workflow für das Deployment, finds: start-workflow }
   - { language: de, text: Brich den Lauf ab, finds: stop-workflow-run }
+  - { language: en, text: Create a new private repository for the project, finds: make-repository }
+  - { language: en, text: Update the description and the topics of the repo, finds: change-repository }
+  - { language: en, text: Who has write access to this repository?, finds: list-people-of-repository }
+  - { language: en, text: Create a label for urgent bugs, finds: make-label }
+  - { language: en, text: Plan the milestone for the next version, finds: make-milestone }
+  - { language: en, text: Close the milestone, finds: change-milestone }
+  - { language: en, text: Where is this function used in our code?, finds: find-code }
+  - { language: en, text: Which commit changed the prices?, finds: find-commits }
+  - { language: en, text: Give this issue to Mia, finds: assign }
+  - { language: en, text: Stop the comments on this issue, finds: lock-issue }
+  - { language: en, text: Which questions of the community have no answer yet?, finds: find-discussions }
+  - { language: en, text: Answer the question in the discussion, finds: write-in-discussion }
+  - { language: en, text: Start a discussion about the new design, finds: make-discussion }
+  - { language: en, text: Show the project board, finds: read-project }
+  - { language: en, text: Put this issue on the project board, finds: add-to-project }
+  - { language: en, text: Set the status in the project to Done, finds: change-field-in-project }
+  - { language: en, text: What is in the current sprint of the project?, finds: list-project-entries }
+  - { language: de, text: Lege ein neues Repository an, finds: make-repository }
+  - { language: de, text: Wer darf in diesem Repository schreiben?, finds: list-people-of-repository }
+  - { language: de, text: Lege ein Label an, finds: make-label }
+  - { language: de, text: Verschiebe den Termin des Meilensteins, finds: change-milestone }
+  - { language: de, text: Wo wird diese Funktion im Code benutzt?, finds: find-code }
+  - { language: de, text: Weise das Issue Mia zu, finds: assign }
+  - { language: de, text: Beantworte die Frage in der Diskussion, finds: write-in-discussion }
+  - { language: de, text: Welche Diskussionen sind offen?, finds: find-discussions }
+  - { language: de, text: Nimm das Issue ins Projekt auf, finds: add-to-project }
+  - { language: de, text: Setze den Status im Projekt auf erledigt, finds: change-field-in-project }

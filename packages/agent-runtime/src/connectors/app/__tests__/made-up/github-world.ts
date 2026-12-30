@@ -46,8 +46,8 @@ export class AtGithub {
   state(): any { return this.apps.state('github') }
   /** Everything that somebody could have changed over there. */
   everything(): string {
-    const { issues, commits, branches, releases, runs, changes } = this.state()
-    return JSON.stringify([issues, commits, branches, releases, runs, changes])
+    const { issues, commits, branches, releases, runs, about, discussions, projects, changes } = this.state()
+    return JSON.stringify([issues, commits, branches, releases, runs, about, discussions, projects, changes])
   }
   /** How often GitHub was asked since the last time. */
   asked(): string[] {
@@ -88,7 +88,8 @@ export class AtGithub {
   }
   /** The answer of this change is lost on its way, and then GitHub is asked whether it has happened. */
   async lost(action: string, input: JsonObject, method: string, path = '/repos/'): Promise<any> {
-    await this.apps.fault({ fault: 'lost_answer', service: 'github', method, path })
+    // a question in GraphQL goes to the same address, and only a change says so
+    await this.apps.fault({ fault: 'lost_answer', service: 'github', method, path, ...(path === '/graphql' && { says: 'mutation' }) })
     const call = this.call(action, input)
     expect((await this.connector.write(call)).kind).toBe('not_known')
     return this.connector.findWrite!(call)

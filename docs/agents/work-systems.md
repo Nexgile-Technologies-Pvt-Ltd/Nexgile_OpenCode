@@ -191,6 +191,11 @@ code:
 | Writes release notes, makes a draft of a release, adds files to it and publishes it | "Contents": read and write |
 | Reads the runs of workflows, their logs and the files that they have made | "Actions": read |
 | Starts a workflow, runs one again, stops one | "Actions": read and write |
+| Searches in the code and for commits | "Contents": read |
+| Makes labels and milestones, locks an issue | "Issues": read and write |
+| Makes a repository, changes its description, its website and its topics | "Administration": read and write. A token needs "All repositories" for a new one |
+| Reads discussions, or begins one, writes in it and closes it | "Discussions": read, or read and write |
+| Reads projects, or puts issues into them and changes their fields | "Projects" of the organisation: read, or read and write. A fine-grained token reaches the projects of an organisation only, not those of a person |
 
 GitHub does not tell the Runtime which rights a token has. A missing one shows when an action needs it, and the step then says which one it is.
 
@@ -205,6 +210,7 @@ A program that can write into a repository could write into its main branch, or 
 - **A workflow starts only after a person has said yes.** It runs a program with the secrets of the repository, and what it does stands in its file: it may merge, publish or send something out. The same holds for running all of a workflow again. To run again only what has failed needs no yes, because somebody has started it with these very lines before. To let a run go on that waits for the approval of a person is a thing for people, and there is no action for it.
 - **A release goes out only after a person has said yes.** An agent makes a draft, which only those see who may write there. The person sees the text, each file with its size and its sum, the tag and the commit. Whatever somebody changes after that is seen by the next question. A published release stays as it is: an agent does not change it, delete it, or put another file into it.
 - **Orders to other programs.** In many repositories a program merges when a comment says `/merge` or a label says "automerge". A text with a line like this is refused, and so is such a label at a pull request. If a program of yours listens to other words, let it take them from people only.
+- **What a repository is stays with people.** An agent makes a private repository by itself, and a public one only after a person has said yes. There is no action that gives a repository another name, another main branch or other rights, that shows a private one to everybody, or that archives or deletes one.
 
 The step is refused before GitHub is asked. Two fields of the connection open more:
 
@@ -237,6 +243,11 @@ A package from before 30 December 2026 uses version 1 of "Write a file" and "Del
 - **Releases.** GitHub writes the notes "from the merged work" since the last release, and changes nothing by it. The draft holds to a commit, so what comes into the main branch later is not in it. GitHub makes the tag when the release is published. A tag that is there already belongs to its commit, and one with the name of a branch is refused. A file may have up to 50 MB, and a release takes the name of each file once.
 - **Runs of workflows.** "Read a workflow run" gives its jobs, the step at which each has failed, and the end of the log of the first jobs that have failed: up to 64 KB each, with the lines as they stand there. A log and a file of a run lie at another address of GitHub, which gets no sign-in of yours. GitHub keeps them for 90 days when nobody has said something else; after that the step says that they are gone.
 - **To start a workflow**, its file needs `on: workflow_dispatch`, and the main branch has to have it. GitHub refuses an input that is missing or that the file does not know, and the step says which one. It gives the number of the run, with which the next step can ask how it went. GitHub starts it with the file that stands in the branch that the step names.
+- **The search in the code** looks through the main branch only, through files of up to 384 KB, and gives the lines around the words. It can be asked 10 times in a minute. It knows a new file after some minutes, and no file of a repository in which nobody has searched or worked for a year. "Find files" and "Read a file" see everything at once.
+- **Milestones** have a day and not a time. GitHub allows a title once in each repository, whether it is open or closed. "Change or close a milestone" leaves the issues in it as they are.
+- **A locked issue** takes comments only from those who may write in the repository. The account of an agent can have this role, so an agent can still comment there when it has it.
+- **Discussions** have to be switched on in the settings of the repository. An answer to an answer stands beside it: GitHub has only two levels. Which comment is *the* answer, a person marks.
+- **Projects** belong to an organisation or a person and not to a repository: `project: acme/3`, or the address of the project. "Read a project" gives its fields and their choices. A step changes text, numbers, days, single choices and iterations. Title, people, labels and milestone belong to the issue: change them there, and the project shows them. With `was`, a field is changed only while this value still stands in it. To take something out of a project loses what stood in its fields there, so a person has to say yes first.
 - **Starts** ask every five minutes: a new issue, a changed one, one that was closed or opened again, a new comment, a new pull request. When GitHub should tell at once, open "Settings", "Webhooks" of the repository, enter the address that the Console shows, choose **`application/json`** as "Content type", the same secret as in `events` with at least 24 characters, and "Issues", "Issue comments" and "Pull requests" as events. A new value of a status alone starts nothing: GitHub writes it into no history, so nobody could ask for one that was missed.
 
 ### When something is refused
@@ -251,11 +262,14 @@ A package from before 30 December 2026 uses version 1 of "Write a file" and "Del
 | "main" and "agent/…" have changed the same lines | GitHub cannot put them together by itself | Let the agent write what shall stand there into its branch, or do it yourself |
 | … is published, and others may have read or installed it already | An agent changes only the draft of a release | Change it at GitHub yourself, or let the agent make a new one |
 | Workflow does not have 'workflow_dispatch' trigger | Its file does not say that somebody may start it | Add `on: workflow_dispatch` to the file, in the main branch |
+| … has no discussions | They are switched off in this repository | Switch them on: "Settings", "Features" of the repository |
+| There is no project "acme/3", or the account may not see it | The number is another one, it is private, or the token has no right for projects | "Find projects" gives those that the account sees. A project has a list of people of its own under "Settings", "Manage access" |
+| "…" belongs to the issue or the pull request | This column of the project shows something of the issue | Change the issue |
 | … belongs to the workflows that GitHub runs by itself | Such a file gets the secrets of the repository | Let a person change it. Or name the file in `workflows` of the connection |
 | The system does not have this | There is no such repository, issue or file, or the token was not given this repository | Look at the repositories of the token or of the installation |
 | Somebody has changed this issue since it was read | A colleague was faster, or has commented | Nothing. The step can read it again and decide anew |
 | The app is not installed there any more | Somebody has removed the installation, or its number is wrong | Install it again, and write down the new number |
-| It takes no more calls for now | 30 searches or 80 changes in a minute, or the calls of an hour are used up | Nothing. The Runtime waits until GitHub takes calls again |
+| It takes no more calls for now | 30 searches, 10 searches in the code or 80 changes in a minute, or the calls of an hour are used up | Nothing. The Runtime waits until GitHub takes calls again |
 
 ## Linear
 

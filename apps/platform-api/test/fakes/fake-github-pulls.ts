@@ -40,6 +40,8 @@ interface More {
   writes(repo: GithubRepo, who: GithubPerson): boolean
   put(repo: GithubRepo, branch: string, change: ReadonlyMap<string, File | null>, message: string, by: GithubPerson, at: number, also?: Commit | null): Commit
   newId(): number
+  /** What a pull request has because it is an issue too: people, a repository, projects. */
+  beside(issue: GithubIssue, token: GithubToken): Record<string, unknown>
 }
 
 /** Between the order and the commit. */
@@ -304,13 +306,13 @@ export function pullsOfGithub(inside: GithubInside, more: More) {
   // ── questions and changes in GraphQL ─────────────────────────────────────────
 
   const numbered = (repo: GithubRepo, number: number) => { const [issue, pull] = [repo.issues.find((one) => one.number === number), repo.code.pulls.get(number)]; return issue && pull ? { issue, pull } : null }
-  function node({ issue, pull }: { issue: GithubIssue; pull: Pull }) {
+  function node({ issue, pull }: { issue: GithubIssue; pull: Pull }, token: GithubToken) {
     const { repo } = issue
     const home = homeOf(repo, pull)
     const talks = pull.remarks.filter(({ answers }) => answers === undefined)
     const commented = (one: Remark) => ({ id: `PRRC_${one.id}`, fullDatabaseId: String(one.id), body: one.body, url: `${linkOf(issue)}#discussion_r${one.id}` })
     return {
-      __typename: 'PullRequest', id: `PR_${issue.id}`, number: issue.number, title: issue.title, isDraft: pull.isDraft, state: pull.mergedAt !== null ? 'MERGED' : issue.state.toUpperCase(), url: linkOf(issue), headRefName: pull.from, headRefOid: pull.head.sha, baseRefName: pull.into,
+      ...more.beside(issue, token), __typename: 'PullRequest', id: `PR_${issue.id}`, number: issue.number, title: issue.title, isDraft: pull.isDraft, state: pull.mergedAt !== null ? 'MERGED' : issue.state.toUpperCase(), url: linkOf(issue), headRefName: pull.from, headRefOid: pull.head.sha, baseRefName: pull.into,
       headRepository: { id: `R_${home}`, name: repo.name, nameWithOwner: home }, isCrossRepository: home !== pathOf(repo), mergeable: () => { const can = fits(repo, pull); return can === null ? 'UNKNOWN' : can ? 'MERGEABLE' : 'CONFLICTING' },
       reviewThreads: (page: object) => pageOf(talks.map((one) => ({ id: `PRRT_${one.id}`, isResolved: one.isSettled === true, path: one.path, line: one.line, comments: (inner: object) => pageOf([one, ...pull.remarks.filter(({ answers }) => answers === one.id)].map(commented), inner) })), page),
     }
@@ -318,7 +320,7 @@ export function pullsOfGithub(inside: GithubInside, more: More) {
   const pullsOf = (repo: GithubRepo, token: GithubToken, { states, baseRefName, headRefName, ...page }: { states?: string[]; baseRefName?: string; headRefName?: string }, isWanted = (_: Pull) => true) => {
     if (!more.mayRead(token, 'pulls')) throw refusal('FORBIDDEN', `Resource not accessible by ${token.isInstalled ? 'integration' : 'personal access token'}`)
     const all = [...repo.code.pulls.keys()].map((number) => numbered(repo, number)!).filter(({ pull }) => isWanted(pull) && (baseRefName === undefined || pull.into === baseRefName) && (headRefName === undefined || pull.from === headRefName))
-    return pageOf(all.map(node).filter(({ state }) => states === undefined || states.includes(state)), page)
+    return pageOf(all.map((one) => node(one, token)).filter(({ state }) => states === undefined || states.includes(state)), page)
   }
   function nodes(repo: GithubRepo, token: GithubToken): Record<string, unknown> {
     return {
@@ -327,7 +329,7 @@ export function pullsOfGithub(inside: GithubInside, more: More) {
         if (!more.mayRead(token, 'pulls')) throw refusal('FORBIDDEN', `Resource not accessible by ${token.isInstalled ? 'integration' : 'personal access token'}`)
         const one = numbered(repo, number)
         if (!one) throw refusal('NOT_FOUND', `Could not resolve to a PullRequest with the number of ${number}.`)
-        return node(one)
+        return node(one, token)
       },
     }
   }
@@ -339,9 +341,9 @@ export function pullsOfGithub(inside: GithubInside, more: More) {
       one.pull.isDraft = isDraft
       wrote(one.issue, 'pull', isDraft ? 'is a draft' : 'is ready for a review', token.person)
       inside.tell('pull_request', one.issue.repo, { action: isDraft ? 'converted_to_draft' : 'ready_for_review', number: one.issue.number, pull_request: bodyOf(one.issue, one.pull) }, token.person)
-      return { pullRequest: node(one) }
+      return { pullRequest: node(one, token) }
     }
     return { convertPullRequestToDraft: draft(true), markPullRequestReadyForReview: draft(false) }
   }
-  return { answer, nodes, pullsOf, changes, bodyOf, open, settle }
+  return { answer, nodes, pullsOf, changes, bodyOf, open, settle, node: (issue: GithubIssue, token: GithubToken) => node(numbered(issue.repo, issue.number)!, token) }
 }

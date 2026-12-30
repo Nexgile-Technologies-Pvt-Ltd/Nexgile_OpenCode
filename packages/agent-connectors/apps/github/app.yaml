@@ -2,7 +2,7 @@
 id: github
 name: GitHub
 group: tickets
-short: { en: "Issues, files, branches, pull requests, releases, workflow runs", de: "Issues, Dateien, Branches, Pull Requests, Releases, Workflow-Läufe" }
+short: { en: "Issues, files, branches, pull requests, releases, workflow runs, discussions, projects", de: "Issues, Dateien, Branches, Pull Requests, Releases, Workflow-Läufe, Diskussionen, Projekte" }
 words:
   en: [repository, code, bug tracker, issue tracker, git, commit, review, open source, software development]
   de: [Repository, Code, Fehlerverfolgung, Git, Commit, Review, Open Source, Softwareentwicklung]
@@ -70,6 +70,11 @@ rights:
   "actions:write": { title: { en: "Start, repeat and stop workflows", de: "Workflows starten, wiederholen und anhalten" }, includes: ["actions:read"] }
   "checks:read": { title: { en: Read the results of checks, de: Ergebnisse von Prüfungen lesen } }
   "statuses:read": { title: { en: Read the states of commits, de: Status von Commits lesen } }
+  "administration:write": { title: { en: Make repositories and change what stands about them, de: Repositorys anlegen und ihre Angaben ändern } }
+  "discussions:read": { title: { en: Read discussions, de: Diskussionen lesen } }
+  "discussions:write": { title: { en: Start discussions and write in them, de: Diskussionen beginnen und darin schreiben }, includes: ["discussions:read"] }
+  "projects:read": { title: { en: Read projects, de: Projekte lesen } }
+  "projects:write": { title: { en: Change what is in projects, de: "Ändern, was in Projekten ist" }, includes: ["projects:read"] }
   "metadata:read": { title: { en: "See repositories, people and labels", de: "Repositorys, Personen und Labels sehen" } }
 rights_page: https://github.com/settings/personal-access-tokens
 account:
@@ -94,7 +99,7 @@ refusals:
   says_no: { at: [errors, 0], code: type, codes: { NOT_FOUND: not_found, FORBIDDEN: not_allowed, INSUFFICIENT_SCOPES: not_allowed, RATE_LIMITED: too_many_calls }, words: message }
   resets: [{ header: x-ratelimit-reset, in: seconds, while: { header: x-ratelimit-remaining, is: "0" } }]
   # an entry can be without a field, or only a text
-  details: [{ at: [errors, "*"], says: "{field}: {message}" }, { at: [errors, "*", message] }, { at: [errors, "*"] }]
+  details: [{ at: [errors, "*"], says: "{field}: {message}" }, { at: [errors, "*", message] }, { at: [errors, "*"], says: "{field}: {code}" }, { at: [errors, "*"] }]
 
 fields_of:
   docs: https://docs.github.com/en/issues/tracking-your-work-with-issues/using-issues/managing-issue-fields-in-an-organization
@@ -109,6 +114,7 @@ choices:
   label: { title: { en: Label, de: Label }, docs: "https://docs.github.com/en/graphql/reference/objects#repository", right: "issues:read", within: { repo: needed } }
   milestone: { title: { en: Milestone, de: Meilenstein }, docs: "https://docs.github.com/en/graphql/reference/objects#repository", right: "issues:read", within: { repo: needed } }
   workflow: { title: { en: Workflow, de: Workflow }, docs: "https://docs.github.com/en/rest/actions/workflows#list-repository-workflows", right: "actions:read", within: { repo: needed } }
+  category: { title: { en: Category, de: Kategorie }, docs: "https://docs.github.com/en/graphql/reference/objects#repository", right: "discussions:read", within: { repo: needed } }
 
 # the headings on the page of the system
 parts:
@@ -118,6 +124,8 @@ parts:
   pulls: { en: Pull requests, de: Pull Requests }
   releases: { en: Releases, de: Releases }
   runs: { en: Workflow runs, de: Läufe von Workflows }
+  discussions: { en: Discussions, de: Diskussionen }
+  projects: { en: Projects, de: Projekte }
   repositories: { en: Repositories and people, de: Repositorys und Personen }
 
 actions:
@@ -1847,6 +1855,703 @@ actions:
     record: run/{repo}/{run}
     code: stop-run
     look: { code: stopped-run, answer: { list: found } }
+
+  # ── repositories, who works there, and the search in them ──
+  make-repository:
+    version: "1"
+    part: repositories
+    added: 2026-12-30
+    title: { en: Make a repository, de: Ein Repository anlegen }
+    about: { en: "It is private, unless the step says otherwise: then a person has to say yes first. It begins with a commit that has a README in it.", de: "Es ist privat, außer der Schritt sagt es anders: Dann muss vorher eine Person zustimmen. Es beginnt mit einem Commit mit einer README." }
+    words:
+      en: [create a repository, new repo, start a new project, set up a git repository]
+      de: [Repository erstellen, neues Repo, neues Projekt beginnen, Git-Repository einrichten]
+    docs: https://docs.github.com/en/rest/repos/repos#create-an-organization-repository
+    changes: true
+    asks_first: [{ because: public, when: { field: isPublic, is: [true] } }]
+    undo: null
+    repeat: look
+    right: &administers ["administration:write", *meta]
+    input:
+      type: object
+      properties:
+        repo: { type: string, title: "Name of the new repository with its owner, such as acme/new-shop", maxLength: 200 }
+        about: &aboutrepo { type: string, title: "What it is, in one line", maxLength: 350 }
+        isPublic: { type: boolean, title: Everybody can see it }
+        ignore: { type: string, title: "Files that Git leaves out: the name of a template of GitHub, such as Node", maxLength: 60 }
+        license: { type: string, title: "License, by its short name, such as mit or apache-2.0", maxLength: 60 }
+        isEmpty: { type: boolean, title: Without a first commit }
+      required: [repo]
+    output: { type: object, properties: { repo: *inrepo, branch: { type: string, title: Main branch, nullable: true }, isPrivate: { type: boolean, title: Only for those who were invited }, link: *link }, required: [repo, isPrivate, link] }
+    code: make-repository
+    look: { code: made-repository, answer: { list: found } }
+
+  change-repository:
+    version: "1"
+    part: repositories
+    added: 2026-12-30
+    title: { en: Change what stands about a repository, de: Die Angaben zu einem Repository ändern }
+    about: { en: "Its description, its website, its topics, and whether it has issues and a wiki. Its name, its main branch, its rights and who can see it stay with people.", de: "Beschreibung, Website, Themen, und ob es Issues und ein Wiki hat. Name, Hauptbranch, Rechte und wer es sehen kann, bleiben bei Menschen." }
+    words:
+      en: [description of a repository, set topics, change the website, switch on issues, switch off the wiki]
+      de: [Beschreibung eines Repositorys, Themen setzen, Website ändern, Issues einschalten, Wiki ausschalten]
+    docs: https://docs.github.com/en/rest/repos/repos#update-a-repository
+    changes: true
+    undo: null
+    repeat: look
+    right: *administers
+    choices: { repo: repo }
+    input:
+      type: object
+      properties:
+        repo: *repo
+        about: { <<: *aboutrepo, nullable: true }
+        website: { type: string, title: Website, maxLength: 255, nullable: true }
+        topics: { type: array, title: "Topics, in place of those that are there", items: { type: string, maxLength: 50 }, maxItems: 20 }
+        hasIssues: { type: boolean, title: It has issues }
+        hasWiki: { type: boolean, title: It has a wiki }
+      required: [repo]
+    output: *nothing
+    bounds: { repo: { of: values } }
+    code: change-repository
+    look: { code: changed-repository, answer: { list: found } }
+
+  list-people-of-repository:
+    version: "1"
+    part: repositories
+    added: 2026-12-30
+    title: { en: List the people of a repository, de: Die Personen eines Repositorys auflisten }
+    about: { en: "With their roles, also those that they have through a team or the organisation. The account itself needs the role to write there.", de: "Mit ihren Rollen, auch denen aus einem Team oder der Organisation. Das Konto selbst braucht dort die Rolle zum Schreiben." }
+    words:
+      en: [collaborators, who has access, who may write, roles of a repository, who is an administrator]
+      de: [Mitarbeitende, wer hat Zugriff, wer darf schreiben, Rollen eines Repositorys, wer ist Administrator]
+    docs: https://docs.github.com/en/rest/collaborators/collaborators#list-repository-collaborators
+    changes: false
+    right: *meta
+    choices: { repo: repo }
+    input:
+      type: object
+      properties:
+        repo: *repo
+        role: { type: string, title: "This role, or one that may do more", enum: [read, triage, write, maintain, admin] }
+        onlyOutside: { type: boolean, title: Only those who do not belong to the organisation }
+      required: [repo]
+    output:
+      type: array
+      items:
+        type: object
+        properties:
+          person: { type: string, title: Name on GitHub }
+          role: { type: string, title: "Role, such as write, or one of your own", nullable: true }
+          isProgram: { type: boolean, title: "It is a program, and nobody" }
+          link: *link
+        required: [person, isProgram, link]
+    code: list-people
+    answer: { list: people }
+
+  make-label:
+    version: "1"
+    part: repositories
+    added: 2026-12-30
+    title: { en: Make a label, de: Ein Label anlegen }
+    about: { en: "For all issues and pull requests of the repository. A person deletes it, because it goes away from every issue then.", de: "Für alle Issues und Pull Requests des Repositorys. Löschen kann es eine Person, denn dann verschwindet es von jedem Issue." }
+    words:
+      en: [create a label, new label, new tag for issues]
+      de: [Label erstellen, neues Label, neue Kennzeichnung für Issues]
+    docs: https://docs.github.com/en/rest/issues/labels#create-a-label
+    changes: true
+    undo: null
+    repeat: look
+    right: *writes
+    choices: { repo: repo }
+    input:
+      type: object
+      properties:
+        repo: *repo
+        label: { type: string, title: "Name of the label, such as needs a picture", minLength: 1, maxLength: 50 }
+        color: { type: string, title: "Colour as six signs, such as d73a4a. Without it, GitHub chooses one", maxLength: 7 }
+        about: { type: string, title: "What it is for, in one line", maxLength: 100 }
+      required: [repo, label]
+    output: { type: object, properties: { repo: *inrepo, label: { type: string, title: Name of the label }, color: { type: string, title: Colour } }, required: [repo, label, color] }
+    bounds: { repo: { of: values } }
+    code: make-label
+    look: { code: made-label, answer: { list: found } }
+
+  make-milestone:
+    version: "1"
+    part: repositories
+    added: 2026-12-30
+    title: { en: Make a milestone, de: Einen Meilenstein anlegen }
+    about: { en: "Issues and pull requests can belong to it, and GitHub counts how many are done.", de: "Issues und Pull Requests können dazugehören, und GitHub zählt, wie viele erledigt sind." }
+    words:
+      en: [create a milestone, plan a version, new goal, set a due date]
+      de: [Meilenstein erstellen, Version planen, neues Ziel, Termin setzen]
+    docs: https://docs.github.com/en/rest/issues/milestones#create-a-milestone
+    changes: true
+    undo: null
+    repeat: look
+    right: *writes
+    choices: { repo: repo }
+    input:
+      type: object
+      properties:
+        repo: *repo
+        title: { type: string, title: Name of the milestone, minLength: 1, maxLength: 255 }
+        due: { type: string, title: Day on which it is due, format: date }
+        text: { type: string, title: What it is about, maxLength: 60000 }
+      required: [repo, title]
+    output: &milestone
+      type: object
+      properties:
+        repo: *inrepo
+        milestone: { type: string, title: Name of the milestone }
+        due: { type: string, title: Day on which it is due, format: date, nullable: true }
+        isClosed: { type: boolean, title: It is done }
+        issues: { type: object, title: Issues and pull requests in it, properties: { open: { type: integer, title: Open }, closed: { type: integer, title: Closed } }, required: [open, closed] }
+        link: *link
+      required: [repo, milestone, isClosed, issues, link]
+    bounds: { repo: { of: values } }
+    code: make-milestone
+    look: { code: made-milestone, answer: { list: found } }
+
+  change-milestone:
+    version: "1"
+    part: repositories
+    added: 2026-12-30
+    title: { en: Change or close a milestone, de: Einen Meilenstein ändern oder schließen }
+    about: { en: "Its name, its day, its text, and whether it is done. The issues in it stay as they are.", de: "Name, Tag, Text, und ob er erledigt ist. Die Issues darin bleiben, wie sie sind." }
+    words:
+      en: [close a milestone, move the due date, rename a milestone, the version is done]
+      de: [Meilenstein schließen, Termin verschieben, Meilenstein umbenennen, die Version ist fertig]
+    docs: https://docs.github.com/en/rest/issues/milestones#update-a-milestone
+    changes: true
+    undo: null
+    repeat: look
+    right: *writes
+    choices: { repo: repo, milestone: milestone }
+    input:
+      type: object
+      properties:
+        repo: *repo
+        milestone: { type: string, title: Name of the milestone, minLength: 1, maxLength: 255 }
+        title: { type: string, title: Its new name, minLength: 1, maxLength: 255 }
+        due: { type: string, title: "Day on which it is due. null takes it away", format: date, nullable: true }
+        text: { type: string, title: What it is about, maxLength: 60000, nullable: true }
+        isClosed: { type: boolean, title: It is done }
+      required: [repo, milestone]
+    output: *milestone
+    bounds: { repo: { of: values } }
+    code: change-milestone
+    look: { code: changed-milestone, answer: { list: found } }
+
+  find-code:
+    version: "1"
+    part: files
+    added: 2026-12-30
+    title: { en: Search in the code, de: Im Code suchen }
+    about: { en: "Files of the main branch that hold all the words, with the lines around them. Files above 384 KB are not searched, and what is new is found some minutes later.", de: "Dateien des Hauptbranches, die alle Wörter enthalten, mit den Zeilen darum. Dateien über 384 KB fehlen, und Neues wird erst nach einigen Minuten gefunden." }
+    words:
+      en: [find a function, where is this used, search files by their content, grep, which file has this text]
+      de: [Funktion finden, wo wird das benutzt, Dateien nach Inhalt durchsuchen, grep, welche Datei hat diesen Text]
+    docs: https://docs.github.com/en/rest/search/search#search-code
+    changes: false
+    right: *files
+    choices: { repos: repo }
+    input:
+      type: object
+      properties:
+        words: { type: string, title: "Words that stand in the file, all of them", minLength: 1, maxLength: 200 }
+        repos: *repos
+        owner: *owner
+        folder: { type: string, title: "In this folder and below it, such as src/run", maxLength: 200 }
+        file: { type: string, title: "In files with this name, such as package.json", maxLength: 200 }
+        ending: { type: string, title: "In files with this ending, such as ts", maxLength: 20 }
+        language: { type: string, title: "In this language, such as TypeScript", maxLength: 60 }
+      required: [words]
+    output:
+      type: array
+      items:
+        type: object
+        properties:
+          repo: *inrepo
+          path: *path
+          commit: { type: string, title: Commit in which it stands like this, nullable: true }
+          parts: { type: array, title: Lines with the words, items: { type: string } }
+          link: *link
+        required: [repo, path, parts, link]
+    code: find-code
+    answer: { list: found }
+
+  find-commits:
+    version: "1"
+    part: branches
+    added: 2026-12-30
+    title: { en: Search for commits, de: Commits suchen }
+    about: { en: "Those in the main branch whose message has all the words. What is new is found some minutes later.", de: "Die im Hauptbranch, deren Nachricht alle Wörter enthält. Neues wird erst nach einigen Minuten gefunden." }
+    words:
+      en: [find a change, which commit has done this, search the history, when was this repaired]
+      de: [Änderung finden, welcher Commit war das, Geschichte durchsuchen, wann wurde das repariert]
+    docs: https://docs.github.com/en/rest/search/search#search-commits
+    changes: false
+    right: *files
+    choices: { repos: repo }
+    input:
+      type: object
+      properties:
+        words: { type: string, title: "Words in the message, all of them", minLength: 1, maxLength: 200 }
+        repos: *repos
+        owner: *owner
+        author: { type: string, title: "Who has written them: their name on GitHub", maxLength: 100 }
+        from: { type: string, title: Not before, format: date-time }
+        until: { type: string, title: Not after, format: date-time }
+      required: [words]
+    output: { type: array, items: { type: object, properties: { repo: *inrepo, <<: *oneCommit }, required: [repo, commit, message, at, link] } }
+    code: find-commits
+    answer: { list: found, fields: *commit_from }
+
+  assign:
+    version: "1"
+    part: issues
+    added: 2026-12-30
+    title: { en: Assign people, de: Personen zuweisen }
+    about: { en: "To an issue or a pull request. Whoever has it already keeps it, unless the step takes them away.", de: "Einem Issue oder einem Pull Request. Wer es schon hat, behält es, außer der Schritt nimmt ihn weg." }
+    words:
+      en: [give an issue to somebody, who works on it, take over an issue, hand over a pull request]
+      de: [Issue jemandem geben, wer arbeitet daran, Issue übernehmen, Pull Request übergeben]
+    docs: https://docs.github.com/en/rest/issues/assignees#add-assignees-to-an-issue
+    changes: true
+    undo: null
+    repeat: look
+    right: *writes
+    choices: { repo: repo }
+    input:
+      type: object
+      properties:
+        repo: *repo
+        issue: *either
+        add: { type: array, title: "Who gets it: names on GitHub", items: { type: string, maxLength: 100 }, maxItems: 10 }
+        remove: { type: array, title: "Who gives it back: names on GitHub", items: { type: string, maxLength: 100 }, maxItems: 10 }
+      required: [repo, issue]
+    output: { type: object, properties: { people: { type: array, title: Who has it now, items: { type: string } } }, required: [people] }
+    bounds: { repo: { of: values }, add: { of: values } }
+    record: issue/{repo}/{issue}
+    code: assign
+    look: { code: assigned, answer: { list: found } }
+
+  lock-issue:
+    version: "1"
+    part: issues
+    added: 2026-12-30
+    title: { en: Lock an issue, de: Ein Issue sperren }
+    about: { en: "Then only those who may write in the repository can comment. It holds for a pull request too, under its own number.", de: "Dann können nur noch die kommentieren, die im Repository schreiben dürfen. Das gilt auch für einen Pull Request, unter seiner Nummer." }
+    words:
+      en: [close the comments, stop a discussion, no more comments, too heated, spam in an issue]
+      de: [Kommentare schließen, Diskussion beenden, keine Kommentare mehr, zu hitzig, Spam im Issue]
+    docs: https://docs.github.com/en/rest/issues/issues#lock-an-issue
+    changes: true
+    undo: unlock-issue
+    repeat: look
+    right: *writes
+    choices: { repo: repo }
+    input: { type: object, properties: { repo: *repo, issue: *either, reason: { type: string, title: "Why. GitHub shows it", enum: [resolved, off-topic, heated, spam] } }, required: [repo, issue] }
+    output: *nothing
+    bounds: { repo: { of: values } }
+    code: lock
+    look: { code: is-locked, answer: { list: found } }
+
+  unlock-issue:
+    version: "1"
+    part: issues
+    added: 2026-12-30
+    title: { en: Unlock an issue, de: Ein Issue entsperren }
+    words:
+      en: [allow comments again, open the comments]
+      de: [Kommentare wieder erlauben, Kommentare öffnen]
+    docs: https://docs.github.com/en/rest/issues/issues#unlock-an-issue
+    changes: true
+    undo: lock-issue
+    repeat: look
+    right: *writes
+    choices: { repo: repo }
+    input: { type: object, properties: { repo: *repo, issue: *either }, required: [repo, issue] }
+    output: *nothing
+    bounds: { repo: { of: values } }
+    code: unlock
+    look: { code: is-unlocked, answer: { list: found } }
+
+  # ── discussions ──
+  find-discussions:
+    version: "1"
+    part: discussions
+    added: 2026-12-30
+    title: { en: Find discussions, de: Diskussionen finden }
+    about: { en: "The one that has changed last comes first.", de: "Die zuletzt geänderte zuerst." }
+    words:
+      en: [search discussions, questions of the community, unanswered questions, ideas, forum]
+      de: [Diskussionen suchen, Fragen der Community, offene Fragen, Ideen, Forum]
+    docs: &talks https://docs.github.com/en/graphql/guides/using-the-graphql-api-for-discussions
+    changes: false
+    right: &readstalks [&talk "discussions:read", *meta]
+    choices: { repo: repo, category: category }
+    input:
+      type: object
+      properties:
+        repo: *repo
+        words: { type: string, title: "Words in the title or in the text, all of them", maxLength: 200 }
+        category: &category { type: string, title: "Category, such as Q&A", maxLength: 100 }
+        state: { type: string, title: State, enum: [open, closed] }
+        isAnswered: { type: boolean, title: "It has an answer, or has none yet" }
+        changedSince: *changedSince
+      required: [repo]
+    output:
+      type: array
+      items:
+        type: object
+        properties: &discussion
+          repo: *inrepo
+          discussion: &discussionnumber { type: integer, title: Number of the discussion }
+          title: { type: string, title: Title }
+          category: { type: string, title: Category }
+          by: *writer
+          state: { type: string, title: State, enum: [open, closed] }
+          reason: { type: string, title: Why it is closed, enum: [resolved, outdated, duplicate], nullable: true }
+          isAnswered: { type: boolean, title: "Somebody has marked an answer. Null: this category has no answers", nullable: true }
+          isLocked: { type: boolean, title: Only those with a role can write there }
+          comments: *howmany
+          madeAt: *madeAt
+          changedAt: *changedAt
+          link: *link
+        required: &discussion_there [repo, discussion, title, category, state, isLocked, comments, madeAt, changedAt, link]
+    code: find-discussions
+    answer: { list: found, fields: &discussion_from { madeAt: { time: madeAt }, changedAt: { time: changedAt } } }
+
+  read-discussion:
+    version: "1"
+    part: discussions
+    added: 2026-12-30
+    title: { en: Read a discussion, de: Eine Diskussion lesen }
+    about: { en: "With its comments and the answers to them, the oldest first.", de: "Mit ihren Kommentaren und den Antworten darauf, die ältesten zuerst." }
+    words:
+      en: [open a discussion, what was answered, read a question of the community]
+      de: [Diskussion öffnen, was wurde geantwortet, Frage der Community lesen]
+    docs: *talks
+    changes: false
+    right: *readstalks
+    choices: { repo: repo }
+    input: &onediscussion { type: object, properties: { repo: *repo, discussion: &thisdiscussion { type: integer, title: Number of the discussion, minimum: 1 } }, required: [repo, discussion] }
+    output:
+      type: object
+      properties:
+        <<: *discussion
+        text: { type: string, title: "Text, as Markdown" }
+        isWhole: { type: boolean, title: All its comments are here }
+        talk:
+          type: array
+          title: Comments
+          items:
+            type: object
+            properties:
+              <<: &said { comment: { type: string, title: Number of the comment }, by: *writer, text: { type: string, title: "Text, as Markdown" }, at: { type: string, title: When, format: date-time }, isAnswer: { type: boolean, title: It is the answer }, link: *link }
+              answers: { type: array, title: Answers to it, items: { type: object, properties: *said, required: &said_there [comment, text, at, isAnswer, link] } }
+            required: [comment, text, at, isAnswer, link, answers]
+      required: [repo, discussion, title, category, state, isLocked, comments, madeAt, changedAt, link, text, isWhole, talk]
+    code: read-discussion
+    answer: { fields: *discussion_from }
+
+  make-discussion:
+    version: "1"
+    part: discussions
+    added: 2026-12-30
+    title: { en: Start a discussion, de: Eine Diskussion beginnen }
+    about: { en: "In a public repository, everybody can read it. In some categories, such as announcements, only those with a role may begin.", de: "In einem öffentlichen Repository kann sie jeder lesen. In manchen Kategorien, etwa Ankündigungen, dürfen nur die mit einer Rolle beginnen." }
+    words:
+      en: [create a discussion, ask the community, post an announcement, collect ideas]
+      de: [Diskussion erstellen, Community fragen, Ankündigung schreiben, Ideen sammeln]
+    docs: *talks
+    changes: true
+    undo: close-discussion
+    repeat: look
+    right: &writestalks ["discussions:write", *meta]
+    choices: { repo: repo, category: category }
+    input: { type: object, properties: { repo: *repo, category: *category, title: *title, text: { type: string, title: "Text, as Markdown", minLength: 1, maxLength: 60000 } }, required: [repo, category, title, text] }
+    output: { type: object, properties: { repo: *inrepo, discussion: *discussionnumber, link: *link }, required: [repo, discussion, link] }
+    bounds: { repo: { of: values }, category: { of: values } }
+    code: make-discussion
+    look: { code: made-discussion, answer: { list: found } }
+
+  write-in-discussion:
+    version: "1"
+    part: discussions
+    added: 2026-12-30
+    title: { en: Write in a discussion, de: In einer Diskussion schreiben }
+    about: { en: 'A comment, or with "answerTo" an answer to one. Nobody marks it as the answer by that: a person does it.', de: 'Ein Kommentar, oder mit „answerTo“ eine Antwort auf einen. Als die Antwort markiert ihn erst eine Person.' }
+    words:
+      en: [answer a question, comment on a discussion, reply to the community]
+      de: [Frage beantworten, Diskussion kommentieren, der Community antworten]
+    docs: *talks
+    changes: true
+    undo: delete-discussion-comment
+    repeat: look
+    right: *writestalks
+    choices: { repo: repo }
+    input: { type: object, properties: { repo: *repo, discussion: *thisdiscussion, text: { type: string, title: "Text, as Markdown", minLength: 1, maxLength: 60000 }, answerTo: { type: string, title: 'Number of the comment that it answers, as "read-discussion" gives it', maxLength: 200 } }, required: [repo, discussion, text] }
+    output: { type: object, properties: { repo: *inrepo, discussion: *discussionnumber, comment: { type: string, title: Number of the comment }, link: *link }, required: [repo, discussion, comment, link] }
+    bounds: { repo: { of: values } }
+    record: discussion/{repo}/{discussion}
+    code: write-in-discussion
+    look: { code: written-in-discussion, answer: { list: found } }
+
+  delete-discussion-comment:
+    version: "1"
+    part: discussions
+    added: 2026-12-30
+    title: { en: Delete a comment of a discussion, de: Einen Kommentar einer Diskussion löschen }
+    about: { en: "Only one that this account has written.", de: "Nur einen, den dieses Konto geschrieben hat." }
+    words:
+      en: [take an answer back, remove a comment from a discussion]
+      de: [Antwort zurücknehmen, Kommentar aus einer Diskussion entfernen]
+    docs: *talks
+    changes: true
+    undo: null
+    repeat: look
+    right: *writestalks
+    choices: { repo: repo }
+    input: { type: object, properties: { repo: *repo, discussion: *thisdiscussion, comment: { type: string, title: 'Number of the comment, as "read-discussion" gives it', maxLength: 200 } }, required: [repo, discussion, comment] }
+    output: *nothing
+    bounds: { repo: { of: values } }
+    code: delete-discussion-comment
+    look: { code: gone-discussion-comment, answer: { list: found } }
+
+  close-discussion:
+    version: "1"
+    part: discussions
+    added: 2026-12-30
+    title: { en: Close a discussion, de: Eine Diskussion schließen }
+    about: { en: "It can be read as before, and people can still write there.", de: "Sie bleibt lesbar, und man kann dort weiter schreiben." }
+    words:
+      en: [finish a discussion, the question is answered, outdated discussion]
+      de: [Diskussion beenden, die Frage ist beantwortet, veraltete Diskussion]
+    docs: *talks
+    changes: true
+    undo: reopen-discussion
+    repeat: look
+    right: *writestalks
+    choices: { repo: repo }
+    input: { type: object, properties: { repo: *repo, discussion: *thisdiscussion, reason: { type: string, title: "Why. Without it, it is resolved", enum: [resolved, outdated, duplicate] } }, required: [repo, discussion] }
+    output: *nothing
+    bounds: { repo: { of: values } }
+    record: discussion/{repo}/{discussion}
+    code: close-discussion
+    look: { code: closed-discussion, answer: { list: found } }
+
+  reopen-discussion:
+    version: "1"
+    part: discussions
+    added: 2026-12-30
+    title: { en: Open a discussion again, de: Eine Diskussion wieder öffnen }
+    words:
+      en: [reopen a discussion, the question is still open]
+      de: [Diskussion erneut öffnen, die Frage ist noch offen]
+    docs: *talks
+    changes: true
+    undo: close-discussion
+    repeat: look
+    right: *writestalks
+    choices: { repo: repo }
+    input: *onediscussion
+    output: *nothing
+    bounds: { repo: { of: values } }
+    record: discussion/{repo}/{discussion}
+    code: reopen-discussion
+    look: { code: open-discussion, answer: { list: found } }
+
+  # ── projects ──
+  find-projects:
+    version: "1"
+    part: projects
+    added: 2026-12-30
+    title: { en: Find projects, de: Projekte finden }
+    about: { en: "Of an organisation or a person. The one that has changed last comes first.", de: "Einer Organisation oder einer Person. Das zuletzt geänderte zuerst." }
+    words:
+      en: [list the boards, project board, roadmap, which projects are there, planning]
+      de: [Boards auflisten, Projektboard, Roadmap, welche Projekte gibt es, Planung]
+    docs: &projects https://docs.github.com/en/issues/planning-and-tracking-with-projects/automating-your-project/using-the-api-to-manage-projects
+    changes: false
+    right: &readsprojects [&project "projects:read", *meta]
+    input:
+      type: object
+      properties:
+        owner: { type: string, title: "Organisation or person to whom they belong, such as acme", minLength: 1, maxLength: 100 }
+        words: { type: string, title: Words in the title, maxLength: 200 }
+        isClosed: { type: boolean, title: "Only those that are closed, or that are open" }
+      required: [owner]
+    output:
+      type: array
+      items:
+        type: object
+        properties: &projectout
+          project: { type: string, title: "Number of the project with its owner, such as acme/3" }
+          title: { type: string, title: Title }
+          about: { type: string, title: What it is, nullable: true }
+          isPublic: { type: boolean, title: Everybody can see it }
+          isClosed: { type: boolean, title: It is closed }
+          changedAt: *changedAt
+          link: *link
+        required: [project, title, isPublic, isClosed, changedAt, link]
+    code: find-projects
+    answer: { list: found, fields: { changedAt: { time: changedAt } } }
+
+  read-project:
+    version: "1"
+    part: projects
+    added: 2026-12-30
+    title: { en: Read a project, de: Ein Projekt lesen }
+    about: { en: 'What it is, how many entries it has, and which fields with which choices. "list-project-entries" gives what is in it.', de: 'Was es ist, wie viele Einträge es hat, und welche Felder mit welcher Auswahl. „list-project-entries“ gibt, was darin ist.' }
+    words:
+      en: [fields of a project, columns of a board, which iterations are there, states of a project]
+      de: [Felder eines Projekts, Spalten eines Boards, welche Iterationen gibt es, Status eines Projekts]
+    docs: *projects
+    changes: false
+    right: *readsprojects
+    input: { type: object, properties: { project: &thisproject { type: string, title: "Number of the project with its owner, such as acme/3, or the address of its page", minLength: 3, maxLength: 200 } }, required: [project] }
+    output:
+      type: object
+      properties:
+        <<: *projectout
+        text: { type: string, title: "README, as Markdown" }
+        entries: { type: integer, title: How many entries it has }
+        fields:
+          type: array
+          title: Fields
+          items:
+            type: object
+            properties:
+              field: { type: string, title: Name of the field }
+              kind: { type: string, title: "What it holds. A fixed one belongs to the issue or is counted by GitHub", enum: [text, number, date, choice, iteration, fixed] }
+              choices: { type: array, title: What can be chosen, items: { type: object, properties: { value: { type: string, title: Name }, from: { type: string, title: First day of an iteration, format: date, nullable: true }, days: { type: integer, title: Days of an iteration, nullable: true } }, required: [value] } }
+            required: [field, kind, choices]
+      required: [project, title, isPublic, isClosed, changedAt, link, text, entries, fields]
+    code: read-project
+    answer: { fields: { changedAt: { time: changedAt } } }
+
+  list-project-entries:
+    version: "1"
+    part: projects
+    added: 2026-12-30
+    title: { en: List what is in a project, de: "Auflisten, was in einem Projekt ist" }
+    about: { en: "Issues, pull requests and notes with the values of its fields, in the order of the project. What is in the archive is left out.", de: "Issues, Pull Requests und Notizen mit den Werten seiner Felder, in der Reihenfolge des Projekts. Was im Archiv liegt, fehlt." }
+    words:
+      en: [cards of a board, what is in progress, items of a project, what is planned for this iteration]
+      de: [Karten eines Boards, was ist in Arbeit, Einträge eines Projekts, was ist für diese Iteration geplant]
+    docs: *projects
+    changes: false
+    right: *readsprojects
+    input:
+      type: object
+      properties:
+        project: *thisproject
+        query: { type: string, title: 'Which ones, in the language of its filter, such as status:"In progress" assignee:mia', maxLength: 1000 }
+      required: [project]
+    output:
+      type: array
+      items:
+        type: object
+        properties:
+          entry: &entry { type: string, title: Number of the entry }
+          kind: { type: string, title: What it is, enum: [issue, pull_request, note, hidden] }
+          repo: { type: string, title: "Repository, such as acme/shop", nullable: true }
+          number: { type: integer, title: Number of the issue or the pull request, nullable: true }
+          title: { type: string, title: Title, nullable: true }
+          state: { type: string, title: State, nullable: true }
+          people: *people
+          values: { type: array, title: Values of its fields, items: { type: object, properties: { field: { type: string, title: Field }, value: { type: string, title: Value } }, required: [field, value] } }
+          changedAt: *changedAt
+          link: { type: string, title: Link, format: uri, nullable: true }
+        required: [entry, kind, people, values, changedAt]
+    code: list-entries
+    answer: { list: entries, fields: { changedAt: { time: changedAt } } }
+
+  add-to-project:
+    version: "1"
+    part: projects
+    added: 2026-12-30
+    title: { en: Put into a project, de: In ein Projekt aufnehmen }
+    about: { en: "An issue or a pull request. One that is there already stays as it is.", de: "Ein Issue oder einen Pull Request. Was schon darin ist, bleibt, wie es ist." }
+    words:
+      en: [add an issue to a board, plan an issue, put a card on the board]
+      de: [Issue auf ein Board setzen, Issue einplanen, Karte auf das Board legen]
+    docs: *projects
+    changes: true
+    undo: take-out-of-project
+    repeat: look
+    right: &writesprojects ["projects:write", *issues, "pull_requests:read", *meta]
+    choices: { repo: repo }
+    input: { type: object, properties: { project: *thisproject, repo: *repo, issue: *either }, required: [project, repo, issue] }
+    output: { type: object, properties: { project: { type: string, title: Project }, entry: *entry, wasThere: { type: boolean, title: It was in the project before } }, required: [project, entry, wasThere] }
+    bounds: { project: { of: values }, repo: { of: values } }
+    code: add-to-project
+    look: { code: added-to-project, answer: { list: found } }
+
+  take-out-of-project:
+    version: "1"
+    part: projects
+    added: 2026-12-30
+    title: { en: Take out of a project, de: Aus einem Projekt nehmen }
+    about: { en: "The issue itself stays. What stood in the fields of the project is lost, so a person has to say yes first.", de: "Das Issue selbst bleibt. Was in den Feldern des Projekts stand, geht verloren, darum muss vorher eine Person zustimmen." }
+    words:
+      en: [remove a card from the board, not planned any more, remove an item from a project]
+      de: [Karte vom Board nehmen, nicht mehr geplant, Eintrag aus einem Projekt entfernen]
+    docs: *projects
+    changes: true
+    asks_first: [{ because: deletes }]
+    undo: null
+    repeat: look
+    right: *writesprojects
+    choices: { repo: repo }
+    input: { type: object, properties: { project: *thisproject, entry: &thisentry { type: string, title: 'Number of the entry, as "list-project-entries" gives it', maxLength: 200 }, repo: *repo, issue: *either }, required: [project] }
+    output: *nothing
+    bounds: { project: { of: values } }
+    code: take-out-of-project
+    look: { code: is-out-of-project, answer: { list: found } }
+
+  change-field-in-project:
+    version: "1"
+    part: projects
+    added: 2026-12-30
+    title: { en: Change a field in a project, de: Ein Feld in einem Projekt ändern }
+    about: { en: 'Such as the status of a card. With "was", it is changed only while this value still stands there.', de: 'Etwa den Status einer Karte. Mit „was“ wird es nur geändert, solange dieser Wert noch dort steht.' }
+    words:
+      en: [move a card, set the status in the board, plan for an iteration, set the priority, set a date]
+      de: [Karte verschieben, Status im Board setzen, für eine Iteration einplanen, Priorität setzen, Datum setzen]
+    docs: *projects
+    changes: true
+    undo: null
+    repeat: look
+    right: *writesprojects
+    choices: { repo: repo }
+    input:
+      type: object
+      properties:
+        project: *thisproject
+        entry: *thisentry
+        repo: *repo
+        issue: *either
+        field: { type: string, title: "Name of the field, such as Status", minLength: 1, maxLength: 100 }
+        value: { type: string, title: 'What shall stand there: a text, a number, a day such as 2027-04-30, or the name of a choice. For an iteration also "@current" and "@next". null empties it', maxLength: 1024, nullable: true }
+        was: { type: string, title: "What stood there when it was read. When something else stands there now, nothing is changed. null: it was empty", maxLength: 1024, nullable: true }
+      required: [project, field, value]
+    output:
+      type: object
+      properties:
+        project: { type: string, title: Project }
+        entry: *entry
+        field: { type: string, title: Field }
+        value: { type: string, title: What stands there now, nullable: true }
+        was: { type: string, title: What stood there before, nullable: true }
+      required: [project, entry, field]
+    bounds: { project: { of: values }, field: { of: values } }
+    code: change-field
+    look: { code: changed-field, answer: { list: found } }
 
 older:
   read-reviews:

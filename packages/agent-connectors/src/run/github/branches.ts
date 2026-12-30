@@ -98,7 +98,7 @@ const listTags: AppFunction = async ({ input, ask, limit }) => {
 // ── Commits ──────────────────────────────────────────────────────────────────
 
 /** `author` is an account at GitHub, when the mail address of the commit belongs to one. Else the name in the commit is all that there is. */
-const commitFrom = ({ sha, html_url, commit, author }: JsonObject): JsonObject => {
+export const commitFrom = ({ sha, html_url, commit, author }: JsonObject): JsonObject => {
   const { message, author: writer, committer } = commit as JsonObject
   return { commit: sha!, message: message!, by: loginOf(author) ?? wordOf(writer), at: (committer as JsonObject | null)?.date ?? (writer as JsonObject).date!, link: html_url! }
 }

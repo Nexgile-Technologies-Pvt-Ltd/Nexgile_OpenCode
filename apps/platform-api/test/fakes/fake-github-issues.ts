@@ -48,6 +48,8 @@ export interface GithubField {
   options?: string[]
 }
 export interface GithubOrganisation {
+  /** They look after every repository that somebody makes there. */
+  owners?: string[]
   types?: string[]
   statuses?: Array<{ name: string; category: Category }>
   fields?: GithubField[]
@@ -90,7 +92,7 @@ export interface GithubIssueView {
 export interface GithubWrite {
   /** `acme/shop#2`, `acme/shop:docs/start.md` or `acme/shop@agent/new-price`. */
   issue: string
-  what: 'create' | 'edit' | 'comment' | 'field' | 'nest' | 'uncomment' | 'file' | 'branch' | 'commit' | 'pull' | 'review' | 'remark' | 'release' | 'run'
+  what: 'create' | 'edit' | 'comment' | 'field' | 'nest' | 'uncomment' | 'file' | 'branch' | 'commit' | 'pull' | 'review' | 'remark' | 'release' | 'run' | 'repository' | 'discussion' | 'project'
   said: string
   by: string
 }
@@ -158,6 +160,7 @@ export interface GithubRepo {
 export interface GithubOwner {
   login: string
   organisation: boolean
+  owners: string[]
   types: string[]
   statuses: Array<{ name: string; category: Category }>
   fields: GithubField[]
@@ -173,6 +176,9 @@ export interface GithubToken {
   pulls: 'read' | 'write' | 'none'
   checks: 'read' | 'none'
   actions: 'read' | 'write' | 'none'
+  administration: 'read' | 'write' | 'none'
+  discussions: 'read' | 'write' | 'none'
+  projects: 'read' | 'write' | 'none'
   /** Of a GitHub App that is installed: it is nobody. */
   isInstalled: boolean
 }
@@ -193,10 +199,14 @@ export interface FakeGithubIssues extends SourceFake {
   /** `owner/name`; answers its id. */
   repository(path: string, people: Record<string, GithubRole>, options?: { issues?: boolean }): string
   has(path: string): boolean
+  /** Every repository, also one that a call has made, as `owner/name`. */
+  repositories(): string[]
+  /** How a repository is called now, by a name that it has or had. */
+  nameNow(path: string): string
   /** Somebody gives it another name. GitHub leads from the old one to the new one. */
   rename(path: string, name: string): void
   role(path: string, login: string, role: GithubRole | null): void
-  token(value: string, token: { person: string; issues?: 'read' | 'write' | 'none'; contents?: 'read' | 'write' | 'none'; pulls?: 'read' | 'write' | 'none'; checks?: 'read' | 'none'; actions?: 'read' | 'write' | 'none'; scopes?: string[]; repositories?: string[]; sso?: boolean; isInstalled?: boolean }): void
+  token(value: string, token: { person: string; issues?: 'read' | 'write' | 'none'; contents?: 'read' | 'write' | 'none'; pulls?: 'read' | 'write' | 'none'; checks?: 'read' | 'none'; actions?: 'read' | 'write' | 'none'; administration?: 'read' | 'write' | 'none'; discussions?: 'read' | 'write' | 'none'; projects?: 'read' | 'write' | 'none'; scopes?: string[]; repositories?: string[]; sso?: boolean; isInstalled?: boolean }): void
   revoke(value: string): void
   /** Answers its number. */
   add(path: string, issue: AddGithubIssue): number
@@ -219,7 +229,7 @@ export interface FakeGithubIssues extends SourceFake {
   /** Which ones it has: milestones by their titles, labels by their names. */
   labels(path: string, has: { labels?: string[]; milestones?: string[] }): void
   /** From now on this token of the app may do more, or less. */
-  allow(value: string, may: Partial<Pick<GithubToken, 'issues' | 'contents' | 'pulls' | 'checks' | 'actions'>>): void
+  allow(value: string, may: Partial<Pick<GithubToken, 'issues' | 'contents' | 'pulls' | 'checks' | 'actions' | 'administration' | 'discussions' | 'projects'>>): void
   hook(path: string, hook: { url: string; secret: string; form?: boolean }): void
   /** Every webhook of the repository is gone. */
   unhook(path: string): void
@@ -262,6 +272,12 @@ export interface GithubInside {
   change(issue: GithubIssue, change: ChangeGithubIssue, by: GithubPerson): void
   /** A pull request takes a number of the issues. */
   makePull(repo: GithubRepo, by: GithubPerson, at: number): GithubIssue
+  makeRepository(owner: GithubOwner, name: string, by: GithubPerson): GithubRepo
+  owners: ReadonlyMap<string, GithubOwner>
+  /** As GraphQL shows somebody. */
+  actor(who: GithubPerson): Record<string, unknown>
+  /** An issue or a pull request, as GraphQL shows it. */
+  contentNode(issue: GithubIssue, token: GithubToken): Record<string, unknown>
   tell(event: string, repo: GithubRepo, payload: object, by: GithubPerson): void
   wrote(issue: string, what: GithubWrite['what'], said: string, by: string): void
   searchBehindMs: number
@@ -472,6 +488,7 @@ export function createFakeGithubIssues(options: GithubOptions = {}): FakeGithubI
   function issueNode(issue: GithubIssue, token: GithubToken): Record<string, unknown> {
     const shown = (others: GithubIssue[]) => others.filter((i) => ofToken(i.repo, token)).map((i) => issueNode(i, token))
     return {
+      __typename: 'Issue', projectItems: more.projects.ofContent(issue, token),
       id: `I_${issue.id}`, number: issue.number, title: issue.title, body: issue.body, state: issue.state.toUpperCase(),
       stateReason: () => issue.reason?.toUpperCase() ?? null,
       url: `${address}/${pathOf(issue.repo)}/issues/${issue.number}`, createdAt: stamp(issue.createdAt), updatedAt: stamp(issue.updatedAt), closedAt: issue.closedAt === null ? null : stamp(issue.closedAt), author: actor(issue.by),
@@ -521,12 +538,27 @@ export function createFakeGithubIssues(options: GithubOptions = {}): FakeGithubI
         if (!issue) throw refusal('NOT_FOUND', `Could not resolve to an Issue with the number of ${number}.`)
         return issueNode(issue, token)
       },
+      issueOrPullRequest: ({ number }: { number: number }) => {
+        const issue = repo.issues.find((i) => i.number === number)
+        if (!issue) throw refusal('NOT_FOUND', `Could not resolve to an issue or pull request with the number of ${number}.`)
+        return contentNode(issue, token)
+      },
       issueTypes: (a: object) => (repo.owner.types.length === 0 ? null : pageOf(repo.owner.types.map((name) => ({ id: `IT_${name}`, name, isEnabled: true })), a)),
       planningStatuses: (a: object) => pageOf(repo.owner.statuses.map((s) => statusNode(repo.owner, s.name)), a),
       issueFields: (a: object) => pageOf(repo.owner.fields.map(fieldNode), a),
     }
   }
+  function contentNode(issue: GithubIssue, token: GithubToken): Record<string, unknown> {
+    if (!issue.pull && token.issues === 'none') throw refusal('FORBIDDEN', 'Resource not accessible by personal access token')
+    return issue.pull ? more.pullNode(issue, token) : issueNode(issue, token)
+  }
   const rootFor = (token: GithubToken): Resolvers => {
+    const nodeAt = (id: string): Record<string, unknown> => {
+      const repo = [...repos.values()].find((r) => r.id === id && ofToken(r, token))
+      const node = repo ? repoNode(repo, token) : (more.talks.node(id, token) ?? more.projects.node(id, token))
+      if (!node) throw refusal('NOT_FOUND', `Could not resolve to a node with the global id of '${id}'`)
+      return node
+    }
     const named = (path: string) => {
       const repo = found(path)
       return repo && ofToken(repo, token) ? repo : null
@@ -534,10 +566,11 @@ export function createFakeGithubIssues(options: GithubOptions = {}): FakeGithubI
     return {
       ...more.changes(token),
       viewer: () => actor(token.person),
-      node: ({ id }: { id: string }) => {
-        const repo = [...repos.values()].find((r) => r.id === id)
-        if (!repo || !ofToken(repo, token)) throw refusal('NOT_FOUND', `Could not resolve to a node with the global id of '${id}'`)
-        return repoNode(repo, token)
+      node: ({ id }: { id: string }) => nodeAt(id),
+      search: ({ type, query, ...a }: { type: string; query: string }) => {
+        if (type !== 'DISCUSSION') throw new Error(`the made-up GitHub does not play a search of ${type} here`)
+        const all = more.talks.search(query, token)
+        return { ...pageOf(all, a), discussionCount: all.length }
       },
       repository: ({ owner, name }: { owner: string; name: string }) => {
         const repo = named(`${owner}/${name}`)
@@ -546,7 +579,7 @@ export function createFakeGithubIssues(options: GithubOptions = {}): FakeGithubI
       },
       repositoryOwner: ({ login }: { login: string }) => {
         const owner = owners.get(login.toLowerCase())
-        return owner ? { __typename: owner.organisation ? 'Organization' : 'User', id: `O_${owner.login}`, login: owner.login, repositories: (a: object) => pageOf([...repos.values()].filter((r) => r.owner === owner && ofToken(r, token)).sort((a, b) => (a.name.toLowerCase() < b.name.toLowerCase() ? -1 : 1)).map((r) => repoNode(r, token)), a) } : null
+        return owner ? { __typename: owner.organisation ? 'Organization' : 'User', id: `O_${owner.login}`, login: owner.login, ...more.projects.ofOwner(owner, token), repositories: (a: object) => pageOf([...repos.values()].filter((r) => r.owner === owner && ofToken(r, token)).sort((a, b) => (a.name.toLowerCase() < b.name.toLowerCase() ? -1 : 1)).map((r) => repoNode(r, token)), a) } : null
       },
     }
   }
@@ -567,7 +600,7 @@ export function createFakeGithubIssues(options: GithubOptions = {}): FakeGithubI
   const issueBody = (i: GithubIssue): Record<string, unknown> => ({
     id: i.id, node_id: `I_${i.id}`, url: `${api}/repos/${pathOf(i.repo)}/issues/${i.number}`, repository_url: `${api}/repos/${pathOf(i.repo)}`, html_url: `${address}/${pathOf(i.repo)}/${i.pull ? 'pull' : 'issues'}/${i.number}`, number: i.number, state: i.state, state_reason: i.reason, title: i.title,
     body: i.body === '' ? null : i.body, user: personBody(i.by), labels: i.labels.map((name) => ({ id: 1, name })), assignees: i.assignees.map(personBody), milestone: i.milestone === null ? null : i.repo.milestones.find(({ title }) => title === i.milestone)!, comments: i.comments.length,
-    created_at: stamp(i.createdAt), updated_at: stamp(i.updatedAt), closed_at: i.closedAt === null ? null : stamp(i.closedAt), ...(i.pull && i.repo.code.asIssue(i)), ...(age === 'plain' || i.pull ? {} : { sub_issues_summary: { total: childrenOf(i).length, completed: childrenOf(i).filter((c) => c.state === 'closed').length, percent_completed: 0 } }),
+    locked: i.repo.code.care.locks.has(i.number), active_lock_reason: i.repo.code.care.locks.get(i.number) ?? null, created_at: stamp(i.createdAt), updated_at: stamp(i.updatedAt), closed_at: i.closedAt === null ? null : stamp(i.closedAt), ...(i.pull && i.repo.code.asIssue(i)), ...(age === 'plain' || i.pull ? {} : { sub_issues_summary: { total: childrenOf(i).length, completed: childrenOf(i).filter((c) => c.state === 'closed').length, percent_completed: 0 } }),
     ...(age === 'plain' ? {} : { type: i.type === null ? null : { id: 1, name: i.type } }),
     // a server that does not know the field leaves it out
     ...(age === 'statuses' ? { status: i.status === null || i.pull ? null : { id: 1, name: i.status, category: i.repo.owner.statuses.find((s) => s.name === i.status)!.category }, ...(i.parent ? { parent_issue_url: `${api}/repos/${pathOf(i.parent.repo)}/issues/${i.parent.number}` } : {}), issue_field_values: Object.entries(i.fields).map(([name, value]) => fieldValue(i.repo, name, value)) } : {}),
@@ -594,6 +627,7 @@ export function createFakeGithubIssues(options: GithubOptions = {}): FakeGithubI
     if (part === 'comments' && method === 'POST') {
       if (typeof body.body !== 'string' || body.body === '') return problem(422, 'Validation Failed', [{ resource: 'IssueComment', code: 'missing_field', field: 'body' }])
       if (body.body.length > MOST_OF_A_TEXT) return problem(422, 'Validation Failed', [{ resource: 'IssueComment', code: 'custom', field: 'body', message: `body is too long (maximum is ${MOST_OF_A_TEXT} characters)` }])
+      if (repo.code.care.locks.has(issue!.number) && !['WRITE', 'MAINTAIN', 'ADMIN'].includes(roleOf(repo, who) ?? '')) return problem(403, 'Unable to create comment because issue is locked.')
       const comment = say(issue!, body.body, who, now())
       wrote(issue!, 'comment', body.body)
       return { status: 201, body: commentBody(issue!, comment) }
@@ -665,7 +699,11 @@ export function createFakeGithubIssues(options: GithubOptions = {}): FakeGithubI
   }
 
   const inside: GithubInside = {
-    address, api, now, people, repos, teams, found, person: (login) => person(login), repoAt, pathOf, roleOf, mayTriage, ofToken, issueBody, commentBody, problem, searchBehindMs: options.searchBehindMs ?? 0,
+    address, api, now, people, repos, teams, found, person: (login) => person(login), repoAt, pathOf, roleOf, mayTriage, ofToken, issueBody, commentBody, problem, searchBehindMs: options.searchBehindMs ?? 0, owners, actor, contentNode,
+    makeRepository: (owner, name, by) => {
+      addRepository(`${owner.login}/${name}`, { [by.login]: 'ADMIN', ...Object.fromEntries(owner.owners.map((one) => [one, 'ADMIN' as const])) })
+      return repoAt(`${owner.login}/${name}`)
+    },
     change: (issue, change, by) => doneBy(by, () => {
       set(issue, change)
       changed(issue, 'edited')
@@ -675,6 +713,17 @@ export function createFakeGithubIssues(options: GithubOptions = {}): FakeGithubI
     wrote: (issue, what, said, by) => void writes.push({ issue, what, said, by }),
   }
   const more = moreOfGithub(inside)
+
+  function addRepository(path: string, roles: Record<string, GithubRole>, hasIssues = true): string {
+    const [login, name] = path.split('/') as [string, string]
+    const owner = owners.get(login.toLowerCase()) ?? { login, organisation: false, owners: [], types: [], statuses: [], fields: [] }
+    owners.set(login.toLowerCase(), owner)
+    const id = `R_kgDO${String(++ids).padStart(6, '0')}`
+    for (const who of Object.keys(roles)) person(who)
+    renamed.delete(path.toLowerCase())
+    repos.set(path.toLowerCase(), { id, owner, name, hasIssues, people: new Map(Object.entries(roles).map(([who, role]) => [who.toLowerCase(), role])), issues: [], labels: new Set(), milestones: [], next: 1, hooks: [], code: more.codeFor(path) })
+    return id
+  }
 
   async function handle(request: SourceRequest): Promise<SourceAnswer> {
     const given = /^(?:bearer|token) (.+)$/i.exec(request.headers.authorization ?? '')?.[1]
@@ -717,17 +766,11 @@ export function createFakeGithubIssues(options: GithubOptions = {}): FakeGithubI
     handle,
     failure: (status) => ({ ...problem(status, status === 403 || status === 429 ? 'You have exceeded a secondary rate limit. Please wait a few minutes before you try again.' : 'Server Error') }),
     person: (login, o = {}) => person(login, o.bot, o.name ?? null).id,
-    organisation: (login, has = {}) => void owners.set(login.toLowerCase(), { login, organisation: true, types: has.types ?? [], statuses: has.statuses ?? [], fields: has.fields ?? [] }),
+    organisation: (login, has = {}) => void owners.set(login.toLowerCase(), { login, organisation: true, owners: has.owners ?? [], types: has.types ?? [], statuses: has.statuses ?? [], fields: has.fields ?? [] }),
     team: (path) => void teams.add(path.toLowerCase()),
-    repository(path, roles, o = {}) {
-      const [login, name] = path.split('/') as [string, string]
-      const owner = owners.get(login.toLowerCase()) ?? { login, organisation: false, types: [], statuses: [], fields: [] }
-      owners.set(login.toLowerCase(), owner)
-      const id = `R_kgDO${String(++ids).padStart(6, '0')}`
-      for (const who of Object.keys(roles)) person(who)
-      repos.set(path.toLowerCase(), { id, owner, name, hasIssues: o.issues ?? true, people: new Map(Object.entries(roles).map(([who, role]) => [who.toLowerCase(), role])), issues: [], labels: new Set(), milestones: [], next: 1, hooks: [], code: more.codeFor(path) })
-      return id
-    },
+    repository: (path, roles, o = {}) => addRepository(path, roles, o.issues),
+    repositories: () => [...repos.values()].map(pathOf),
+    nameNow: (path) => pathOf(repoAt(path)),
     has: (path) => repos.has(path.toLowerCase()),
     rename(path, name) {
       const repo = repoAt(path)
@@ -741,7 +784,7 @@ export function createFakeGithubIssues(options: GithubOptions = {}): FakeGithubI
       if (role === null) repoAt(path).people.delete(login.toLowerCase())
       else repoAt(path).people.set(person(login).login.toLowerCase(), role)
     },
-    token: (value, t) => void tokens.set(value, { person: person(t.person), isInstalled: t.isInstalled ?? false, contents: t.contents ?? 'none', pulls: t.pulls ?? 'none', checks: t.checks ?? 'none', actions: t.actions ?? 'none', issues: t.issues ?? 'read', scopes: t.scopes ?? null, repositories: t.repositories ?? null, sso: t.sso ?? false }),
+    token: (value, t) => void tokens.set(value, { person: person(t.person), isInstalled: t.isInstalled ?? false, contents: t.contents ?? 'none', pulls: t.pulls ?? 'none', checks: t.checks ?? 'none', actions: t.actions ?? 'none', administration: t.administration ?? 'none', discussions: t.discussions ?? 'none', projects: t.projects ?? 'none', issues: t.issues ?? 'read', scopes: t.scopes ?? null, repositories: t.repositories ?? null, sso: t.sso ?? false }),
     revoke: (value) => void tokens.delete(value),
     add(path, { at = now(), closed, by = 'octavia', ...rest }) {
       const issue = make(repoAt(path), person(by), at)
