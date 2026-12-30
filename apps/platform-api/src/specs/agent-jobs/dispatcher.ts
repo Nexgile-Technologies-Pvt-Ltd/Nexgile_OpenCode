@@ -831,7 +831,12 @@ async function callAndWait(env: AgentJobsEnv, ctx: JobContext, p: Prepared, turn
     ...(token && env.mcpUrl ? { mcp: { url: env.mcpUrl, token } } : {}),
     // ACC-5: Nexgile's own model is never the workspace's default connection: the request names it
     ...(p.hostedModel ? { llmConnection: HOSTED_RUNNER_SLUG } : (p.plan.model ?? {})),
+    ...(p.plan.thinking ? { thinking: p.plan.thinking } : {}),
   }
+  type Begun = { sessionId?: unknown; checkout?: { commit?: unknown; error?: unknown }; toolsReachable?: unknown }
+  // A checkout fetches first (up to 90 s, its worktree up to 120 s more)
+  const begin = (body: SpecAgentJobRequest) =>
+    env.runnerCalls.callRunner<Begun>(target, 'specs:runAgentJob', [runnerWs.id, body], { service: 'specs-agent', actingFor, timeoutMs: body.checkout ? CHECKOUT_CALL_TIMEOUT_MS : 60_000 })
   // The subscription is opened before the call, so the answer cannot arrive before it.
   const abort = new AbortController()
   const it = env.runnerCalls.subscribeRunner(target, PUSH, { service: 'specs-agent', actingFor, signal: abort.signal })[Symbol.asyncIterator]()
@@ -841,11 +846,11 @@ async function callAndWait(env: AgentJobsEnv, ctx: JobContext, p: Prepared, turn
   let baseCommit: string | null = null
   let toolsReachable: boolean | null = null
   try {
-    // A checkout fetches first (up to 90 s, its worktree up to 120 s more)
-    const answer = await env.runnerCalls.callRunner<{ sessionId?: unknown; checkout?: { commit?: unknown; error?: unknown }; toolsReachable?: unknown }>(target, 'specs:runAgentJob', [runnerWs.id, request], {
-      service: 'specs-agent',
-      actingFor,
-      timeoutMs: request.checkout ? CHECKOUT_CALL_TIMEOUT_MS : 60_000,
+    const answer = await begin(request).catch((err: unknown) => {
+      // a runner from before PAS-1 does not know the field, and nothing began there
+      if (!request.thinking || !(err instanceof RunnerCallError) || !/unknown field: thinking/.test(err.message)) throw err
+      const { thinking: _, ...known } = request
+      return begin(known)
     })
     const checkoutError = answer?.checkout?.error
     if (typeof checkoutError === 'string') {

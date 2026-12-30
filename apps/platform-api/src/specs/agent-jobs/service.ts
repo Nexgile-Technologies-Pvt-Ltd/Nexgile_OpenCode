@@ -23,7 +23,7 @@ import type { Db, OrgTx } from '@nexgile/db'
 import { createJobQueue, sqlState } from '@nexgile/db'
 import { AGENT_JOB_LIMITS, type AgentJobErrorCode, type AgentJobSource, type AgentJobStatus, type AgentJobTarget, type ModelWord, type ModelWork } from '@nexgile/platform-client'
 import type { PlatformCallActingFor } from '@nexgile/platform-client/internal'
-import type { SpecAgentCheckoutRequest, SpecAgentCodeSnippet, SpecAgentJobPromptInput, SpecAgentJobResult, SpecAgentJobStop, SpecAgentJobTools, SpecAgentSource } from '@nexgile/spec-model'
+import type { SpecAgentCheckoutRequest, SpecAgentCodeSnippet, SpecAgentJobPromptInput, SpecAgentJobResult, SpecAgentJobStop, SpecAgentJobTools, SpecAgentSource, SpecAgentThinking } from '@nexgile/spec-model'
 import type { Term } from '@nexgile/spec-model/terms'
 import type { AuditDetailsOf } from '../../audit/catalogue.ts'
 import { ApiError } from '../../http/errors.ts'
@@ -290,6 +290,8 @@ export interface AgentJobRequestPlan {
   noFiles?: boolean
   /** FDB-1: the model of the project's own connection that the turn runs on instead of its default one (`quickModelOf`); not on Nexgile's own model. */
   model?: { llmConnection: string; model: string }
+  /** PAS-1: how long the model thinks first; absent: as always. For many small decisions it costs more than the answer. */
+  thinking?: SpecAgentThinking
   /**
    * KB-1.2: the turn gets the Specs read tools (`AgentJobBuildContext.specsTools` was given and the kind's prompt names
    * them): the dispatcher issues a `specs:read` token of the person who asked for the job's time and sends it as the

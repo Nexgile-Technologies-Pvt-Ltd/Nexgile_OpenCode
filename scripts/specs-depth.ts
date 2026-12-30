@@ -22,10 +22,17 @@ export const HELP = `Usage: bun run specs:depth <command>
       --as=owner@acme.test
       --host=github   or bitbucket, which local:dev has too
       --without=meeting-10-december.vtt,...   files that come later
+      --features      also the features of the answer sheet, as pages without text
   check               opens every place of the answer sheet and compares the words
   lines               writes the lines of today into the answer sheet, after an edit of the material
   make-files          makes limits.xlsx and sketch.png again, from limits.json and sketch.html
   shop-code <folder>  the shop's repository with its 60 commits, in a new folder
+  long-history <folder>   a made-up repository of 20,000 merged pull requests over twelve years, in a new folder
+      --merges=20000
+  past-work           the finished items and phases that a project has of the shop's history, beside the sheet shop-history.json
+      --org, --project, --as   as above
+      --start         has the history read, and waits for it; what is new since the last time, when it was read before
+      --again         forgets what was read before, and has all of it read
 
   <product>  invoice (new, without code) or shop (with code, history, a handbook, an interview and tickets)
 
@@ -42,11 +49,11 @@ function check(): number {
   return problems.length === 0 ? 0 : 1
 }
 
-const LOAD_OPTIONS = ['org', 'project', 'name', 'as', 'host', 'without'] as const
+const LOAD_OPTIONS = ['org', 'project', 'name', 'as', 'host', 'without', 'features'] as const
 
 async function load(args: readonly string[]): Promise<number> {
   const { words, options } = parseArguments(args, LOAD_OPTIONS)
-  for (const [name, value] of Object.entries(options)) if (!value) throw new UsageError(`--${name} needs a value`)
+  for (const [name, value] of Object.entries(options)) if (!value && name !== 'features') throw new UsageError(`--${name} needs a value`)
   const product = PRODUCT_IDS.find((id) => id === words[0])
   if (!product || words.length > 1) throw new UsageError(`load takes ${PRODUCT_IDS.join(' or ')}`)
   // It brings Playwright along, which the other commands do not need
@@ -54,12 +61,22 @@ async function load(args: readonly string[]): Promise<number> {
   const host = GIT_HOSTS.find((h) => h === options.host)
   if (options.host && !host) throw new UsageError(`--host is ${GIT_HOSTS.join(' or ')}`)
   const { org, project, name, as, without } = options
-  const loaded = await loadProduct({ product, org, project, name, as, host, without: without?.split(',') ?? [], say: (line) => console.log(`+ ${line}`) })
+  const loaded = await loadProduct({ product, org, project, name, as, host, without: without?.split(',') ?? [], features: 'features' in options, say: (line) => console.log(`+ ${line}`) })
   for (const line of loaded.leftAlone) console.log(`left alone: ${line}`)
   if (loaded.added.length === 0) console.log('everything was there already')
   console.log(`${loaded.orgSlug}/${loaded.projectKey}: ${loaded.files} files, ${loaded.folders} folders, ${loaded.tickets} tickets${loaded.repository ? `, ${loaded.repository}` : ''}, in ${loaded.seconds} seconds`)
   if (typeof loaded.codeRead === 'string') console.log(`the agent has not read the code yet: ${loaded.codeRead}`)
   console.log(loaded.url)
+  return 0
+}
+
+async function pastWork(args: readonly string[]): Promise<number> {
+  const { words, options } = parseArguments(args, ['org', 'project', 'as', 'start', 'again'])
+  if (words.length > 0) throw new UsageError('past-work takes options only')
+  const { compareHistory, featureNames, pastWorkOfProject, readHistorySheet, sayCompared, sayItems } = await import('./specs-depth/past-work.ts')
+  const { org, project, as } = options
+  const result = await pastWorkOfProject({ org, project, as, start: 'start' in options, again: 'again' in options })
+  console.log(`${sayItems(result)}\n\n${sayCompared(compareHistory(readHistorySheet(), result, featureNames()))}\n\nCost: $${result.now.reading!.spentUsd.toFixed(4)}`)
   return 0
 }
 
@@ -85,6 +102,17 @@ async function run([command, ...words]: readonly string[]): Promise<number> {
       console.log(`commit ${buildShopRepository(folder)} in ${folder}`)
       return 0
     }
+    case 'long-history': {
+      const { words: [folder, ...more], options } = parseArguments(words, ['merges'])
+      const merges = Number(options.merges ?? 20_000)
+      if (!folder || more.length > 0) throw new UsageError('long-history takes a folder')
+      if (!Number.isInteger(merges) || merges < 1 || merges > 100_000) throw new UsageError('--merges is a number from 1 to 100,000')
+      const { buildLongHistory } = await import('./specs-depth/material/long-history.ts')
+      console.log(`commit ${buildLongHistory(folder, { merges })} in ${folder}`)
+      return 0
+    }
+    case 'past-work':
+      return pastWork(words)
     case undefined:
     case 'help':
     case '--help':

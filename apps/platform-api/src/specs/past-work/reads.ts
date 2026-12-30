@@ -29,15 +29,18 @@ const L = PAST_WORK_LIMITS
 /** Sources from what the person may open; tickets are in the project's own tracker. */
 const seen = (tx: OrgTx, s: ReturnType<OrgTx['fragment']>, visible: Visible) => tx.fragment`(${visible === null} or ${s}.past_work_repository_id is null or ${s}.past_work_repository_id = any(${uuidArray(visible ?? [])}::uuid[]))`
 
-/** The items that the person sees, each with its best source and how many it has: `v`. */
+/**
+ * The items that the person sees, each with its best source and how many it has: `v`. The sources are counted once, and each item
+ * is looked up behind them (`offset 0` keeps that order): while a long history is read, PostgreSQL has no numbers of these tables yet, and
+ * a plan of its own counted all sources again for each item.
+ */
 const SEEN_ITEMS = (tx: OrgTx, pastWorkId: string, visible: Visible) => tx.fragment`
   (select i.id, i.phase_id, i.title, i.from_at, i.to_at, case when d.id is null then null else i.feature_id end as feature_id, coalesce(d.title, i.feature_name) as feature_name, c.sources,
      case when c.requests > 0 then 'pull_request' when c.commits > 0 then 'commits' else 'ticket' end as certainty
-   from past_work_items i
-     join (select s.item_id, count(*)::int as sources, count(*) filter (where s.kind = 'merge' and s.name is not null) as requests, count(*) filter (where s.kind <> 'ticket') as commits
-       from past_work_sources s where s.org_id = ${tx.orgId} and s.past_work_id = ${pastWorkId} and s.item_id is not null group by s.item_id having bool_and(${seen(tx, tx.fragment`s`, visible)})) c on c.item_id = i.id
-     left join spec_documents d on d.org_id = i.org_id and d.id = i.feature_id and d.deleted_at is null
-   where i.org_id = ${tx.orgId} and i.past_work_id = ${pastWorkId})`
+   from (select s.item_id, count(*)::int as sources, count(*) filter (where s.kind = 'merge' and s.name is not null) as requests, count(*) filter (where s.kind <> 'ticket') as commits
+       from past_work_sources s where s.org_id = ${tx.orgId} and s.past_work_id = ${pastWorkId} and s.item_id is not null group by s.item_id having bool_and(${seen(tx, tx.fragment`s`, visible)})) c
+     cross join lateral (select * from past_work_items x where x.org_id = ${tx.orgId} and x.id = c.item_id offset 0) i
+     left join lateral (select o.id, o.title from spec_documents o where o.org_id = ${tx.orgId} and o.id = i.feature_id and o.deleted_at is null offset 0) d on true)`
 
 export interface Numbers {
   works: PastWork['works']

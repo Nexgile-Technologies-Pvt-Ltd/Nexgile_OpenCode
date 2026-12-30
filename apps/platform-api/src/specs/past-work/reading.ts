@@ -5,6 +5,8 @@
 import type { OrgTx } from '@nexgile/db'
 import type { FeatureToName, WorkToRead } from '@nexgile/spec-model/past-work'
 import { arrangeFeatures, liveFeatures } from '../feature-tree.ts'
+import { takesBack } from './join.ts'
+import { saysNothing } from './sources.ts'
 import { featureCode, type WaitingSource } from './store.ts'
 
 const folderOf = (path: string) => path.slice(0, Math.max(0, path.lastIndexOf('/')))
@@ -69,6 +71,15 @@ function placesOf(files: readonly string[]): string[] {
   return byCount(own.map((f) => folderOf(f) || f)).slice(0, 4)
 }
 
+/**
+ * The parts of a piece of work that say what it is: not the "wip" that was joined with it, and not that it was taken back once,
+ * where it was made again: it is there today.
+ */
+function speaking<S extends Pick<WaitingSource, 'title'>>(parts: readonly S[]): readonly S[] {
+  const say = parts.filter((s) => !saysNothing(s.title) && !takesBack(s.title))
+  return say.length > 0 ? say : parts
+}
+
 /** The pieces of work as an agent reads them, the oldest first, and which one each key means. */
 export function worksToRead(sources: readonly WaitingSource[], features: Features): { works: WorkToRead[]; bundles: Map<string, string> } {
   const bundles = [...Map.groupBy(sources, (s) => s.bundle)].map(([bundle, of]) => ({ bundle, of, at: Math.min(...of.map((s) => s.at.getTime())) })).sort((a, b) => a.at - b.at || (a.bundle < b.bundle ? -1 : 1))
@@ -77,12 +88,13 @@ export function worksToRead(sources: readonly WaitingSource[], features: Feature
     const key = `W${i + 1}`
     keys.set(key, bundle)
     const merged = of.filter((s) => s.kind !== 'ticket')
+    const told = speaking(merged.length > 0 ? merged : of)
     const files = merged.flatMap((s) => s.files.map((path) => ({ connectionId: s.connectionId, path })))
     return {
       key,
       day: new Date(at).toISOString().slice(0, 10),
-      titles: [...new Set((merged.length > 0 ? merged : of).map((s) => s.title).filter(Boolean))].slice(0, 6),
-      note: of.find((s) => s.note !== '')?.note ?? '',
+      titles: [...new Set(told.map((s) => s.title).filter(Boolean))].slice(0, 6),
+      note: [...told, ...of.filter((s) => s.kind === 'ticket')].find((s) => s.note !== '')?.note ?? '',
       tickets: merged.length > 0 ? [...new Set(of.filter((s) => s.kind === 'ticket').map((s) => s.title))].slice(0, 2) : [],
       places: placesOf(files.map((f) => f.path)),
       near: features.near(files),

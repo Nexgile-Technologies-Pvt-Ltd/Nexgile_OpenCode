@@ -8,6 +8,7 @@ import type { MergedRelease } from '@nexgile/shared/protocol'
 import { textArray } from '../../modules/oauth/clients.ts'
 import { repositoryUrlSql } from '../code-imports/address.ts'
 import { uuidArray } from '../work-items/rules.ts'
+import { CAREFUL_JOBS, type EndedRead } from './estimate.ts'
 
 export interface PastWorkRow {
   id: string
@@ -502,6 +503,13 @@ export async function jobOf(tx: OrgTx, agentJobId: string): Promise<JobRow | nul
   return row ?? null
 }
 
+/** How many jobs that read work the reading made since somebody started it the last time; `before`: up to this one. */
+export async function readJobs(tx: OrgTx, p: Pick<PastWorkRow, 'id' | 'startedAt'>, before: string | null = null): Promise<number> {
+  const [row] = await tx.named('specs.past_work.read_jobs')<{ n: number }>`
+    select count(*)::int as n from past_work_jobs where org_id = ${tx.orgId} and past_work_id = ${p.id} and step = 'read' and created_at >= ${p.startedAt} and (${before}::uuid is null or id < ${before}::uuid)`
+  return row!.n
+}
+
 export async function setAnswered(tx: OrgTx, id: string, answered: number): Promise<void> {
   await tx.named('specs.past_work.job_answered')`update past_work_jobs set answered = ${answered} where org_id = ${tx.orgId} and id = ${id}`
 }
@@ -511,8 +519,9 @@ export async function endJob(tx: OrgTx, id: string, end: { costUsd: number; erro
 }
 
 /** What the last jobs that read pieces of work cost, and how many each read. */
-export async function jobCosts(tx: OrgTx, pastWorkId: string): Promise<Array<{ works: number; costUsd: number }>> {
-  return tx.named('specs.past_work.job_costs')<{ works: number; costUsd: number }>`
-    select cardinality(subject_ids)::int as works, cost_usd::float8 as "costUsd" from past_work_jobs where org_id = ${tx.orgId} and past_work_id = ${pastWorkId} and step = 'read' and answered > 0 and cost_usd is not null
-    order by ended_at desc limit 50`
+export async function jobCosts(tx: OrgTx, p: Pick<PastWorkRow, 'id' | 'startedAt'>): Promise<EndedRead[]> {
+  return tx.named('specs.past_work.job_costs')<EndedRead>`
+    select cardinality(subject_ids)::int as works, cost_usd::float8 as "costUsd", nth <= ${CAREFUL_JOBS} as careful
+    from (select *, row_number() over (partition by created_at >= ${p.startedAt} order by id) as nth from past_work_jobs where org_id = ${tx.orgId} and past_work_id = ${p.id} and step = 'read') j
+    where answered > 0 and cost_usd is not null order by ended_at desc limit 50`
 }

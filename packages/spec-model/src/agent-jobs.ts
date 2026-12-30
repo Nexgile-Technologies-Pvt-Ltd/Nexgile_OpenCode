@@ -1507,6 +1507,10 @@ export function specAgentCheckoutProblem(checkout: SpecAgentCheckoutRequest): st
   return null;
 }
 
+/** Not at all, for many small decisions one after the other; or briefly. */
+export const SPEC_AGENT_THINKING = ['off', 'low'] as const;
+export type SpecAgentThinking = (typeof SPEC_AGENT_THINKING)[number];
+
 /** What platform-api sends with `specs:runAgentJob`. */
 export interface SpecAgentJobRequest {
   jobId: string;
@@ -1517,6 +1521,8 @@ export interface SpecAgentJobRequest {
   checkout?: SpecAgentCheckoutRequest;
   llmConnection?: string;
   model?: string;
+  /** PAS-1: how long the model thinks before it answers; absent: as the workspace has it. A runner of before refuses the field. */
+  thinking?: SpecAgentThinking;
   /** The runner stops the turn when the session's cost reaches this. */
   maxCostUsd: number;
   /** The runner stops the turn after this wall time. */
@@ -1600,7 +1606,7 @@ const JOB_ID = /^[A-Za-z0-9][A-Za-z0-9-]{0,99}$/;
 export function checkSpecAgentJobRequest(value: unknown): SpecAgentJobRequest {
   if (!value || typeof value !== 'object' || Array.isArray(value)) throw new TypeError('agent job request must be an object');
   const v = value as Record<string, unknown>;
-  const known = new Set(['jobId', 'prompt', 'workingDirectory', 'checkout', 'llmConnection', 'model', 'maxCostUsd', 'timeoutMs', 'mcp']);
+  const known = new Set(['jobId', 'prompt', 'workingDirectory', 'checkout', 'llmConnection', 'model', 'thinking', 'maxCostUsd', 'timeoutMs', 'mcp']);
   const extra = Object.keys(v).find((k) => !known.has(k));
   if (extra) throw new TypeError(`agent job request has an unknown field: ${extra.slice(0, 40)}`);
   if (typeof v.jobId !== 'string' || !JOB_ID.test(v.jobId)) throw new TypeError('jobId must be an id');
@@ -1632,6 +1638,7 @@ export function checkSpecAgentJobRequest(value: unknown): SpecAgentJobRequest {
     const s = v[name];
     if (s !== undefined && (typeof s !== 'string' || !s || s.length > 200)) throw new TypeError(`${name} must be 1 to 200 characters`);
   }
+  if (v.thinking !== undefined && !(SPEC_AGENT_THINKING as readonly unknown[]).includes(v.thinking)) throw new TypeError(`thinking must be ${SPEC_AGENT_THINKING.join(' or ')}`);
   if (typeof v.maxCostUsd !== 'number' || !Number.isFinite(v.maxCostUsd) || v.maxCostUsd <= 0 || v.maxCostUsd > SPEC_AGENT_MAX_COST_USD_LIMIT) {
     throw new TypeError('maxCostUsd must be above 0 and at most 100');
   }
@@ -1648,6 +1655,7 @@ export function checkSpecAgentJobRequest(value: unknown): SpecAgentJobRequest {
     ...(checkout ? { checkout } : {}),
     ...(v.llmConnection !== undefined ? { llmConnection: v.llmConnection as string } : {}),
     ...(v.model !== undefined ? { model: v.model as string } : {}),
+    ...(v.thinking !== undefined ? { thinking: v.thinking as SpecAgentThinking } : {}),
     ...(mcp ? { mcp } : {}),
   };
 }

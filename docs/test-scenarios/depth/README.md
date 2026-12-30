@@ -45,6 +45,7 @@ to the project as people would connect it. It takes about ten seconds.
 | `--as=admin@acme.test` | Who does it: somebody who may connect repositories. Without it, the owner. |
 | `--host=bitbucket` | The code goes to the made-up Bitbucket. Without it, GitHub where it runs, else Bitbucket. |
 | `--without=meeting-10-december.vtt` | Leaves files out, separated by commas. The next load without this option adds them: a meeting that comes later. |
+| `--features` | Also adds the features of the answer sheet as pages without text, as a project has them once somebody approved their list. |
 
 - **Loading again adds only what is missing.** A file that somebody changed in Knowledge and a repository with other commits
   stay as they are, and `load` says so (`left alone: ...`). For the material of today, take a new project. An organisation has one
@@ -54,6 +55,22 @@ to the project as people would connect it. It takes about ten seconds.
   Bitbucket, or as many run already as the plan of the organisation allows. Everything else is there all the same.
 - In a program: `loadProduct({ product: 'shop', project: 'SHC' })` of
   [`scripts/specs-depth/material/load.ts`](../../../scripts/specs-depth/material/load.ts) does the same and returns the ids.
+
+### The history of the shop as finished work
+
+```sh
+bun run specs:depth load shop --project=SHF --features
+bun run specs:depth past-work --project=SHF --start    # costs about 4 cents with a real model
+```
+
+`past-work` prints the [finished items and phases](../../specs/work-items.md#the-work-that-is-already-done) that the agent made of the
+60 commits, beside [`shop-history.json`](shop-history.json). That sheet says for each commit which feature it belongs to, or that nobody outside
+of the team would notice it, and where the four phases begin and end. It was written before a model had read the history. A phase counts
+as found when more than half of its commits are in one phase that stands for no other one. `--start` reads what is new, `--again` everything. The switch
+`specs.full_depth` has to be on.
+
+`bun run specs:depth long-history <folder>` makes a repository of 20,000 merged pull requests over twelve years, with reverts, releases and
+versions raised by a robot, in about ten seconds: to measure how long a history takes and what it costs. `--merges=1000` makes a shorter one.
 
 **Never give the answer sheet or this page to an agent that writes a specification.** It then finds everything.
 

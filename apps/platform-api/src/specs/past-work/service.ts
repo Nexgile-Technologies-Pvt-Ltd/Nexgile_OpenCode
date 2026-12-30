@@ -16,7 +16,7 @@ import type { PersonScope } from '../agent-jobs/person-scope.ts'
 import { peopleOf } from '../parity/reads.ts'
 import type { SpecsChangeActor, SpecsContext } from '../store.ts'
 import { isEarlier, queueCollect } from './collect.ts'
-import { estimateOf } from './estimate.ts'
+import { CAREFUL_JOBS, estimateOf } from './estimate.ts'
 import { said } from './events.ts'
 import { isCollected } from './joining.ts'
 import { numbersOf } from './reads.ts'
@@ -29,6 +29,7 @@ import {
   insertPastWork,
   jobCosts,
   pastWorkOf,
+  readJobs,
   repositoriesOf,
   runningJobs,
   writePastWork,
@@ -162,7 +163,7 @@ export async function pastWorkJson(tx: OrgTx, projectId: string, viewer: PastWor
       budgetUsd: past.budgetUsd,
       spentUsd: past.spentUsd,
       // while repositories are read nobody knows yet how much there is
-      estimate: numbers.waitingWorks === 0 || past.state === 'collecting' ? null : estimateOf(numbers.waitingWorks, await jobCosts(tx, past.id), await tokenPrice(tx)),
+      estimate: numbers.waitingWorks === 0 || past.state === 'collecting' ? null : estimateOf(numbers.waitingWorks, await jobCosts(tx, past), CAREFUL_JOBS - (await readJobs(tx, past)), await tokenPrice(tx)),
       startedAt: past.startedAt.toISOString(),
       startedBy: person ? { id: person.id, name: person.name?.slice(0, 200) ?? null } : null,
       endedAt: iso(past.endedAt),

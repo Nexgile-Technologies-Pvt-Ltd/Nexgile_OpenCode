@@ -286,6 +286,7 @@ export {
   type SpecAgentReplyProblem,
   type SpecAgentReplyParse,
   type SpecAgentJobRequest,
+  type SpecAgentThinking,
   type SpecAgentJobError,
   type SpecAgentJobResult,
   LATER_RULE_WINS,

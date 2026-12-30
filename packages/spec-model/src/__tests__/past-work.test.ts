@@ -62,6 +62,21 @@ describe('the answer about pieces of work', () => {
     expect([...got.notTold]).toEqual([['W2', 'upkeep'], ['W3', 'upkeep']]);
   });
 
+  test('a line for each piece: the title first, and what belongs to an earlier or a later piece', () => {
+    const got = read(block('W1 | Keep the basket on the server | F2', 'W2 | = W1', 'W3 | Test the basket | - upkeep', 'W4 | = W2', 'W5 | = W6', 'W6 | Take a voucher | at the checkout | + Vouchers |'))!;
+    expect(got.items).toEqual([
+      { works: ['W1', 'W2', 'W4'], feature: { key: 'F2' }, title: 'Keep the basket on the server' },
+      { works: ['W6', 'W5'], feature: { name: 'Vouchers' }, title: 'Take a voucher at the checkout' },
+    ]);
+    expect([...got.notTold]).toEqual([['W3', 'upkeep']]);
+  });
+
+  test('a piece that follows one that is not told is not told either; one that leads nowhere waits', () => {
+    const got = read(block('W1 | - versions', 'W2 | = W1', 'W3 | = W4', 'W4 | = W3', 'W5 | = W5', 'W6 | = W99'))!;
+    expect(got.items).toEqual([]);
+    expect([...got.notTold]).toEqual([['W1', 'versions'], ['W2', 'versions']]);
+  });
+
   test('a piece counts once, unknown ones and unknown reasons not at all', () => {
     const got = read(block('W1 W1 W99 | F1 | First', 'W1 W2 | F9 | Second', 'W3 | - because I say so', 'W4 | F1 |', 'W5 | F1 | 12345'))!;
     expect(got.items).toEqual([{ works: ['W1'], feature: { key: 'F1' }, title: 'First' }, { works: ['W2'], feature: null, title: 'Second' }]);

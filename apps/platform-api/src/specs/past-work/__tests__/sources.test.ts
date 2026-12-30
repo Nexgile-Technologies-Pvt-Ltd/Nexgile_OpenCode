@@ -36,6 +36,12 @@ describe('the title', () => {
     for (const title of ['Fix basket', 'fix: sum of the basket', 'Update prices', 'Login', 'feat: PayPal', 'Test accounts for shops', '決済を追加', '配送料の修正', '修复登录', 'Ads', 'Salad bar', 'Add 3D view', 'Ébauche du panier', 'Rückgaben']) expect([title, saysNothing(title)]).toEqual([title, false])
   })
 
+  test('small steps on the way are not told beside it', () => {
+    expect(of('Merge pull request #4 from harbor/menu\n\nPrint the menu of the week', ['The menu of the week', 'wip', 'typo', 'fix typos', 'fix lint', 'prettier'])).toMatchObject({ title: 'Print the menu of the week', note: 'The menu of the week' })
+    expect(of('Fix a typo in the menu').title).toBe('Fix a typo in the menu')
+    expect(of('Menu\n\nFormat the prices as euros').note).toBe('Format the prices as euros')
+  })
+
   test('a very long title is cut and no text takes long', () => {
     expect(of(`Basket ${'with everything '.repeat(400)}`).title.length).toBeWithin(190, 201)
     const began = performance.now()
@@ -56,6 +62,15 @@ describe('the tickets', () => {
 })
 
 describe('what is never kept', () => {
+  test('the name of a customer whose address stands beside it', () => {
+    const { title, note } = of('Fix the bill of Rosalind Quist, rosalind.quist@guest-mail.test (#16)\n\nQuist, Rosalind paid twice. Rosalind called again.')
+    expect(`${title} ${note}`).not.toMatch(/rosalind|quist/i)
+    expect(title).toStartWith('Fix the bill of ')
+    expect(note).toContain('paid twice')
+    // an address that names no person takes nothing away
+    expect(of('Fix the order service, order.desk@shop.test').title).toStartWith('Fix the order service, ')
+  })
+
   test('names, addresses, telephone numbers and keys', () => {
     const key = ['AKIA', 'IOSFODNN7', 'EXAMPLQ'].join('')
     const { title, note } = of(

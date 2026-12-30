@@ -48,6 +48,13 @@ const escapeRegExp = (s: string) => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
 /** Accounts that are no person's: their names are words of their own. */
 const NOBODY = /^(?:admin|administrator|root|test|tester|build|builder|ci|dev|developer|user|git|github|gitlab|bot|release|deploy|jenkins|system|nobody|unknown|noreply|no-reply|info|mail|support)$/i;
 
+/** People whose address stands with their name, though they wrote nothing: a customer in "The bill of Rosalind Quist, rosalind.quist@…". */
+export function namesWithAddresses(text: string): string[] {
+  return [...text.matchAll(/(?<![\p{L}\p{N}._%+-])(\p{L}{2,40})[._-](\p{L}{2,40})@/gu)].flatMap(([, a, b]) =>
+    [`${a}\\s+${b}`, `${b},?\\s+${a}`].flatMap((name) => new RegExp(`(?<!\\p{L})${name}(?!\\p{L})`, 'iu').exec(text)?.[0] ?? []),
+  );
+}
+
 /**
  * A text without the people in it: lines such as `Co-authored-by:`, addresses, `@names`, and the names given, whole and in
  * their parts (a first name alone). A part, and a name of one word, counts as it is written, so that `Mark` goes and

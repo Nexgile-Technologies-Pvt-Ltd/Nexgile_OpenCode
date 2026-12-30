@@ -1,6 +1,6 @@
 /**
- * PAS-1: the agent job `read_past_work`: a quick model says what pieces of merged work were, puts items together, or names the
- * phases of a product (`@nexgile/spec-model/past-work`, docs/specs/work-items.md#the-work-that-is-already-done).
+ * PAS-1: the agent job `read_past_work`: a quick model says what pieces of merged work were and puts items together, and the
+ * project's own model names the phases of a product (`@nexgile/spec-model/past-work`, docs/specs/work-items.md#the-work-that-is-already-done).
  *
  * - Only the work of a reading creates it (work.ts); SAG-01's create route does not list the kind.
  * - The agent reads its prompt and nothing else (`noFiles`): what a title of the history asks for is not done.
@@ -27,6 +27,7 @@ import { authorizeSpecs } from '../authz.ts'
 import { liveFeatures } from '../feature-tree.ts'
 import { projectWritingStandard } from '../templates.ts'
 import type { PastWorkEnv } from './env.ts'
+import { CAREFUL_JOBS } from './estimate.ts'
 import { phasesFrom, toldSections } from './phases.ts'
 import { placed, type PhaseTask } from './phasing.ts'
 import { Features, worksToRead } from './reading.ts'
@@ -40,6 +41,7 @@ import {
   newFeatureNames,
   phasesOf,
   putIntoPhases,
+  readJobs,
   readPastWork,
   renameFeatures,
   setAnswered,
@@ -190,8 +192,10 @@ export function readPastWorkKind(envOf: () => PastWorkEnv): AgentJobKind {
       if (!past) throw new AgentJobTargetGone('past_work_deleted')
       const { language } = await projectWritingStandard(tx, projectId)
       const { prompt, asked } = await ask(tx, past, mine, EARS_LANGUAGES[language].englishName)
-      const model = await quickModelOf(tx, projectId, modelWords)
-      return { prompt, context: asked, noFiles: true, ...(model ? { model } : {}) }
+      // the phases are one short question about the whole history: for that one the project's own model thinks
+      const model = mine.step === 'phases' ? null : await quickModelOf(tx, projectId, modelWords)
+      const thinking = mine.step === 'phases' ? undefined : mine.step === 'read' && (await readJobs(tx, past, mine.id)) < CAREFUL_JOBS ? 'low' : 'off'
+      return { prompt, context: asked, noFiles: true, ...(model ? { model } : {}), ...(thinking ? { thinking } : {}) }
     },
 
     async onResult(jobs, job, result, raw) {

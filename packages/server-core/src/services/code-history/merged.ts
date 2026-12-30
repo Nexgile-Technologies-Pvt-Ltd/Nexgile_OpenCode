@@ -9,6 +9,7 @@
 import { getAgentIgnoreChecker } from '@nexgile/shared/ignore'
 import { isSecretsExempt, isSensitiveFile } from '@nexgile/shared/agent/sensitive-files'
 import { MERGED_WORK_LIMITS as L, requestNumberIn, type MergedRelease, type MergedWork, type MergedWorkAnswer, type MergedWorkNone, type MergedWorkRequest } from '@nexgile/shared/protocol'
+import { namesWithAddresses } from '@nexgile/spec-model/change-reason'
 import { oneByOne, written } from './answers.ts'
 import { git, type GitRun } from './git.ts'
 
@@ -192,7 +193,7 @@ class Reading {
       const [id, parents, writtenAt, at, author, authorMail, committer, committerMail] = parts
       if (!id || committerMail === undefined) continue
       const message = parts.slice(8).join('\x1f')
-      this.add([author, authorMail, committer, committerMail, ...[...message.matchAll(TRAILER)].flatMap(([, who]) => /^([^<]*)(?:<([^>]*)>)?$/.exec(who!.trim())?.slice(1) ?? [])])
+      this.add([author, authorMail, committer, committerMail, ...[...message.matchAll(TRAILER)].flatMap(([, who]) => /^([^<]*)(?:<([^>]*)>)?$/.exec(who!.trim())?.slice(1) ?? []), ...namesWithAddresses(message.slice(0, L.messageChars))])
       commits.set(id, { id, parents: parents!.split(' ').filter(Boolean), writtenAt: writtenAt!, at: at!, message })
     }
     return commits

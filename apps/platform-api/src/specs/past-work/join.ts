@@ -48,6 +48,7 @@ export const JOIN_LIMITS = {
 const L = JOIN_LIMITS
 
 const REVERTS = [/^(?:\w+(?:\([^)]*\))?!?:\s*)?revert(?:s|ed)?:?\s+["“”'„«](?<title>.+)["“”'»]\s*(?:\(#?[^)]*\))?\s*$/i, /^(?:reverts?|reverted|rückgängig|annulation)\b:?\s*(?<title>.*)$/i]
+export const takesBack = (title: string): boolean => REVERTS.some((pattern) => pattern.test(title))
 const REAPPLIES = /^(?:reapply|re-apply|redo|reland|re-land|bring back|restore)\s+["“”'„«]?(?<title>.+?)["“”'»]?\s*$/i
 const TAKES_BACK_COMMIT = /\breverts?\s+(?:the\s+)?(?:commits?\s+)?([0-9a-f]{7,40})\b/i
 const TAKES_BACK_REQUEST = /\breverts?\s+(?:merge request\s+|pull request\s+|PR\s+)?(?:[\w./-]+)?[#!](\d{1,9})\b/i

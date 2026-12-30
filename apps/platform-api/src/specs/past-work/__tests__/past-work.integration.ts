@@ -46,6 +46,7 @@ import { createProjectDoc } from '../../project-docs.ts'
 import { createProject, DEFAULT_SPECS_LIMITS, putMember } from '../../store.ts'
 import { PAST_WORK_COLLECT_JOB, registerCollect } from '../collect.ts'
 import { pastWorkEnv, type PastWorkEnv } from '../env.ts'
+import { CAREFUL_JOBS } from '../estimate.ts'
 import { READ_PAST_WORK_KIND, readPastWorkKind } from '../kind.ts'
 import { PAST_WORK_FINISHED_SUBSCRIBER, PAST_WORK_WORK_JOB, registerWork, WAITING_EVERY_MS, watchPastWork } from '../work.ts'
 
@@ -588,6 +589,23 @@ describe('in parts', () => {
     expect(new Set(cursors).size).toBe(cursors.length)
   })
 
+  test('thousands of items, of which PostgreSQL has no numbers yet, are counted and listed at once', async () => {
+    const s = await scene(SHOP)
+    await started(s)
+    const [past] = await w.t.admin`update past_work set state = 'reading' where project_id = ${s.projectId} returning id`
+    const [row] = await w.t.admin`select id from past_work_repositories where past_work_id = ${past!.id}`
+    await w.t.admin`insert into past_work_items (id, org_id, project_id, past_work_id, title, from_at, to_at)
+      select ('00000000-0000-4000-8000-' || lpad(n::text, 12, '0'))::uuid, ${A}, ${s.projectId}, ${past!.id}, 'Item ' || n, '2024-01-01'::timestamptz + n * interval '1 hour', '2024-01-01'::timestamptz + n * interval '1 hour' from generate_series(1, 8000) n`
+    await w.t.admin`insert into past_work_sources (id, org_id, project_id, past_work_id, past_work_repository_id, kind, sha, place, at, title, item_id)
+      select gen_random_uuid(), ${A}, ${s.projectId}, ${past!.id}, ${row!.id}, 'commit', md5(n::text) || '00000000', n, '2024-01-01'::timestamptz + n * interval '15 minutes', 'Work ' || n, ('00000000-0000-4000-8000-' || lpad((1 + n % 8000)::text, 12, '0'))::uuid from generate_series(1, 24000) n`
+    const at = performance.now()
+    const now = await get(s)
+    const page = await app.call(P.viewer, 'GET', `${s.url}/items`)
+    // a third of a second; two to four without the right index for each item, and more than ten where all is counted again for each
+    expect(performance.now() - at).toBeLessThan(2_000)
+    expect([now.items.all, now.works.told, page.body.items.length, page.body.items[0].sourcesTotal]).toEqual([8_000, 24_000, 100, 3])
+  })
+
   test('a worker that dies after any of its jobs, again and again, loses and doubles nothing', async () => {
     built(SHOP, LONG)
     partSize = 4
@@ -1051,6 +1069,59 @@ describe('money, limits and faults of the agents', () => {
 })
 
 describe('who may', () => {
+  test('a quick model reads the works, and the model of the project names the phases', async () => {
+    requests.length = 0
+    built(SHOP, SMALL)
+    const s = await scene(SHOP)
+    const [before] = await w.t.admin`select default_connection_slug as slug from org_ai_policies where org_id = ${A}`
+    await w.t.admin`
+      insert into org_ai_connections (id, org_id, slug, name, provider_type, preset_id, models, default_model, model_details, key_ciphertext, key_last4)
+      values (${crypto.randomUUID()}, ${A}, 'past-work-models', 'Our key', 'pi_compat', 'custom', ${['large-one', 'one-mini']}::jsonb, 'large-one', '{}'::jsonb, ${Buffer.from('x')}, 'abcd')`
+    await w.t.admin`update org_ai_policies set default_connection_slug = 'past-work-models' where org_id = ${A}`
+    try {
+      expect((await whole(s)).reading!.state).toBe('done')
+      const models = requests.map((r) => [stepOf(r.prompt), r.model ?? 'its own'])
+      expect(models.at(-1)).toEqual(['phases', 'its own'])
+      expect(new Set(models.slice(0, -1).map(String))).toEqual(new Set(['read,one-mini']))
+    } finally {
+      await w.t.admin`update org_ai_policies set default_connection_slug = ${before!.slug} where org_id = ${A}`
+      await w.t.admin`delete from org_ai_connections where org_id = ${A} and slug = 'past-work-models'`
+    }
+  })
+
+  test('the first jobs think briefly, those after them settle each piece at once, and the phases are thought about as always', async () => {
+    requests.length = 0
+    built(SHOP, SMALL)
+    const s = await scene(SHOP)
+    await whole(s)
+    expect(requests.map((r) => [stepOf(r.prompt), r.thinking])).toEqual([['read', 'low'], ['phases', undefined]])
+    requests.length = 0
+    built(SHOP, (repo) => {
+      SMALL(repo)
+      repo.commit('Gift cards', { 'gifts/a.ts': '1' })
+    })
+    await started(s)
+    // as many as think were made before this one, since it was started
+    await w.t.admin`
+      insert into past_work_jobs (id, org_id, project_id, past_work_id, step, subject_ids, max_cost_usd, answered, ended_at, created_at)
+      select ('00000000-0000-7000-8000-' || lpad(n::text, 12, '0'))::uuid, p.org_id, p.project_id, p.id, 'read', array[p.id], 0.1, 1, p.started_at, p.started_at from past_work p, generate_series(1, ${CAREFUL_JOBS}) n where p.project_id = ${s.projectId}`
+    await settle()
+    expect(requests.map((r) => [stepOf(r.prompt), r.thinking])[0]).toEqual(['read', 'off'])
+  })
+
+  test('a runner from before, which does not know how to think less, is asked without it', async () => {
+    built(SHOP, SMALL)
+    const s = await scene(SHOP)
+    requests.length = 0
+    script = (r) => {
+      if (r.thinking) throw new RunnerCallError('runner_error', 'agent job request has an unknown field: thinking', 'HANDLER_ERROR')
+      return undefined
+    }
+    const now = await whole(s)
+    await wholeAccount(s, now)
+    expect(requests.map((r) => r.thinking)).toEqual(['low', undefined, undefined])
+  })
+
   test('viewers read, editors run; another organisation sees nothing; wrong input', async () => {
     built(SHOP, SMALL)
     const s = await scene(SHOP)

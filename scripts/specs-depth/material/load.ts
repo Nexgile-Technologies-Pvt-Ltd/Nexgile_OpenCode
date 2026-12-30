@@ -14,6 +14,7 @@ import { fakeGithubHelpers, signedInRequestContext } from '../../../apps/web/e2e
 import { platformClient } from '../../../apps/web/e2e/support/platform.ts'
 import { stack } from '../../../apps/web/e2e/support/stack.ts'
 import { stackPaths } from '../../cloud-dev/paths.ts'
+import { answersOf } from '../answers.ts'
 import { MATERIAL_DIR, type ProductId } from './places.ts'
 import { buildShopRepository, git } from './shop-repository.ts'
 
@@ -36,6 +37,8 @@ export interface LoadOptions {
   host?: GitHost
   /** Files that are not loaded, by name: a meeting that comes later. */
   without?: readonly string[]
+  /** The features of the answer sheet as pages without text, as a project has them once their list is approved. */
+  features?: boolean
   say?: (line: string) => void
 }
 
@@ -138,6 +141,7 @@ export async function loadProduct(options: LoadOptions): Promise<Loaded> {
     const parts = await Promise.allSettled([knowledge(at, product, options.without ?? []), product === 'shop' ? oneAtATime(slug, () => repository(at, host!)) : null, product === 'shop' ? tickets(at) : 0] as const)
     for (const part of parts) if (part.status === 'rejected') throw part.reason
     const [files, repo, count] = parts.map((p) => (p as PromiseFulfilledResult<unknown>).value) as [{ files: number; folders: number }, string | null, number]
+    if (options.features) await features(at, product)
     const read = repo === null ? null : host === 'bitbucket' ? 'a runner cannot reach the made-up Bitbucket' : await codeRead(at, repo)
     return { product, orgId: org.id, orgSlug: slug, projectId: project.id, projectKey: project.key, url: `${stack.web}/o/${slug}/specs/${project.key}`, ...files, tickets: count, repository: repo, codeRead: read, added, leftAlone, seconds: Math.round((Date.now() - started) / 1_000) }
   } finally {
@@ -164,6 +168,14 @@ async function all<T>(page: (cursor: string | undefined) => Promise<{ items: T[]
     if (!next.nextCursor) return items
     cursor = next.nextCursor
   }
+}
+
+async function features({ api, orgId, projectId, did }: At, product: ProductId): Promise<void> {
+  const params = { orgId, projectId }
+  const there = new Set((await api.call('specs.projectDocs.list', { params, query: { kind: 'feature' } })).items.map((d) => d.name))
+  const missing = answersOf(product).features.filter((f) => !there.has(f.id))
+  for (const f of missing) await api.call('specs.projectDocs.create', { params, body: { kind: 'feature', name: f.id, title: f.name } }, once())
+  if (missing.length > 0) did(`${missing.length} features`)
 }
 
 async function projectOf(api: PlatformClient, orgId: string, { product, project: wanted, name }: LoadOptions, did: (line: string) => void): Promise<{ id: string; key: string }> {

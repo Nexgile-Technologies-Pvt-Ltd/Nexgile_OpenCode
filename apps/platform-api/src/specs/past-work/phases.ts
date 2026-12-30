@@ -81,7 +81,7 @@ export function sectionsOf(unordered: readonly PhaseItem[], releases: readonly P
   const change = changes(items)
   const byTime = [...releases].sort((a, b) => a.at - b.at)
   let next = 0
-  while (byTime[next] && byTime[next]!.at < items[0]!.at) next++
+  while (byTime[next] && byTime[next]!.at <= items[0]!.at) next++
 
   const cuts: Array<{ at: number; weight: number; begins: string[] }> = []
   for (let i = 1; i < items.length; i++) {
@@ -123,6 +123,27 @@ export function sectionsOf(unordered: readonly PhaseItem[], releases: readonly P
     if (near) continue
     taken.push(c)
     used.add(c.at)
+  }
+  taken.sort((a, b) => a.at - b.at)
+  // what is still long is cut at its longest pause, of equal ones at the middle, so that an agent can begin a phase nearly
+  // anywhere; one day is never cut
+  const longestPause = (from: number, to: number): number | null => {
+    const middle = (from + to) / 2
+    let at: number | null = null
+    for (let i = from + least; i <= to - least; i++) {
+      const more = gaps[i - 1]! - (at === null ? 0 : gaps[at - 1]!)
+      if (more > 0 || (more === 0 && at !== null && Math.abs(i - middle) < Math.abs(at - middle))) at = i
+    }
+    return at
+  }
+  const parts = [0, ...taken.map((c) => c.at)].map((from, i) => ({ from, to: taken[i]?.at ?? items.length }))
+  while (taken.length < most - 1 && parts.length > 0) {
+    const long = parts.reduce((a, b) => (b.to - b.from > a.to - a.from ? b : a))
+    parts.splice(parts.indexOf(long), 1)
+    const at = longestPause(long.from, long.to)
+    if (at === null) continue
+    taken.push({ at, weight: 0, begins: [] })
+    parts.push({ from: long.from, to: at }, { from: at, to: long.to })
   }
   taken.sort((a, b) => a.at - b.at)
   return [{ at: 0, weight: 0, begins: [] as string[] }, ...taken].map((c, i, all) => {
