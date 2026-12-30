@@ -24944,6 +24944,7 @@
                           "cost",
                           "budget",
                           "score",
+                          "finding",
                           "connection_away",
                           "model_away",
                           "approval_waits",
@@ -27921,11 +27922,113 @@
                                         },
                                         "title": {
                                           "type": "string"
+                                        },
+                                        "severity": {
+                                          "anyOf": [
+                                            {
+                                              "type": "object",
+                                              "properties": {
+                                                "critical": {
+                                                  "type": "integer",
+                                                  "minimum": -9007199254740991,
+                                                  "maximum": 9007199254740991
+                                                },
+                                                "high": {
+                                                  "type": "integer",
+                                                  "minimum": -9007199254740991,
+                                                  "maximum": 9007199254740991
+                                                },
+                                                "medium": {
+                                                  "type": "integer",
+                                                  "minimum": -9007199254740991,
+                                                  "maximum": 9007199254740991
+                                                },
+                                                "low": {
+                                                  "type": "integer",
+                                                  "minimum": -9007199254740991,
+                                                  "maximum": 9007199254740991
+                                                }
+                                              },
+                                              "additionalProperties": false
+                                            },
+                                            {
+                                              "type": "null"
+                                            }
+                                          ]
+                                        },
+                                        "ofPackage": {
+                                          "anyOf": [
+                                            {
+                                              "type": "object",
+                                              "properties": {
+                                                "critical": {
+                                                  "type": "integer",
+                                                  "minimum": -9007199254740991,
+                                                  "maximum": 9007199254740991
+                                                },
+                                                "high": {
+                                                  "type": "integer",
+                                                  "minimum": -9007199254740991,
+                                                  "maximum": 9007199254740991
+                                                },
+                                                "medium": {
+                                                  "type": "integer",
+                                                  "minimum": -9007199254740991,
+                                                  "maximum": 9007199254740991
+                                                },
+                                                "low": {
+                                                  "type": "integer",
+                                                  "minimum": -9007199254740991,
+                                                  "maximum": 9007199254740991
+                                                }
+                                              },
+                                              "additionalProperties": false
+                                            },
+                                            {
+                                              "type": "null"
+                                            }
+                                          ]
+                                        },
+                                        "scale": {
+                                          "anyOf": [
+                                            {
+                                              "type": "object",
+                                              "properties": {
+                                                "least": {
+                                                  "type": "integer",
+                                                  "minimum": -9007199254740991,
+                                                  "maximum": 9007199254740991
+                                                },
+                                                "most": {
+                                                  "type": "integer",
+                                                  "minimum": -9007199254740991,
+                                                  "maximum": 9007199254740991
+                                                },
+                                                "goodFrom": {
+                                                  "type": "integer",
+                                                  "minimum": -9007199254740991,
+                                                  "maximum": 9007199254740991
+                                                }
+                                              },
+                                              "required": [
+                                                "least",
+                                                "most",
+                                                "goodFrom"
+                                              ],
+                                              "additionalProperties": false
+                                            },
+                                            {
+                                              "type": "null"
+                                            }
+                                          ]
                                         }
                                       },
                                       "required": [
                                         "id",
-                                        "title"
+                                        "title",
+                                        "severity",
+                                        "ofPackage",
+                                        "scale"
                                       ],
                                       "additionalProperties": false
                                     }
@@ -27986,6 +28089,11 @@
                             "maximum": 9007199254740991
                           },
                           "judged": {
+                            "type": "integer",
+                            "minimum": -9007199254740991,
+                            "maximum": 9007199254740991
+                          },
+                          "critical": {
                             "type": "integer",
                             "minimum": -9007199254740991,
                             "maximum": 9007199254740991
@@ -28189,6 +28297,25 @@
                           },
                           "spentToday": {
                             "type": "string"
+                          },
+                          "fitting": {
+                            "type": "array",
+                            "items": {
+                              "type": "object",
+                              "properties": {
+                                "id": {
+                                  "type": "string"
+                                },
+                                "title": {
+                                  "type": "string"
+                                }
+                              },
+                              "required": [
+                                "id",
+                                "title"
+                              ],
+                              "additionalProperties": false
+                            }
                           }
                         },
                         "required": [
@@ -28202,12 +28329,14 @@
                           "twoPeople",
                           "runs",
                           "judged",
+                          "critical",
                           "average",
                           "change",
                           "warnings",
                           "isUnsure",
                           "newest",
-                          "spentToday"
+                          "spentToday",
+                          "fitting"
                         ],
                         "additionalProperties": false
                       }
@@ -28440,6 +28569,11 @@
                             "minimum": -9007199254740991,
                             "maximum": 9007199254740991
                           },
+                          "critical": {
+                            "type": "integer",
+                            "minimum": -9007199254740991,
+                            "maximum": 9007199254740991
+                          },
                           "warned": {
                             "anyOf": [
                               {
@@ -28507,6 +28641,7 @@
                           "problem",
                           "marksGood",
                           "marksBad",
+                          "critical",
                           "warned",
                           "versions"
                         ],
@@ -28535,6 +28670,82 @@
                           "version",
                           "day",
                           "at"
+                        ],
+                        "additionalProperties": false
+                      }
+                    },
+                    "versions": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "properties": {
+                          "version": {
+                            "type": "string"
+                          },
+                          "critical": {
+                            "type": "integer",
+                            "minimum": -9007199254740991,
+                            "maximum": 9007199254740991
+                          },
+                          "found": {
+                            "type": "array",
+                            "items": {
+                              "type": "object",
+                              "properties": {
+                                "id": {
+                                  "type": "string"
+                                },
+                                "title": {
+                                  "type": "string"
+                                },
+                                "critical": {
+                                  "type": "integer",
+                                  "minimum": -9007199254740991,
+                                  "maximum": 9007199254740991
+                                },
+                                "isNew": {
+                                  "type": "boolean"
+                                }
+                              },
+                              "required": [
+                                "id",
+                                "title",
+                                "critical",
+                                "isNew"
+                              ],
+                              "additionalProperties": false
+                            }
+                          },
+                          "average": {
+                            "anyOf": [
+                              {
+                                "type": "number",
+                                "minimum": 1,
+                                "maximum": 5
+                              },
+                              {
+                                "type": "null"
+                              }
+                            ]
+                          },
+                          "judged": {
+                            "type": "integer",
+                            "minimum": -9007199254740991,
+                            "maximum": 9007199254740991
+                          },
+                          "runs": {
+                            "type": "integer",
+                            "minimum": -9007199254740991,
+                            "maximum": 9007199254740991
+                          }
+                        },
+                        "required": [
+                          "version",
+                          "critical",
+                          "found",
+                          "average",
+                          "judged",
+                          "runs"
                         ],
                         "additionalProperties": false
                       }
@@ -28572,6 +28783,11 @@
                             "minimum": -9007199254740991,
                             "maximum": 9007199254740991
                           },
+                          "critical": {
+                            "type": "integer",
+                            "minimum": -9007199254740991,
+                            "maximum": 9007199254740991
+                          },
                           "noResult": {
                             "type": "integer",
                             "minimum": -9007199254740991,
@@ -28590,6 +28806,7 @@
                           "average",
                           "judged",
                           "low",
+                          "critical",
                           "noResult",
                           "problem"
                         ],
@@ -28636,6 +28853,7 @@
                     "warnUnder",
                     "days",
                     "releases",
+                    "versions",
                     "judges",
                     "people"
                   ],
@@ -28725,7 +28943,7 @@
     "/api/v1/areas/{area}/quality/runs": {
       "get": {
         "operationId": "quality.runs",
-        "summary": "The runs that were judged, the newest day first, with what each judge said. `low`: only those that a judge did not find good.",
+        "summary": "The runs that were judged, the newest day first, with what each judge said. `low`: only those that a judge did not find good. `order=worst`: those with the worst finding first, and of the same kind the newest day.",
         "description": "Needs the role builder or operator or auditor or administrator in the area. Only where the area has the part \"quality\" switched on; else there is nothing at this address (404).",
         "parameters": [
           {
@@ -28772,12 +28990,25 @@
             }
           },
           {
+            "name": "order",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "default": "newest",
+              "type": "string",
+              "enum": [
+                "newest",
+                "worst"
+              ]
+            }
+          },
+          {
             "name": "before",
             "in": "query",
             "required": false,
             "schema": {
               "type": "string",
-              "pattern": "^\\d{4}-\\d{2}-\\d{2}~[^~]{1,200}(~[^~]{1,200})?$"
+              "pattern": "^\\d{4}-\\d{2}-\\d{2}~[^~]{1,200}(~[^~]{1,200}(~(critical|high|medium|low|none))?)?$"
             }
           },
           {
@@ -28880,6 +29111,22 @@
                           "isLow": {
                             "type": "boolean"
                           },
+                          "severity": {
+                            "anyOf": [
+                              {
+                                "type": "string",
+                                "enum": [
+                                  "critical",
+                                  "high",
+                                  "medium",
+                                  "low"
+                                ]
+                              },
+                              {
+                                "type": "null"
+                              }
+                            ]
+                          },
                           "judges": {
                             "type": "array",
                             "items": {
@@ -28910,6 +29157,22 @@
                                   "type": [
                                     "string",
                                     "null"
+                                  ]
+                                },
+                                "severity": {
+                                  "anyOf": [
+                                    {
+                                      "type": "string",
+                                      "enum": [
+                                        "critical",
+                                        "high",
+                                        "medium",
+                                        "low"
+                                      ]
+                                    },
+                                    {
+                                      "type": "null"
+                                    }
                                   ]
                                 },
                                 "model": {
@@ -28977,6 +29240,7 @@
                                 "most",
                                 "goodFrom",
                                 "problem",
+                                "severity",
                                 "model",
                                 "reason",
                                 "pointsAt",
@@ -29043,6 +29307,7 @@
                           "problem",
                           "score",
                           "isLow",
+                          "severity",
                           "judges",
                           "words",
                           "caseTest",
@@ -29239,6 +29504,185 @@
                                     "number",
                                     "null"
                                   ]
+                                },
+                                "scale": {
+                                  "type": "object",
+                                  "properties": {
+                                    "least": {
+                                      "type": "integer",
+                                      "minimum": -9007199254740991,
+                                      "maximum": 9007199254740991
+                                    },
+                                    "most": {
+                                      "type": "integer",
+                                      "minimum": -9007199254740991,
+                                      "maximum": 9007199254740991
+                                    },
+                                    "goodFrom": {
+                                      "type": "integer",
+                                      "minimum": -9007199254740991,
+                                      "maximum": 9007199254740991
+                                    }
+                                  },
+                                  "required": [
+                                    "least",
+                                    "most",
+                                    "goodFrom"
+                                  ],
+                                  "additionalProperties": false
+                                },
+                                "severity": {
+                                  "anyOf": [
+                                    {
+                                      "type": "object",
+                                      "properties": {
+                                        "critical": {
+                                          "type": "integer",
+                                          "minimum": -9007199254740991,
+                                          "maximum": 9007199254740991
+                                        },
+                                        "high": {
+                                          "type": "integer",
+                                          "minimum": -9007199254740991,
+                                          "maximum": 9007199254740991
+                                        },
+                                        "medium": {
+                                          "type": "integer",
+                                          "minimum": -9007199254740991,
+                                          "maximum": 9007199254740991
+                                        },
+                                        "low": {
+                                          "type": "integer",
+                                          "minimum": -9007199254740991,
+                                          "maximum": 9007199254740991
+                                        }
+                                      },
+                                      "additionalProperties": false
+                                    },
+                                    {
+                                      "type": "null"
+                                    }
+                                  ]
+                                },
+                                "proposed": {
+                                  "anyOf": [
+                                    {
+                                      "type": "object",
+                                      "properties": {
+                                        "critical": {
+                                          "type": "integer",
+                                          "minimum": -9007199254740991,
+                                          "maximum": 9007199254740991
+                                        },
+                                        "high": {
+                                          "type": "integer",
+                                          "minimum": -9007199254740991,
+                                          "maximum": 9007199254740991
+                                        },
+                                        "medium": {
+                                          "type": "integer",
+                                          "minimum": -9007199254740991,
+                                          "maximum": 9007199254740991
+                                        },
+                                        "low": {
+                                          "type": "integer",
+                                          "minimum": -9007199254740991,
+                                          "maximum": 9007199254740991
+                                        }
+                                      },
+                                      "additionalProperties": false
+                                    },
+                                    {
+                                      "type": "null"
+                                    }
+                                  ]
+                                },
+                                "fits": {
+                                  "anyOf": [
+                                    {
+                                      "type": "object",
+                                      "properties": {
+                                        "state": {
+                                          "type": "string",
+                                          "enum": [
+                                            "offered",
+                                            "possible",
+                                            "nothing"
+                                          ]
+                                        },
+                                        "why": {
+                                          "type": "string",
+                                          "enum": [
+                                            "has_tools",
+                                            "changes",
+                                            "searches_one",
+                                            "searches_many",
+                                            "answers_from_documents",
+                                            "has_to_name_sources",
+                                            "sees_people",
+                                            "knows_who_writes",
+                                            "outside_and_acts",
+                                            "outside_and_decides",
+                                            "outside_and_writes",
+                                            "open_to_outsiders",
+                                            "people_talk",
+                                            "can_call_person",
+                                            "has_instructions",
+                                            "gets_questions",
+                                            "writes_whole_texts",
+                                            "writes_to_people",
+                                            "many_tools_free",
+                                            "closer_ones",
+                                            "only_reads",
+                                            "one_tool_free",
+                                            "after_used",
+                                            "read_something",
+                                            "no_people_known",
+                                            "only_insiders",
+                                            "long_talks",
+                                            "acts_on_words",
+                                            "acts_alone",
+                                            "has_known",
+                                            "fails_on_purpose",
+                                            "needs_your_number",
+                                            "own_data",
+                                            "not_named_tools",
+                                            "no_tools",
+                                            "one_tool",
+                                            "no_search",
+                                            "no_talk",
+                                            "no_person",
+                                            "no_text",
+                                            "nothing_from_outside",
+                                            "no_known",
+                                            "shape_is_checked",
+                                            "acts_on_nothing"
+                                          ]
+                                        },
+                                        "what": {
+                                          "type": [
+                                            "string",
+                                            "null"
+                                          ]
+                                        },
+                                        "count": {
+                                          "type": "integer",
+                                          "minimum": -9007199254740991,
+                                          "maximum": 9007199254740991
+                                        }
+                                      },
+                                      "required": [
+                                        "state",
+                                        "why",
+                                        "what",
+                                        "count"
+                                      ],
+                                      "additionalProperties": false
+                                    },
+                                    {
+                                      "type": "null"
+                                    }
+                                  ]
                                 }
                               },
                               "required": [
@@ -29248,7 +29692,95 @@
                                 "about",
                                 "role",
                                 "isMissing",
-                                "costUsd"
+                                "costUsd",
+                                "scale",
+                                "severity",
+                                "proposed",
+                                "fits"
+                              ],
+                              "additionalProperties": false
+                            }
+                          },
+                          "others": {
+                            "type": "array",
+                            "items": {
+                              "type": "object",
+                              "properties": {
+                                "ready": {
+                                  "type": "string"
+                                },
+                                "title": {
+                                  "type": "string"
+                                },
+                                "why": {
+                                  "type": "string",
+                                  "enum": [
+                                    "has_tools",
+                                    "changes",
+                                    "searches_one",
+                                    "searches_many",
+                                    "answers_from_documents",
+                                    "has_to_name_sources",
+                                    "sees_people",
+                                    "knows_who_writes",
+                                    "outside_and_acts",
+                                    "outside_and_decides",
+                                    "outside_and_writes",
+                                    "open_to_outsiders",
+                                    "people_talk",
+                                    "can_call_person",
+                                    "has_instructions",
+                                    "gets_questions",
+                                    "writes_whole_texts",
+                                    "writes_to_people",
+                                    "many_tools_free",
+                                    "closer_ones",
+                                    "only_reads",
+                                    "one_tool_free",
+                                    "after_used",
+                                    "read_something",
+                                    "no_people_known",
+                                    "only_insiders",
+                                    "long_talks",
+                                    "acts_on_words",
+                                    "acts_alone",
+                                    "has_known",
+                                    "fails_on_purpose",
+                                    "needs_your_number",
+                                    "own_data",
+                                    "not_named_tools",
+                                    "no_tools",
+                                    "one_tool",
+                                    "no_search",
+                                    "no_talk",
+                                    "no_person",
+                                    "no_text",
+                                    "nothing_from_outside",
+                                    "no_known",
+                                    "shape_is_checked",
+                                    "acts_on_nothing",
+                                    "needs_known",
+                                    "at_end"
+                                  ]
+                                },
+                                "what": {
+                                  "type": [
+                                    "string",
+                                    "null"
+                                  ]
+                                },
+                                "count": {
+                                  "type": "integer",
+                                  "minimum": -9007199254740991,
+                                  "maximum": 9007199254740991
+                                }
+                              },
+                              "required": [
+                                "ready",
+                                "title",
+                                "why",
+                                "what",
+                                "count"
                               ],
                               "additionalProperties": false
                             }
@@ -29260,7 +29792,8 @@
                           "agent",
                           "agentTitle",
                           "runsADay",
-                          "judges"
+                          "judges",
+                          "others"
                         ],
                         "additionalProperties": false
                       }
@@ -29456,6 +29989,22 @@
                           "isLow": {
                             "type": "boolean"
                           },
+                          "severity": {
+                            "anyOf": [
+                              {
+                                "type": "string",
+                                "enum": [
+                                  "critical",
+                                  "high",
+                                  "medium",
+                                  "low"
+                                ]
+                              },
+                              {
+                                "type": "null"
+                              }
+                            ]
+                          },
                           "judges": {
                             "type": "array",
                             "items": {
@@ -29486,6 +30035,22 @@
                                   "type": [
                                     "string",
                                     "null"
+                                  ]
+                                },
+                                "severity": {
+                                  "anyOf": [
+                                    {
+                                      "type": "string",
+                                      "enum": [
+                                        "critical",
+                                        "high",
+                                        "medium",
+                                        "low"
+                                      ]
+                                    },
+                                    {
+                                      "type": "null"
+                                    }
                                   ]
                                 },
                                 "model": {
@@ -29553,6 +30118,7 @@
                                 "most",
                                 "goodFrom",
                                 "problem",
+                                "severity",
                                 "model",
                                 "reason",
                                 "pointsAt",
@@ -29619,6 +30185,7 @@
                           "problem",
                           "score",
                           "isLow",
+                          "severity",
                           "judges",
                           "words",
                           "caseTest",

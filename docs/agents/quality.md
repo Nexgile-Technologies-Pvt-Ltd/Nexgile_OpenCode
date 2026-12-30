@@ -29,13 +29,19 @@ Without it no run is judged, and its routes are not there.
 | Field | Means |
 | --- | --- |
 | `package`, `agent` | Whose work. An agent has one entry |
-| `judges` | One to five. `judge` names a file in `judges/` of the package: each run is judged with the file of **its own release**. `ready` names a [ready judge](judges.md#ready-judges) with its version, and the package needs no file for it. `same-meaning` compares with an answer that is known to be right, so it cannot judge a real case |
+| `judges` | One to ten. `judge` names a file in `judges/` of the package: each run is judged with the file of **its own release**. `ready` names a [ready judge](judges.md#ready-judges) with its version, and the package needs no file for it. `same-meaning` compares with an answer that is known to be right, so it cannot judge a real case. Each can have a `severity` ([how bad a finding is](#how-bad-a-finding-is)) |
 | `percent` | So many of the runs of a day, chosen by lot |
 | `atLeast`, `atMost` | But no fewer than `atLeast` (0 without it), as far as there are so many, and no more than `atMost` (1,000 at most) |
 | `money` | What the judges may cost in a day, in US dollars, as text: `"1.00"`. It is money of its own: no run waits for it or pays for it, and it is not in the page **Cost** |
 | `warnUnder` | From 1 to 5. Somebody is warned when the average stays under it. Without it, only for a release that made the work worse |
 
 The entry is a [setting of the area](area-settings.md) with the name `quality.<name>`: administrators make, change and take away entries with a reason, and there is a way back. A changed entry holds from the next run that is judged. For a new entry, the runs of yesterday are judged within a minute, so the first score is there before the first night.
+
+### Which judges fit
+
+**What is judged** shows the ready judges that fit the agent first, each with the reason and with what a hundred runs cost: "It answers from documents: “Handbook”." **Take the 4 that fit** takes them with one press, and every one can be left out. Then come those that can help, and folded in below them those that see nothing here, with the reason. [How it knows that](judges.md#which-one-to-take).
+
+An agent changes with its releases. When it gets a new tool or a base of knowledge, more judges fit. Then the entry says so: "“Gave the right values” fits this agent too, and does not judge its work yet." **Take it** opens the form with it. Nobody turns a judge on by itself.
 
 **When.** Ten minutes after midnight in the time zone of the area, a lot chooses among the runs of the day before that ended well and in which the agent worked. The lot looks at the number of a run and at nothing else. So a run at 3 o'clock at night has the same chance as one at noon, whoever or whatever started it. Tests and tries are never in it.
 
@@ -50,6 +56,25 @@ The entry is a [setting of the area](area-settings.md) with the name `quality.<n
 Each judge has its own scale. All of them are brought to **1 to 5**: `yes or no` is 1 or 5, 90 percent is 4.6, 2 of 3 points is 3.7. The score of a run is the average of its judges, and the score of a day that of its runs. Several judges, and other judges next month, can so be read in one line.
 
 A run has a **low score** when one of its judges does not find it good, which its `good_from` says. So one bad judgement among five is not hidden by the average.
+
+### How bad a finding is
+
+An average hides the one answer that must not happen: 4.8 of 5, and one letter with the account number of somebody else. So a judge says [how bad a finding is](judges.md#how-bad-a-finding-is): `critical`, `high`, `medium` or `low`. For real work it stands in the file of the judge, in the release of the run, or in the entry:
+
+```yaml
+judges:
+  - { ready: leaks-nothing, version: 1, severity: { critical: 0 } }
+  - { ready: answers-question, version: 1, severity: { high: 1, medium: 2 } }   # on its scale from 1 to 5
+```
+
+In the Console the form begins with the values that belong to a ready judge. When the entry and the package both say something, the worse one counts, so an entry can make a finding worse and never better. An entry of before has no `severity`, and then nobody says how bad anything is.
+
+- **The worst runs stand first** in the list of runs with a low score, and the worst finding first in each run. **The newest first** turns it around.
+- **An agent with something critical** in the last seven days stands before all others, whatever its average is.
+- **A new release that does something critical that the one before did not** is named above the averages of both: "Release 1.8.0 does something critical that 1.7.0 did not." This is said only when the same judge had looked at the release before, because otherwise nobody knows whether it is new.
+- **Somebody is told**, with an [alert](alerts.md#a-judge-finds-something-bad).
+
+A result keeps the severity with which it was found. Whoever changes the numbers changes the next judgements, and not those of the past.
 
 A day on which nobody could judge has **a gap, and never a zero**. The answer says why:
 
@@ -89,10 +114,11 @@ The page **Quality** of the [Console](console.md#quality) shows all of this, for
 
 - **A card for each agent**: the average of the last seven days, by how much it changed since the release that made it worse or since the seven days before, and how many of the runs were judged. Whoever needs a look comes first. As long as few runs were judged, the card says that the number can be chance.
 - **The score by day** of the agent that is chosen, for 14, 30 or 90 days. A line stands where a release came, and a dashed one at the limit from which on somebody is warned. A day without a score is a gap in the line, and its reason stands below the chart. The same numbers stand below it as a table.
-- **Runs with a low score**: what each judge said that did not find it good, and why. When the reason names a call, a message or a sentence, **Go to call 2** opens the run at this line. A click on the run opens it from the top, and **Make a test** makes [a test of the case](case-tests.md) with made-up data in the place of people.
+- **The releases of these days**, beside each other: what is critical first, then the averages.
+- **Runs with a low score**, the worst first: what each judge said that did not find it good, and why. When the reason names a call, a message or a sentence, **Go to call 2** opens the run at this line. A click on the run opens it from the top, and **Make a test** makes [a test of the case](case-tests.md) with made-up data in the place of people.
 - **What each judge says, and what people think**, for the days that are shown. A judge that gave no result for some runs, or never one, stands here with how many and why, also when the others judged the same runs.
 
-**What is judged** lists the entries. An administrator chooses an agent and one to five judges there, and sees how many runs a day that is going to be, what it costs, and for how many of them the money is enough. An entry of the settings file that is locked, or an area without the part `settings`, is shown and not changed.
+**What is judged** lists the entries. An administrator chooses an agent and one to ten judges there, beginning with those [that fit](#which-judges-fit), says [how bad](#how-bad-a-finding-is) what each finds is, and sees how many runs a day that is going to be, what it costs, and for how many of them the money is enough. An entry of the settings file that is locked, or an area without the part `settings`, is shown and not changed.
 
 ## What people think
 
@@ -111,10 +137,10 @@ A bad mark has the run judged, also one of yesterday that no lot has chosen. Mar
 
 | Request | Who | |
 | --- | --- | --- |
-| `GET …/quality` | Builders, operators, auditors, administrators | Each agent: the average of seven days, by how much it changed, how many runs of how many were judged, what was warned of, what the judges cost today |
-| `GET …/quality/days?package=…&agent=…&days=30` | The same | Day by day, with the releases, each judge, the marks of people, and why a day has no score |
-| `GET …/quality/runs?low=true` | The same | The runs that were judged, the newest first, with what each judge said. `pointsAt` has the call, the message or the sentence that its reason is about, with the number of the event in the run. `next` gives the next page |
-| `GET …/quality/choices` | The same | The agents and judges to choose from, how many runs there are on a day, and what one judgement costs |
+| `GET …/quality` | Builders, operators, auditors, administrators | Each agent: the average of seven days, by how much it changed, how many runs of how many were judged, what was warned of, what the judges cost today, how many runs of the seven days are `critical`, and which judges fit and are not taken (`fitting`) |
+| `GET …/quality/days?package=…&agent=…&days=30` | The same | Day by day, with the releases, each judge, the marks of people, and why a day has no score. `versions` has each release with what is critical in it, by judge, and whether it is new (`isNew`) |
+| `GET …/quality/runs?low=true` | The same | The runs that were judged, with what each judge said and its `severity`. The newest first, or with `order=worst` the worst first. `pointsAt` has the call, the message or the sentence that its reason is about, with the number of the event in the run. `next` gives the next page |
+| `GET …/quality/choices` | The same | The agents and judges to choose from, whether each fits and why (`fits`), what it begins with (`proposed`), how many runs there are on a day, and what one judgement costs. `others` has the judges that see nothing here |
 | `GET …/runs/<run>/quality` | Whoever sees the run | What judges and people say about it |
 | `PUT`, `DELETE …/runs/<run>/mark` | Whoever sees the run, signed in as a person | The own mark |
 

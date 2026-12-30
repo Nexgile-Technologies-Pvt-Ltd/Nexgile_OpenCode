@@ -1,7 +1,8 @@
 import { describe, expect, test } from 'bun:test'
+import { PROPOSAL_REASONS } from '@nexgile/agent-spec/judges'
 import { textsOf } from '../../i18n/all.ts'
 import { shareOfDay } from '../pages/ScoreChart.tsx'
-import { type AgentScore, agentName, badgesOf, byNeed, gapsOf, isLowResult, problemText, resultText, type ScoreDay, scoreIn, spanIn, type Warning, warningText } from '../words.ts'
+import { type AgentScore, agentName, badgesOf, byNeed, gapsOf, howBad, isLowResult, newlyCritical, problemText, resultText, type ScoreDay, type ScoreDays, scoreIn, severityWords, spanIn, type Warning, warningText, whyText, worstFirst } from '../words.ts'
 
 const en = textsOf('en')
 const de = textsOf('de')
@@ -9,7 +10,7 @@ const de = textsOf('de')
 const TODAY = '2026-12-28'
 const under: Warning = { why: 'under', day: '2026-12-27', version: '1.8.0', days: 2, limit: 4, average: 3.6, judged: 40 } as Warning
 const fell: Warning = { why: 'fell', day: '2026-12-27', version: '1.8.0', since: '2026-12-22', average: 3.9, judged: 40, before: 4.4 } as Warning
-const agent = (more: Partial<AgentScore>): AgentScore => ({ package: 'service', packageTitle: 'Customer service', agent: 'help-desk', agentTitle: 'Help desk', warnings: [], isUnsure: false, change: null, setting: { warnUnder: 4 }, ...more }) as unknown as AgentScore
+const agent = (more: Partial<AgentScore>): AgentScore => ({ package: 'service', packageTitle: 'Customer service', agent: 'help-desk', agentTitle: 'Help desk', warnings: [], critical: 0, isUnsure: false, change: null, setting: { warnUnder: 4 }, ...more }) as unknown as AgentScore
 const day = (name: string, more: Partial<ScoreDay> = {}): ScoreDay => ({ day: name, chosen: 5, judged: 5, waits: 0, problem: null, warned: null, ...more }) as ScoreDay
 
 test('a score has one digit behind the point, and a change has its sign', () => {
@@ -42,6 +43,9 @@ describe('beside the name of an agent', () => {
   test('whoever has to be looked at comes first, and the others stay in their order', () => {
     const all = [agent({ agent: 'a' }), agent({ agent: 'b', isUnsure: true }), agent({ agent: 'c' }), agent({ agent: 'd', warnings: [fell] })]
     expect(byNeed(all).map((one) => one.agent)).toEqual(['d', 'b', 'a', 'c'])
+    // and before all of them the ones in which something critical was found
+    expect(byNeed([...all, agent({ agent: 'e', critical: 1 }), agent({ agent: 'f', critical: 3 })]).map((one) => one.agent)).toEqual(['f', 'e', 'd', 'b', 'a', 'c'])
+    expect([badges({ critical: 2, warnings: [under] })[0], badges({ critical: 1 }, de)]).toEqual([['2 critical', 'bad'], [['1 kritisch', 'bad']]])
   })
 })
 
@@ -76,4 +80,41 @@ test('a release stands where its hour is, by the clock of the area, also on the 
   expect([shareOfDay('2026-12-20T12:36:00.000Z', 'Asia/Tokyo'), shareOfDay('2026-12-20T15:00:00.000Z', 'Asia/Tokyo')]).toEqual([0.9, 0])
   // 25 hours long, twice 2 o'clock, and 23 hours long
   expect(['2026-10-25T00:30:00Z', '2026-10-25T01:30:00Z', '2026-10-25T22:59:00Z', '2026-03-29T21:59:00Z'].map((at) => Math.round(shareOfDay(at, 'Europe/Berlin') * 1440))).toEqual([150, 150, 1439, 1439])
+})
+
+describe('how bad a finding is', () => {
+  const LEVELS = { least: 1, most: 5, goodFrom: 4 }
+  test('is said for each result, as short as the scale allows', () => {
+    expect([severityWords(en, { critical: 2, medium: 3 }, LEVELS), severityWords(de, { critical: 2, medium: 3 }, LEVELS)]).toEqual(['1 or 2 is critical, 3 is medium', '1 oder 2 ist kritisch, 3 ist mittel'])
+    expect(severityWords(en, { high: 1 }, LEVELS)).toBe('1 is high, 2 or 3 is low')
+    expect(severityWords(en, { low: 3 }, LEVELS)).toBe('1 to 3 is low')
+    expect(severityWords(en, { critical: 0 }, { least: 0, most: 1, goodFrom: 1 })).toBe('“no” is critical')
+    expect(severityWords(de, { high: 49, medium: 89 }, { least: 0, most: 100, goodFrom: 90 }).replaceAll('\u00a0', ' ')).toBe('0 % bis 49 % ist hoch, 50 % bis 89 % ist mittel')
+  })
+  test('is the worse one of what the setting and the package say, and nobody has to say it', () => {
+    expect(howBad(en, { severity: { critical: 1 }, ofPackage: { high: 2, low: 3 }, scale: LEVELS })).toBe('1 is critical, 2 is high, 3 is low')
+    expect([howBad(en, { severity: null, ofPackage: null, scale: LEVELS }), howBad(en, { severity: { critical: 1 }, ofPackage: null, scale: null })]).toEqual(['nobody says it', 'nobody says it'])
+  })
+  test('puts the worst first, and what is said by nobody last', () => {
+    const judges = (['low', null, 'critical', 'high', 'critical'] as const).map((severity, id) => ({ id, severity }))
+    expect(worstFirst(judges).map(({ id }) => id)).toEqual([2, 4, 3, 0, 1])
+  })
+  test('names what the newest release did and the one before it did not', () => {
+    const found = (isNew: boolean, critical = 1) => [{ id: 'judge:a', title: 'A', critical, isNew }]
+    const versions = (...all: object[]) => ({ versions: all }) as unknown as ScoreDays
+    const before = { version: '1.8.0', critical: 0, found: [] }
+    expect(newlyCritical(versions({ version: '1.9.0', critical: 2, found: [...found(true, 2), ...found(false)] }, before))).toEqual({ version: '1.9.0', before: '1.8.0', found: found(true, 2) })
+    expect([versions(), versions(before), versions({ version: '1.9.0', critical: 1, found: found(false) }, before), versions(before, { version: '1.7.0', critical: 1, found: found(true) })].map(newlyCritical)).toEqual([null, null, null, null])
+  })
+})
+
+test('why a judge fits has a sentence for every reason, in both languages, with what it is about in it', () => {
+  for (const why of [...PROPOSAL_REASONS.offered, ...PROPOSAL_REASONS.possible, ...PROPOSAL_REASONS.nothing, 'needs_known', 'at_end'] as const)
+    for (const texts of [en, de]) {
+      const text = whyText(texts, { why, what: 'Look up <b>a ticket</b>', count: 12 })
+      expect([why, text]).toEqual([why, expect.stringMatching(/^[^{}]{10,}\.$/)])
+    }
+  expect(whyText(en, { why: 'changes', what: 'Pay back', count: 1 })).toBe('It changes something: “Pay back”.')
+  expect(whyText(en, { why: 'changes', what: 'Pay back', count: 3 })).toBe('It changes something in 3 ways, such as “Pay back”.')
+  expect([whyText(en, { why: 'searches_one', what: 'Manual', count: 1 }), whyText(de, { why: 'searches_many', what: 'Handbuch', count: 2 })]).toEqual(['It searches in one place: “Manual”.', 'Er sucht an 2 Stellen, zum Beispiel „Handbuch“.'])
 })

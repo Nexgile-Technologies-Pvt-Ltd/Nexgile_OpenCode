@@ -13,6 +13,7 @@ import { useHeard } from '../../ui/Voice.tsx'
 import { type AgentScore, type CaseTestsAre, HIGHEST, problemText, type ScoreDays, scoreIn, warningText } from '../words.ts'
 import { LowRuns, RUNS_HEADING } from './LowRuns.tsx'
 import { dayText, Gaps, ScoreChart } from './ScoreChart.tsx'
+import { Versions } from './Versions.tsx'
 
 /** So many days a person can choose. The first one is what the page shows. */
 export const PERIODS = [14, 30, 90] as const
@@ -54,8 +55,8 @@ export function AgentPart({ area, me, caseTests, agent, name, asked, pathOf, isP
   /** How often something became of a test, so that the list asks anew. */
   const [changes, setChanges] = useState(0)
   const testAt = (id: string | null): string => {
-    const [runs, before] = [asked.get('runs'), asked.get('before')]
-    return pathOf({ ...kept, ...(runs !== null && { runs }), ...(before !== null && { before }), ...(id !== null && { test: id }) })
+    const [runs, order, before] = [asked.get('runs'), asked.get('order'), asked.get('before')]
+    return pathOf({ ...kept, ...(runs !== null && { runs }), ...(order !== null && { order }), ...(before !== null && { before }), ...(id !== null && { test: id }) })
   }
   return (
     <>
@@ -84,6 +85,7 @@ export function AgentPart({ area, me, caseTests, agent, name, asked, pathOf, isP
           {data && (
             <>
               <Newest area={area} agent={agent} />
+              <Versions key={`${agent.package}/${agent.agent} ${days}`} data={data} />
               <ScoreChart key={`${agent.package}/${agent.agent}`} data={data} />
               <Gaps days={data.days} />
               <DayTable data={data} />
@@ -164,6 +166,7 @@ function DayTable({ data: { days, releases } }: { data: ScoreDays }) {
                 <td className={NUMBER}>{day.average === null ? '–' : scoreIn(language, day.average)}</td>
                 <td className="px-3 py-2 align-top">
                   {dayText(texts, day)}
+                  {day.critical > 0 && <span className="block font-medium text-destructive">{t('quality.judges.critical', { count: day.critical })}</span>}
                   {day.warned !== null && <span className="block font-medium">{t('quality.day.warned')}</span>}
                 </td>
                 <td className="px-3 py-2 align-top wrap-anywhere">
@@ -194,10 +197,11 @@ function Opinions({ data: { judges, people, from, to } }: { data: ScoreDays }) {
       {judges.length > 0 && (
         <Opinion id="quality-judges" title={t('quality.judges')}>
           <ul className="divide-y divide-subtle rounded-lg border bg-paper text-label">
-            {judges.map(({ id, title, average, judged, low, noResult, problem }) => (
+            {judges.toSorted((a, b) => b.critical - a.critical).map(({ id, title, average, judged, low, critical, noResult, problem }) => (
               <li key={id} className="flex items-baseline justify-between gap-4 px-4 py-2.5">
                 <span className="min-w-0">
                   <span className="block font-medium wrap-anywhere">{visible(title)}</span>
+                  {critical > 0 && <span className="block font-medium text-destructive">{t('quality.judges.critical', { count: critical })}</span>}
                   {judged > 0 && <span className="block text-secondary">{t('quality.judges.low', { count: judged, low })}</span>}
                   {noResult > 0 && <span className="block text-secondary">{t('quality.judges.noResult', { count: noResult, why: problemText(texts, problem) })}</span>}
                 </span>

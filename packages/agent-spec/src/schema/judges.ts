@@ -7,6 +7,7 @@
  */
 import { z } from 'zod'
 import { CONTENT_SHAPES, type ContentShape } from '../content-rules/words.ts'
+import { SEVERITIES, type Severity } from '../severity/index.ts'
 import { DataSchemaSchema } from './data.ts'
 import { PACKAGE_LIMITS } from './limits.ts'
 import { DescriptionSchema, IdSchema, TitleSchema, text } from './text.ts'
@@ -129,11 +130,8 @@ export function rangeOfScale(scale: JudgeScale): { least: number; most: number }
 /** From which result on an answer is good, when the judge does not say it: everything that a scale of points asks for, and yes. */
 export const goodFromOf = (scale: JudgeScale, goodFrom: number | undefined): number => goodFrom ?? rangeOfScale(scale).most
 
-/** How bad a mark is that is not good, the worst first (EVA-2). The words are stored in reports and scores, so they never change. */
-export const SEVERITIES = ['critical', 'high', 'medium', 'low'] as const
-export type Severity = (typeof SEVERITIES)[number]
-
 const upTo = (word: Severity) => z.int().min(0).max(100).describe(`Up to this result, a finding is ${word}.`).optional()
+export { SEVERITIES, type Severity } from '../severity/index.ts'
 export const JudgeSeveritySchema = z
   .strictObject({ critical: upTo('critical'), high: upTo('high'), medium: upTo('medium'), low: upTo('low') })
   .superRefine((severity, ctx) => {

@@ -276,7 +276,7 @@ export class QualityDesk {
       const one = said.get(keyOfJudge(judge))
       if (!one || one.result === null) return []
       const value = scoreOn(one.result, one)
-      return [{ judge: one.judge, title: one.title, score: String(value), isLow: one.result < one.goodFrom, value }]
+      return [{ judge: one.judge, title: one.title, score: String(value), isLow: one.result < one.goodFrom, severity: one.severity, value }]
     })
     if (scores.length === 0) await this.end(areaId, run, null, [], [...said.values()].find(({ problem }) => problem !== null)?.problem ?? 'nothing_there')
     else await this.end(areaId, run, meanOf(scores.map(({ value }) => value)), scores.map(({ value: _, ...one }) => one), null)

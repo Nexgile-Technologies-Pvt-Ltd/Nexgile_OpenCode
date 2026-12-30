@@ -118,6 +118,7 @@ export const LATE = [
   'sending',
   'sentences',
   'setting',
+  'severity',
   'sheet',
   'sources',
   'starts.app',

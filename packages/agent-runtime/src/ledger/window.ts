@@ -117,6 +117,9 @@ export function momentOf(at: Date, timeZone: string): string {
   return `${dayOf(at, timeZone)} at ${[hour, minute].map((part) => String(part).padStart(2, '0')).join(':')} (${timeZone})`
 }
 
+/** When the clock on the wall shows this hour on a day of the calendar, such as eight in the morning. */
+export const hourOfDay = (day: string, hour: number, timeZone: string): Date => new Date(momentAt(Date.parse(`${day}T00:00:00Z`) + hour * HOUR, timeZone))
+
 /** The moment at which this day of the calendar is over in a time zone. */
 export function endOfDay(day: string, timeZone: string): Date {
   const [year, month, date] = dayAfter(day, 1).split('-').map(Number) as [number, number, number]

@@ -1,5 +1,6 @@
 /** What an alert asks: the question, whose runs or which thing it is about, and its numbers. */
 import type { ReactNode } from 'react'
+import { SEVERITIES, type Severity } from '@nexgile/agent-spec/severity'
 import { useAgentChoices } from '../../agents/use-agent-choices.ts'
 import { amountIn, nameOf } from '../../budgets/words.ts'
 import type { TextKey } from '../../i18n/index.ts'
@@ -8,7 +9,7 @@ import { FIELD } from '../../ui/field.ts'
 import { visible } from '../../ui/outside.ts'
 import { Field } from '../../ui/PageField.tsx'
 import { type AlertDraft, NUMBERS, type Span, type Unit, withKind } from '../form.ts'
-import { type AlertsOfArea, type Kind, roleTitle, RUNTIME_ROLES, TIMED } from '../words.ts'
+import { type AlertsOfArea, type Kind, roleTitle, RUNTIME_ROLES, TIMED, UNTIMED } from '../words.ts'
 import type { Wrong } from './Ways.tsx'
 
 export interface WhenProps {
@@ -20,7 +21,7 @@ export interface WhenProps {
 }
 
 /** The questions about runs of a package or of an agent. */
-const OF_AGENTS: ReadonlySet<Kind> = new Set(['runs_failed', 'run_slow', 'cost', 'score'])
+const OF_AGENTS: ReadonlySet<Kind> = new Set(['runs_failed', 'run_slow', 'cost', 'score', 'finding'])
 
 export function WhenFields(props: WhenProps) {
   const { t } = useTexts()
@@ -59,6 +60,19 @@ export function WhenFields(props: WhenProps) {
           {(shared) => <RoleChoice shared={shared} roles={all.roles.map(({ role }) => role)} role={draft.role} set={(role) => change('role', { role })} />}
         </Field>
       )}
+      {kind === 'finding' && (
+        <Field field="from" label={t('alerts.form.from')} error={wrong.get('from') ?? null}>
+          {(shared) => (
+            <select {...shared} value={draft.from} onChange={(event) => change('from', { from: event.target.value as Severity })}>
+              {SEVERITIES.map((one) => (
+                <option key={one} value={one}>
+                  {t(`alerts.form.from.${one}`)}
+                </option>
+              ))}
+            </select>
+          )}
+        </Field>
+      )}
       <div className="grid gap-4 empty:hidden sm:grid-cols-2">
         {kind === 'runs_failed' && (
           <>
@@ -85,7 +99,7 @@ export function WhenFields(props: WhenProps) {
         {kind === 'score' && number('under', 'alerts.form.under', undefined, t('alerts.form.under.hint'))}
         {kind === 'queue_long' && number('runs', 'alerts.form.runs')}
         {kind === 'ends_soon' && number('days', 'alerts.form.days', undefined, t('alerts.form.days.hint', { count: NUMBERS.endsInDays }))}
-        {kind !== 'ends_soon' && (
+        {!UNTIMED.has(kind) && (
           <SpanField
             field="lasts"
             label={t(kind === 'approval_waits' ? 'alerts.form.lasts.approval_waits' : kind === 'schedule_late' ? 'alerts.form.lasts.schedule_late' : 'alerts.form.lasts')}

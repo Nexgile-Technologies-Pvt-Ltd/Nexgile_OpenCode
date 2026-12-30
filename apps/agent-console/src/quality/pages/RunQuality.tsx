@@ -14,8 +14,9 @@ import { Icon } from '../../ui/Icon.tsx'
 import { NoAnswer } from '../../ui/NoAnswer.tsx'
 import { visible } from '../../ui/outside.ts'
 import { KnownPart } from '../../ui/Page.tsx'
+import { SeverityMark } from '../../ui/SeverityMark.tsx'
 import { type Wrong, WrongChoice } from '../../ui/WrongChoice.tsx'
-import { hiddenText, isLowResult, type JudgedRun, problemText, resultText, scoreIn } from '../words.ts'
+import { hiddenText, isLowResult, type JudgedRun, problemText, resultText, scoreIn, worstFirst } from '../words.ts'
 import { ToPlace } from './ToPlace.tsx'
 
 const LONGEST_WHY = 2_000
@@ -103,11 +104,11 @@ function Judged({ area, one, isAlone }: { area: string; one: JudgedRun; isAlone:
       </p>
       {judges.length > 0 && (
         <ul className="mt-2 divide-y divide-subtle border-t border-subtle">
-          {judges.map((judge) => (
+          {worstFirst(judges).map((judge) => (
             <li key={judge.id} className="py-2 last:pb-0">
               <span className="wrap-anywhere">
                 {visible(judge.title)}: <span className="font-medium">{resultText(texts, judge)}</span>
-                {isLowResult(judge) && <span className="text-info"> · {t('quality.run.low')}</span>}
+                {judge.severity !== null ? <> <SeverityMark severity={judge.severity} /></> : isLowResult(judge) && <span className="text-info"> · {t('quality.run.low')}</span>}
               </span>
               {judge.reason !== null && <bdi className="block text-secondary wrap-anywhere">{visible(judge.reason)}</bdi>}
               <ToPlace area={area} run={one.run} at={judge.pointsAt} />

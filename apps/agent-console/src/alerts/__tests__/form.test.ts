@@ -3,7 +3,7 @@ import { expect, test } from 'bun:test'
 import { type AlertDraft, draftOf, emptyDraft, fieldOf, isKept, isSame, MOST_WAYS, newName, newSecret, newWay, type Problems, valueOf, waysOn, withKind } from '../form.ts'
 import { type Alert, type Kind, TIMED, type Way } from '../words.ts'
 
-const KINDS: readonly Kind[] = ['runs_failed', 'run_slow', 'cost', 'budget', 'score', 'connection_away', 'model_away', 'approval_waits', 'schedule_late', 'queue_long', 'ends_soon', 'action_unknown']
+const KINDS: readonly Kind[] = ['runs_failed', 'run_slow', 'cost', 'budget', 'score', 'finding', 'connection_away', 'model_away', 'approval_waits', 'schedule_late', 'queue_long', 'ends_soon', 'action_unknown']
 /** What a settings file has to say of an alert, and what it may leave out. */
 interface Given { when: object; tell?: object[]; forMinutes?: number; againMinutes?: number | null; on?: boolean; quiet?: object }
 /** With what the Runtime puts where a rule says nothing. That it takes every rule of the form is a test in the browser (`e2e/alerts.e2e.ts`). */
@@ -39,6 +39,7 @@ test('an alert that is saved comes back the same, whatever is in it', () => {
     { when: { kind: 'cost', usd: '12.345', per: 'month' }, tell: [{ by: 'webhook', address: 'https://a.test/1' }, { by: 'webhook', address: 'https://a.test/2' }] },
     { when: { kind: 'budget', budget: 'area-day', percent: 80 }, tell: [{ by: 'webhook', address: 'https://a.test/1' }, { by: 'email', roles: ['operator'], onlyIfFailed: true }] },
     { when: { kind: 'score', under: 3.5 }, tell: [{ by: 'email', owner: true }] },
+    { when: { kind: 'finding', package: 'refunds', from: 'high' }, tell: [{ by: 'email', owner: true }] },
     { when: { kind: 'connection_away', connection: 'orders' }, forMinutes: 2880, tell: [{ by: 'email', roles: ['operator'] }], quiet: { weekends: true } },
     { when: { kind: 'approval_waits', role: 'finance-lead' }, forMinutes: 90, tell: [{ by: 'email', group: true }], quiet: { from: '22:00', to: '07:00' } },
     { when: { kind: 'ends_soon', days: 7 }, tell: [{ by: 'email', roles: ['operator'] }] },
@@ -133,6 +134,8 @@ test('another question gets its own time, and no way that only an approval has',
   const draft = { ...emptyDraft('approval_waits', true), ways: [newWay('email', { isOn: true, group: true, roles: [] })] }
   expect(draft.lasts).toEqual({ count: '1', unit: 'days' })
   const other = withKind(draft, 'connection_away')
+  // what judges find is told at once, or at the hour of the day
+  expect(ruleFrom({ ...withKind({ ...emptyDraft('approval_waits', true) }, 'finding'), lasts: { count: '10', unit: 'minutes' } }).rule).toMatchObject({ when: { kind: 'finding', from: 'low' }, forMinutes: 0 })
   expect([other.lasts, problemsOf(other).map(([, problem]) => problem)]).toEqual([{ count: '10', unit: 'minutes' }, ['alerts.form.who.missing']])
 })
 

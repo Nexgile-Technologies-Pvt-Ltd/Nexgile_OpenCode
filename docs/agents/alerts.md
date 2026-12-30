@@ -10,7 +10,7 @@ areas:
     features: [alerts, settings]   # "settings": administrators change alerts in the Console
 ```
 
-Nobody is told anything before the first alert is there. The page proposes six that are useful in most areas, and **Turn on all 6** makes them. For customers with Prometheus there are also [rules](telemetry.md#charts-and-alerts). Where both ask the same, both have the same numbers.
+Nobody is told anything before the first alert is there. The page proposes seven that are useful in most areas, and **Turn on all 7** makes them. For customers with Prometheus there are also [rules](telemetry.md#charts-and-alerts). Where both ask the same, both have the same numbers.
 
 ## Setting one up on the page
 
@@ -36,6 +36,7 @@ A form that nobody has kept yet stays while you look at another page of the Cons
 | `cost` | The models have cost more than `usd` US dollars on this day or in this month (`per`) | [`usage`](usage.md) |
 | `budget` | A budget, or any of them, is used up to `percent` | [`budgets`](budgets.md) |
 | `score` | The score of an agent is under `under`, on average of the last days with enough judged runs | [`quality`](quality.md) |
+| `finding` | A [judge](judges.md#how-bad-a-finding-is) finds something in the real work of an agent that is at least as bad as `from`: `critical`, `high`, `medium` or `low`, which is what counts without it. [More below](#a-judge-finds-something-bad) | [`quality`](quality.md) |
 | `connection_away` | A [connection](connections.md) does not answer, or does not take our sign-in | [`connections`](connections.md) |
 | `model_away` | A model that somebody has asked [does not answer](models.md#when-a-model-does-not-answer), is too slow, takes no more requests, does not take our key, or is not there any more. Runs do not fail then, they [wait](agent-step.md#a-model-that-is-away): without this alert nobody hears of it | |
 | `approval_waits` | An [approval](approvals.md) waits for a person | |
@@ -44,11 +45,22 @@ A form that nobody has kept yet stays while you look at another page of the Cons
 | `ends_soon` | A certificate, a secret, a key, [a model that agents work with](models.md#when-a-model-ends) or an agent has its last day within `days`, at most 14 | |
 | `action_unknown` | Nobody can say whether an action happened in a business system | |
 
-`runs_failed`, `run_slow`, `cost` and `score` can ask about one package (`package`), or about one of its agents (`package` and `agent`). Test runs never count.
+`runs_failed`, `run_slow`, `cost`, `score` and `finding` can ask about one package (`package`), or about one of its agents (`package` and `agent`). Test runs never count.
 
 `forMinutes` says how long the cause has to last. For `connection_away`, `model_away`, `approval_waits`, `schedule_late` and `action_unknown` it is the question itself: "waits for longer than a day".
 
 The Runtime asks every 15 seconds, and a connection once a minute. So somebody hears of it within two minutes, or two minutes after the time in `forMinutes`. It asks no model for an alert, because that costs money: what counts is what the calls of the runs find out. So one that was away for a single call and was never asked again tells nobody, and one that nobody has asked for two hours counts as over. A person who has [stopped](stops.md) the whole area knows that runs wait, so `queue_long` says nothing then.
+
+### A judge finds something bad
+
+Not every finding is worth a message at 3 o'clock at night, and one of them is. So `finding` tells in two ways:
+
+- **What is critical is told at once**, one alert for each agent and judge, with the number of runs. It lasts until this judge has found nothing critical in this agent for 36 hours: judges look at the work of a day in the night after it, so two nights in a row are one alert. Somebody takes it like any other.
+- **Everything else is told once a day**, in one message for the area, from 8 o'clock in its time zone. It says how many runs have a finding that is high, medium or low, and of which agents. A day without one is quiet.
+
+With `from: critical` there is no daily message, and with `from: high` it has only what is high. The daily message comes once: nobody is reminded, and nobody hears that it is over. When the Runtime was off for some days, one message has what was found meanwhile, at most of seven days.
+
+A message names the agent, the judge and the numbers, and never what the judge has written. Whoever may read that finds it behind the link. `forMinutes` has no meaning here and is refused.
 
 ## Who is told, and how
 

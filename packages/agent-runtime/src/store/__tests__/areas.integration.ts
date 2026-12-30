@@ -232,7 +232,7 @@ const TURN_ON_ITS_WAY = { callKey: 'step/model-1', budgets: [`each ${PERSON}`], 
 const REST = { step: 'step/model-1', budget: 'each', subject: PERSON, since: at, until: new Date('2030-01-01') }
 const JUDGED: store.AgentOfPackage = { package: 'refunds', agent: 'refund-agent' }
 const JUDGING = { program: 'their program', today: '2026-12-05', at, until: new Date('2030-01-01') }
-const SCORE: store.NewScore = { judge: 'judge:polite', title: 'Polite', result: 1, least: 1, most: 5, goodFrom: 4, problem: null, model: null, reason: null, costUsd: '1' }
+const SCORE: store.NewScore = { judge: 'judge:polite', title: 'Polite', result: 1, least: 1, most: 5, goodFrom: 4, severity: null, problem: null, model: null, reason: null, costUsd: '1' }
 const BUDGET_MARK: store.BudgetMark = { budget: 'each', subject: PERSON, window: BUDGET_ASKED.window, limit: '5', mark: '80', used: '4', at }
 const VIEW = { id: 'view-of-sales', personId: PERSON, name: 'slow ones', isShared: true, query: { longer: '10' }, at }
 const TAX: store.OfferedFunction = { name: 'computeTax', version: '1', kind: 'read' }
@@ -1360,6 +1360,7 @@ const ATTEMPTS: Record<string, { call(tx: AreaTx, ids: Ids): Promise<unknown>; a
   storeNodes: { call: (tx) => store.storeNodes(tx, PLACE, NEXT_LISTING, [{ id: 'page', kind: 'page', parentId: null, name: 'Mine' }]), answer: undefined },
   knownNodes: { call: (tx) => store.knownNodes(tx, PLACE, LISTING, ['page']), answer: new Set() },
   nodesToAsk: { call: (tx) => store.nodesToAsk(tx, PLACE, LISTING, 10), answer: [] },
+  lastDayTold: { call: (tx) => store.lastDayTold(tx, 'findings', '2100-01-01'), answer: null },
   lastKnownNodes: { call: (tx) => store.lastKnownNodes(tx, PLACE, ['page']), answer: new Map() },
   nodesBelow: { call: (tx) => store.nodesBelow(tx, PLACE, LISTING, 'page'), answer: [] },
   keepNodesBelow: { call: (tx) => store.keepNodesBelow(tx, PLACE, NEXT_LISTING, 'page', 'other'), answer: undefined },
@@ -1612,6 +1613,8 @@ const ATTEMPTS: Record<string, { call(tx: AreaTx, ids: Ids): Promise<unknown>; a
   holdJudgingMoney: { call: (tx, ids) => store.holdJudgingMoney(tx, { ...JUDGED, runId: ids.runId }, { ...JUDGING, most: '1', limit: '100' }), answer: false },
   payForJudging: { call: (tx, ids) => store.payForJudging(tx, { ...JUDGED, runId: ids.runId }, { ...JUDGING, held: '1', spent: '1' }), answer: undefined },
   judgingMoneySpent: { call: (tx) => store.judgingMoneySpent(tx, JUDGED, JUDGING.today), answer: '0' },
+  listVersionsOfDays: { call: (tx) => store.listVersionsOfDays(tx, JUDGED, { from: '2026-12-01', to: '2026-12-31' }), answer: [] },
+  listFoundByJudges: { call: (tx) => store.listFoundByJudges(tx, { from: new Date(0), to: new Date('2100-01-01') }), answer: [] },
   putScore: { call: (tx, ids) => store.putScore(tx, { ...JUDGED, runId: ids.runId }, SCORE, JUDGING), answer: false },
   letJudgingWait: { call: (tx, ids) => store.letJudgingWait(tx, { ...JUDGED, runId: ids.runId }, { program: JUDGING.program, problem: 'broken', nextAt: at, isBroken: true }), answer: undefined },
   endJudging: { call: (tx, ids) => store.endJudging(tx, { ...JUDGED, runId: ids.runId, caseId: ids.caseId, day: '2026-12-04', version: '1.0.0', releaseDigest: 'd', workflow: 'refund', why: 'sample', tries: 0, said: [] }, { program: JUDGING.program, score: '1', scores: [], problem: null, at }), answer: false },
@@ -2490,7 +2493,7 @@ beforeAll(async () => {
   await owner`insert into quality_days (area_id, day, package, agent, version, runs, chosen, judged, score_sum, score_squares) values ('sales', '2026-12-04', 'refunds', 'refund-agent', '1.0.0', 2, 2, 1, 5, 25)`
   await owner`insert into quality_day_scores (area_id, day, package, agent, version, judge, title, judged, score_sum) values ('sales', '2026-12-04', 'refunds', 'refund-agent', '1.0.0', 'judge:polite', 'Polite', 1, 5)`
   await owner`insert into quality_runs (area_id, run_id, agent, package, day, version, why, place, chosen_at, taken_by, taken_until, held_usd) values ('sales', ${runId}, 'refund-agent', 'refunds', '2026-12-04', '1.0.0', 'sample', '1', ${at}, 'their program', ${at}, 2)`
-  await owner`insert into quality_scores (area_id, run_id, agent, judge, title, result, least, most, good_from, at) values ('sales', ${runId}, 'refund-agent', 'judge:polite', 'Polite', 5, 1, 5, 4, ${at})`
+  await owner`insert into quality_scores (area_id, run_id, agent, judge, title, result, least, most, good_from, severity, at) values ('sales', ${runId}, 'refund-agent', 'judge:polite', 'Polite', 5, 1, 5, 4, 'high', ${at})`
   await owner`insert into quality_costs (area_id, day, package, agent, usd) values ('sales', '2026-12-05', 'refunds', 'refund-agent', 3)`
   await owner`insert into run_marks (area_id, run_id, person_id, is_good, at) values ('sales', ${runId}, ${PERSON}, true, ${at})`
   await owner`insert into answers_not_right (area_id, run_id, person_id, package, entry, title, owner, wrong, at) values ('sales', ${runId}, ${PERSON}, 'refunds', 'number/turnover', 'Turnover', 'approver', 'time', ${at})`
@@ -2684,6 +2687,8 @@ describe('no function reaches a row of another area', () => {
       expect([await store.judgingMoneySpent(tx, JUDGED, JUDGING.today), await store.listJudgingCosts(tx, { from: '2026-12-01', to: '2026-12-31' }), await store.listMarks(tx, [ids.runId])]).toMatchObject(['3', [{ usd: '3' }], [{ personId: PERSON, isGood: true }]])
       expect(await store.listOwnMarks(tx, PERSON, [ids.runId])).toEqual(new Map([[ids.runId, 'good']]))
       expect([await store.listQualityDays(tx, { from: '2026-12-01', to: '2026-12-31' }), await store.listJudgesOfDays(tx, JUDGED, { from: '2026-12-01', to: '2026-12-31' }), await store.listJudgedRuns(tx, { runId: ids.runId })]).toMatchObject([[{ judged: 1, waits: 1 }], [{ sum: 5 }], [{ state: 'waits', scores: [{ result: 5 }] }]])
+      expect(await store.listVersionsOfDays(tx, JUDGED, { from: '2026-12-01', to: '2026-12-31' })).toMatchObject([{ judged: 1, critical: 0, sum: 5 }])
+      expect(await store.listFoundByJudges(tx, { from: new Date(0), to: new Date('2100-01-01') })).toMatchObject([{ ...JUDGED, judge: 'judge:polite', severity: 'high', findings: 1 }])
       expect([await store.putScore(tx, { ...JUDGED, runId: ids.runId }, SCORE, JUDGING), await store.takeRunToJudge(tx, JUDGED, JUDGING)]).toMatchObject([true, null])
       expect([await store.hasBudgetExtra(tx, BUDGET_EXTRA.id), await store.listBudgetExtras(tx, [BUDGET_ASKED.window], at), await store.listBudgetMarks(tx, [BUDGET_ASKED.window])]).toMatchObject([true, [BUDGET_EXTRA], [BUDGET_MARK]])
       const lists = [store.listConnections(tx), store.listObservations(tx, ids.runId), store.readForOthers(tx, [ids.runId], null).then((found) => found.get(ids.runId)!), store.listEntryStates(tx, 'refunds'), store.listSourceLooks(tx), store.listEntryFacts(tx, ERP, [INVOICE]), store.listFindings(tx), store.listApprovedPages(tx), store.listSourceAnswers(tx), store.listReleasesInUse(tx), store.listOpenStops(tx), store.listAreaPeople(tx), store.listAccessKeys(tx).then((keys) => keys.filter(({ role }) => role !== 'worker')), store.rolesOf(tx, PERSON), store.listIdentities(tx), store.listAccounts(tx, 'refunds'), store.namesOfAccount(tx, 'desk-of-agent'), store.listPersonAccess(tx, PERSON), store.listAccessQuestions(tx, ACCESS), store.listRecoveries(tx), store.listWaitingActions(tx), store.listNewestSettings(tx), store.listSettingChanges(tx, {}), store.listSettingProposals(tx), store.takeSealedSettings(tx, { ...OLD_KEY, after: 0 })]

@@ -1,5 +1,5 @@
 /** One judge looks at the work of an agent in one run (QUA-2). It is asked as in a test of the package, with nothing that is known to be right. */
-import { type AnyJudge, judgeOf, readyJudge } from '@nexgile/agent-spec/judges'
+import { type AnyJudge, judgeOf, readyJudge, severityOf, worstOf } from '@nexgile/agent-spec/judges'
 import { type AgentPackage, modelLabelsOf, type PackageJudge, type PackageTest } from '@nexgile/agent-spec/schema'
 import type { ContentChecks, Decimal, Json, JsonObject, ModelClient } from '../contracts/index.ts'
 import { type Judge, judgeRun, modelJudge } from '../evals/index.ts'
@@ -37,7 +37,7 @@ export interface JudgeWorkOptions {
 }
 
 const NONE = { least: 0, most: 1, goodFrom: 1 }
-const none = (title: string, problem: string): SaidOfWork => ({ title, result: null, ...NONE, problem, reason: null, costUsd: '0' })
+const none = (title: string, problem: string): SaidOfWork => ({ title, result: null, ...NONE, severity: null, problem, reason: null, costUsd: '0' })
 
 export async function judgeWork(pkg: AgentPackage, setting: JudgeOfSetting, work: WorkOfAgent, options: JudgeWorkOptions, signal: AbortSignal): Promise<SaidOfWork> {
   const { agent, workflow, runId, areaId } = options
@@ -59,7 +59,9 @@ export async function judgeWork(pkg: AgentPackage, setting: JudgeOfSetting, work
     const [result] = judged.results
     if (!result) return none(how.title, 'nothing_there')
     const { title, least, most, goodFrom, reason, costUsd, at } = result
-    return { ...(at && { pointsAt: at }), title, result: result.result, least, most, goodFrom, problem: result.result === null ? judged.problem!.code : null, reason, costUsd }
+    // the settings of an area can call a finding worse than the package does, and never less bad
+    const severity = worstOf([how.severity, setting.severity].map((one) => severityOf(one, result.result, goodFrom)))
+    return { ...(at && { pointsAt: at }), title, result: result.result, least, most, goodFrom, severity, problem: result.result === null ? judged.problem!.code : null, reason, costUsd }
   }
   return none(how.title, 'does_not_fit')
 }

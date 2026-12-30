@@ -3035,7 +3035,7 @@ export interface ApiRoutes {
         role: string
         people: number
       }>
-      kinds: Array<"runs_failed" | "run_slow" | "cost" | "budget" | "score" | "connection_away" | "model_away" | "approval_waits" | "schedule_late" | "queue_long" | "ends_soon" | "action_unknown">
+      kinds: Array<"runs_failed" | "run_slow" | "cost" | "budget" | "score" | "finding" | "connection_away" | "model_away" | "approval_waits" | "schedule_late" | "queue_long" | "ends_soon" | "action_unknown">
       alerts: Array<{
         alert: string
         rule: Record<string, unknown>
@@ -3392,6 +3392,23 @@ export interface ApiRoutes {
           judges: Array<{
             id: string
             title: string
+            severity: {
+              critical?: number
+              high?: number
+              medium?: number
+              low?: number
+            } | null
+            ofPackage: {
+              critical?: number
+              high?: number
+              medium?: number
+              low?: number
+            } | null
+            scale: {
+              least: number
+              most: number
+              goodFrom: number
+            } | null
           }>
           percent: number
           atLeast: number
@@ -3403,6 +3420,7 @@ export interface ApiRoutes {
         twoPeople: boolean
         runs: number
         judged: number
+        critical: number
         average: number | null
         change: {
           by: number
@@ -3435,6 +3453,10 @@ export interface ApiRoutes {
           problem: string | null
         } | null
         spentToday: string
+        fitting: Array<{
+          id: string
+          title: string
+        }>
       }>
     }
   }
@@ -3466,6 +3488,7 @@ export interface ApiRoutes {
         problem: string | null
         marksGood: number
         marksBad: number
+        critical: number
         warned: "under" | "fell" | null
         versions: Array<{
           version: string
@@ -3479,12 +3502,26 @@ export interface ApiRoutes {
         day: string
         at: string
       }>
+      versions: Array<{
+        version: string
+        critical: number
+        found: Array<{
+          id: string
+          title: string
+          critical: number
+          isNew: boolean
+        }>
+        average: number | null
+        judged: number
+        runs: number
+      }>
       judges: Array<{
         id: string
         title: string
         average: number | null
         judged: number
         low: number
+        critical: number
         noResult: number
         problem: string | null
       }>
@@ -3496,7 +3533,7 @@ export interface ApiRoutes {
       }
     }
   }
-  /** The runs that were judged, the newest day first, with what each judge said. `low`: only those that a judge did not find good. */
+  /** The runs that were judged, the newest day first, with what each judge said. `low`: only those that a judge did not find good. `order=worst`: those with the worst finding first, and of the same kind the newest day. */
   'quality.runs': {
     params: {
       area: string
@@ -3505,6 +3542,7 @@ export interface ApiRoutes {
       package?: string
       agent?: string
       low?: "true" | "false"
+      order?: "newest" | "worst"
       before?: string
       limit?: number
     }
@@ -3524,6 +3562,7 @@ export interface ApiRoutes {
         problem: string | null
         score: number | null
         isLow: boolean
+        severity: "critical" | "high" | "medium" | "low" | null
         judges: Array<{
           id: string
           title: string
@@ -3532,6 +3571,7 @@ export interface ApiRoutes {
           most: number
           goodFrom: number
           problem: string | null
+          severity: "critical" | "high" | "medium" | "low" | null
           model: string | null
           reason: string | null
           pointsAt: {
@@ -3579,6 +3619,36 @@ export interface ApiRoutes {
           role: string | null
           isMissing: boolean
           costUsd: number | null
+          scale: {
+            least: number
+            most: number
+            goodFrom: number
+          }
+          severity: {
+            critical?: number
+            high?: number
+            medium?: number
+            low?: number
+          } | null
+          proposed: {
+            critical?: number
+            high?: number
+            medium?: number
+            low?: number
+          } | null
+          fits: {
+            state: "offered" | "possible" | "nothing"
+            why: "has_tools" | "changes" | "searches_one" | "searches_many" | "answers_from_documents" | "has_to_name_sources" | "sees_people" | "knows_who_writes" | "outside_and_acts" | "outside_and_decides" | "outside_and_writes" | "open_to_outsiders" | "people_talk" | "can_call_person" | "has_instructions" | "gets_questions" | "writes_whole_texts" | "writes_to_people" | "many_tools_free" | "closer_ones" | "only_reads" | "one_tool_free" | "after_used" | "read_something" | "no_people_known" | "only_insiders" | "long_talks" | "acts_on_words" | "acts_alone" | "has_known" | "fails_on_purpose" | "needs_your_number" | "own_data" | "not_named_tools" | "no_tools" | "one_tool" | "no_search" | "no_talk" | "no_person" | "no_text" | "nothing_from_outside" | "no_known" | "shape_is_checked" | "acts_on_nothing"
+            what: string | null
+            count: number
+          } | null
+        }>
+        others: Array<{
+          ready: string
+          title: string
+          why: "has_tools" | "changes" | "searches_one" | "searches_many" | "answers_from_documents" | "has_to_name_sources" | "sees_people" | "knows_who_writes" | "outside_and_acts" | "outside_and_decides" | "outside_and_writes" | "open_to_outsiders" | "people_talk" | "can_call_person" | "has_instructions" | "gets_questions" | "writes_whole_texts" | "writes_to_people" | "many_tools_free" | "closer_ones" | "only_reads" | "one_tool_free" | "after_used" | "read_something" | "no_people_known" | "only_insiders" | "long_talks" | "acts_on_words" | "acts_alone" | "has_known" | "fails_on_purpose" | "needs_your_number" | "own_data" | "not_named_tools" | "no_tools" | "one_tool" | "no_search" | "no_talk" | "no_person" | "no_text" | "nothing_from_outside" | "no_known" | "shape_is_checked" | "acts_on_nothing" | "needs_known" | "at_end"
+          what: string | null
+          count: number
         }>
       }>
     }
@@ -3606,6 +3676,7 @@ export interface ApiRoutes {
         problem: string | null
         score: number | null
         isLow: boolean
+        severity: "critical" | "high" | "medium" | "low" | null
         judges: Array<{
           id: string
           title: string
@@ -3614,6 +3685,7 @@ export interface ApiRoutes {
           most: number
           goodFrom: number
           problem: string | null
+          severity: "critical" | "high" | "medium" | "low" | null
           model: string | null
           reason: string | null
           pointsAt: {

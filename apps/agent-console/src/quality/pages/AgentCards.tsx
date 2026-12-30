@@ -3,7 +3,7 @@ import { Link } from '../../ui/Link.tsx'
 import { useTexts } from '../../state/console.tsx'
 import { type AgentScore, agentName, type Badge, badgesOf, HIGHEST, keyOf, scoreIn } from '../words.ts'
 
-const TONES: Record<Badge['tone'], string> = { good: 'bg-success-tint text-success', waiting: 'bg-info-tint text-info', plain: 'bg-fill-selected text-secondary' }
+const TONES: Record<Badge['tone'], string> = { bad: 'bg-destructive-tint text-destructive', good: 'bg-success-tint text-success', waiting: 'bg-info-tint text-info', plain: 'bg-fill-selected text-secondary' }
 
 export const BadgeMark = ({ badge: { text, more, tone } }: { badge: Badge }) => (
   <span className={`rounded-full px-2.5 py-0.5 text-label font-medium ${TONES[tone]}`}>
