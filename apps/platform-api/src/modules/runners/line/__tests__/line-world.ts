@@ -80,7 +80,7 @@ export interface LineWorld {
   agentWorkspace(org: { orgId: string; owner: Person }, projectId: string): Promise<string>
   server(o?: ServerOptions): Server
   /** The runner's word that nothing goes on in it, as it sends one a moment after its work has ended (control.ts). */
-  saysIdle(orgId: string, workspaceId: string): Promise<void>
+  saysIdle(orgId: string, workspaceId: string, busy?: boolean): Promise<void>
   request(o: Partial<LineRequest> & { subject: string; workspaceId: string; orgId: string }): LineRequest
   close(): Promise<void>
 }
@@ -140,14 +140,14 @@ export async function lineWorld(): Promise<LineWorld> {
   }
 
   /** The runner's word that nothing goes on in it, as it sends one a moment after its work has ended (control.ts). */
-  const saysIdle = async (orgId: string, workspaceId: string) => {
+  const saysIdle = async (orgId: string, workspaceId: string, busy = false) => {
     const at = new Date(now() + 1)
     await w.t.db.withOrg(
       orgId,
       async (tx) => {
         const [i] = await tx.named('test.instance')<{ id: string }>`select id from runner_instances where org_id = ${orgId} and workspace_id = ${workspaceId} and stopped_at is null`
         if (!i) return
-        const heartbeat = { state: 'ready', busy: false, busyReasons: [], idleSince: null, activeClients: 0, busySessions: 0, lastActivityAt: null, uptimeSeconds: 1, nextWakeAt: null, diskFull: false, credentialKeyId: null, version: 'test' }
+        const heartbeat = { state: busy ? 'busy' : 'ready', busy, busyReasons: busy ? ['session'] : [], idleSince: null, activeClients: 0, busySessions: 0, lastActivityAt: null, uptimeSeconds: 1, nextWakeAt: null, diskFull: false, credentialKeyId: null, version: 'test' }
         await storeHeartbeat(tx, { workspaceId, runnerInstanceId: i.id, heartbeat: heartbeat as never, workspace: { desiredState: 'running', nextWakeAt: null }, at })
         await lookAtLine(tx, at)
       },
@@ -184,7 +184,7 @@ export async function lineWorld(): Promise<LineWorld> {
       if (job.kind === LINE_ADVANCE_JOB) return runners.line.advance(job.orgId!)
       if (job.kind === RECONCILE_JOB) return void (await runners.reconciler!.reconcileUntilSettled(job.orgId!, String(job.payload.workspace_id), { intervalMs: 5, maxMs: 2_000 }))
       const service = o.registry?.get(job.kind)
-      if (service) return void (await service.handler(job.payload, { jobId: job.id, kind: job.kind, orgId: job.orgId, attempt: 1, maxAttempts: job.maxAttempts, log: logger, signal: new AbortController().signal, db: w.t.db, queue, now: () => new Date(now()) }))
+      if (service) return void (await service.handler(job.payload, { jobId: job.id, kind: job.kind, orgId: job.orgId, attempt: job.attempt, maxAttempts: job.maxAttempts, log: logger, signal: new AbortController().signal, db: w.t.db, queue, now: () => new Date(now()) }))
       return work(job.payload as unknown as Work, o.crashes?.() ?? false)
     }
     return {

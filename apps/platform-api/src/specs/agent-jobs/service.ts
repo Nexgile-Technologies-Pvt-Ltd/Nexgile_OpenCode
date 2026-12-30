@@ -35,6 +35,8 @@ import type { HostedModelGate } from '../../modules/ai-settings/hosted-model.ts'
 import { textArray } from '../../modules/oauth/clients.ts'
 import type { RunnerCallDeps } from '../../modules/runners/call-runner.ts'
 import type { RunnerServices } from '../../modules/runners/index.ts'
+import { leaveLine } from '../../modules/runners/line/store.ts'
+import { jobSubject } from '../../modules/runners/line/work.ts'
 import type { GitHostClient } from '../repo-sync/git-host.ts'
 import type { ConnectedRepository } from '../repo-sync/store.ts'
 import type { PersonScopeCheck } from './person-scope.ts'
@@ -116,7 +118,7 @@ export interface AgentJobsEnv {
    */
   searchKnowledge?: AgentKnowledgeSearch
   /** PLT-07's project agent workspace. */
-  runners: Pick<RunnerServices, 'createAgentWorkspace' | 'setAgentWorkspaceRepositories'>
+  runners: Pick<RunnerServices, 'createAgentWorkspace' | 'setAgentWorkspaceRepositories'> & Partial<Pick<RunnerServices, 'line'>>
   /**
    * BRN-4: the repositories the person who asked may have a job read, when their organisation limits the agent to them
    * (person-scope.ts). Absent: every connected repository, as before.
@@ -635,6 +637,7 @@ export async function finishJob(env: AgentJobsEnv, tx: OrgTx, job: AgentJobRow, 
         from jsonb_array_elements(sources) with ordinality as x(e, n)) end
     where id = ${job.id} and org_id = ${tx.orgId}`
   await forgetReader(tx, { jobId: job.id })
+  await leaveLine(tx, jobSubject(job.id), at)
   const row = await readJob(tx, job.id)
   if (!row) throw new Error('agent_jobs: the finished job is gone')
   const durationMs = Math.max(0, at.getTime() - row.createdAt.getTime())

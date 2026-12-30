@@ -2,13 +2,22 @@
  * What a piece of work does around its place in the line (TIM-4): it asks for one, lets go when it has to wait, keeps the place while it goes to its
  * runner, and says when it began there. Its request ends with `leaveLine` in the transaction that ends the work.
  */
-import type { OrgTx } from '@nexgile/db'
+import { createJobQueue, type Db, type OrgTx } from '@nexgile/db'
 import type { Logger } from '../../../observability/logger.ts'
 import type { Line, LineAnswer, LineRequest } from './line.ts'
-import { NOT_BEGUN_MS, openRow, type LineRow } from './store.ts'
+import { leaveLine, NOT_BEGUN_MS, openRow, type LineRow } from './store.ts'
 
 /** An answer of the agent in a chat, as the line knows it. */
 export const chatSubject = (messageId: string): string => `chat:${messageId}`
+/** An agent job (specs/agent-jobs). */
+export const jobSubject = (jobId: string): string => `job:${jobId}`
+/** The test agent's work on a test run (testing/agent-run.ts), one test case after the other. */
+export const testSubject = (agentRunId: string): string => `test:${agentRunId}`
+/** A walk of the test agent through a program (specs/lost-programs). */
+export const sessionSubject = (sessionId: string): string => `session:${sessionId}`
+
+/** An answer of Studio's assistant (studio/assistant). */
+export const studioSubject = (messageId: string): string => `studio:${messageId}`
 
 /** Four times within the time after which work that does not begin is given to another instance. */
 const HOLD_EVERY_MS = NOT_BEGUN_MS / 4
@@ -48,6 +57,34 @@ export async function takePlace(line: Pick<Line, 'isOn' | 'take' | 'holds'> | un
       stop: () => clearInterval(timer),
     },
   }
+}
+
+/**
+ * The same for work whose job lets go of it while it waits: `rests` puts it back to where the job of `resume` finds it, false when nobody wants it any
+ * more. Null: it waits, and this job is over.
+ */
+export async function placeOrRest(
+  env: { db: Db; now: () => number; logger: Logger; line: Line | undefined },
+  orgId: string,
+  workspaceId: string,
+  request: LineRequest & { resume: NonNullable<LineRequest['resume']> },
+  rests: (tx: OrgTx) => Promise<boolean>,
+): Promise<Place | null> {
+  const taken = await takePlace(env.line, env.logger, orgId, workspaceId, request)
+  if (taken.state === 'started') return taken.place
+  await env.db.withOrg(
+    orgId,
+    async (tx) => {
+      if (!(await rests(tx))) return void (await leaveLine(tx, request.subject, new Date(env.now()), 'gone'))
+      // it got its place before it rested: the job that was to go on with it found nothing to do
+      const row = await openRow(tx, request.subject)
+      if (row?.state !== 'started' || row.begunAt) return
+      await createJobQueue(env.db).enqueue({ ...request.resume, dedupeKey: `line:${row.id}:${Bun.randomUUIDv7()}` }, tx)
+    },
+    { name: 'runners.line_rests' },
+  )
+  env.logger.info('Work waits in line for a workspace', { event: 'runner_line_waits', org_id: orgId, subject: request.subject, blocked_by: taken.blockedBy })
+  return null
 }
 
 /** Where a piece of work stands: in line, or with a place since `startedAt`; null when it asked for none, or is over. */

@@ -10,6 +10,13 @@ import type { BlockedBy, LineKind, LineRank } from './order.ts'
 /** The job that looks at the line of one organisation: queued in the transaction that made a place free. */
 export const LINE_ADVANCE_JOB = 'runners.line_advance'
 
+/** The job that goes on with a piece of work once it has its place: a kind and ids, never a text. */
+export interface Resume {
+  kind: string
+  payload: Record<string, unknown>
+  maxAttempts?: number
+}
+
 export interface LineRow {
   id: string
   workspaceId: string
@@ -19,7 +26,7 @@ export interface LineRow {
   subject: string
   userId: string | null
   /** The job that goes on with the work; null: whoever asked waits by itself, or the workspace is all there is to start. */
-  resume: { kind: string; payload: Record<string, unknown> } | null
+  resume: Resume | null
   startReason: string
   actorType: string
   actorId: string | null
@@ -47,7 +54,7 @@ const COLUMNS = (tx: Tx) => tx.fragment`l.id, l.workspace_id as "workspaceId", l
   l.start_reason as "startReason", l.actor_type as "actorType", l.actor_id as "actorId", l.state, l.blocked_by as "blockedBy", l.asked_at as "askedAt", l.seen_at as "seenAt",
   l.started_at as "startedAt", l.begun_at as "begunAt", l.ended_at as "endedAt"`
 
-export interface NewLineRow extends Pick<LineRow, 'workspaceId' | 'projectId' | 'kind' | 'rank' | 'subject' | 'userId' | 'resume' | 'startReason' | 'actorType' | 'actorId'> {
+export interface NewLineRow extends Pick<LineRow, 'workspaceId' | 'projectId' | 'kind' | 'rank' | 'subject' | 'userId' | 'resume' | 'startReason' | 'actorType' | 'actorId' | 'askedAt'> {
   at: Date
 }
 
@@ -61,7 +68,7 @@ export async function insertWaiting(tx: OrgTx, r: NewLineRow): Promise<void> {
   await tx.named('runners.line_insert')`
     insert into workspace_line (id, org_id, workspace_id, project_id, kind, rank, subject, user_id, resume, start_reason, actor_type, actor_id, state, asked_at, seen_at)
     values (${Bun.randomUUIDv7()}, ${tx.orgId}, ${r.workspaceId}, ${r.projectId}, ${r.kind}, ${r.rank}, ${r.subject}, ${r.userId}, ${r.resume ? JSON.stringify(r.resume) : null}::text::jsonb,
-      ${r.startReason}, ${r.actorType}, ${r.actorId}, 'waiting', ${r.at}, ${r.at})`
+      ${r.startReason}, ${r.actorType}, ${r.actorId}, 'waiting', ${r.askedAt}, ${r.at})`
 }
 
 /** It is asked for again: it stands where it stood. A workspace that was made anew meanwhile takes the place of the old one. */
@@ -83,6 +90,14 @@ export async function waitingRows(tx: OrgTx): Promise<LineRow[]> {
 export async function somebodyWaits(tx: OrgTx): Promise<boolean> {
   const rows = await tx.named('runners.line_somebody')`select 1 from workspace_line where org_id = ${tx.orgId} and state = 'waiting' limit 1`
   return rows.length > 0
+}
+
+/** Of these projects those that were deleted: nobody waits for work in them. */
+export async function projectsGone(tx: OrgTx, projectIds: readonly string[]): Promise<Set<string>> {
+  if (projectIds.length === 0) return new Set()
+  const rows = await tx.named('runners.line_projects_gone')<{ id: string }>`
+    select id from spec_projects where org_id = ${tx.orgId} and archived_at is not null and id = any(${`{${[...new Set(projectIds)].join(',')}}`}::uuid[])`
+  return new Set(rows.map((r) => r.id))
 }
 
 /** Those of these people who no longer belong to the organisation, as a member or as the guest of a project. */

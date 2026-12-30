@@ -15,11 +15,13 @@ import { chatSubject, takePlace, timeSinceLine, type Taken } from '../../modules
 import { MAX_STARTING_MS } from '../../modules/runners/call-runner.ts'
 import { noteInLine, waitedUntil } from './code-read.ts'
 import { configuredAgentChatEnv } from './env.ts'
-import type { AgentChatEnv, AgentChatTurnStart } from './service.ts'
+import { isArchived } from '../authz.ts'
+import { finishTurn, type AgentChatEnv, type AgentChatTurnStart } from './service.ts'
 import { readMessage, type AgentChatMessageRow } from './store.ts'
 
 /** The PLT-02 job that starts the turn of an answer whose place is free (payload: the turn, ids and numbers only). */
 export const AGENT_CHAT_LINE_JOB = 'agent_chat.line_start'
+const MAX_ATTEMPTS = 3
 
 const ID = '01a2273d-97a2-7000-9e62-918f72541c99'
 const SAMPLE: AgentChatTurnStart = { orgId: ID, projectId: ID, chatId: ID, userId: ID, questionId: ID, messageId: ID, maxCostUsd: 1, startedAt: 0 }
@@ -46,7 +48,7 @@ export async function placeForTurn(env: AgentChatEnv, line: Line | undefined, tu
     ...(work ?? { kind: 'chat', rank: 1 }),
     userId: turn.userId,
     projectId: turn.projectId,
-    resume: { kind: AGENT_CHAT_LINE_JOB, payload: { turn } },
+    resume: { kind: AGENT_CHAT_LINE_JOB, payload: { turn }, maxAttempts: MAX_ATTEMPTS },
     reason: 'platform_call',
     actor: { type: 'system', id: 'platform:specs-agent' },
   })
@@ -74,23 +76,25 @@ export function registerAgentChatLineJob(registry: JobRegistry, here: { shutting
   if (registry.has(AGENT_CHAT_LINE_JOB)) return
   registry.register(AGENT_CHAT_LINE_JOB, {
     samplePayload: { turn: { ...SAMPLE } },
-    maxAttempts: 3,
+    maxAttempts: MAX_ATTEMPTS,
     async handler(payload, ctx) {
       const turn = payload.turn as AgentChatTurnStart | undefined
       if (!ctx.orgId || !turn || turn.orgId !== ctx.orgId) return
       if (here.shuttingDown()) throw new Error('This instance shuts down: another one goes on with the answer that waited in line')
       const env = configuredAgentChatEnv()
       if (!env?.startTurn) throw new Error('Ask the agent is not configured in this process (configureAgentChat)')
-      const goesOn = await ctx.db.withOrg(
+      const state = await ctx.db.withOrg(
         ctx.orgId,
-        async (tx) => {
-          if ((await readMessage(tx, turn.messageId))?.status === 'streaming') return true
+        async (tx): Promise<'goes_on' | 'over' | 'deleted'> => {
+          if ((await readMessage(tx, turn.messageId))?.status === 'streaming') return (await isArchived(tx, turn.projectId)) ? 'deleted' : 'goes_on'
           await leaveLine(tx, chatSubject(turn.messageId), new Date(env.now()), 'gone')
-          return false
+          return 'over'
         },
         { name: 'specs.agent_chat.line_start' },
       )
-      if (goesOn && !here.holds(turn.messageId)) env.startTurn(turn)
+      // nobody reads the answer in a project that was deleted while it waited
+      if (state === 'deleted') await finishTurn(env, { orgId: turn.orgId, messageId: turn.messageId, status: 'canceled', queue: 'keep' })
+      if (state === 'goes_on' && !here.holds(turn.messageId)) env.startTurn(turn)
     },
   })
 }

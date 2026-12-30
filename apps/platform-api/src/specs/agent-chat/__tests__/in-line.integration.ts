@@ -131,6 +131,22 @@ describe('a question while all workspaces are busy', () => {
     expect(ask.turns).toHaveLength(1)
   })
 
+  test('its project is deleted: it ends without the agent, and the next one goes on', async () => {
+    const first = await busy()
+    const gone = await l.project(acme, 'Gone')
+    const inIt = await ask.ask(acme.owner, gone, 'Anybody?')
+    await until('it waits', async () => (await wait(inIt.messageId))?.state === 'getting')
+    const next = await ask.ask(acme.owner, projects[1]!, 'And here?')
+    await until('the next one waits', async () => (await wait(next.messageId))?.state === 'getting')
+    expect((await l.w.app().call(acme.owner, 'DELETE', `/api/v1/orgs/${acme.orgId}/spec-projects/${gone}`)).status).toBe(202)
+    ask.script.atOnce = true
+    await first.turn.answers()
+    await until('the next one is answered', async () => (await ask.message(next.messageId)).status === 'done')
+    expect((await ask.message(inIt.messageId)).status).toBe('canceled')
+    expect(ask.turns).toHaveLength(2)
+    expect((await inLine()).every((s) => s.startsWith('ended'))).toBe(true)
+  })
+
   test('the wait does not count as time of the answer: the watchdog leaves it alone, and begins to count when it has its place', async () => {
     const first = await busy()
     const second = await ask.ask(ben, projects[1]!, 'Slow')

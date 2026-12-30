@@ -31,7 +31,7 @@ import { inOrder, JOIN_MS, nextRound, type BlockedBy, type LineKind, type LineRa
 import { restsNow } from './room.ts'
 import {
   askedAgain, atWork, endOfWorkspace, endRows, FORGOTTEN_MS, hadSince, insertWaiting, leaveLine, lineNumbers, linesToLookAt, lookAtLine, machines, markBlocked, markStarted, notBegun, openRow,
-  peopleGone, quietAgentWorkspaces, somebodyWaits, stillThere, tookOf, waitingRows, type LineRow, type MachineRow,
+  peopleGone, projectsGone, quietAgentWorkspaces, somebodyWaits, stillThere, tookOf, waitingRows, type LineRow, type MachineRow, type Resume,
 } from './store.ts'
 
 export type LineActor = { type: AuditActorType; id: string | null }
@@ -46,7 +46,9 @@ export interface LineRequest {
   userId: string | null
   projectId?: string | null
   /** The job that goes on with the work once it has its place: a kind and ids, never a text. */
-  resume?: { kind: string; payload: Record<string, unknown> } | null
+  resume?: Resume | null
+  /** Since when it waits, when that was not here from the start; else now. */
+  since?: Date
   reason: StartReason
   actor: LineActor
 }
@@ -167,7 +169,8 @@ export function createLine(deps: LineDeps): Line {
     rows = rows.filter((r) => !forgotten.includes(r))
     if (rows.length === 0) return done
     const gone = await peopleGone(tx, rows.flatMap((r) => (r.userId ? [r.userId] : [])))
-    const leaves = rows.filter((r) => r.userId && gone.has(r.userId))
+    const deleted = await projectsGone(tx, rows.flatMap((r) => (r.projectId ? [r.projectId] : [])))
+    const leaves = rows.filter((r) => (r.userId && gone.has(r.userId)) || (r.projectId && deleted.has(r.projectId)))
     // Work that a job goes on with says itself why it ends; for everything else nobody is there any more.
     await begin(tx, leaves.filter((r) => r.resume), now, self)
     await endRows(tx, leaves.filter((r) => !r.resume).map((r) => r.id), 'gone', now)
@@ -234,7 +237,7 @@ export function createLine(deps: LineDeps): Line {
 
   async function resume(tx: OrgTx, row: LineRow): Promise<void> {
     if (!row.resume) return
-    await deps.queue.enqueue({ kind: row.resume.kind, payload: row.resume.payload, dedupeKey: `line:${row.id}:${Bun.randomUUIDv7()}` }, tx)
+    await deps.queue.enqueue({ ...row.resume, dedupeKey: `line:${row.id}:${Bun.randomUUIDv7()}` }, tx)
   }
 
   /** Agents' workspaces that only wait for their sleep go to sleep now, as many as are needed. */
@@ -290,7 +293,7 @@ export function createLine(deps: LineDeps): Line {
       else {
         await insertWaiting(tx, {
           workspaceId: ws.id, projectId: request.projectId ?? ws.specProjectId, kind: request.kind, rank: request.rank, subject: request.subject, userId: request.userId,
-          resume: request.resume ?? null, startReason: request.reason, actorType: request.actor.type, actorId: request.actor.id, at: now,
+          resume: request.resume ?? null, startReason: request.reason, actorType: request.actor.type, actorId: request.actor.id, askedAt: request.since && request.since < now ? request.since : now, at: now,
         })
       }
       const done = await round(tx, request.subject)

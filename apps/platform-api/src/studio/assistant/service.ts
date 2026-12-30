@@ -17,6 +17,8 @@ import type { SpecsAgentConfig } from '../../config.ts'
 import { ApiError } from '../../http/errors.ts'
 import { enforceText } from '../../knowledge/personal-data/texts.ts'
 import { defaultConnectionFacts } from '../../modules/ai-settings/service.ts'
+import { leaveLine } from '../../modules/runners/line/store.ts'
+import { studioSubject } from '../../modules/runners/line/work.ts'
 import type { UsageRecorder } from '../../modules/usage/record.ts'
 import type { Logger } from '../../observability/logger.ts'
 import { dailyTurnsDecision } from '../../specs/agent-chat/limits.ts'
@@ -35,7 +37,7 @@ import {
 
 export const STUDIO_WATCHDOG_JOB = 'studio.assistant.watchdog'
 /** The watchdog looks this long after the time of an answer. The instance that holds it ends it half a minute after that time. */
-const WATCHDOG_AFTER_MS = 120_000
+export const WATCHDOG_AFTER_MS = 120_000
 
 /** What a turn needs to know. */
 export interface AssistantTurn {
@@ -217,6 +219,7 @@ async function finishIn(env: AssistantEnv, tx: OrgTx, messageId: string, end: Tu
     status: end.status, errorCode, text: (end.text ?? message.text).replace(/\r\n?/g, '\n').toWellFormed().replaceAll('\0', ''), model: end.usage?.model ? oneLine(end.usage.model).slice(0, 200) : null,
     costUsd: end.usage ? usd(Math.max(0, end.usage.costUsd)) : null, at,
   })
+  await leaveLine(tx, studioSubject(message.id), at)
   if (!ended || !chat) return ended
   const { costUsd } = ended
   await env.audit.record(

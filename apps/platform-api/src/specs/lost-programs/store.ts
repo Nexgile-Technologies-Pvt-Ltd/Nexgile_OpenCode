@@ -6,6 +6,8 @@
 import { sqlState, type OrgTx } from '@nexgile/db'
 import type { AttachmentSummary, LostProgramKind, ProgramNoteKind, ProgramSessionError, ProgramSessionStatus, RequirementSourceObservation } from '@nexgile/platform-client'
 import { programKey, type ScreenEntry, type SeenScreen } from '@nexgile/spec-model/program-screens'
+import { leaveLine } from '../../modules/runners/line/store.ts'
+import { sessionSubject } from '../../modules/runners/line/work.ts'
 import { uuidArray } from '../work-items/rules.ts'
 
 const textArray = (values: readonly string[]) => `{${values.map((v) => `"${v.replace(/\\/g, '\\\\').replace(/"/g, '\\"')}"`).join(',')}}`
@@ -348,6 +350,9 @@ export async function insertSession(tx: OrgTx, program: Pick<ProgramRow, 'id' | 
 
 export const markRunning = (tx: OrgTx, id: string, at: Date) =>
   tx.named('specs.lost_programs.session_running')`update lost_program_sessions set status = 'running', started_at = ${at} where org_id = ${tx.orgId} and id = ${id}`
+/** TIM-4: it waits in line for a workspace; false when it ended meanwhile. */
+export const markQueued = async (tx: OrgTx, id: string) =>
+  (await tx.named('specs.lost_programs.session_waits')`update lost_program_sessions set status = 'queued', started_at = null where org_id = ${tx.orgId} and id = ${id} and status = 'running' returning id`).length > 0
 export const setSessionWorkspace = (tx: OrgTx, id: string, workspaceId: string) =>
   tx.named('specs.lost_programs.session_workspace')`update lost_program_sessions set workspace_id = ${workspaceId} where org_id = ${tx.orgId} and id = ${id}`
 export const setCost = (tx: OrgTx, id: string, costUsd: number) => tx.named('specs.lost_programs.session_cost')`update lost_program_sessions set cost_usd = greatest(cost_usd, ${costUsd}) where org_id = ${tx.orgId} and id = ${id}`
@@ -357,6 +362,7 @@ export async function endSession(tx: OrgTx, id: string, end: { status: 'done' | 
   const rows = await tx.named('specs.lost_programs.session_end')<{ id: string }>`
     update lost_program_sessions set status = ${end.status}, error_code = ${end.error}, stopped_by = ${end.by ?? null}, finished_at = ${at}
     where org_id = ${tx.orgId} and id = ${id} and status in ('queued', 'running') returning id`
+  await leaveLine(tx, sessionSubject(id), at)
   return rows.length > 0
 }
 

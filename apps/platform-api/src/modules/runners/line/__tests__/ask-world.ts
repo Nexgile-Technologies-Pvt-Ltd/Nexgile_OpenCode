@@ -48,6 +48,8 @@ export interface AskWorld {
   registry: JobRegistry
   runners: RunnerServices
   runner: FakeRunnerCalls
+  /** How the runner takes an answer of Specs, for a test that has the runner take others too. */
+  sends: Parameters<FakeRunnerCalls['onCall']>[1]
   /** What reached a runner, in order. */
   turns: Turn[]
   /** Answers at once when set; otherwise the test calls `answers`. */
@@ -68,7 +70,7 @@ export async function askWorld(l: LineWorld, org: { orgId: string; owner: Person
   const script = { atOnce: true }
   runner.onCall('workspaces:get', () => [{ id: ENGINE_WS, rootPath: '/data/config/workspaces/cloud' }])
   runner.onCall('codebaseIndex:status', () => [])
-  runner.onCall('specs:agentChatSend', (args, call) => {
+  const sends: AskWorld['sends'] = (args, call) => {
     const req = checkSpecAgentChatRequest(args[1])
     const orgId = call.target.orgId
     const turn: Turn = {
@@ -84,7 +86,8 @@ export async function askWorld(l: LineWorld, org: { orgId: string; owner: Person
     turns.push(turn)
     if (script.atOnce) setTimeout(() => void turn.answers().catch(() => undefined), 5)
     return { sessionId: `s-${turns.length}`, continued: false, toolsReachable: true }
-  })
+  }
+  runner.onCall('specs:agentChatSend', sends)
   runner.onCall('specs:agentChatCancel', () => ({ stopped: true }))
   const base = agentChatEnvOf(app.deps)
   const env = withAgentChatTurns(
@@ -96,7 +99,7 @@ export async function askWorld(l: LineWorld, org: { orgId: string; owner: Person
   registerAgentChatTurnJobs(registry)
   const path = `/api/v1/orgs/${org.orgId}`
   const self: AskWorld = {
-    env, registry, runners, runner, turns, script,
+    env, registry, runners, runner, turns, script, sends,
     async ask(who, projectId, text, chatId) {
       if (!chatId) {
         const made = await app.call(who, 'POST', `${path}/spec-projects/${projectId}/agent-chats`, {})

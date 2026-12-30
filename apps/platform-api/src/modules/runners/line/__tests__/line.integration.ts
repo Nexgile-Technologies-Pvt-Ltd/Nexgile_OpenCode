@@ -63,7 +63,8 @@ describe('one workspace for the whole organisation', () => {
     expect(answers.slice(1, 3)).toEqual(['waiting', 'waiting'])
     await server.run(() => l.ended.length === 5)
     expect([...l.ended].sort()).toEqual(['q1', 'q2', 'q3', 'q4', 'q5'])
-    expect(l.ended[0]).toBe('q1')
+    // q4 is for the workspace that q1 has, so the two run beside each other and either may end first
+    expect(l.ended.slice(0, 2).sort()).toEqual(['q1', 'q4'])
     expect(l.ended.indexOf('q2')).toBeLessThan(l.ended.indexOf('q3'))
     expect(l.provider.most).toBe(1)
     expect(await states()).toEqual({ q1: 'ended', q2: 'ended', q3: 'ended', q4: 'ended', q5: 'ended' })
