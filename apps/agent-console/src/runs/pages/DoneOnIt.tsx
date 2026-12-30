@@ -11,7 +11,7 @@ import { lengthIn } from '../lengths.ts'
 import type { Tone } from '../sentence.ts'
 import type { Times } from '../times.ts'
 import { runLinePath } from '../ways.ts'
-import type { Workbench, WorkbenchAct } from '../workbench.ts'
+import { saysMore, type Workbench, type WorkbenchAct } from '../workbench.ts'
 import { LongList } from './LongList.tsx'
 import { Dot } from './StateMark.tsx'
 import type { Done } from './WorkbenchView.tsx'
@@ -36,10 +36,11 @@ export function DoneOnIt({ known, failure, isAsked, earlier, ...place }: Place &
 
 const TONES: Record<WorkbenchAct['end'], Tone> = { done: 'good', failed: 'plain', runs: 'plain', stopped: 'plain', refused: 'bad', gone: 'bad', asks: 'waiting' }
 
-function Act({ act: { number, act, at, by, does, on, end, code, says, output, reached, refused, packages, files: handed, approval, ms, isLeftOut }, area, run, files, times }: Place & { act: WorkbenchAct }) {
+function Act({ act: { number, act, at, by, does, on, end, code, says: said, output, reached, refused, packages, files: handed, approval, ms, isLeftOut }, area, run, files, times }: Place & { act: WorkbenchAct }) {
   const { t, language } = useTexts()
   const [isShown, setShown] = useState(false)
   const isCommand = does === 'run' || does === 'start'
+  const says = saysMore({ says: said })
   const fact = (name: string, value: ReactNode): ReactNode => <p className="wrap-anywhere"><span className="text-secondary">{name}</span> {value}</p>
   const theirs = files.filter(({ id }) => handed.includes(id))
   return (

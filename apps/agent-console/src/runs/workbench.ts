@@ -30,6 +30,10 @@ export function withNewest(known: Acts | null, { acts, hasMore }: Acts): Acts {
 }
 export interface Acts { acts: WorkbenchAct[]; hasMore: boolean }
 
+/** What the Runtime told the agent about an act, without the sentence that the page has in its own language: the code and the time. */
+export const saysMore = ({ says }: Pick<WorkbenchAct, 'says'>): string | null =>
+  says?.replace(/\bCommand \d+ ended with code -?\d+ after (?:\d+ min \d+|[\d.]+) s\.\s*/, '').trim() || null
+
 /** So much of an output stands in the shell: what a person looks for is at its end. */
 const LINES = 12
 /** The last lines, and how many stand before them. `isCut`: what came is not all of it. */

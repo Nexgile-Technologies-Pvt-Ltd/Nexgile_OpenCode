@@ -19,7 +19,7 @@ const words = (markup: string) => markup.replace(/<[^>]+>/g, ' ').replace(/\s+/g
 const box = (one: TryStep, more?: ReactNode) => html(<WorkbenchBox step={one} title="Repair the price">{more}</WorkbenchBox>)
 
 test('it shows the last commands with what they printed, how many there may be, and the files', () => {
-  const markup = box(worked({ acts: [act({ end: 'done', code: 1, lines: ['1 failing: price.test.ts:18'] }), act({ does: 'write', on: 'src/price.ts', code: null, lines: [] }), act()] }), <button type="button">Watch</button>)
+  const markup = box(worked({ acts: [act({ end: 'failed', code: 1, lines: ['1 failing: price.test.ts:18'] }), act({ does: 'write', on: 'src/price.ts', code: null, lines: [] }), act()] }), <button type="button">Watch</button>)
   expect(words(markup)).toBe('Repair the price Works, 2:14 /work $ npm test -- price 1 failing: price.test.ts:18 It ended with code 1. # writes src/price.ts /work $ npm test -- price 14 passing Watch 38 of 200 commands · Files: report.md')
   // only the step of a workbench has one
   expect(box(step({ key: 'a', kind: 'agent' }))).toBe('')

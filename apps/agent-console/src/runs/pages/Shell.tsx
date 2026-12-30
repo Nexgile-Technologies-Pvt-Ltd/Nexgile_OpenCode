@@ -3,7 +3,7 @@ import { type ReactNode, useLayoutEffect, useRef } from 'react'
 import { useNow, useTexts } from '../../state/console.tsx'
 import { visible } from '../../ui/outside.ts'
 import { clockOf } from '../lengths.ts'
-import { lastLines, type Workbench, type WorkbenchAct } from '../workbench.ts'
+import { lastLines, saysMore, type Workbench, type WorkbenchAct } from '../workbench.ts'
 
 /** So many acts stand in it. All of them stand in the list below. */
 const SHOWN = 20
@@ -80,8 +80,9 @@ function Printed({ text }: { text: string | null }) {
 
 const note = (text: string, tone = DIM): ReactNode => <p className={`pl-[2ch] break-words ${tone}`}>{text}</p>
 
-function Line({ act: { does, on, folder, by, end, code, says, output, refused } }: { act: WorkbenchAct }) {
+function Line({ act: { does, on, folder, by, end, code, says: said, output, refused } }: { act: WorkbenchAct }) {
   const { t } = useTexts()
+  const says = saysMore({ says: said })
   const isCommand = does === 'run' || does === 'start'
   // what is refused has its reason in the next line
   const why = end === 'done' || end === 'asks' ? null : end === 'failed' && code !== null ? t('workbenches.end.code', { code }) : t(`workbenches.end.${end}`)

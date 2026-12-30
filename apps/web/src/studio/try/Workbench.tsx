@@ -20,7 +20,7 @@ const END_WORDS: Readonly<Record<string, string>> = {
   failed: 'studio.workbench.end.failed', stopped: 'studio.workbench.end.stopped', gone: 'studio.workbench.end.gone', refused: 'studio.workbench.end.refused', runs: 'studio.workbench.end.runs', asks: 'studio.workbench.end.asks',
 }
 const endWords = (t: TFunction, { end, code }: Act): string | null =>
-  Object.hasOwn(END_WORDS, end) ? t(END_WORDS[end]!) : code !== null && code !== 0 ? t('studio.workbench.end.code', { code }) : null
+  (end === 'failed' || end === 'done') && code !== null && code !== 0 ? t('studio.workbench.end.code', { code }) : Object.hasOwn(END_WORDS, end) ? t(END_WORDS[end]!) : null
 /** A newer Runtime can know more: then its own word stands there. */
 const actWords = (t: TFunction, { does, on }: Act): string => (Object.hasOwn(ACT_WORDS, does) ? t(ACT_WORDS[does]!, { on: on ?? '…' }) : [does, on].filter(Boolean).join(' '))
 const commandsOf = (t: TFunction, { commands, most }: TryWorkbench): string => t('studio.workbench.commands', { count: most, now: formatNumber(commands), most: formatNumber(most) })
