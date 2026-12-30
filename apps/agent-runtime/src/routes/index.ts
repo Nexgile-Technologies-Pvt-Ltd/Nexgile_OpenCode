@@ -20,6 +20,7 @@ import { connectionRoutes } from './connections.ts'
 import { mcpServerRoutes } from './mcp-servers.ts'
 import { otherAgentRoutes } from './other-agents.ts'
 import { conversationRoutes } from './conversations.ts'
+import { sheetRoutes } from './sheets.ts'
 import { decisionRoutes } from './decision.ts'
 import { doorRoutes } from './door.ts'
 import { filePageRoutes } from './file-pages.ts'
@@ -138,6 +139,7 @@ export const ROUTES: readonly Route[] = [
   ...filePageRoutes,
   ...fileVersionRoutes,
   ...conversationRoutes,
+  ...sheetRoutes,
   ...workRoutes,
   ...toursRoutes,
   ...runRoutes,

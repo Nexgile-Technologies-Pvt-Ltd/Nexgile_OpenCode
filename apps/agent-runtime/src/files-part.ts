@@ -10,7 +10,8 @@ import type { ShownToModels } from '@nexgile/agent-runtime/people'
 import { createPageShower, type PageShower, PapersOfFiles, ReadPages, WordCorrections } from '@nexgile/agent-runtime/recognition'
 import type { ForgettingEngine, StoredRunRecord } from '@nexgile/agent-runtime/record'
 import { type FileGiver, listAreas, settleTroubles, type Store } from '@nexgile/agent-runtime/store'
-import type { Look } from '@nexgile/agent-runtime/written-files'
+import { fileOfSheet, type SheetFile, type SheetFileKind, type SheetToFile } from '@nexgile/agent-runtime/sheets'
+import { createFileWriter, type Look } from '@nexgile/agent-runtime/written-files'
 import type { AreaSettingsNow } from './area-settings/kinds.ts'
 import { hasFeature } from './features.ts'
 import { rulesOf, USUAL_FILES } from './files-settings.ts'
@@ -35,6 +36,8 @@ export type FileDesk = Files & {
   ofArea: AreaFiles
   /** The letter head and the slides of an area. */
   lookOf(areaId: string): Look
+  /** Makes a file of what stands beside a conversation (TLK-1), with the letter head of the area. */
+  sheetFile(areaId: string, sheet: Omit<SheetToFile, 'timeZone'>, as: SheetFileKind, signal?: AbortSignal): Promise<SheetFile>
   /** For how many minutes a system may fetch a file by a link. Null: this area gives none. */
   linkMinutesOf(areaId: string): number | null
   /** Who looks for viruses in the files of an area. Null: nobody does. */
@@ -66,6 +69,7 @@ export function createFiles({ settings, areaSettings, engine, store, record, clo
   const office = settings.office && new RemoteOffice({ ...settings.office, fetch })
   const documents = createDocumentReader({ office })
   const printer = createPrinter(office)
+  const writer = createFileWriter()
   const spaces = new Map(settings.areas.map(({ id, files: { spaceGb } }) => [id, spaceGb === null ? null : Math.round(spaceGb * GB)]))
   const ofArea = new AreaFiles({
     store, clock, record, engine,
@@ -78,6 +82,10 @@ export function createFiles({ settings, areaSettings, engine, store, record, clo
     isOn: (areaId: string) => hasFeature(settings, areaId, 'files'),
     ofArea,
     lookOf: (areaId: string): Look => settings.areas.find(({ id }) => id === areaId)?.files.look ?? {},
+    sheetFile: (areaId: string, sheet: Omit<SheetToFile, 'timeZone'>, as: SheetFileKind, signal?: AbortSignal) => {
+      const { files: { look }, timeZone } = settings.areas.find(({ id }) => id === areaId)!
+      return fileOfSheet({ writer, printer, look }, { ...sheet, timeZone }, as, signal)
+    },
     linkMinutesOf: (areaId: string) => (hasFeature(settings, areaId, 'files') ? (settings.areas.find(({ id }) => id === areaId)?.files.linkMinutes ?? null) : null),
     lookedBy: (areaId: string) => rulesIn(areaId).scanner?.name ?? null,
     broughtBy: (areaId: string, by: FileGiver) => new BroughtFiles(files, fetchForEvent, areaId, by),
