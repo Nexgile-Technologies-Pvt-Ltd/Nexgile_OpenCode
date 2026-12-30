@@ -1,0 +1,8 @@
+models:
+  main:
+    description: Talks with people, and looks up what they ask for.
+    reserve: reserve
+  reserve:
+    description: Used when the main model cannot be reached.
+  judge:
+    description: Judges them. Another model than the one that works.

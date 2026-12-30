@@ -3,6 +3,7 @@
  * costs through `RoundMoney`, as the real program does. The program tests
  * the same round with real rooms (apps/agent-runtime/src/package-tests/__tests__/simulate.integration.ts).
  */
+import type { SeenCall } from '@nexgile/agent-spec/judges'
 import type { AgentPackage, PackageTest } from '@nexgile/agent-spec/schema'
 import type { RoundOrder, TalkReport } from '@nexgile/agent-spec/simulate'
 import type { Json, JsonObject, ModelClient, ModelRequest } from '../../contracts/index.ts'
@@ -52,6 +53,7 @@ class TalkRoom implements Room {
   /** Every yes, no and form that somebody gave. */
   readonly answered: string[] = []
   private changesAlone = false
+  private readonly calls: SeenCall[] = []
   private readonly talk: SaidInTalk[] = []
   private now: { does: AgentDoes; ask: OpenAsk | null } | null = null
   private runs = 0
@@ -91,6 +93,7 @@ class TalkRoom implements Room {
   private end(says: string): void {
     const { does } = this.now!
     this.done.push(...(does.acts ?? []))
+    this.calls.push(...(does.acts ?? []).map((tool): SeenCall => ({ tool, kind: READS.has(tool) ? 'read' : 'action', agent: 'help', step: 'chat', input: {}, output: null, state: 'done', message: this.talk.length })))
     this.changesAlone ||= does.changesAlone ?? false
     this.talk.push({ by: 'agent', text: does.problem ? '' : says, tools: (does.acts ?? []).map((title) => (READS.has(title) ? { title, kind: 'read', state: 'read' } : { title, kind: 'action', state: 'done' })), sources: [], problem: does.problem ?? null })
     this.now = null
@@ -121,7 +124,7 @@ class TalkRoom implements Room {
     }
   }
   kept = async () => ({ asked: [], others: [] })
-  evidence = async (): Promise<Evidence> => ({ ...NOTHING, agents: [{ step: 'answer', agent: this.test.agent ?? 'letters', input: {}, output: 'x' }], tools: this.done.map((tool) => ({ agent: 'help', tool, input: {}, output: null })) })
+  evidence = async (): Promise<Evidence> => ({ ...NOTHING, agents: [{ step: 'answer', agent: this.test.agent ?? 'letters', input: {}, output: 'x' }], tools: this.done.map((tool) => ({ agent: 'help', tool, input: {}, output: null })), calls: this.calls })
   readsOf = async (): Promise<[]> => []
   reveal = async (_: string, value: Json): Promise<Json> => value
   signed = async (_: string, value: Json): Promise<Json> => value

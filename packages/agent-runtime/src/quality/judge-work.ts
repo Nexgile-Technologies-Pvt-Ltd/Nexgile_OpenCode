@@ -45,6 +45,8 @@ export async function judgeWork(pkg: AgentPackage, setting: JudgeOfSetting, work
   const how = file && judgeOf(file)
   if (!file || !how) return none(file?.title ?? setting.judge ?? setting.ready!, 'no_such_judge')
   const isTalk = work.workflow === null
+  // one answer of a conversation is not its end
+  if (isTalk && how.kind === 'model' && how.atEnd) return none(how.title, 'not_at_end')
   // in a conversation there is one answer, and it is a text
   const { of: _, ...whole } = file
   const alone: AgentPackage = { ...pkg, judges: { [file.id]: { ...(isTalk ? whole : file), for: 'every_test' } } }
@@ -56,8 +58,8 @@ export async function judgeWork(pkg: AgentPackage, setting: JudgeOfSetting, work
     if (!judged) continue
     const [result] = judged.results
     if (!result) return none(how.title, 'nothing_there')
-    const { title, least, most, goodFrom, reason, costUsd } = result
-    return { title, result: result.result, least, most, goodFrom, problem: result.result === null ? judged.problem!.code : null, reason, costUsd }
+    const { title, least, most, goodFrom, reason, costUsd, at } = result
+    return { ...(at && { pointsAt: at }), title, result: result.result, least, most, goodFrom, problem: result.result === null ? judged.problem!.code : null, reason, costUsd }
   }
   return none(how.title, 'does_not_fit')
 }
@@ -68,12 +70,12 @@ export const labelsOfJudge = (pkg: AgentPackage): string[] => modelLabelsOf(Obje
 function checked(judge: Judge, { areaId, caseId, runId, content }: JudgeWorkOptions): Pick<Judge, 'rate'> {
   return {
     async rate(input, signal) {
-      const { answer, told, read, input: given } = input
-      const value = { answer, input: given, told, read: (read ?? []) as unknown as Json }
+      const { answer, told, read, input: given, seen } = input
+      const value = { answer, input: given, told, read: (read ?? []) as unknown as Json, ...(seen && { seen: seen as unknown as Json }) }
       const found = await content.check<JsonObject>({ areaId, caseId, about: { run: runId }, place: 'to_model', value, notForHarm: ['/told'], ...(input.labels?.length && { modelLabels: input.labels }) }, signal)
       if (found.verdict !== 'pass') return { kind: 'none', code: 'refused_by_rules', message: 'The rules of this area do not let it go to a model.', asked: 0, costUsd: '0' }
       const clean = found.value as unknown as typeof value
-      return judge.rate({ ...input, answer: clean.answer, input: clean.input, told: clean.told, read: read && (clean.read as unknown as typeof read) }, signal)
+      return judge.rate({ ...input, answer: clean.answer, input: clean.input, told: clean.told, read: read && (clean.read as unknown as typeof read), ...(seen && { seen: clean.seen as unknown as typeof seen }) }, signal)
     },
   }
 }

@@ -134,6 +134,11 @@ const JudgedBy = JudgeNamed.extend({
   model: z.string().nullable(),
   /** Why it says so. Null when there is none, when the personal data of the case is deleted, or when `words` is not `shown`. */
   reason: z.string().nullable(),
+  /**
+   * What the reason is about: the number of the call, of the message or of the sentence, each beginning with 1. `event`: the line of the record of `run` where it stands. Null: the judge
+   * names no single place.
+   */
+  pointsAt: z.object({ call: z.int().optional(), message: z.int().optional(), sentence: z.int().optional(), event: z.int().optional(), run: Id.optional() }).nullable(),
   at: Time,
 })
 /** What was wrong about an answer out of tables: the number itself, the time that it is about, or which rows count. */
@@ -170,7 +175,7 @@ async function shownRuns(runtime: Runtime, area: string, rows: readonly JudgedRu
     const scores = words === 'shown' ? await reasonsOf(runtime.quality.words, area, row) : row.scores.map((one) => ({ ...one, reason: null }))
     return {
       run: runId, ...runNames(byId.get(runId)), package: name, agent, agentTitle: titles.agent(row), day, version, why, state, problem, score: score === null ? null : round1(score), isLow, words, ...testOf(runId, words),
-      judges: scores.map(({ judge, title, result, least, most, goodFrom, problem: none, model, reason, at }) => ({ id: judge, title, result, least, most, goodFrom, problem: none, model, reason, at })),
+      judges: scores.map(({ judge, title, result, least, most, goodFrom, problem: none, model, reason, pointsAt, at }) => ({ id: judge, title, result, least, most, goodFrom, problem: none, model, reason, pointsAt, at })),
     }
   }))
 }

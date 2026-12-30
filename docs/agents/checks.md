@@ -1736,7 +1736,7 @@ A test names a judge that compares with the known answer, and gives no such answ
 
 ### JUDGE_SEES_NOTHING
 
-A test names a judge that looks at a field which the output of the test does not have. There is nothing to judge, so the test could never have a result.
+A test names a judge that looks at a field which the output of the test does not have, or at calls, searches or earlier messages, and there are none. There is nothing to judge, so the test could never have a result.
 
 `tests/answered.yaml`, where `-` is wrong and `+` is right:
 
@@ -2219,7 +2219,7 @@ A rule that scores answers gives no number in the field that is named, or a pers
 
 ### JUDGE_NOT_FOR_ANSWERS
 
-A judge that scores the answers of a step needs something that is only there in a test. It could not judge a single answer, so the step would fail each time.
+A judge that scores the answers of a step needs something that is only there in a test, or looks at how the work went. It could not judge a single answer, so the step would fail each time.
 
 `judges/same-meaning.yaml`, where `-` is wrong and `+` is right:
 

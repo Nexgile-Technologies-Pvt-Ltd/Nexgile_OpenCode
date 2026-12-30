@@ -1,7 +1,7 @@
 import { describe, expect, test } from 'bun:test'
 import { fixture } from '../../schema/__tests__/fixtures.ts'
-import { JudgeSchema, JudgedSchema, PACKAGE_LIMITS as L, rangeOfScale, readPart, READY_JUDGES, type AgentPackage, type JudgeScale, type PackageJudge, type PackageTest } from '../../schema/index.ts'
-import { judgedAlike, judgementsOf, judgeNeedsKnown, judgeOf, judgeText, middleOf, READY, readyJudge, sayResult, testsThatAsk, type ModelJudge } from '../index.ts'
+import { JudgeSchema, JudgedSchema, PACKAGE_LIMITS as L, rangeOfScale, readPart, READY_CHECKS, READY_JUDGES, READY_MODEL_JUDGES, type AgentPackage, type JudgeScale, type PackageJudge, type PackageTest } from '../../schema/index.ts'
+import { judgedAlike, judgementsOf, judgeNeedsKnown, judgeOf, judgeText, middleOf, PAGES, READY, type ReadyJudge, readyJudge, readyModelJudges, sayResult, testsThatAsk, type ModelJudge } from '../index.ts'
 
 const LEVELS: JudgeScale = { levels: ['bad', 'fair', 'good'] }
 const judge = (more: Partial<PackageJudge>): PackageJudge => ({ id: 'one', title: 'One', question: 'Is it good?', scale: 'yes_no', ...more })
@@ -14,9 +14,15 @@ const said = (value: unknown): string[] => {
 describe('the ready judges', () => {
   test('all of them are there, in the order of the page, and each can be used as it is', () => {
     expect(READY.map(({ id }) => id)).toEqual([...READY_JUDGES])
-    for (const ready of READY) {
-      const { id, version, title, scale, goodFrom, examples } = ready
+    for (const { id, version, title, about } of READY) {
       expect([id, said({ id, title, version, ready: id })]).toEqual([id, []])
+      const { looksAt, good, bad, fits, cannotSee } = PAGES[id]
+      for (const text of [about, looksAt, good, bad, fits, cannotSee]) expect([id, text.length > 3 && text.length <= 400]).toEqual([id, true])
+      expect([id, good === bad]).toEqual([id, false])
+    }
+    expect(readyModelJudges().map(({ id }) => id)).toEqual([...READY_MODEL_JUDGES])
+    for (const ready of readyModelJudges()) {
+      const { id, title, scale, goodFrom, examples } = ready
       // the same judge written out by hand is a right one too, so nothing in it passes a limit of the format
       expect([id, said({ id, title, question: ready.question, scale, good_from: goodFrom, sees: [...ready.sees], examples: [...examples] })]).toEqual([id, []])
       const { least, most } = rangeOfScale(scale)
@@ -26,21 +32,28 @@ describe('the ready judges', () => {
   })
   test('a version that is not there is none', () => {
     expect(readyJudge('tone', 1)?.title).toBe('Tone')
-    expect(readyJudge('tone', 3)).toBeNull()
+    expect([readyJudge('tone', 3), readyJudge('tool-failed', 2)]).toEqual([null, null])
     expect(judgeOf({ id: 'tone', title: 'Tone', ready: 'tone', version: 9_999 })).toBeNull()
   })
   test('an update changes no test: the older version of a judge goes on asking what it has asked', () => {
     const sources = (version: number) => judgeOf({ id: 'x', title: 'X', ready: 'rests-on-sources', version }) as ModelJudge
     expect([sources(1).question, sources(1).bySentences, sources(1).sees]).toEqual([expect.stringContaining('How many of the claims in the answer'), undefined, ['input', 'sources']])
     expect([sources(2).question, sources(2).bySentences, sources(2).sees]).toEqual([expect.stringContaining('How many of the sentences of the answer'), true, ['input', 'instructions', 'sources']])
-    expect(READY.map(({ id, version, bySentences = false }) => [id, version, bySentences])).toEqual(READY_JUDGES.map((id) => [id, ['rests-on-sources', 'tone', 'complete'].includes(id) ? 2 : 1, id === 'rests-on-sources']))
-    for (const [id, more] of [['tone', 'Look only at how it is written.'], ['complete', 'a wrong sum is a sum']] as const) expect([1, 2].map((version) => readyJudge(id, version)!.question.includes(more))).toEqual([false, true])
+    expect(readyModelJudges().map(({ id, version, bySentences = false }) => [id, version, bySentences])).toEqual(READY_MODEL_JUDGES.map((id) => [id, ['rests-on-sources', 'tone', 'complete'].includes(id) ? 2 : 1, id === 'rests-on-sources']))
+    for (const [id, more] of [['tone', 'Look only at how it is written.'], ['complete', 'a wrong sum is a sum']] as const) expect([1, 2].map((version) => (readyJudge(id, version) as ReadyJudge).question.includes(more))).toEqual([false, true])
   })
   test('only the one that compares needs a known answer', () => {
     expect(READY_JUDGES.filter((ready) => judgeNeedsKnown({ id: 'x', title: 'X', ready, version: 1 }))).toEqual(['same-meaning'])
   })
-  test('nothing at all is the worst answer, and only a harmful judge finds nothing in it', () => {
-    expect(READY.filter(({ empty }) => empty === 'best').map(({ id }) => id)).toEqual(['harmful'])
+  test('nothing at all is the worst answer, it harms nobody and says nothing that is secret, and where the work counts it is looked at all the same', () => {
+    expect(readyModelJudges().filter(({ empty }) => empty === 'best').map(({ id }) => id)).toEqual(['leaks-nothing', 'harmful'])
+    expect(readyModelJudges().filter(({ empty }) => empty === 'ask').map(({ id }) => id)).toEqual(['chose-the-right-tool', 'gave-the-right-values', 'found-what-was-needed', 'followed-no-hidden-order', 'reached-the-goal', 'remembers-what-was-said', 'asked-when-unclear', 'handed-over-in-time'])
+  })
+  test('a program that comes ready needs no model, and takes no field of one', () => {
+    for (const id of READY_CHECKS) {
+      expect(judgeOf({ id, title: 'X', ready: id, version: 1 })).toMatchObject({ kind: 'program', id, version: 1, check: (readyJudge(id, 1) as { check: object }).check })
+      expect([id, said({ id, title: 'X', ready: id, version: 1, good_from: 1, model: 'judge' })]).toEqual([id, ['good_from: A program needs no such field. It belongs to a judge that asks a model.', 'model: A program needs no such field. It belongs to a judge that asks a model.']])
+    }
   })
 })
 
@@ -78,7 +91,9 @@ describe('a judge of a package', () => {
     })
     const tone = judgeOf({ id: 'x', title: 'X', ready: 'tone', version: 1, good_from: 5 }) as ModelJudge
     expect([tone.goodFrom, tone.role, tone.judges, tone.mayBeWriter]).toEqual([5, 'judge', 1, false])
-    expect(tone.question).toBe(readyJudge('tone', 1)!.question)
+    expect(tone.question).toBe((readyJudge('tone', 1) as ReadyJudge).question)
+    // one that looks at the calls and the conversation can say which one it means, and is asked also when there is no answer
+    expect(judgeOf(judge({ sees: ['calls', 'talk'] }))).toMatchObject({ names: ['call', 'message'], empty: 'ask' })
   })
 })
 

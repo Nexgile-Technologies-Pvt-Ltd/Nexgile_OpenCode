@@ -222,7 +222,7 @@ export const CODES = codes({
   },
   JUDGE_SEES_NOTHING: {
     group: 'judges', severity: 'error',
-    says: 'A test names a judge that looks at a field which the output of the test does not have.',
+    says: 'A test names a judge that looks at a field which the output of the test does not have, or at calls, searches or earlier messages, and there are none.',
     why: 'There is nothing to judge, so the test could never have a result.',
   },
   JUDGE_PATTERN: {
@@ -720,7 +720,7 @@ export const CODES = codes({
   },
   JUDGE_NOT_FOR_ANSWERS: {
     group: 'scores', severity: 'error',
-    says: 'A judge that scores the answers of a step needs something that is only there in a test.',
+    says: 'A judge that scores the answers of a step needs something that is only there in a test, or looks at how the work went.',
     why: 'It could not judge a single answer, so the step would fail each time.',
   },
   SCORES_OF_OTHER_CLASSES: {

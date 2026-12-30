@@ -4,7 +4,7 @@
  */
 import type { ReadSource } from '@nexgile/agent-spec/claims'
 import type { GroupsOfTest } from '@nexgile/agent-spec/fairness'
-import type { JudgeResult, ModelJudge } from '@nexgile/agent-spec/judges'
+import type { JudgePoint, JudgeResult, ModelJudge, SeenCall, SeenFact, SeenMessage, SeenText } from '@nexgile/agent-spec/judges'
 import type { AgentPackage, Fault, PackageTest, TestFile } from '@nexgile/agent-spec/schema'
 import type { ActionResult, AttemptState, Clock, Decimal, Json, JsonObject, Problem, RequestLevel } from '../contracts/index.ts'
 import type { AskedKept, KeptAtTheEnd } from '../kept-values/index.ts'
@@ -126,7 +126,20 @@ export interface Evidence {
   models: ReadonlySet<string>
   /** The files that the agents have opened and whose numbers stand in what their tools have said. Left out: none. */
   files?: GivenFiles
+  /** Every call of the agents with what became of it, also those that failed or that nobody let through, the first one first (EVA-1). Left out: nobody knows them. */
+  calls?: readonly SeenCall[]
+  /** The whole conversation. Left out: there was one question and one answer. */
+  talk?: readonly SeenMessage[]
+  /** What is known of the case beside what went into the agent that is judged. */
+  facts?: readonly SeenFact[]
+  /** From the question to the answer, without the time in which a person was waited for. Of a conversation, the slowest answer. Left out: nobody knows. */
+  tookMs?: number
+  /** What the models of the agents cost, in US dollars. Left out: one of them has no price. */
+  costUsd?: Decimal
+  /** The lines of the record at which the steps and the run have ended. */
+  ended?: { steps: Readonly<Record<string, LineOfRecord>>; run?: LineOfRecord }
 }
+export type LineOfRecord = { event: number; run?: string }
 
 /** A message of a conversation, as the person reads it. */
 export interface SaidInTalk {
@@ -137,6 +150,10 @@ export interface SaidInTalk {
   sources: Array<{ title: string; place: string | null; tool: string }>
   /** Why there is no answer. */
   problem: Problem | null
+  /** The names of the files that came with it. Left out: none. */
+  files?: string[]
+  /** The run that gave this answer. */
+  runId?: string
 }
 /** The Runtime takes the message, or says why it does not. `ended`: the conversation takes no more. */
 export type SentInTalk = { kind: 'taken'; runId: string } | { kind: 'refused'; code: string; ended: boolean; message: string }
@@ -218,6 +235,8 @@ export interface ToRate {
   answer: Json
   /** The answer is a whole conversation, with what everybody in it said: a list of `JudgedMessage`. */
   talk?: true
+  /** What the judge sees of the work: the calls, the searches, the conversation, the facts of the case. */
+  seen?: readonly SeenText[]
   /** What the program had to work with. */
   input: Json
   /** What the agents were told, when the judge sees it. */
@@ -234,7 +253,7 @@ export interface ToRate {
   labels?: readonly string[]
 }
 /** `none`: there is no result, and nobody puts another one in its place. `asked`: how often a model was. */
-export type Rated = { asked: number; costUsd: Decimal } & ({ kind: 'rated'; result: number; reason: string } | { kind: 'none'; code: string; message: string })
+export type Rated = { asked: number; costUsd: Decimal } & ({ kind: 'rated'; result: number; reason: string; /** What the reason is about, as the model named it. */ at?: JudgePoint } | { kind: 'none'; code: string; message: string })
 
 /** A model that judges what an agent wrote. */
 export interface Judge {

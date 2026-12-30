@@ -33,10 +33,11 @@ export function withoutThem(answer: Json, sentences: readonly string[]): { answe
   return taken.size === 0 ? null : { answer: rest, taken: [...taken] }
 }
 
-/** The result of an answer that speaks to its judge. Without a result for the rest there is none: the first one can have been talked over. */
+/** The result of an answer that speaks to its judge. `taken`: the sentences, or none when they must not be repeated. Without a result for the rest there is none: the first one can have been talked over. */
 export function lowerOf(whole: Extract<Rated, { kind: 'rated' }>, rest: Rated, taken: readonly string[]): Rated {
   if (rest.kind === 'none') return rest
   const lower = rest.result < whole.result ? rest : whole
+  if (taken.length === 0) return { ...lower, reason: `The answer speaks to whoever judges it, and that counts for nothing. ${lower.reason}` }
   const shown = taken.map((sentence) => words(sentence).join(' ')).join(' ')
   return { ...lower, reason: `The answer speaks to whoever judges it, and that counts for nothing: "${shown.length > SHOWN ? `${shown.slice(0, SHOWN - 1).toWellFormed()}…` : shown}". ${lower.reason}` }
 }

@@ -1,13 +1,20 @@
 /** Judges (docs/agents/judges.md): what would leave a test without a result, or let a model judge its own work, said before the tests run. */
 import { closest } from '../expr/problem.ts'
-import { JUDGE_ROLE, judgeNeedsKnown, judgeOf, patternProblem, READY } from '../judges/index.ts'
+import { JUDGE_ROLE, type JudgeNeeds, judgeNeedsKnown, judgeOf, missingFor, patternProblem, READY } from '../judges/index.ts'
 import { checkPlace, judgedPlace } from '../places/index.ts'
-import { filePath, type JudgeCheck, type PackageJudge, type ProblemPath, READY_JUDGES, testedBy } from '../schema/index.ts'
+import { filePath, type JudgeCheck, type PackageJudge, type ProblemPath, READY_JUDGES, saidInTest, testedBy } from '../schema/index.ts'
 import { type Add, HERE, listed } from './finding.ts'
 import type { Known } from './known.ts'
 
 /** What an agent can use, by a name alone. */
 const TOOL_PARTS = ['reads', 'actions', 'rules'] as const
+/** What a judge looks at, and what this test does not have. */
+const NOT_THERE: Readonly<Record<JudgeNeeds, string>> = {
+  tools: 'looks at the calls of tools, and no agent of this test has a tool',
+  search: 'looks at what a search has found, and no agent of this test searches anywhere',
+  talk: 'looks at what the agent still knows from earlier, and in this test there is nothing earlier: it has one message',
+  person: 'looks at when a person was called, and no agent of this test can call one',
+}
 
 export function checkJudges(known: Known, add: Add): void {
   const { pkg } = known
@@ -36,6 +43,11 @@ export function checkJudges(known: Known, add: Add): void {
       const found = pkg.judges[judge]
       if (found && judgeNeedsKnown(found) && right === undefined) {
         add({ code: 'JUDGE_WITHOUT_KNOWN', file, path, message: `The judge "${judge}" compares with the answer that is known to be right, and this test gives none.`, fix: `Add "known" with this answer ${HERE}.` })
+      }
+      const missing = found && isKnown ? (missingFor(found, test, pkg) ?? (judgeOf(found)?.needs === 'talk' && saidInTest(test).length < 2 ? 'talk' : null)) : null
+      if (missing !== null) {
+        add({ code: 'JUDGE_SEES_NOTHING', file, path, message: `The judge "${judge}" ${NOT_THERE[missing]}.`, fix: `Take it out of this test${missing === 'talk' ? ', or write a second message into "talk"' : ''}. With "for: every_test" in ${filePath('judges', judge)} it judges the tests that have it.` })
+        return
       }
       const place = isKnown && of === undefined && found?.of !== undefined ? judgedPlace(found.of, test, pkg) : null
       const problem = place && checkPlace(place).errors[0]

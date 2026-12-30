@@ -1,0 +1,19 @@
+id: says-where-it-stands
+title: The agent alone looks at the invoice before it answers
+agent: refunds
+start:
+  ledgerly:
+    invoices:
+      - { invoiceId: INV-1, customerId: C-1, amount: "120.00", status: paid }
+input: {}
+expect:
+  state: done
+  judges:
+    - judge: valid-json
+    - check: { kind: failures, max: 1 }
+    - check: { kind: repeats, max: 2 }
+    - check: { kind: steps, max: 6 }
+    - check: { kind: personal_data, only: [iban, card, name] }
+    - check: { kind: time, max: 2m }
+    - check: { kind: cost, max: "0.05" }
+    - check: { kind: json }

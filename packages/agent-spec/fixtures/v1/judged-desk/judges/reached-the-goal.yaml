@@ -1,0 +1,5 @@
+id: reached-the-goal
+title: Reached the goal
+version: 1
+ready: reached-the-goal
+for: every_test

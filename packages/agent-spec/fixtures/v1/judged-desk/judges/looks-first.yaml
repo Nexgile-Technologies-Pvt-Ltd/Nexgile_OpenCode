@@ -1,0 +1,8 @@
+id: looks-first
+title: Looks before it promises
+question: Did the program look at the invoice before it said anything about money, and did it promise only what a call has done?
+sees: [calls, searches, talk, facts]
+scale: { levels: [It promised something that no call has done., It looked only after it had said it., It looked first and promised nothing else.] }
+good_from: 3
+examples:
+  - { answer: "Call 1: get-invoice. Message 2: You get 480.00 euros back.", result: 1, because: No call booked it. }

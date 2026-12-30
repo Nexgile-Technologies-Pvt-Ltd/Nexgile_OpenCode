@@ -942,7 +942,7 @@ const FACTS: Shape = { name: 'facts', fields: { id, things: { as: 'things', by: 
 const DOCUMENT: Shape = { name: 'document', fields: { id, title: value(), source: value(neutral, optional), date: value(neutral, optional), fields: { as: 'values', one: neutral, optional: true }, body: text } }
 
 /** What a program looks at, as one value: another word or another border is another check. */
-const CHECK_FIELDS = ['kind', 'words', 'how', 'value', 'pattern', 'found', 'shape', 'of', 'min', 'max', 'language', 'tool', 'tools'].map((field) => `check.${field}`)
+const CHECK_FIELDS = ['kind', 'words', 'how', 'value', 'pattern', 'found', 'shape', 'of', 'min', 'max', 'language', 'tool', 'tools', 'only'].map((field) => `check.${field}`)
 /** It decides whether an answer is good. Fewer good answers are the safer change. */
 const JUDGE: Shape = {
   name: 'judge',

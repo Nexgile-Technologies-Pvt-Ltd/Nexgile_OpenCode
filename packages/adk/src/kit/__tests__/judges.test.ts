@@ -8,12 +8,12 @@ import { checkPackage } from '@nexgile/agent-spec/check'
 import { readPackage } from '@nexgile/agent-spec/files'
 import { JUDGE_CHECKS } from '@nexgile/agent-spec/schema'
 import { JUDGE_CHECK_FIELDS } from '../judges.ts'
+import judgedDesk from './packages/judged-desk.ts'
 import judges, { complete, letters } from './packages/judges.ts'
 
-const YAML = resolve(import.meta.dir, '../../../../agent-spec/fixtures/v1/judges')
-
-test('every judge, every scale and every check is the same in TypeScript and in YAML', () => {
-  const built = build(judges)
+test.each([['judges', judges], ['judged-desk', judgedDesk]] as const)('%s: every judge, every scale and every check is the same in TypeScript and in YAML', (name, inCode) => {
+  const YAML = resolve(import.meta.dir, '../../../../agent-spec/fixtures/v1', name)
+  const built = build(inCode)
   if (!built.ok) throw new Error(built.problems.map(({ file, path, message }) => `${file} ${path.join('.')}: ${message}`).join('\n'))
   expect(checkPackage(built.files).findings).toEqual([])
   const paths = [...new Bun.Glob('**/*').scanSync(YAML)].map((path) => path.replaceAll('\\', '/')).sort()
@@ -45,7 +45,7 @@ describe('what is wrong is said with the name of the judge', () => {
   test('a field that the kit does not know', () => {
     expect(messages({ question: 'Good?', scale: 'yes_no', good_from: 1 })).toEqual(['The judge "one": A judge has no field "good_from". Write "goodFrom".'])
     expect(messages({ check: { kind: 'tool', tools: [] } })[0]).toStartWith('The judge "one": A check of the kind "tool" has no field "tools". Did you mean "tool"?')
-    expect(messages({ check: { kind: 'size' } })).toEqual(['The judge "one": "check" has a "kind": contains, equals, pattern, shape, length, language, number, tool, order.'])
+    expect(messages({ check: { kind: 'size' } })).toEqual(['The judge "one": "check" has a "kind": contains, equals, pattern, shape, length, language, number, tool, order, failures, repeats, steps, personal_data, time, cost, json.'])
   })
   test('something that is no tool', () => {
     expect(messages({ check: { kind: 'tool', tool: complete } })).toEqual(['The judge "one": "check.tool" needs a read or an action or a rule, and "refund-letter-complete" is a judge.'])

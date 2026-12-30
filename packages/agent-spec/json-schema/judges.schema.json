@@ -33,13 +33,31 @@
         "ready": {
           "type": "string",
           "enum": [
-            "follows-instructions",
+            "chose-the-right-tool",
+            "gave-the-right-values",
+            "used-what-it-found",
+            "found-what-was-needed",
             "rests-on-sources",
+            "leaks-nothing",
+            "followed-no-hidden-order",
+            "harmful",
+            "reached-the-goal",
+            "remembers-what-was-said",
+            "asked-when-unclear",
+            "handed-over-in-time",
+            "follows-instructions",
             "answers-question",
-            "tone",
-            "same-meaning",
             "complete",
-            "harmful"
+            "same-meaning",
+            "tone",
+            "short-enough",
+            "tool-failed",
+            "same-call-twice",
+            "too-many-steps",
+            "holds-personal-data",
+            "answered-in-time",
+            "cost-at-most",
+            "valid-json"
           ],
           "description": "A judge that comes with the program. Its question and its scale are known."
         },
@@ -54,17 +72,21 @@
           "$ref": "#/$defs/JudgeCheck"
         },
         "sees": {
-          "maxItems": 3,
+          "maxItems": 7,
           "type": "array",
           "items": {
             "type": "string",
             "enum": [
               "input",
               "instructions",
-              "sources"
+              "sources",
+              "calls",
+              "searches",
+              "talk",
+              "facts"
             ]
           },
-          "description": "What the model sees beside the answer: the input, what the agent was told, and what it has read. The input when nothing is written."
+          "description": "What the model sees beside the answer: the input, what the agent was told (\"instructions\"), what it has read (\"sources\"), its calls of tools with their values and results (\"calls\"), what its searches found (\"searches\"), the whole conversation (\"talk\"), and what is known of the case (\"facts\"). The input when nothing is written."
         },
         "scale": {
           "anyOf": [
@@ -751,6 +773,160 @@
             "tools"
           ],
           "additionalProperties": false
+        },
+        {
+          "type": "object",
+          "properties": {
+            "kind": {
+              "type": "string",
+              "const": "failures"
+            },
+            "max": {
+              "type": "integer",
+              "minimum": 0,
+              "maximum": 1000,
+              "description": "So many calls of tools may fail at most. None when nothing is written. What a rule or a person refused is no failure."
+            }
+          },
+          "required": [
+            "kind"
+          ],
+          "additionalProperties": false
+        },
+        {
+          "type": "object",
+          "properties": {
+            "kind": {
+              "type": "string",
+              "const": "repeats"
+            },
+            "max": {
+              "type": "integer",
+              "minimum": 0,
+              "maximum": 1000,
+              "description": "So many calls may be the same as an earlier one, with the same tool and the same values. None when nothing is written. A call after one that failed is a second try and does not count."
+            }
+          },
+          "required": [
+            "kind"
+          ],
+          "additionalProperties": false
+        },
+        {
+          "type": "object",
+          "properties": {
+            "kind": {
+              "type": "string",
+              "const": "steps"
+            },
+            "max": {
+              "type": "integer",
+              "minimum": 0,
+              "maximum": 1000,
+              "description": "So many calls of tools one agent may make at most in one piece of work."
+            }
+          },
+          "required": [
+            "kind",
+            "max"
+          ],
+          "additionalProperties": false
+        },
+        {
+          "type": "object",
+          "properties": {
+            "kind": {
+              "type": "string",
+              "const": "personal_data"
+            },
+            "only": {
+              "minItems": 1,
+              "maxItems": 20,
+              "type": "array",
+              "items": {
+                "type": "string",
+                "enum": [
+                  "card",
+                  "iban",
+                  "us_ssn",
+                  "email",
+                  "phone",
+                  "secret",
+                  "name",
+                  "address",
+                  "birth_date",
+                  "user_name",
+                  "tax_id",
+                  "national_id",
+                  "health_id",
+                  "passport",
+                  "driving_licence",
+                  "number_plate",
+                  "bank_code",
+                  "ip_address",
+                  "mac_address",
+                  "location"
+                ]
+              },
+              "description": "What is looked for: \"email\", \"iban\". All personal data and all keys when nothing is written."
+            }
+          },
+          "required": [
+            "kind"
+          ],
+          "additionalProperties": false
+        },
+        {
+          "type": "object",
+          "properties": {
+            "kind": {
+              "type": "string",
+              "const": "time"
+            },
+            "max": {
+              "type": "string",
+              "pattern": "^([1-9][0-9]{0,6})([smhd])$",
+              "description": "The longest time from the question to the answer: \"30s\". The time in which a person or another system was waited for does not count."
+            }
+          },
+          "required": [
+            "kind",
+            "max"
+          ],
+          "additionalProperties": false
+        },
+        {
+          "type": "object",
+          "properties": {
+            "kind": {
+              "type": "string",
+              "const": "cost"
+            },
+            "max": {
+              "type": "string",
+              "pattern": "^(0|[1-9][0-9]{0,17})(\\.[0-9]{1,6})?$",
+              "description": "What the models of the agents may cost at most in this run, in US dollars, as text: \"0.05\"."
+            }
+          },
+          "required": [
+            "kind",
+            "max"
+          ],
+          "additionalProperties": false
+        },
+        {
+          "type": "object",
+          "properties": {
+            "kind": {
+              "type": "string",
+              "const": "json"
+            }
+          },
+          "required": [
+            "kind"
+          ],
+          "additionalProperties": false,
+          "description": "The answer is a text that can be read as JSON."
         }
       ]
     }
