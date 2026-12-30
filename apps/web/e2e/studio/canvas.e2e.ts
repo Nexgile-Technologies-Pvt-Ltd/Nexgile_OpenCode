@@ -225,7 +225,7 @@ test('everything with the keyboard, in the picture and in the list', async ({ pa
   await expect(details(page, 'look')).toBeVisible()
 
   // The list: the same steps, one after the other with Tab, and the details below the step
-  await page.getByRole('button', { name: en('studio.canvas.form.list') }).click()
+  await page.getByRole('button', { name: en('studio.canvas.form.list'), exact: true }).click()
   await expect(canvas(page, 'list')).toBeVisible()
   expect(await steps(page)).toEqual(order)
   await expect(details(page, 'look')).toBeVisible()
@@ -400,7 +400,7 @@ test('a phone and a browser at 200%: the list with the same steps, words and sid
     await expectNoSidewaysScroll(page, `a step at ${width} px`)
     await expectAccessible(page)
     await shot(page, name)
-    await page.getByRole('button', { name: en('studio.canvas.form.picture') }).click()
+    await page.getByRole('button', { name: en('studio.canvas.form.picture'), exact: true }).click()
     await expect(canvas(page)).toBeVisible()
     await expectNoSidewaysScroll(page, `the picture at ${width} px`)
     await expect(details(page, 'book')).toBeVisible()

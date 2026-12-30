@@ -258,8 +258,22 @@ test('export failures keep the filters and save nothing: a 500 names its request
   // A stream that breaks after its first chunk: a server of the test's own answers it
   const server = await brokenStreamServer()
   try {
-    const address = `http://127.0.0.1:${(server.address() as AddressInfo).port}/export`
+    const { port } = server.address() as AddressInfo
+    const address = `http://127.0.0.1:${port}/export`
     requestGuard.allow(address)
+    // WebKit asks the page's own policy about the address that a request is sent on to: the built app may go there now. A page of the
+    // development server has no policy
+    if (browserName === 'webkit' && !(await onDevelopmentServer(page))) {
+      await page.route(`${stack.web}${auditPage(org)}`, async (route) => {
+        const response = await route.fetch()
+        const headers = response.headers()
+        const policy = headers['content-security-policy']!.replace("connect-src 'self'", `connect-src 'self' http://127.0.0.1:${port}`)
+        await route.fulfill({ response, headers: { ...headers, 'content-security-policy': policy } })
+      })
+      await page.goto(auditPage(org))
+      await page.locator('[data-audit-family]').selectOption('org')
+      await page.locator('[data-audit-apply]').click()
+    }
     await page.route(exportRoute, r => r.continue({ url: address }))
     await page.locator('[data-audit-export]').click()
     await expect(failed).toHaveText(en('web.settings.audit.export.failedWithId', { requestId: 'req_e2e_broken_stream' }), { timeout: 15_000 })

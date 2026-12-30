@@ -141,10 +141,10 @@ test('a raised limit, new steps and another agent: in words, in the picture and 
   // The search finds the word, and the list has it too
   await page.getByRole('searchbox').fill('deleted')
   await expect(page.locator('[data-search-count]')).toHaveText('1 of 1')
-  await page.getByRole('button', { name: en('studio.canvas.form.list') }).click()
+  await page.getByRole('button', { name: en('studio.canvas.form.list'), exact: true }).click()
   await expect(step(page, 'booked').locator('[data-mark]')).toHaveText('Deleted')
   await expectAccessible(page)
-  await page.getByRole('button', { name: en('studio.canvas.form.picture') }).click()
+  await page.getByRole('button', { name: en('studio.canvas.form.picture'), exact: true }).click()
 
   // The other way round, and what only looks different
   await page.locator('[data-swap]').click()

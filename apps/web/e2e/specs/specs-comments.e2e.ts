@@ -377,7 +377,8 @@ test('a long discussion opens with its first and its newest answers; a notice le
   const line = page.locator(`[data-comment-thread-item="${made.id}"] button`)
   const comments = threadView(page).locator('[data-comment-id]')
   const news = threadView(page).locator('[data-comment-new-from]')
-  const toasts = page.locator('[data-sonner-toast]')
+  // the same people are in other tests at this moment: a notice from there names its organisation
+  const toasts = page.locator('[data-sonner-toast]').filter({ hasNotText: /E2E \d+ [\da-f]{8}/ })
 
   // the first one and the last ones; the others come for a button, and the keyboard goes on at the first of them
   await line.press('Enter')

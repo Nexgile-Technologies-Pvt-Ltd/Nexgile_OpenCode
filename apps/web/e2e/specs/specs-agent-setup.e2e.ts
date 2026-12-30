@@ -463,8 +463,8 @@ test('Draft with agent on an empty document answers while the card stands there 
     await expect(setup(editor).locator('[data-agent-setup-settings]')).toBeFocused()
     await expect(setup(editor)).toHaveClass(/ring-accent/)
     await expectNoSeriousViolations(editor)
-    // the ring is of the press, and goes when the person goes on
-    await editor.keyboard.press('Tab')
+    // the ring is of the press, and goes when the person goes on. Backwards: the button is the page's last stop, and a Tab stays there in Firefox
+    await editor.keyboard.press('Shift+Tab')
     await expect(setup(editor)).not.toHaveClass(/ring-accent/)
   })
 

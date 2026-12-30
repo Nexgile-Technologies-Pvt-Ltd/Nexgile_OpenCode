@@ -150,12 +150,24 @@ test('with the keyboard alone', async ({ page, browser, specsTeam, fakeGithub })
   test.setTimeout(360_000)
   const team = await specsTeam(browser, [])
   await page.setViewportSize({ width: 1440, height: 900 })
-  /** Tab, from where the person is, until the control has the focus. */
+  /** Where the focus is: on the control, where it was at the last look, or somewhere else. */
+  const look = (control: Locator) => control.evaluate((e) => {
+    const page = globalThis as { e2eHadFocus?: Element | null }
+    const [had, now] = [page.e2eHadFocus, document.activeElement]
+    page.e2eHadFocus = now
+    return now === e ? 'there' : now === had && now !== document.body ? 'still' : 'moved'
+  })
+  /**
+   * Tab, from where the person is, until the control has the focus. Past the last stop of a page a browser goes through its own buttons and
+   * comes back to the first stop. Playwright's Firefox has no buttons of its own: the last stop keeps the focus there.
+   */
   const reach = async (control: Locator) => {
     await expect(control).toBeVisible()
     for (let n = 0; n < 80; n++) {
-      if (await control.evaluate((e) => document.activeElement === e)) return
-      await page.keyboard.press('Tab')
+      const now = await look(control)
+      if (now === 'there') return
+      if (now === 'still' && n > 0) await page.locator('[data-skip-link]').focus()
+      else await page.keyboard.press('Tab')
     }
     throw new Error(`80 presses of Tab do not reach ${String(control)}`)
   }

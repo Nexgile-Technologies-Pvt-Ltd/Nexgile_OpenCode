@@ -20,7 +20,7 @@ import { INSTALL_LINES, librariesFor, PROGRAM_LIBRARIES, PROGRAM_LIBRARIES_FILES
 import { expectNoSeriousViolations } from '../support/axe.ts'
 import { expect, signInAs, test } from '../support/fixtures.ts'
 import { freshOwner } from '../support/notifications.ts'
-import { STAGING_DIR } from '../support/people.ts'
+import { atProvider, STAGING_DIR } from '../support/people.ts'
 import { budgetCounts, percentile } from '../support/perf.ts'
 import { platformClient } from '../support/platform.ts'
 import { browserStorageText, en } from '../support/session-checks.ts'
@@ -300,6 +300,8 @@ test('the ticked rights and the open example are still there after a sign-in aga
   await dialog(page).locator('[data-create-token-submit]').click()
   const back = new URL((await signIn).url()).searchParams.get('returnTo')!
   await page.unroute(/\/me\/api-tokens$/)
+  // a tab that is still on its way there cannot go elsewhere in Firefox
+  await atProvider(page)
 
   const second = await context.newPage()
   for (const one of [page, second]) {

@@ -1,7 +1,7 @@
 /** Projects of Studio for the browser tests: the examples of the package format, and workflows that a test makes up. */
 import { readdirSync, readFileSync } from 'node:fs'
 import { join, relative, sep } from 'node:path'
-import type { APIRequestContext } from '@playwright/test'
+import type { APIRequestContext, Locator } from '@playwright/test'
 import { stringify } from 'yaml'
 import { filesOfReady } from '@nexgile/agent-spec/app-store'
 import { wordsOf } from '@nexgile/agent-spec/files'
@@ -32,6 +32,15 @@ export const workflow = (id: string, title: string, value: object): TextFile => 
 
 export const makeProject = (request: APIRequestContext, org: StudioOrg, title: string, files: TextFile[]): Promise<StudioProject> =>
   platformClient(request).call('studio.projects.create', { params: { orgId: org.id }, body: { title, files } })
+
+/**
+ * Somebody deletes the project while a page of it is open, and the person presses `button`. The page asks by itself every few seconds
+ * whether the project is still there: when it hears of it before the press, the button is gone, and what the person sees is the same.
+ */
+export async function deletedBeforePress(button: Locator, org: StudioOrg, project: { id: string }): Promise<void> {
+  await platformClient(button.page().request).call('studio.projects.delete', { params: { orgId: org.id, projectId: project.id } })
+  await button.click({ timeout: 10_000 }).catch(() => undefined)
+}
 
 /** The address of a project's page, as `studioProjectPath` of apps/web/src/studio/paths.ts makes it. */
 export const projectPath = (org: StudioOrg, project: { id: string }, query: Record<string, string> = {}): string => {

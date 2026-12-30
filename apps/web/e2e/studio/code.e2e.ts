@@ -17,10 +17,9 @@ import { STEP_KINDS, type StepKind } from '@nexgile/agent-spec/schema'
 import { expectNoSeriousViolations } from '../support/axe.ts'
 import { expect, signInAs, test } from '../support/fixtures.ts'
 import { STAGING_DIR } from '../support/people.ts'
-import { platformClient } from '../support/platform.ts'
 import { en } from '../support/session-checks.ts'
 import { bar, codePath, colleagueSaves, cursorBehind, filesOf, REFUND, saved, text } from './support/code.ts'
-import { example, makeProject, projectPath } from './support/projects.ts'
+import { deletedBeforePress, example, makeProject, projectPath } from './support/projects.ts'
 import { closeStudio, expectNoSidewaysScroll, openStudio } from './support/studio.ts'
 
 test.beforeEach(async ({ page, org }) => {
@@ -366,8 +365,7 @@ test('a file that nobody can read stays a draft; a save that fails keeps the tex
   // Somebody deletes the project: the page says so, and the text is still there when it is brought back
   await cursorBehind(page, REFUND, 'id: refund')
   await page.keyboard.type(', too')
-  await platformClient(page.request).call('studio.projects.delete', { params: { orgId: org.id, projectId: project.id } })
-  await page.locator('[data-save-code]').click()
+  await deletedBeforePress(page.locator('[data-save-code]'), org, project)
   await expect(page.locator('[data-project-deleted]')).toBeVisible()
   await page.locator('[data-project-deleted]').getByRole('button').click()
   await page.locator('[data-kept-draft]').getByRole('button', { name: en('studio.code.kept.goOn') }).click()

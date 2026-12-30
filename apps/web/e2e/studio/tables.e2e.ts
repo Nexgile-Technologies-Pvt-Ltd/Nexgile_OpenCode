@@ -19,7 +19,7 @@ import { STAGING_DIR } from '../support/people.ts'
 import { platformClient } from '../support/platform.ts'
 import { en } from '../support/session-checks.ts'
 import { colleagueSaves, filesOf } from './support/code.ts'
-import { example, makeProject, projectPath } from './support/projects.ts'
+import { deletedBeforePress, example, makeProject, projectPath } from './support/projects.ts'
 import { approveAll } from './support/releases.ts'
 import { closeStudio, expectNoSidewaysScroll, openStudio } from './support/studio.ts'
 import { active, approvers, APPROVERS, cells, checked, editor, grid, ROWS, tablesPath, tableWith } from './support/tables.ts'
@@ -730,8 +730,7 @@ test('two people, a closed tab, a save that fails, and a project that is deleted
   // Deleted meanwhile
   await page.locator('[data-cell="2:4"]').click()
   await press(page, '2', 'Enter')
-  await platformClient(page.request).call('studio.projects.delete', { params: { orgId: org.id, projectId: project.id } })
-  await saveBar(page).click()
+  await deletedBeforePress(saveBar(page), org, project)
   await expect(page.locator('[data-project-deleted]')).toBeVisible()
   await page.locator('[data-project-deleted]').getByRole('button').click()
   await page.locator('[data-kept-draft]').getByRole('button', { name: en('studio.code.kept.goOn') }).click()
