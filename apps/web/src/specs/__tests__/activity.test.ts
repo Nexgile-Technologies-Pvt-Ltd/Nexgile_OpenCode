@@ -83,6 +83,14 @@ describe('activityWords', () => {
     expect(en(whole.key, whole.values)).toBe(`${long} (Alice) suggested a change to ${long}`)
   })
 
+  test('DPH-3: the list of cases and how requirements stand with it, without the words of either', () => {
+    const words = (verb: string, over: Partial<SpecActivityEntry> = {}) => say(entry({ verb: `specs.${verb}`, objectType: 'spec_project', ...over }))
+    expect(words('requirement_cases.updated')).toBe('Alice changed the list of cases')
+    expect(words('requirement_cases.reset')).toBe("Alice gave up the project's own list of cases")
+    expect(words('requirement_case.said', { data: { case: 'no_right', state: 'not_needed' } })).toBe('Alice said how a requirement stands with a case')
+    expect(words('requirement_case.checked', { source: 'agent' })).toBe("Alice's agent checked which cases the requirements answer")
+  })
+
   test('SGN-2: somebody in no list of the project (a guest, a person who left) reads by the name in the entry; a guest as one', () => {
     const approved = { verb: 'specs.phase.approval_added', objectType: 'spec', objectId: SPEC, data: { phase: 'requirements' }, actorUserId: '00000000-0000-4000-8000-0000000000e9' }
     expect(say(entry({ ...approved, actorName: 'Cora Customer', guest: { domain: 'client.test' } }))).toBe('Cora Customer (guest, client.test) approved requirements.md of Dark mode toggle')

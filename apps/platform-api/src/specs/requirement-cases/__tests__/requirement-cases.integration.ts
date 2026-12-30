@@ -347,6 +347,9 @@ describe('how the requirements of a page stand with the cases', () => {
     expect(of('limits').state).toBe('missing')
     expect(of('nothing_yet')).toMatchObject({ state: 'not_needed', reason: 'It shows no list.', source: 'agent' })
     expect(of('taken_back')).toMatchObject({ state: 'question', reason: 'Can an approval be taken back?' })
+    // the activity counts what holds, not what the agent claimed
+    const [said] = (await w.t.admin`select data from spec_activity where object_id = ${documentId} and verb = 'specs.requirement_case.checked'`) as Array<{ data: Record<string, number> }>
+    expect(said!.data).toMatchObject({ requirements: 1, answered: 1, questions: 1, not_needed: 1, missing: 2 })
     // looked at once more: the newer answer stands alone
     await found(documentId, [{ anchor: '1', caseId: 'no_right', state: 'answered', criteria: ['1.2'] }])
     expect(stateOf(await statesAt(documentId), APPROVE.title, 'no_right')).toMatchObject({ state: 'answered', criteria: ['1.2'] })

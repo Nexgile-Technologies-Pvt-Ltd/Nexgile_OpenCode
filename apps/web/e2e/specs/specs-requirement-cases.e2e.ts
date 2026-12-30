@@ -76,6 +76,7 @@ test('two cases off, an own one at the top, reload; it is deleted and comes back
   await choose(page, row(page, id), 'delete')
   await expect(rows(page)).toHaveCount(13)
   await expect(row(page, 'normal_way').locator('[data-case-open]')).toBeFocused()
+  await expect(page.locator('[data-case-undo]')).toBeInViewport()
   await page.locator('[data-case-undo]').click()
   await expect(rows(page)).toHaveCount(14)
   await choose(page, row(page, id), 'delete')
@@ -232,7 +233,7 @@ test('two people at once; an answer that is slow, that fails, that is lost; with
   await page.route(LIST, (route) => (isBroken && route.request().method() === 'PUT' ? route.fulfill({ status: 500, contentType: 'application/json', body: '{"error":{"code":"internal","message":"made up"}}' }) : route.continue()))
   await row(page, 'no_right').getByRole('switch').click()
   const again = cases(page).getByRole('button', { name: en('specs.project.retry') })
-  await expect(again).toBeVisible()
+  await expect(again).toBeInViewport()
   await expect(row(page, 'no_right').getByRole('switch')).toBeChecked()
   isBroken = false
   await again.click()

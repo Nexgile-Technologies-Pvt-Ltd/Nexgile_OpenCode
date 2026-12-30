@@ -63,6 +63,7 @@ describe('what a line is about', () => {
   test('a line about a setting leads to its tab, for whoever may open that', () => {
     const settings = { verb: 'specs.drift.settings_changed', objectType: 'spec_project' }
     expect(thing(settings)).toEqual({ label: 'Settings: Drift checks', href: `${BASE}/settings/drift-checks` })
+    expect(thing({ verb: 'specs.requirement_cases.updated', objectType: 'spec_project' })).toMatchObject({ href: `${BASE}/settings/templates` })
     expect(thing(settings, { ...at, settings: ['members'] })).toBeNull()
     expect(thing(settings, { ...at, settings: undefined })).toBeNull()
     expect(thing({ objectType: 'spec_term', about: { name: 'Basket' } })).toEqual({ label: 'Basket', href: `${BASE}/settings/terms` })

@@ -168,6 +168,13 @@ function CasesCard({ org, project, client, scope = 'project', onNotAllowed: tell
     place?.focus({ preventScroll: false })
   })
 
+  // what went wrong, and the way back of a deleted case, stand under a list that can be longer than the window
+  const notices = useRef<HTMLDivElement>(null)
+  const back = done?.back
+  useEffect(() => {
+    if (problem || back) notices.current?.scrollIntoView({ block: 'nearest' })
+  }, [problem, back])
+
   const sensors = useBoardSensors()
 
   if (state.status === 'loading') return <CardFrame id={id}><SkeletonRows rows={8} label={t('specs.project.cases.loading')} /></CardFrame>
@@ -254,7 +261,7 @@ function CasesCard({ org, project, client, scope = 'project', onNotAllowed: tell
       {mayChange && <p id={`${id}-move`} hidden>{t('specs.project.cases.moveHint')}</p>}
       <p role="status" className="sr-only">{told}</p>
 
-      <div aria-live="polite" className="flex min-w-0 flex-col gap-2 empty:hidden">
+      <div ref={notices} aria-live="polite" className="scroll-mb-4 flex min-w-0 flex-col gap-2 empty:hidden">
         {done && (
           <Notice tone="info">
             <span className="wrap-anywhere">{t(done.key, { name: done.name })}</span>{' '}
