@@ -37,11 +37,11 @@ afterAll(async () => {
   await w?.drop()
 })
 
-const amongFirst = async (memory: StoredAgentMemory, from: string | null): Promise<{ right: number; missed: string[] }> => {
+const amongFirst = async (memory: StoredAgentMemory, from: string | null, customer = 'C-1'): Promise<{ right: number; missed: string[] }> => {
   const scope = await w.newRun()
   const missed: string[] = []
   for (const [value, question, entry] of ALL) {
-    const { entries, how } = await memory.recall({ scope, package: 'refunds', agent: 'helper', about: { field: 'customer', value: 'C-1' } }, question)
+    const { entries, how } = await memory.recall({ scope, package: 'refunds', agent: 'helper', about: { field: 'customer', value: customer } }, question)
     expect(how).toMatchObject({ without: null, ...(from !== null && { model: from }) })
     if (!entries.slice(0, FIRST).some(({ text }) => text === KEPT[value]![entry])) missed.push(question)
   }
@@ -52,9 +52,11 @@ test.skipIf(!there).each(['agentcore', 'azurefoundry', 'vertex'] as const satisf
   expect([ALL.length, TEXTS.length]).toEqual([50, 60])
   w.clock.at += DAY_MS
   for (const table of ['agent_memories', 'memory_outside', 'memory_services']) await w.sql`delete from ${w.sql(table)}`
+  // Azure AI Foundry keeps nothing beside a text, so the Runtime's mark stands in it. It is another one in every memory and moves some of the 50 questions a little: three memories show what it costs
+  const customers = kind === 'azurefoundry' ? ['C-1', 'C-2', 'C-3'] : ['C-1']
   one = await serviceWorld(w, { kind })
   one.cloud!.does.meaning = (text) => meanings.get(text)!
-  await fillMemory(one.options, 'finance', TEXTS.map((text) => ({ package: 'refunds', agent: 'helper', about: { field: 'customer', value: 'C-1' }, text, keepMs: 90 * DAY_MS })))
+  for (const value of customers) await fillMemory(one.options, 'finance', TEXTS.map((text) => ({ package: 'refunds', agent: 'helper', about: { field: 'customer', value }, text, keepMs: 90 * DAY_MS })))
   const { store } = w.t
   const reader = new MemoryReader({ store, clock: one.clock, areas: () => ['finance'], modelOf: () => model, isStopped: async () => false, isPaused: () => false, forVendor: async (_area, text) => text, onAway() {}, onError() {} })
   await reader.round('finance', new AbortController().signal)
@@ -69,10 +71,12 @@ test.skipIf(!there).each(['agentcore', 'azurefoundry', 'vertex'] as const satisf
   const standing = [...one.cloud!.kept.values()].map(({ text }) => text)
   const { vectors } = await model.passages(standing.map((text) => ({ heading: '', text })), new AbortController().signal)
   for (const [index, text] of standing.entries()) meanings.set(text, vectors[index]!)
-  expect(standing).toHaveLength(TEXTS.length)
-  const elsewhere = await amongFirst(one.memory, memoryServiceKind(kind)!.title)
-  console.log(`[other words, elsewhere] ${kind}: ${elsewhere.right} of ${ALL.length} among the first ${FIRST} of ${TEXTS.length}, the own database ${here.right}; missed there: ${elsewhere.missed.join('; ') || 'none'}`)
-  expect((here.right - elsewhere.right) / ALL.length).toBeLessThanOrEqual(0.05)
+  expect(standing).toHaveLength(TEXTS.length * customers.length)
+  const elsewhere: Array<Awaited<ReturnType<typeof amongFirst>>> = []
+  for (const customer of customers) elsewhere.push(await amongFirst(one.memory, memoryServiceKind(kind)!.title, customer))
+  const right = elsewhere.reduce((sum, some) => sum + some.right, 0) / customers.length
+  console.log(`[other words, elsewhere] ${kind}: ${elsewhere.map((some) => some.right).join(', ')} of ${ALL.length} among the first ${FIRST} of ${TEXTS.length}, the own database ${here.right}; missed there: ${elsewhere[0]!.missed.join('; ') || 'none'}`)
+  expect((here.right - right) / ALL.length).toBeLessThanOrEqual(0.05)
   await one.close()
   one = undefined
 }, 240_000)

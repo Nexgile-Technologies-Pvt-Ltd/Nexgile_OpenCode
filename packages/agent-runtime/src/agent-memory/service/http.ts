@@ -1,10 +1,10 @@
 /** One request to a memory service: its limits, and what its answers mean, the same for each of them. */
 import type { Fetch } from '../../http/index.ts'
 import type { SignIn } from './identities.ts'
-import { ServiceProblem } from './service.ts'
+import { NoRoomThere, ServiceProblem } from './service.ts'
 
 const MOST_BYTES = 8_000_000
-/** A service whose quota is used up is not asked again before. */
+/** A service whose quota is used up is given nothing new before. */
 const NO_ROOM_MS = 10 * 60_000
 
 export type Json = Record<string, unknown>
@@ -62,7 +62,7 @@ export function problemOf({ status, headers }: Pick<ServiceAnswer, 'status' | 'h
   return new ServiceProblem('refused', `It does not take this request (${number}).`)
 }
 /** The entries wait, and go there when it has room again. */
-export const noRoom = (number: string): ServiceProblem => new ServiceProblem('busy', `Its quota is used up, so it takes no new entries (${number}).`, NO_ROOM_MS)
+export const noRoom = (number: string): ServiceProblem => new NoRoomThere('busy', `Its quota is used up, so it takes no new entries (${number}).`, NO_ROOM_MS)
 
 /** A word of an answer that names what is wrong, such as `ValidationException`. */
 export const wordIn = (value: unknown): string => (typeof value === 'string' ? (/^[A-Za-z][\w.]{0,79}/.exec(value)?.[0] ?? '') : '')

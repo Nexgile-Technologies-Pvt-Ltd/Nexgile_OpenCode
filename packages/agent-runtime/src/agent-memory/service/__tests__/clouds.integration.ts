@@ -211,6 +211,35 @@ describe.each([...CLOUDS])('%s', (kind) => {
     expect([one.there(), await counts(), await troubles()]).toEqual([['Has a cat.'], { there: 1 }, []])
   })
 
+  test('what is to go away there does not wait for room, and the room that it leaves is used soon', async () => {
+    await used(['Has a dog.'])
+    await fill(['Has a bird.'], 'C-2')
+    await rounds(1, 5_000)
+    cloud().does.isFull = true
+    await remember('Has a cat.')
+    await rounds(3, 125_000)
+    expect([one.there().toSorted(), await counts()]).toEqual([['Has a bird.', 'Has a dog.'], { there: 2, waits: 1 }])
+    const list = (await one.desk.list('finance', { text: null, package: null, agent: null, after: null, limit: 5 })).memories
+    await one.desk.delete('finance', list.find(({ about }) => JSON.stringify(about).includes('C-1'))!.id, { number: 1, version: 1 }, 'It is not true.', OLGA)
+    await rounds(1, 125_000)
+    expect([one.there(), await counts()]).toEqual([['Has a bird.'], { there: 1, waits: 1 }])
+    // the page goes on saying that nothing new goes there
+    expect((await one.state()).row!.awaySince).not.toBeNull()
+    cloud().does.isFull = false
+    await rounds(1, 125_000)
+    expect([one.there().toSorted(), await counts(), (await one.state()).row!.awaySince]).toEqual([['Has a bird.', 'Has a cat.'], { there: 2 }, null])
+  })
+
+  test('one without room that somebody leaves is emptied at once', async () => {
+    await used(['Has a dog.'])
+    cloud().does.isFull = true
+    await remember('Has a cat.')
+    await rounds(3, 125_000)
+    await one.leave()
+    await rounds(1, 125_000)
+    expect([one.there(), (await one.state()).row!.state]).toEqual([[], 'over'])
+  })
+
   test('one that keeps what it was told to delete is asked again and again, and the operators hear of it', async () => {
     await used(['Has a dog.'])
     one.does.deletesLateMs = Infinity

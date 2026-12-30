@@ -1534,7 +1534,7 @@ const DEEDS: Record<string, (input: any) => Promise<unknown>> = {
   async lookAtMemoryService({ area }: { area: string }) {
     await installation.owner`update memory_outside set seen_at = now() - interval '8 days' where area_id = ${area} and seen_at is not null`
     await installation.owner`update memory_outside set tried_at = now() - interval '10 minutes' where area_id = ${area} and seen_at is null and tried_at is not null`
-    program!.runtime.memoryServices.ring(area)
+    program!.runtime.memoryServices.ring(area, true)
     return {}
   },
   /** What a model has found worth keeping in the case of `remembered`, the last one the newest. `against`: the entry that says something else, as `{ number, version }`. */
