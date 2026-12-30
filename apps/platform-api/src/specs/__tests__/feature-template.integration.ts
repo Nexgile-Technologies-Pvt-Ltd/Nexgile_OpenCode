@@ -274,8 +274,9 @@ async function createAndAccept(turn: Turn): Promise<string> {
   await w.t.admin`update spec_agent_chat_messages set status = 'done', text = 'Here it is.' where id = ${turn.messageId}`
   const res = await w.call(P.editor, 'POST', `${org()}/agent-chats/${turn.chatId}/messages/${turn.messageId}/apply`, { proposalId: 'p1' })
   expect([res.status, res.body?.error ?? null]).toEqual([200, null])
-  const { created, suggestionIds } = res.body.proposal.applied
-  for (const id of suggestionIds) expect((await w.call(P.editor, 'POST', `${org()}/suggestions/${id}/accept`, {})).status).toBe(200)
+  // BIG-2: with specs.full_depth the page has its text at once
+  const { created, withText, suggestionIds } = res.body.proposal.applied
+  expect([withText, suggestionIds]).toEqual([true, undefined])
   return (await w.call(P.editor, 'GET', `${org()}/documents/${created.id}/markdown`)).text
 }
 

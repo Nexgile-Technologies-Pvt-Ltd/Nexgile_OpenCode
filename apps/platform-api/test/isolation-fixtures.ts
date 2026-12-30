@@ -2497,6 +2497,20 @@ function agentChatFixture(make: (r: { projectId: string; chatId: string; message
   }
 }
 
+/** BIG-2: a route that names A's chat, whose answer holds a page that the agent wrote and that nobody took over. */
+function pageToTakeFixture(make: (r: { projectId: string; chatId: string; messageId: string }, ctx: TwoOrgContext) => { params: Record<string, string>; query?: Record<string, string> }): IsolationFixture {
+  return {
+    setup: async (ctx) => {
+      const r = await anAgentChat(ctx)
+      const title = `A's written page ${++n}`
+      const page = { id: 'p2', kind: 'document', documentType: 'notes', title, summary: `what A's page holds ${n}`, markdown: `# ${title}\n\n## A secret chapter\n\nA secret line ${n}.`, applied: null }
+      await ctx.world.t.admin`update spec_agent_chat_messages set proposals = proposals || ${JSON.stringify([page])}::text::jsonb where org_id = ${ctx.orgA.id} and id = ${r.messageId}`
+      const input = make(r, ctx)
+      return { input, ids: [...r.ids, title, page.summary, 'A secret chapter', `A secret line ${n}`], mixed: underB(ctx, input) }
+    },
+  }
+}
+
 /** LIV-3: a route that names a helper of an answer in A's chat, with what the helper looks into and told the agent. */
 function agentChatHelperFixture(): IsolationFixture {
   return {
@@ -5923,6 +5937,7 @@ export const ISOLATION_FIXTURES: Record<RouteId, IsolationFixture> = {
   'specs.wordChanges.back': wordChangeFixture((p, ctx) => ({ params: { orgId: A(ctx), projectId: p.projectId, changeId: p.changeId } }), 'done'),
   'specs.recovery.list': recoveryFixture((p, ctx) => ({ params: { orgId: A(ctx), projectId: p.projectId } })),
   'specs.recovery.create': recoveryFixture((p, ctx) => ({ params: { orgId: A(ctx), projectId: p.projectId }, body: {} })),
+  'specs.pagesToTake.ofRun': recoveryFixture((p, ctx) => ({ params: { orgId: A(ctx), projectId: p.projectId, runId: p.runId } })),
   'specs.recovery.get': recoveryFixture((p, ctx) => ({ params: { orgId: A(ctx), projectId: p.projectId, runId: p.runId } })),
   'specs.recovery.sources': recoverySourcesFixture(),
   'specs.recovery.areas': recoveryFixture((p, ctx) => ({ params: { orgId: A(ctx), projectId: p.projectId, runId: p.runId } })),
@@ -6791,6 +6806,8 @@ export const ISOLATION_FIXTURES: Record<RouteId, IsolationFixture> = {
   'specs.modelWords.get': specFixture((p, ctx) => ({ params: { orgId: A(ctx), projectId: p.projectId } })),
   'specs.agentChats.create': specFixture((p, ctx) => ({ params: { orgId: A(ctx), projectId: p.projectId }, body: { context: { documentId: p.documentIds[0] } } })),
   'specs.agentChats.get': agentChatFixture((r, ctx) => ({ params: { orgId: A(ctx), chatId: r.chatId } })),
+  'specs.pagesToTake.ofChat': pageToTakeFixture((r, ctx) => ({ params: { orgId: A(ctx), chatId: r.chatId }, query: { messageId: r.messageId } })),
+  'specs.pagesToTake.get': pageToTakeFixture((r, ctx) => ({ params: { orgId: A(ctx), chatId: r.chatId, messageId: r.messageId, proposalId: 'p2' } })),
   'specs.agentChats.events': agentChatFixture((r, ctx) => ({ params: { orgId: A(ctx), chatId: r.chatId } })),
   'specs.agentChats.send': agentChatFixture((r, ctx) => ({ params: { orgId: A(ctx), chatId: r.chatId }, body: { text: 'Which requirement covers the lockout timer?' } })),
   'specs.agentChats.cancel': agentChatFixture((r, ctx) => ({ params: { orgId: A(ctx), chatId: r.chatId } })),

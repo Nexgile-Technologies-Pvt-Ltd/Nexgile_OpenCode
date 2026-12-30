@@ -240,7 +240,8 @@ beforeAll(async () => {
     ...base,
     config: cfg,
     now: () => w.clock.now,
-    flagEnabled: (key) => (key === 'specs.knowledge' ? flag.knowledge : key === 'specs.agent_chat_references' ? flag.references : key === 'specs.knowledge_folders' ? flag.folders : flag.on),
+    // BIG-2: with `specs.full_depth` a new page arrives with its text (with-text.integration.ts); these are the tests of the suggestions
+    flagEnabled: (key) => (key === 'specs.full_depth' ? false : key === 'specs.knowledge' ? flag.knowledge : key === 'specs.agent_chat_references' ? flag.references : key === 'specs.knowledge_folders' ? flag.folders : flag.on),
     get startTurn() {
       return runnerOn ? (t: AgentChatTurnStart) => void started.push(t) : undefined
     },

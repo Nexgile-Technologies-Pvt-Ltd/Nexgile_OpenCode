@@ -160,6 +160,10 @@ function byName(sections: readonly Section[]): Map<string, Section> {
 /** The headings of a text's sections, in order. */
 export const sectionHeadings = (markdown: string): string[] => cut(markdown).sections.map((s) => s.heading).filter((heading) => heading !== '')
 
+/** BIG-2: the sections that nobody wrote yet: under their heading stands nothing, or only the line that says what belongs there. */
+export const unwrittenSections = (markdown: string): string[] =>
+  cut(markdown).sections.flatMap((s) => (s.heading !== '' && s.body.every((line) => line.trim() === '' || isItalicNote(line.trim())) ? [s.heading] : []))
+
 // ── what a template will not do ────────────────────────────────────────────
 
 export type FeatureTemplateProblem =

@@ -346,6 +346,7 @@ export function agentChatHandlers(deps: AppDeps): Handlers<typeof SPECS_AGENT_CH
           acceptRestricted: body.acceptRestricted,
           leaveOutRestricted: body.leaveOutRestricted,
           ...(body.change ? { change: body.change } : {}),
+          ...(body.text !== undefined ? { text: body.text } : {}),
           actor: chatActor(actorOf(ctx)),
           workItems: workItemsContext(deps, ctx),
           specs: specsContext(deps, ctx),

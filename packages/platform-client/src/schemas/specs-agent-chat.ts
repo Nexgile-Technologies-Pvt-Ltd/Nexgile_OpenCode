@@ -212,6 +212,8 @@ export const AGENT_CHAT_LIMITS = {
   /** TIM-1: a page that an agent hands in piece by piece holds as many times what one piece may (its text, sources and evidence). */
   piecesPerPage: 10,
   pageMarkdownChars: 200_000,
+  /** BIG-2: characters of a whole page as a person changed it before it was made: the longest page of an agent, and what the person adds to it. */
+  pageTextChars: 300_000,
   /** DOC-7: what a planned spec of a `structure` is about. */
   plannedSpecChars: 1000,
   /**
@@ -573,6 +575,10 @@ export const AgentChatApplied = z.strictObject({
    */
   suggestionIds: z.array(Id).max(AGENT_CHAT_LIMITS.sectionsPerDocument).optional(),
   skipped: z.number().int().min(0).max(AGENT_CHAT_LIMITS.sectionsPerDocument).optional(),
+  /** BIG-2: the new document was made with its text, so that no suggestion waits; `skipped` then counts the sections that no page of its kind can hold. */
+  withText: z.literal(true).optional(),
+  /** BIG-2: the person changed the text before they created the page. */
+  textChanged: z.literal(true).optional(),
   /** TRC-1: a new document: how many of the sources the agent named were not kept (a file changed or deleted since). */
   sourcesLeft: z.number().int().min(1).max((AGENT_CHAT_LIMITS.sourcesPerDocument + AGENT_CHAT_LIMITS.evidencePerDocument + AGENT_CHAT_LIMITS.ruleStatesPerDocument) * AGENT_CHAT_LIMITS.piecesPerPage).optional(),
   /** Create: the work items made, by id and key. */
@@ -1500,6 +1506,11 @@ export const ApplyAgentChatProposalBody = z.strictObject({
       template: z.enum(SPEC_STARTER_TEMPLATES).nullable(),
     })
     .optional(),
+  /**
+   * BIG-2: the whole page as the person changed it in the preview (`specs.agentChats.page`); without it the page gets the agent's text. 422
+   * for any other card, for a text with nothing in it, and while `specs.full_depth` is off.
+   */
+  text: z.string().max(AGENT_CHAT_LIMITS.pageTextChars).optional(),
 })
 export type ApplyAgentChatProposalBody = z.infer<typeof ApplyAgentChatProposalBody>
 
@@ -1898,7 +1909,8 @@ export const SPECS_AGENT_CHAT_ROUTES = {
     auth: 'session',
     scope: 'org',
     idempotency: 'supported',
-    maxBodyBytes: 1024,
+    // BIG-2: a whole page that the person changed (`text`)
+    maxBodyBytes: 1024 * 1024,
   }),
   /**
    * Takes back what a card of work items, of changes to work items or of test cases did, within a day (`applied.backUntil`): what nobody

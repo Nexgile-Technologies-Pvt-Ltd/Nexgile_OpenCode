@@ -760,6 +760,8 @@ describe('the registry', () => {
       ...Object.fromEntries(['requirementCases.put', 'requirementCases.reset', 'orgRequirementCases.put', 'orgRequirementCases.reset', 'caseStates.put'].map((id) => [`specs.${id}`, 'specs.full_depth'])),
       // EAS-1: how complete each feature is (the list of them is there without)
       'specs.features.numbers': 'specs.full_depth',
+      // BIG-2: the pages that an agent wrote and that wait for a person
+      ...Object.fromEntries(['ofChat', 'ofRun', 'get'].map((id) => [`specs.pagesToTake.${id}`, 'specs.full_depth'])),
       // SWI-1: answering an offer (nothing is offered while it is off, and reading says so)
       'specs.automations.answerOffer': 'specs.full_depth',
       'specs.automations.tryOffer': 'specs.full_depth',

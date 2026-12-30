@@ -4,7 +4,8 @@
  */
 import { describe, expect, test } from 'bun:test'
 import { AGENT_CHAT_LIMITS, SUGGESTION_LIMITS, type AgentChatTodo } from '@nexgile/platform-client'
-import { evenGroups, withRulesBelow, type ProposalSource } from '../proposals.ts'
+import type { ProposalSource } from '../proposals.ts'
+import { evenGroups, withRulesBelow } from '../with-text.ts'
 import { isNextPiece, pieceNote, sourcesOfPieces, withNextPiece } from '../page-pieces.ts'
 import { textOfParts } from '../go-on.ts'
 import { afterPart, capOfPart, firstPart, goesOverParts, isAtWork, needsUsd, partMsOf, progressOf, workJson, workOf, WORK_WAITS_MS, type PartEnd, type Seen, type StoredWork } from '../work.ts'

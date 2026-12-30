@@ -316,7 +316,9 @@ beforeAll(async () => {
     config: cfg,
     now: () => Date.now(),
     flagEnabled: (key) =>
-      key === 'specs.agent_chat_references'
+      key === 'specs.full_depth'
+        ? flags.fullDepth
+        : key === 'specs.agent_chat_references'
         ? flags.references
         : key === 'specs.agent_chat_attachments'
           ? flags.attachments
@@ -328,9 +330,7 @@ beforeAll(async () => {
                 ? flags.rules
                 : key === 'specs.agent_workflows'
                   ? flags.workflows
-                  : key === 'specs.full_depth'
-                    ? flags.fullDepth
-                    : flags.chat,
+                  : flags.chat,
     startTurn: (t) => turns.start(env, t),
     stopTurn: (t) => turns.stop(env, t),
   }

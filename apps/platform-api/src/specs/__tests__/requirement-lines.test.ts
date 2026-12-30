@@ -6,7 +6,7 @@
 import { describe, expect, test } from 'bun:test'
 import { decideSuggestion, yjsAdapter } from '@nexgile/spec-editor'
 import { parseFeatureRules } from '@nexgile/spec-model/feature-rules'
-import { withRulesBelow } from '../agent-chat/proposals.ts'
+import { withRulesBelow } from '../agent-chat/with-text.ts'
 import { pageEdit, statementsOf, type PageChange } from '../meetings/edits.ts'
 import { wordingKey } from '../rule-certainty.ts'
 import { correctRule, takeRuleOut } from '../rule-checks/correction.ts'

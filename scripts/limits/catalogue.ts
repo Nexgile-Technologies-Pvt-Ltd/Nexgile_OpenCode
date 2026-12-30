@@ -20,6 +20,7 @@ import {
   MEMBERSHIP_DAYS_MAX,
   AGENT_CHAT_HELPER_LIMITS,
   AGENT_CHAT_LIMITS,
+  TAKE_OVER_LIMITS,
   AGENT_JOB_LIMITS,
   type AgentLimitName,
   AI_CONNECTIONS_PER_ORG,
@@ -479,6 +480,7 @@ export const ROUTE_OWNERS: ReadonlyArray<readonly [pattern: string, owner: strin
   ['specs.agentJobs.*', 'SAG-01'],
   ['specs.statusProposals.*', 'SAG-08'],
   ['specs.agentChats.*', 'SAG-09'],
+  ['specs.pagesToTake.*', 'BIG-2'],
   ['specs.agentChats.steps', 'LIV-1'],
   ['specs.agentChats.helper', 'LIV-3'],
   ['specs.agentChats.stopHelper', 'LIV-3'],
@@ -2772,6 +2774,8 @@ function agentRows(c: PlatformConfig): Limit[] {
     { what: 'Text of the copy of a chat shared on a work item', key: 'shared chat', limit: `${num(AGENT_CHAT_LIMITS.sharedChatChars)} characters`, window: '—', over: '422 `limit_reached` (`details.limit`: `shared_chat_chars`): start a new chat', owner: 'AGT-6' },
     // LIV-6: what the agent still knows of a chat, and going on in a new one
     { what: 'What the agent gets of an Ask the agent chat with a question (the summary with which it began, and the newest messages)', key: 'chat', limit: `${num(AGENT_CHAT_LIMITS.historyChars)} characters`, window: '—', over: 'older messages are left out: the chat has a line where the agent begins to read', owner: 'LIV-6' },
+    { what: 'A page of the agent that a person changed before it was made (`text` of Create; the longest page of an agent, and what the person adds)', key: 'page', limit: `${num(AGENT_CHAT_LIMITS.pageTextChars)} characters`, window: '—', over: '400 `validation_failed`', owner: 'BIG-2' },
+    { what: 'Pages in the list of those that the agent wrote and that wait for a person, of one chat or one long run', key: 'list', limit: num(TAKE_OVER_LIMITS.pages), window: '—', over: 'the others are counted (`more`); those that wait come first', owner: 'BIG-2' },
     { what: 'How full an Ask the agent chat is, by that or by its messages, when the panel offers once to go on in a new one', key: 'chat', limit: `${num(AGENT_CHAT_LIMITS.goOnPercent)} %`, window: '—', over: 'the offer is shown until the person answers it', owner: 'LIV-6' },
     { what: 'The summary with which an Ask the agent chat begins that goes on from another one', key: 'chat', limit: `${num(AGENT_CHAT_LIMITS.summaryChars)} characters`, window: '—', over: "the model's is cut at the end of a line; the person's correction is refused: 400 `validation_failed`", owner: 'LIV-6' },
     // AGT-5: a person's chat history

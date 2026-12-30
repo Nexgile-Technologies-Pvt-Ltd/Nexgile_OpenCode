@@ -86,11 +86,14 @@ import { outlinesOn } from '../../knowledge/outline/switch.ts'
 import type { KnowledgeRetriever } from '../../knowledge/retrieve.ts'
 import type { ObjectsService } from '../../modules/storage/objects-service.ts'
 import { documentAccess, findLiveProject, type SpecsActor, type SpecsCheck } from '../authz.ts'
+import { runMaterializedHandlers, type DocumentMaterialized } from '../collab/materialize.ts'
+import { enqueueLinkCheck } from '../design-docs/jobs.ts'
+import { documentAtPath, documentFileOf, rebuildDocumentLinks } from '../design-docs/store.ts'
 import { noteReview } from '../document-review.ts'
 import type { CommentsEnv } from '../comments.ts'
 import { FOLDERS_FLAG } from '../folders/service.ts'
 import { askAboutCard } from '../restricted/cards.ts'
-import { withRestricted } from '../restricted/carry.ts'
+import { carryTo, withRestricted } from '../restricted/carry.ts'
 import { RESTRICTED_FLAG } from '../restricted/switch.ts'
 import { SUMMARIES_FLAG } from '../summaries/service.ts'
 import { SCOPE_FLAG } from '../scope/flag.ts'
@@ -141,6 +144,7 @@ import {
   relabelRenamed,
   firstDocumentKind,
   proposalSources,
+  type SourceInUse,
   proposedItemKey,
   suggestSections,
   type DocumentProposal,
@@ -159,6 +163,7 @@ import { citedReleases, finalCodeRead } from './code-read.ts'
 import { endHelpers } from './helpers.ts'
 import { endSteps } from './steps.ts'
 import { cardTakenBack, giveItemsBack, takeCasesBack, takeItemsBack, type CardUndo, type TakenBackOut, type WithUndo } from './take-back.ts'
+import { isWrittenPage, placeTakenSources, takenPage } from './with-text.ts'
 import { lastMessage, lockMessageAndChat, notifyAnswer, ownChat, readChat, readMessage, shownProposals, streamingMessage, type AgentChatMessageRow, type AgentChatRow } from './store.ts'
 
 // ── the environment ─────────────────────────────────────────────────────────
@@ -1415,6 +1420,8 @@ export interface ApplyInput {
   leaveOutRestricted?: boolean | undefined
   /** HLP-2: the card of a new change as the person changed it before they agreed. */
   change?: ApplyAgentChatProposalBody['change']
+  /** BIG-2: the page as the person changed it while they read it. */
+  text?: string | undefined
   actor: ChatActor
   /** SPC-10's context of the request (work items). */
   workItems: WorkItemsContext
@@ -1512,9 +1519,28 @@ function servicesOf(env: AgentChatEnv, input: ApplyInput): ProposalServices {
   }
 }
 
+/** The agent of a chat, for the person who applies what it proposed. */
+const suggesterOf = (input: ApplyInput, chatId: string): SuggestionActor => ({
+  userId: input.actor.userId,
+  source: 'agent',
+  sourceRef: `agent-chat:${chatId}`,
+  sourceDetails: { agentChatId: chatId, agentChatMessageId: input.messageId },
+  ...(input.actor.meta ? { meta: input.actor.meta } : {}),
+})
+
+/** The sources of a proposed document that are turned on for this person and that they can open (TRC-1). */
+const sourcesOfCard = (tx: OrgTx, env: AgentChatEnv, userId: string, projectId: string, proposal: DocumentProposal) => proposalSources(tx, userId, projectId, proposal, sourceInUse(env, { orgId: tx.orgId, userId }))
+
+/** The switches that decide which sources of a card count. */
+export function sourceInUse(env: Pick<AgentChatEnv, 'flagEnabled'>, who: { orgId: string; userId: string }): SourceInUse {
+  if (!env.flagEnabled('specs.requirement_sources', who)) return () => false
+  return (s) => env.flagEnabled('code' in s ? 'specs.rule_evidence' : 'concluded' in s ? 'specs.rule_certainty' : 'specs.knowledge', who)
+}
+
 /** What the first transaction of an apply left to do after its commit. */
 type Rest =
   | { kind: 'done'; message: AgentChatMessageRow }
+  | { kind: 'page'; message: AgentChatMessageRow; made: DocumentMaterialized }
   | { kind: 'suggestion'; chat: AgentChatRow; proposal: Extract<AgentChatProposal, { kind: 'suggestion' }> }
   | { kind: 'sections'; chat: AgentChatRow; proposal: DocumentProposal; created: NonNullable<AgentChatApplied['created']> }
   | { kind: 'note'; chat: AgentChatRow; proposal: DocumentProposal }
@@ -1564,6 +1590,8 @@ async function applyChecked(env: AgentChatEnv, input: ApplyInput): Promise<Appli
       const { chat } = locked
       if (locked.proposal.applied) throw new ApiError('proposal_applied', 'This proposal was applied already.', { details: { applied: locked.proposal.applied } })
       if (input.change && locked.proposal.kind !== 'document') throw notChangeable()
+      const hasPage = isWrittenPage(env, { orgId: tx.orgId, userId: person.userId }, locked.proposal)
+      if (input.text !== undefined && !hasPage) throw new ApiError('validation_failed', 'body.text: only the text of a new page can be changed before it is made.')
       const proposal = input.change && locked.proposal.kind === 'document' ? agreedChange(locked.proposal as DocumentProposal, input.change) : locked.proposal
       // the answer keeps the card as the person agreed to it
       const message = proposal === locked.proposal ? locked.message : { ...locked.message, proposals: locked.message.proposals.map((p) => (p.id === proposal.id ? proposal : p)) }
@@ -1700,10 +1728,27 @@ async function applyChecked(env: AgentChatEnv, input: ApplyInput): Promise<Appli
             await setApplied(tx, message, proposal.id, { at })
             return { kind: 'note', chat, proposal: { ...(proposal as DocumentProposal), markdown } }
           }
-          const created = await createProposedDocument(tx, services, changer, chat.projectId, proposal as DocumentProposal, message.proposals)
+          const page = hasPage ? takenPage({ agentChatId: chat.id, markdown: proposal.markdown }, input.text) : undefined
+          const created = await createProposedDocument(tx, services, changer, chat.projectId, proposal as DocumentProposal, message.proposals, page)
           // RPO-7.3: a document of a long run: its area has one less that waits, and features of other areas that go under it do now
           const { children } = await recoveryDocumentCreated(tx, { messageId: message.id, proposalId: proposal.id, documentId: created.id })
           await placeEarlyChildren(tx, services, changer, chat.projectId, children, created.id)
+          const text = page?.made()
+          if (page && text) {
+            const now = new Date(env.now())
+            const { sources, left } = await sourcesOfCard(tx, env, person.userId, chat.projectId, proposal as DocumentProposal)
+            const placed = await placeTakenSources(tx, suggesterOf(input, chat.id), { id: created.id, projectId: chat.projectId }, page, sources, now)
+            // its links, and those of the project's other pages to it: pages of one answer lead to each other
+            if ((await rebuildDocumentLinks(tx, created.id))?.codeLinks) await enqueueLinkCheck(env.db, tx, created.id, env.now(), 'revision')
+            const file = await documentFileOf(tx, created.id)
+            if (file) await documentAtPath(tx, chat.projectId, file, created.id)
+            await carryTo(tx, created.id, null, now)
+            const sourcesLeft = left + placed.left
+            const applied: AgentChatApplied = { at, created, withText: true, skipped: text.leftOut.length, ...(text.isChanged ? { textChanged: true as const } : {}), ...(sourcesLeft > 0 ? { sourcesLeft } : {}) }
+            const row = await setApplied(tx, message, proposal.id, applied)
+            await auditApplied(env, tx, input, chat, proposal, 1, text.leftOut.length, applied)
+            return { kind: 'page', message: row, made: { orgId: tx.orgId, projectId: chat.projectId, specId: created.specId, documentId: created.id, kind: text.kind, revision: 1 } }
+          }
           const applied: AgentChatApplied = { at, created, suggestionIds: [], skipped: 0 }
           const row = await setApplied(tx, message, proposal.id, applied)
           // PGE-7: a one-page summary has its text already
@@ -1772,26 +1817,22 @@ async function applyChecked(env: AgentChatEnv, input: ApplyInput): Promise<Appli
     { userId: input.actor.userId, name: 'specs.agent_chat.apply' },
   )
   if (rest.kind === 'done') return appliedOut(env, rest.message, input.proposalId)
+  if (rest.kind === 'page') {
+    // the search, the rules and the counts of the project know it, as after any change of a text
+    await runMaterializedHandlers(rest.made, env.logger)
+    return appliedOut(env, rest.message, input.proposalId)
+  }
   if (rest.kind === 'suggestion') return applySuggestionRest(env, input, rest.chat, rest.proposal)
   let applied: AgentChatApplied
   let count = 1
   let skipped = 0
   if (rest.kind === 'sections') {
-    const actor: SuggestionActor = {
-      userId: input.actor.userId,
-      source: 'agent',
-      sourceRef: `agent-chat:${rest.chat.id}`,
-      sourceDetails: { agentChatId: rest.chat.id, agentChatMessageId: input.messageId },
-      ...(input.actor.meta ? { meta: input.actor.meta } : {}),
-    }
     // TRC-1: the sources the agent named for its text, checked again as the person, go with the section they are for
     const { proposal } = rest
-    const who = { orgId: input.orgId, userId: input.actor.userId }
-    const kept = env.flagEnabled('specs.requirement_sources', who) ? (proposal.sources ?? []).filter((s) => env.flagEnabled('code' in s ? 'specs.rule_evidence' : 'concluded' in s ? 'specs.rule_certainty' : 'specs.knowledge', who)) : []
-    const named = kept.length > 0 ? await env.db.withOrg(input.orgId, (tx) => proposalSources(tx, input.actor.userId, rest.chat.projectId, { ...proposal, sources: kept }), { userId: input.actor.userId, name: 'specs.agent_chat.proposal_sources' }) : { sources: [], left: 0 }
+    const named = proposal.sources?.length ? await env.db.withOrg(input.orgId, (tx) => sourcesOfCard(tx, env, input.actor.userId, rest.chat.projectId, proposal), { userId: input.actor.userId, name: 'specs.agent_chat.proposal_sources' }) : { sources: [], left: 0 }
     const out = await suggestSections(
       env.suggestions,
-      actor,
+      suggesterOf(input, rest.chat.id),
       input.orgId,
       rest.created.id,
       proposal.markdown,

@@ -2071,8 +2071,8 @@ export const AUDIT_ACTIONS = {
   },
   'specs.spec.created': {
     targetType: 'spec',
-    details: z.strictObject({ project_id: Uuid, type: z.enum(['feature', 'bugfix']), flow: z.enum(['requirements-first', 'design-first', 'bugfix', 'quick']), documents: Count, template: z.enum(SPEC_STARTER_TEMPLATES).optional() }),
-    description: 'A spec was created with its starter documents (type, flow, how many documents, and the template it started from when it was not the usual one).',
+    details: z.strictObject({ project_id: Uuid, type: z.enum(['feature', 'bugfix']), flow: z.enum(['requirements-first', 'design-first', 'bugfix', 'quick']), documents: Count, template: z.enum(SPEC_STARTER_TEMPLATES).optional(), by_agent: z.literal(true).optional() }),
+    description: 'A spec was created with its starter documents (type, flow, how many documents, the template it started from when it was not the usual one, and whether the person took over a text that an agent wrote).',
     sample: { project_id: '01a2273d-97a2-7000-9e62-918f72541c90', type: 'feature', flow: 'requirements-first', documents: 3 },
   },
   'specs.spec.updated': {
@@ -2878,8 +2878,8 @@ export const AUDIT_ACTIONS = {
   // SPC-08: product and steering documents, SSK-1's project skills and DOC-1's feature documents (ids, kinds and field names; never a name, title, text or front matter value).
   'specs.project_document.created': {
     targetType: 'spec_document',
-    details: z.strictObject({ project_id: Uuid, kind: ProjectDocKind, from_template: z.boolean(), size_bytes: Count, uploaded: z.boolean().optional() }),
-    description: 'A product or steering document, a project skill or a feature document was created (its kind, whether from a starter template, its size, and for a skill whether it was uploaded from a file).',
+    details: z.strictObject({ project_id: Uuid, kind: ProjectDocKind, from_template: z.boolean(), size_bytes: Count, uploaded: z.boolean().optional(), by_agent: z.literal(true).optional() }),
+    description: 'A product or steering document, a project skill or a feature document was created (its kind, whether from a starter template, its size, for a skill whether it was uploaded from a file, and whether the person took over a text that an agent wrote).',
     sample: { project_id: '01a2273d-97a2-7000-9e62-918f72541c90', kind: 'steering', from_template: true, size_bytes: 312 },
   },
   // SSK-2: the three writing-rules skills every project has; a new project starts with them, the hourly backfill adds them to older ones.
@@ -3027,8 +3027,8 @@ export const AUDIT_ACTIONS = {
   // SPC-09: system design documents (ids, scope and field names; never a name, title, export path or text).
   'specs.design_document.created': {
     targetType: 'spec_document',
-    details: z.strictObject({ project_id: Uuid, scope: DesignScope, repository_id: Uuid.nullable(), default_export_path: z.boolean(), size_bytes: Count }),
-    description: 'A system design document was created from its scope\'s template (its scope, repository, whether it exports to the default path, and its size).',
+    details: z.strictObject({ project_id: Uuid, scope: DesignScope, repository_id: Uuid.nullable(), default_export_path: z.boolean(), size_bytes: Count, by_agent: z.literal(true).optional() }),
+    description: 'A system design document was created from its scope\'s template (its scope, repository, whether it exports to the default path, its size, and whether the person took over a text that an agent wrote).',
     sample: { project_id: '01a2273d-97a2-7000-9e62-918f72541c90', scope: 'service', repository_id: '01a2273d-97a2-7000-9e62-918f72541c92', default_export_path: true, size_bytes: 702 },
   },
   'specs.design_document.updated': {

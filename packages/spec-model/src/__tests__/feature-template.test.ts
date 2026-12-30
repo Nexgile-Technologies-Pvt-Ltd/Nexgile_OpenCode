@@ -25,6 +25,7 @@ import {
   sectionHeadings,
   usesPrefix,
   withMissingSections,
+  unwrittenSections,
 } from '../feature-template.ts'
 import { buildFeatureUpdatePrompt, featureHeadingLanguage, newFeatureMarkdown } from '../features.ts'
 import { findTemplatePlaceholders } from '../placeholders.ts'
@@ -331,5 +332,20 @@ describe('lines without an id', () => {
     expect(rulesWithoutId(deep).map((r) => r.text)).toEqual(['Alone.', 'Also alone.'])
     expect(rulesWithoutId('## Requirements\n\n- One.\n')).toHaveLength(1)
     expect(rulesWithoutId('')).toEqual([])
+  })
+})
+
+describe('unwrittenSections (BIG-2)', () => {
+  it('names the headings under which nobody wrote: nothing, blank lines, or only the line that says what belongs there', () => {
+    expect(unwrittenSections('# Orders\n\n## Overview\n\nWhat it is.\n\n## Limits\n\n_What it may not do._\n\n## Errors\n\n## Not part of this\n')).toEqual(['Limits', 'Errors', 'Not part of this'])
+  })
+  it('a table, a picture, a list, code, a deeper heading and a comment are something', () => {
+    const under = ['| A |\n| --- |\n| 1 |', '![A picture](a.png)', '- One', '```\n\n```', '### Deeper', 'Text with _words_ in it.']
+    for (const body of under) expect(unwrittenSections(`## Limits\n\n${body}\n`)).toEqual([])
+  })
+  it('a heading in a block of code is none, and neither is a text without headings', () => {
+    expect(unwrittenSections('## Code\n\n```md\n## Limits\n```\n')).toEqual([])
+    expect(unwrittenSections('')).toEqual([])
+    expect(unwrittenSections('Only words.\n')).toEqual([])
   })
 })

@@ -141,6 +141,31 @@ The work ends when all that was planned is there. It ends earlier, and says why,
 
 **Go on** keeps the pages: the agent reads what is there and writes what is missing on the same card.
 
+## Take over pages that the agent wrote
+
+With the rollout switch `specs.full_depth` on (BIG-2) a page that the agent wrote is one thing to decide, not one decision for each of its sections:
+
+- **Create makes the page with its text**, its sources, its links to code and its first version, in one step. Either all of it is there or nothing: a
+  page without its text never exists. It has the same text, letter by letter, as if you had accepted every section one by one.
+- **You read it first.** The page is shown as it will be, with what each place rests on. You can change a sentence or leave a requirement out before it
+  is made; the page then has your words, and the history says that a person changed them. What you leave out leaves no trace in the project.
+- **A flag says where to look.** A page has one when it rests on a contradiction or an assumption that nobody settled, when an agent that read a rule
+  beside its code could not agree with it, when nothing is written under a heading, when a source is gone since or you may not open it, or when a long run
+  found a second page of the same thing. The most important one is on top. Whoever creates the page with a flag has seen it.
+- **Who may.** Whoever may create a page in the project (Editors and above). Everybody else reads, and is told who may.
+- **What changed since.** The page is checked at the moment when you press: a name taken in the meantime is refused, a source that is gone is left out and
+  counted, and a rule that a long run corrected since has its new words.
+- **The history** says that the agent wrote the text and who took it over, and leads to the chat.
+
+This is for the pages of a chat and for those of a [long run](recovery-runs.md). A page that was made before the switch was on keeps its text as
+suggestions; taking its text over accepts them all. A change of a page that exists stays a [suggestion](suggestions.md): there you see it in its place,
+between what was there. A new design that an [automation](automations.md) makes has its text as suggestions too, because nobody pressed **Create** for it.
+
+The routes are `GET /api/v1/orgs/:orgId/agent-chats/:chatId/pages` (`?messageId=` for one answer), `GET …/spec-projects/:projectId/recovery-runs/:runId/pages`
+and `GET …/agent-chats/:chatId/messages/:messageId/pages/:proposalId`, for the person of the chat only. A page in an answer to somebody else is in the
+list of a run by its title. They write nothing; the page is made by `…/messages/:messageId/apply`, with `text` when you changed it. They are described in
+[`specs-pages-to-take.ts`](../../packages/platform-client/src/schemas/specs-pages-to-take.ts).
+
 ## Your chat history
 
 The list of your chats (AGT-5) is the same in the drawer and on the **Agent** page.
@@ -590,6 +615,8 @@ only. Each proposal shows under the answer once the answer ends, and nothing hap
   first; **Open it** leads to what was made. A name
   taken in the meantime is refused, and the proposal stays for you to press again later. When the agent proposes a
   document again in the same answer, the new proposal replaces the earlier one.
+  With `specs.full_depth` on, the page arrives with its text and has no suggestions: [Take over pages that the agent
+  wrote](#take-over-pages-that-the-agent-wrote).
 - **New work items** (GRN-1.3), in a spec or the backlog: **Create** makes them as you. A proposal may name the phase
   they go in, which the card says: "In the phase …", or "In a new phase, …, made when you press Create" (a phase of
   that name made in the meantime is used instead of a second one). An item may name the person who takes it, "(for
@@ -979,6 +1006,7 @@ The rules:
 | One answer's model cost | 0.50 USD, then it stops with "The answer stopped at its cost limit." |
 | One answer's time | 3 minutes. An agent that still looks things up in the last quarter of it (at most a minute) is stopped there and asked for its answer, so the answer has what it found and says what it did not get to. One that has written none by the end stops with "The answer took too long and was stopped. Ask for one part at a time. To have a whole document written, open it and choose Draft with agent." (a draft may run 10 minutes). |
 | A request to write, with `specs.full_depth` (TIM-1) | an hour and 10 USD for all parts of its answer together, or what the organisation set; each part at most 15 minutes and 5 USD, and at most a third of what is left of the day's agent cost. See [Longer work](#longer-work). A new page holds at most 200,000 characters. |
+| A page that you changed before it was made (BIG-2) | 300,000 characters. A list of pages names 1,000, and 200 flags of one page. |
 | The answer of an [automation](automations.md) | 15 minutes, because nobody waits for it, and the cost limit of its run. |
 | An answer that runs a workflow skill (BRN-1.1), or asks [helpers](#helpers) | 5 USD and 15 minutes in place of the two above, for a question that chooses the Get started, Reverse engineering or Prototype to product skill (or one of a few others that read a lot, such as Review requirements, Review design, Requirements and design in step and Link design to code) and the questions after it in that chat (until another skill is chosen); also from the moment when the agent takes such a skill by itself, because of what you wrote ("continue reverse engineering"), or starts work that goes through a whole project: the list for [closing an old system](close-old-system.md), the steps of a [switch-over](switch-over.md), the reasons for [different results](parallel-runs.md), what a [platform upgrade](platform-upgrades.md) touches, or [products that become one](merge-products.md) (the button on its page gives the answer this time from the start); and for an answer of [Plan first](#plan-first), the one that makes the plan and the one that carries out the option you picked; only for people who may suggest, and only while today's agent cost has room for the 5 USD, else the answer has the usual limits. See [Reverse engineering](reverse-engineering.md#cost-and-limits). |
 | Answers per person | 60 a day (UTC); deleted chats count. The next question is refused with "You used your 60 answers of today. A new day starts at midnight UTC. An Owner or Admin can raise the number under Settings, AI." ([what agents may spend](../cloud/organisation-ai.md#what-agents-may-spend)) |

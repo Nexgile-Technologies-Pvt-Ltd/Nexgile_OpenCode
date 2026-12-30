@@ -1045,6 +1045,9 @@ The rules each route declares (PLT-13; the binder refuses a route without one). 
 | `specs.ownTopics.delete` (DELETE /api/v1/orgs/:orgId/spec-topics/:topicId) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | SPC-01 |
 | `specs.ownTopics.list` (GET /api/v1/orgs/:orgId/spec-topics) | person | 600 | 1 min | 429 `rate_limited` with `Retry-After` | SPC-01 |
 | `specs.ownTopics.put` (PUT /api/v1/orgs/:orgId/spec-topics/:topicId) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | SPC-01 |
+| `specs.pagesToTake.get` (GET /api/v1/orgs/:orgId/agent-chats/:chatId/messages/:messageId/pages/:proposalId) | person | 600 | 1 min | 429 `rate_limited` with `Retry-After` | BIG-2 |
+| `specs.pagesToTake.ofChat` (GET /api/v1/orgs/:orgId/agent-chats/:chatId/pages) | person | 600 | 1 min | 429 `rate_limited` with `Retry-After` | BIG-2 |
+| `specs.pagesToTake.ofRun` (GET /api/v1/orgs/:orgId/spec-projects/:projectId/recovery-runs/:runId/pages) | person | 600 | 1 min | 429 `rate_limited` with `Retry-After` | BIG-2 |
 | `specs.parity.create` (POST /api/v1/orgs/:orgId/spec-projects/:projectId/parity) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | RPL-1 |
 | `specs.parity.decide` (POST /api/v1/orgs/:orgId/spec-projects/:projectId/parity/:planId/decisions) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | RPL-1 |
 | `specs.parity.delete` (DELETE /api/v1/orgs/:orgId/spec-projects/:projectId/parity/:planId) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | RPL-1 |
@@ -2268,7 +2271,7 @@ The load balancer or WAF in front of platform-api (OPS-02's `api-service` module
 | A request body of `secrets.org.put` | request | 512 KiB | — | 413 `payload_too_large` | PLT-09 |
 | A request body of `secrets.workspace.put` | request | 512 KiB | — | 413 `payload_too_large` | PLT-09 |
 | A request body of `skills.library.publish` | request | 10 MiB | — | 413 `payload_too_large` | SAG-03 |
-| A request body of `specs.agentChats.apply` | request | 1 KiB | — | 413 `payload_too_large` | SAG-09 |
+| A request body of `specs.agentChats.apply` | request | 1 MiB | — | 413 `payload_too_large` | SAG-09 |
 | A request body of `specs.agentChats.changeWaiting` | request | 512 KiB | — | 413 `payload_too_large` | TIM-4 |
 | A request body of `specs.agentChats.correctSummary` | request | 64 KiB | — | 413 `payload_too_large` | LIV-6 |
 | A request body of `specs.agentChats.create` | request | 4 KiB | — | 413 `payload_too_large` | SAG-09 |
@@ -2866,6 +2869,8 @@ SPC-01, and co-editing (SPC-02: the collaboration socket, which opens with a sin
 | Ask the agent chats shared on one work item | work item | 20 | at once | 422 `limit_reached` (`details.limit`: `shared_chats_per_item`): unshare one first | AGT-6 |
 | Text of the copy of a chat shared on a work item | shared chat | 400,000 characters | — | 422 `limit_reached` (`details.limit`: `shared_chat_chars`): start a new chat | AGT-6 |
 | What the agent gets of an Ask the agent chat with a question (the summary with which it began, and the newest messages) | chat | 50,000 characters | — | older messages are left out: the chat has a line where the agent begins to read | LIV-6 |
+| A page of the agent that a person changed before it was made (`text` of Create; the longest page of an agent, and what the person adds) | page | 300,000 characters | — | 400 `validation_failed` | BIG-2 |
+| Pages in the list of those that the agent wrote and that wait for a person, of one chat or one long run | list | 1,000 | — | the others are counted (`more`); those that wait come first | BIG-2 |
 | How full an Ask the agent chat is, by that or by its messages, when the panel offers once to go on in a new one | chat | 80 % | — | the offer is shown until the person answers it | LIV-6 |
 | The summary with which an Ask the agent chat begins that goes on from another one | chat | 10,000 characters | — | the model's is cut at the end of a line; the person's correction is refused: 400 `validation_failed` | LIV-6 |
 | Ask the agent chats a person pins in a project | person and project | 10 | at once | 422 `limit_reached` (`details.limit`: `pinned_chats`): unpin one first | AGT-5 |

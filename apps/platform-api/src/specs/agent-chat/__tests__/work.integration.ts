@@ -781,9 +781,10 @@ describe('a page that goes on in a later answer', () => {
     expect(applied.status, applied.text).toBe(200)
     const card = cards(applied.body.message as AgentChatMessage)[0]!
     expect(card.applied).toMatchObject({ skipped: 0 })
-    expect(card.applied!.suggestionIds!.length).toBeLessThanOrEqual(50)
-    const texts = (await w.t.admin`select after_text as text from spec_suggestions where document_id = ${card.applied!.created!.id}`) as Array<{ text: string }>
-    const all = texts.map((x) => x.text).join('\n')
+    // BIG-2: the page has its text at once; the parts of a page whose text comes as suggestions are in work.test.ts
+    expect(card.applied).toMatchObject({ withText: true })
+    expect(card.applied!.suggestionIds).toBeUndefined()
+    const [{ text: all }] = (await w.t.admin`select markdown as text from spec_documents where id = ${card.applied!.created!.id}`) as [{ text: string }]
     expect(many.map((_, i) => all.match(new RegExp(`Requirement ${i + 1}: `, 'g'))?.length)).toEqual(many.map(() => 1))
   })
 })

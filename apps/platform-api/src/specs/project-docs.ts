@@ -70,7 +70,7 @@ import { categoryForDocument } from './design-docs/categories.ts'
 import { documentAtPath, documentLeft, rebuildDocumentLinks } from './design-docs/store.ts'
 import { actorOf, documentResource, OWN_AUDIT, projectResource, READS, SPEC_CREATES, specsContext, traceProject, WRITES } from './http.ts'
 import { freeRulePrefix } from './rule-prefixes.ts'
-import { DEFAULT_STEERING_ROOT, DOCUMENT_COLUMNS, getProject, limitReached, liveDocumentCount, touchProject, type SpecsChangeActor, type SpecsContext } from './store.ts'
+import { DEFAULT_STEERING_ROOT, DOCUMENT_COLUMNS, getProject, insertFirstVersion, limitReached, liveDocumentCount, touchProject, type SpecsChangeActor, type SpecsContext, type WrittenText } from './store.ts'
 import { fullDepthOn } from './full-depth.ts'
 import { featureTemplateOf, projectTemplateText, projectTemplateTexts, projectWritingStandard } from './templates.ts'
 import { refuseProtectedSkill } from './writing-rules.ts'
@@ -323,6 +323,15 @@ export interface CreateFeatureDocInput {
 
 export type CreateProjectDocInput = CreateSteeringDocInput | CreateDesignDocInput | CreateSkillDocInput | CreateFeatureDocInput
 
+/** The template a new document starts with: the project's own, the page of a feature, or none; and the language of a built-in one. */
+interface StartFrom {
+  projectTemplate?: string | undefined
+  category?: DesignCategoryRef | undefined
+  language?: SpecLanguage | undefined
+  feature?: FeatureOfDesign | undefined
+  page?: FeaturePage | undefined
+}
+
 const skillFrontMatterInvalid = (problem: string) =>
   new ApiError('skill_front_matter_invalid', 'The front matter of the file is not YAML, or too large or complex to read; the skill was not made.', { details: { problem } })
 
@@ -339,7 +348,8 @@ export function skillMarkdownOf(input: CreateSkillDocInput): string {
 }
 
 /** A new document's text: a skill's (SSK-1), else the project's own template of its type (DOC-5) or the built-in one. */
-function markdownOf(input: CreateProjectDocInput, at: Date, projectTemplate?: string, category?: DesignCategoryRef, language?: SpecLanguage, feature?: FeatureOfDesign): string {
+function markdownOf(input: CreateProjectDocInput, at: Date, { projectTemplate, category, language, feature, page }: StartFrom): string {
+  if (page) return page.markdown
   // DOC-3: a decision's day, and a category's starting text
   if (input.kind === 'system_design') {
     const start = newDesignDocMarkdown(input.scope, input.title, { today: at.toISOString().slice(0, 10), ...(category ? { category } : {}), ...(feature ? { feature: feature.name } : {}), ...(projectTemplate !== undefined ? { projectTemplate } : {}), ...(language ? { language } : {}) })
@@ -383,16 +393,14 @@ function templateTypeOf(input: CreateProjectDocInput): TemplateType | null {
  * the project's own template of the document's type (DOC-5), else the built-in text; `category`: a category document's
  * category (DOC-3), whose starting text it starts with; `page`: the page of a feature made from its template (DPH-2).
  */
-async function insertProjectDoc(tx: OrgTx, ctx: SpecsContext, actor: SpecsChangeActor, projectId: string, input: CreateProjectDocInput, at: Date, place?: DesignPlace, from: { projectTemplate?: string | undefined; category?: DesignCategoryRef | undefined; language?: SpecLanguage | undefined; feature?: FeatureOfDesign | undefined; page?: FeaturePage | undefined } = {}): Promise<ProjectDocRow | null> {
+async function insertProjectDoc(tx: OrgTx, ctx: SpecsContext, actor: SpecsChangeActor, projectId: string, input: CreateProjectDocInput, at: Date, place?: DesignPlace, from: StartFrom = {}, written?: WrittenText): Promise<ProjectDocRow | null> {
   const design = input.kind === 'system_design' ? input : null
-  const { projectTemplate, category, language, feature, page } = from
-  // refused before the text is built (DOC-5): a template of many placeholders and a long title would make megabytes
-  if (projectTemplate !== undefined && renderedTemplateBytes(projectTemplate, { title: input.title }) > MAX_PROJECT_DOC_BYTES) {
-    throw limitReached(ctx, 'document_bytes', MAX_PROJECT_DOC_BYTES)
-  }
+  const { category, feature, page } = from
+  refuseLongTemplate(ctx, input.title, from.projectTemplate)
   // an upload's size is checked before its front matter is read
   if (input.kind === 'skill' && input.markdown !== undefined && utf8Bytes(input.markdown) > MAX_SKILL_BYTES) throw limitReached(ctx, 'document_bytes', MAX_SKILL_BYTES)
-  const markdown = page?.markdown ?? markdownOf(input, at, projectTemplate, category, language, feature)
+  const start = markdownOf(input, at, from)
+  const markdown = written ? written.compose(start, input.kind) : start
   const size = utf8Bytes(markdown)
   if (size > MAX_PROJECT_DOC_BYTES) throw limitReached(ctx, 'document_bytes', MAX_PROJECT_DOC_BYTES)
   const sha = sha256Hex(markdown)
@@ -404,9 +412,8 @@ async function insertProjectDoc(tx: OrgTx, ctx: SpecsContext, actor: SpecsChange
     on conflict do nothing
     returning ${PROJECT_DOC_COLUMNS(tx)}`
   if (!doc) return null
-  await tx.named('specs.version.insert')`
-    insert into spec_document_versions (id, org_id, document_id, project_id, kind, markdown, markdown_sha256, created_by, created_at)
-    values (${Bun.randomUUIDv7()}, ${tx.orgId}, ${id}, ${projectId}, 'auto', ${markdown}, ${sha}, ${actor.userId}, ${at})`
+  await insertFirstVersion(tx, { documentId: id, projectId, markdown, sha, userId: actor.userId, at, written })
+  const byAgent = written ? { by_agent: true as const } : {}
   await recordSpecsEvent(tx, ctx, {
     projectId,
     verb: design ? 'specs.design_document.created' : 'specs.project_document.created',
@@ -415,12 +422,12 @@ async function insertProjectDoc(tx: OrgTx, ctx: SpecsContext, actor: SpecsChange
     documentId: id,
     ...eventActor(actor),
     data: design
-      ? { project_id: projectId, scope: design.scope, repository_id: place?.roots.repositoryId ?? null, default_export_path: design.exportPath === undefined, size_bytes: size }
+      ? { project_id: projectId, scope: design.scope, repository_id: place?.roots.repositoryId ?? null, default_export_path: design.exportPath === undefined, size_bytes: size, ...byAgent }
       : input.kind === 'skill'
         ? { project_id: projectId, kind: 'skill', from_template: false, size_bytes: size, uploaded: input.markdown !== undefined }
         : input.kind === 'feature'
-          ? { project_id: projectId, kind: 'feature', from_template: page?.fromTemplate ?? false, size_bytes: size }
-          : { project_id: projectId, kind: (input as CreateSteeringDocInput).kind, from_template: (input as CreateSteeringDocInput).template !== undefined && starterProjectDoc((input as CreateSteeringDocInput).template!) !== undefined, size_bytes: size },
+          ? { project_id: projectId, kind: 'feature', from_template: page?.fromTemplate ?? false, size_bytes: size, ...byAgent }
+          : { project_id: projectId, kind: (input as CreateSteeringDocInput).kind, from_template: (input as CreateSteeringDocInput).template !== undefined && starterProjectDoc((input as CreateSteeringDocInput).template!) !== undefined, size_bytes: size, ...byAgent },
     meta: actor.meta,
   })
   return doc
@@ -455,8 +462,39 @@ async function featurePageOf(tx: OrgTx, ctx: SpecsContext, projectId: string, ti
   return { markdown: renderFeatureTemplate(template.markdown, values), fromTemplate: template.of !== 'built_in' }
 }
 
-/** Create a project document. 409 `name_taken`, `export_path_taken`; 422 `limit_reached`, `path_not_allowed`; 404 for a project that is gone. */
-export async function createProjectDoc(tx: OrgTx, ctx: SpecsContext, actor: SpecsChangeActor, projectId: string, input: CreateProjectDocInput): Promise<ProjectDocRow> {
+/** Refused before the text is built (DOC-5): a template of many placeholders and a long title would make megabytes. */
+function refuseLongTemplate(ctx: SpecsContext, title: string, projectTemplate: string | undefined): void {
+  if (projectTemplate !== undefined && renderedTemplateBytes(projectTemplate, { title }) > MAX_PROJECT_DOC_BYTES) {
+    throw limitReached(ctx, 'document_bytes', MAX_PROJECT_DOC_BYTES)
+  }
+}
+
+/** The template of a new document, and the language that the project writes in (LNG-3: of a system design document and a feature that start without a template). */
+async function startFrom(tx: OrgTx, ctx: SpecsContext, projectId: string, input: CreateProjectDocInput): Promise<StartFrom> {
+  const page = input.kind === 'feature' && input.fullDepth && !input.titleOnly && input.markdown === undefined ? await featurePageOf(tx, ctx, projectId, input.title) : undefined
+  const templateType = templateTypeOf(input)
+  const projectTemplate = templateType ? await projectTemplateText(tx, projectId, templateType) : undefined
+  const isTextGiven = projectTemplate !== undefined || page !== undefined || (input.kind === 'feature' && input.markdown !== undefined)
+  const language = (input.kind === 'system_design' || input.kind === 'feature') && !isTextGiven ? (await projectWritingStandard(tx, projectId)).language : undefined
+  return { page, projectTemplate, language }
+}
+
+/**
+ * BIG-2: the text that `createProjectDoc` would start the document with, for a page that is read before somebody makes it. Nothing is
+ * locked, and what the document may not be (a name in use, a limit) is said when it is made.
+ */
+export async function startOfProjectDoc(tx: OrgTx, ctx: SpecsContext, projectId: string, input: CreateProjectDocInput): Promise<string> {
+  const feature = input.kind === 'system_design' && input.featureId !== undefined ? await featureForDesign(tx, projectId, input.featureId, null) : undefined
+  const from = { ...(await startFrom(tx, ctx, projectId, input)), feature }
+  refuseLongTemplate(ctx, input.title, from.projectTemplate)
+  return markdownOf(input, new Date(ctx.now()), from)
+}
+
+/**
+ * Create a project document. 409 `name_taken`, `export_path_taken`; 422 `limit_reached`, `path_not_allowed`; 404 for a project that is
+ * gone. BIG-2: with `written`, it holds that text at once, and says that an agent wrote it.
+ */
+export async function createProjectDoc(tx: OrgTx, ctx: SpecsContext, actor: SpecsChangeActor, projectId: string, input: CreateProjectDocInput, written?: WrittenText): Promise<ProjectDocRow> {
   if (chars(input.title) > ctx.limits.maxTitleChars) throw limitReached(ctx, 'title_chars', ctx.limits.maxTitleChars)
   await lockProject(tx, projectId)
   let place: DesignPlace | undefined
@@ -480,15 +518,10 @@ export async function createProjectDoc(tx: OrgTx, ctx: SpecsContext, actor: Spec
     checkRoom(ctx, await documentCounts(tx, projectId), 1)
   }
   const at = new Date(ctx.now())
-  const page = input.kind === 'feature' && input.fullDepth && !input.titleOnly && input.markdown === undefined ? await featurePageOf(tx, ctx, projectId, input.title) : undefined
-  const templateType = templateTypeOf(input)
-  const projectTemplate = templateType ? await projectTemplateText(tx, projectId, templateType) : undefined
-  // LNG-3: a system design document and a feature start in the language of the project's documents
-  const isTextGiven = projectTemplate !== undefined || page !== undefined || (input.kind === 'feature' && input.markdown !== undefined)
-  const language = (input.kind === 'system_design' || input.kind === 'feature') && !isTextGiven ? (await projectWritingStandard(tx, projectId)).language : undefined
+  const from = { ...(await startFrom(tx, ctx, projectId, input)), category, feature }
   let doc: ProjectDocRow | null
   try {
-    doc = await insertProjectDoc(tx, ctx, actor, projectId, input, at, place, { projectTemplate, category, language, feature, page })
+    doc = await insertProjectDoc(tx, ctx, actor, projectId, input, at, place, from, written)
   } catch (err) {
     // 23505 from 0067's index: two documents of one repository and path (checked above under the project lock)
     if (place && sqlState(err) === '23505') throw exportPathTakenError(place.exportPath)
