@@ -34,6 +34,7 @@ const FEW_BESIDE = 3
 
 // the page of the roles stays small (`scripts/size-budget.ts`)
 const CARD = { path: 'models/choose-card', load: async () => (await withLateTexts(import('./ChooseCard.tsx'), 'models', 'models.choose')).ChooseCard }
+const TIMES = { path: 'models/times', load: async () => (await withLateTexts(import('./ModelTimes.tsx'), 'times')).ModelTimes }
 const ENDING = { path: 'models/ending', load: async () => (await withLateTexts(import('./EndingModels.tsx'), 'models', 'models.choose')).EndingModels }
 
 export function RolesAndProviders({ area, me }: ConsolePageProps) {
@@ -108,6 +109,7 @@ export function RolesAndProviders({ area, me }: ConsolePageProps) {
                 {t('models.more', { count: found.length - shown })}
               </Button>
             )}
+            {search === '' && <OpenPage page={TIMES} area={area.id} />}
           </div>
           <div className="grid grid-cols-[minmax(0,1fr)] gap-6">
             {isFirst && beside}

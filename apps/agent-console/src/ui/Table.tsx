@@ -13,23 +13,28 @@ export interface Column {
 /**
  * Where the place of the table is too narrow for its columns, the rows stand below each other. The place counts and not the window: beside the
  * navigation, or beside another part, it is much narrower. `short`: up to three columns with a word or a line each. `few`: up to five columns.
- * `many`: of six or more, each would be too narrow for a time long before that.
+ * `many`: of six or more, each would be too narrow for a time long before that. `numbers`: of six or more, and nearly all are short numbers.
  */
 const LOOKS = {
   short: {
-    table: '@max-md:block', head: '@max-md:sr-only', body: '@max-md:block', name: '@md:hidden',
+    table: '@max-md:block', head: '@max-md:sr-only', title: '', body: '@max-md:block', name: '@md:hidden',
     row: '@max-md:relative @max-md:block @max-md:px-4 @max-md:py-3 @max-md:first:border-t-0',
     cell: '@md:first:ps-4 @md:last:pe-4 @max-md:block @max-md:p-0 empty:@max-md:hidden',
   },
   few: {
-    table: '@max-xl:block', head: '@max-xl:sr-only', body: '@max-xl:block', name: '@xl:hidden',
+    table: '@max-xl:block', head: '@max-xl:sr-only', title: '', body: '@max-xl:block', name: '@xl:hidden',
     row: '@max-xl:relative @max-xl:block @max-xl:px-4 @max-xl:py-3 @max-xl:first:border-t-0',
     cell: '@xl:first:ps-4 @xl:last:pe-4 @max-xl:block @max-xl:p-0 empty:@max-xl:hidden',
   },
   many: {
-    table: '@max-4xl:block', head: '@max-4xl:sr-only', body: '@max-4xl:block', name: '@4xl:hidden',
+    table: '@max-4xl:block', head: '@max-4xl:sr-only', title: '', body: '@max-4xl:block', name: '@4xl:hidden',
     row: '@max-4xl:relative @max-4xl:block @max-4xl:px-4 @max-4xl:py-3 @max-4xl:first:border-t-0',
     cell: '@4xl:first:ps-4 @4xl:last:pe-4 @max-4xl:block @max-4xl:p-0 empty:@max-4xl:hidden',
+  },
+  numbers: {
+    table: '@max-2xl:block', head: '@max-2xl:sr-only', title: '@2xl:px-2', body: '@max-2xl:block', name: '@2xl:hidden',
+    row: '@max-2xl:relative @max-2xl:block @max-2xl:px-4 @max-2xl:py-3 @max-2xl:first:border-t-0',
+    cell: '@2xl:px-2 @2xl:first:ps-4 @2xl:last:pe-4 @max-2xl:block @max-2xl:p-0 empty:@max-2xl:hidden',
   },
 } as const
 export type TableLook = keyof typeof LOOKS
@@ -45,7 +50,7 @@ export function Table({ label, columns, look = 'few', isInCard = false, children
           <thead role="rowgroup" className={LOOKS[look].head}>
             <tr role="row" className="text-secondary">
               {columns.map(({ id, name, isUnseen, className = '' }) => (
-                <th key={id} role="columnheader" scope="col" className={`border-0 px-3 py-2 text-start align-bottom font-normal first:ps-4 last:pe-4 ${className}`}>
+                <th key={id} role="columnheader" scope="col" className={`border-0 px-3 py-2 text-start align-bottom font-normal first:ps-4 last:pe-4 ${LOOKS[look].title} ${className}`}>
                   {isUnseen ? <span className="sr-only">{name}</span> : name}
                 </th>
               ))}

@@ -184,6 +184,8 @@ What a vendor does not say is empty and not 0. Amazon Bedrock counts the tokens 
 
 Calls from before this part was there, and those of an area that has it off, have no times: they were not measured.
 
+**On the pages.** The page of a run shows [where its time went](console.md#where-the-time-went), with each call. [The page “Models”](#the-page-models) has **How long the models take**: for each model the time until its first word, the time of the whole call and the tokens for thinking. Half of the calls took no longer than the first of the three numbers, 95 of 100 no longer than the second, and 99 of 100 no longer than the third. They are those of today, of the last 7 or of the last 30 days, and **Each day** has them for each day of the area. A call without an answer counts with the time that it took, and below the model stands how many there were. A program gets the same with `GET /api/v1/areas/{area}/models/times?days=7`.
+
 ### What a model thinks
 
 Many models write down what they think before they answer. **It is not kept**, unless a role says so with `keepsThinking: true`, or on [the page](#the-page-models) with “Keep what the models of this role think, with the run”. Then the event `model.thought` stands behind the call. It goes past the [rules for content](content-checks.md) as an answer does that a person reads, and has at most 100,000 characters.
@@ -264,6 +266,7 @@ A person who [reads an answer while it is written](conversations.md#while-the-an
 - **An administrator changes the list** when the area has the part [`settings`](area-settings.md) too: the order, with the handle at the end of a row, its arrow keys, or the place in its details; when a model steps in, its price, and how many tokens it reads and writes at most; for a deployment in Azure `knownAs`, the vendor's own name of the model, which gives it the price of the list; whether it [takes pictures](#pictures); other models of the connections in the settings file; the values. Nothing holds before it is saved, with a reason. When another administrator was faster, the page says who and why, and saves nothing over it without a second look.
 - **The providers** stand beside the roles: the connections of this area, and what each one can do now. An administrator [adds and changes them there](#providers-on-the-page).
 - **Choose a model** beside them has the first models of the [catalogue](#choose-a-model), and the way to all of them. A model that is in use and ends soon stands above the roles, with the days that are left.
+- **How long the models take** stands below the roles, for each model and each day ([what is measured](#how-long-a-model-takes)).
 - Each change stands under **Changes** with its reason, and there is the way back.
 
 A program gets the same over [HTTP](runtime-openapi.json): `GET /api/v1/areas/{area}/models` for the list, `POST …/models/test` for one test, which answers `running` when the model needs more than 15 seconds, `POST …/models/roles/{role}/test` for the roles `embedding` and `search-sorting`, and `PUT …/settings/models.{role}` for a change.

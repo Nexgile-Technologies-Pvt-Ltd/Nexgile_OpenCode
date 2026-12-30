@@ -28,6 +28,7 @@ test('a program counts the older runs only where the part is on, goes on where i
   expect(before).toHaveLength(131)
   // as the update finds an installation that has worked before
   await t.owner`delete from run_uses`
+  await t.owner`delete from model_calls`
   await t.owner`delete from run_facts`
   await t.owner`insert into run_facts_left (area_id, before_at, before_id) select distinct area_id, 'infinity'::timestamptz, '' from runs`
 

@@ -400,6 +400,7 @@ const ATTEMPTS: Record<string, { call(tx: AreaTx, ids: Ids): Promise<unknown>; a
   deleteSummary: { call: (tx) => store.deleteSummary(tx, { conversationId: TALK.id, number: 1 }), answer: undefined },
   // conversation-events.ts
   holdTurnOfRun: { call: (tx, ids) => store.holdTurnOfRun(tx, ids.runId), answer: null },
+  noteFirstShown: { call: (tx) => store.noteFirstShown(tx, { conversationId: TALK.id, number: 1 }, at), answer: undefined },
   takeWriting: { call: (tx, ids) => store.takeWriting(tx, heldOf(ids), 'me', at), answer: undefined },
   addTalkEvents: { call: (tx, ids) => store.addTalkEvents(tx, heldOf(ids), [{ type: 'turn.began', facts: {} }], at), answer: undefined },
   tellOfRun: { call: (tx, ids) => store.tellOfRun(tx, ids.runId), answer: undefined },
@@ -522,6 +523,9 @@ const ATTEMPTS: Record<string, { call(tx: AreaTx, ids: Ids): Promise<unknown>; a
   usesOfRuns: { call: (tx) => store.usesOfRuns(tx, {}), answer: [] },
   topRuns: { call: async (tx) => [...(await store.topRuns(tx, {}, 'slowest', 10)), ...(await store.topRuns(tx, {}, 'dearest', 10))], answer: [] },
   stepsOfRun: { call: (tx, ids) => store.stepsOfRun(tx, ids.runId, 10), answer: { steps: [], all: 0 } },
+  // run-times.ts and model-times.ts: a call of a model of `sales` was measured
+  readTimesOfRun: { call: (tx, ids) => store.readTimesOfRun(tx, ids.runId), answer: null },
+  timesOfModels: { call: (tx) => store.timesOfModels(tx, { days: 90, now: at }), answer: [] },
   // run-questions.ts: `sales` has a question of the same person with the same id, and the same program works on it
   addRunQuestion: { call: (tx) => store.addRunQuestion(tx, { ...ASKED_RUNS, ...OTHER }, { program: ASKED_RUNS.program, until: at }), answer: 'added' },
   listRunQuestions: { call: (tx) => store.listRunQuestions(tx, ASKED_RUNS), answer: [] },
@@ -2234,6 +2238,7 @@ beforeAll(async () => {
     for (const id of [FILE.older, FILE.made]) await store.addMadeFile(tx, madeFile(id, { runId, caseId: 'c' }))
     for (const id of [FILE.letter, FILE.nextLetter]) await store.addWrittenFile(tx, { ...writtenFile(id, { runId, caseId: theirCase }), ...(id === FILE.nextLetter && { drawn: { connection: 'drawing', model: 'made-up', width: 2, height: 1 } }) }, MOST_WRITTEN)
     await store.appendRunEvent(tx, runId, 'program', () => ({ ...NEW_EVENT, type: 'code.kept', v: 1, details: { inline: { type: 'code.kept', v: 1, step: 'read', requestKey: 'program', receipt: 'kept-1' } } }))
+    await store.appendRunEvent(tx, runId, 'model', () => ({ ...NEW_EVENT, type: 'model.called', v: 4, details: { inline: { type: 'model.called', v: 4, step: 'read', role: 'main', model: { connection: 'house', model: 'big' }, usage: { input: 1, output: 1 }, measured: { ms: 5, words: 1, thinking: 1 } } } }))
     await store.appendRunEvent(tx, runId, `file.made:${FILE.made}`, () => ({ ...NEW_EVENT, type: 'file.made', v: 1, details: { inline: { type: 'file.made', v: 1, file: FILE.made } } }))
     // somebody who has no role any more, in every sense: what is theirs would be deleted, and only in their own area
     await store.putPersonAccess(tx, { connection: 'service-desk', personId: GONE, sealed: SEALED, at })
@@ -2411,7 +2416,7 @@ describe('no function reaches a row of another area', () => {
       await t.store.inArea('finance', (tx) => call(tx, ids)).catch(() => {})
       expect(await rowsOfSales()).toEqual(before)
       await owner`update areas set event_count = 0, event_digest = null, settings_number = 0 where id = 'finance'`
-      for (const table of ['computers', 'asked_tests', 'run_questions', 'run_question_costs', 'alert_times', 'alert_secrets', 'alert_rounds', 'schedule_starts', 'event_arrivals', 'event_messages', 'event_secrets', 'legal_holds', 'agent_memory_deletions', 'model_levels', 'model_states', 'model_tests', 'outside_domains', 'outside_rules', 'area_setting_proposals', 'area_settings', 'knowledge_bases', 'search_shelves', 'files', 'chat_agents', 'run_views', 'run_tags', 'run_uses', 'run_facts', 'run_facts_left', 'file_links', 'worker_calls', 'workers', 'worker_offers', 'studio_days', 'studio_agent_days', 'studio_agents', 'budget_areas', 'usage_days', 'usage_lines', 'usage_runs', 'usage_gone', 'usage_areas', 'budget_days', 'budget_runs', 'budget_extras', 'budget_marks', 'quality_agents', 'quality_scores', 'quality_runs', 'quality_day_scores', 'quality_days', 'quality_costs', 'run_marks', 'identities', 'event_counts', 'source_looks', 'entry_facts', 'entry_findings', 'tool_changes', 'tool_looks', 'tool_versions', 'stopped_runs', 'event_waits', 'record_list_runs', 'record_lists', 'troubles', 'notices', 'hidden_values', 'case_signs', 'area_events', 'connections', 'secrets', 'entry_states', 'stops', 'triggers', 'area_roles', 'access_keys', 'active_releases', 'package_uses', 'run_releases', 'run_steps', 'runs', 'cases', 'releases']) await owner.unsafe(`delete from ${table} where area_id = 'finance'`)
+      for (const table of ['computers', 'asked_tests', 'run_questions', 'run_question_costs', 'alert_times', 'alert_secrets', 'alert_rounds', 'schedule_starts', 'event_arrivals', 'event_messages', 'event_secrets', 'legal_holds', 'agent_memory_deletions', 'model_levels', 'model_states', 'model_tests', 'outside_domains', 'outside_rules', 'area_setting_proposals', 'area_settings', 'knowledge_bases', 'search_shelves', 'files', 'chat_agents', 'run_views', 'run_tags', 'run_uses', 'model_calls', 'run_facts', 'run_facts_left', 'file_links', 'worker_calls', 'workers', 'worker_offers', 'studio_days', 'studio_agent_days', 'studio_agents', 'budget_areas', 'usage_days', 'usage_lines', 'usage_runs', 'usage_gone', 'usage_areas', 'budget_days', 'budget_runs', 'budget_extras', 'budget_marks', 'quality_agents', 'quality_scores', 'quality_runs', 'quality_day_scores', 'quality_days', 'quality_costs', 'run_marks', 'identities', 'event_counts', 'source_looks', 'entry_facts', 'entry_findings', 'tool_changes', 'tool_looks', 'tool_versions', 'stopped_runs', 'event_waits', 'record_list_runs', 'record_lists', 'troubles', 'notices', 'hidden_values', 'case_signs', 'area_events', 'connections', 'secrets', 'entry_states', 'stops', 'triggers', 'area_roles', 'access_keys', 'active_releases', 'package_uses', 'run_releases', 'run_steps', 'runs', 'cases', 'releases']) await owner.unsafe(`delete from ${table} where area_id = 'finance'`)
     })
   }
 
@@ -2551,12 +2556,12 @@ describe('no function reaches a row of another area', () => {
       expect([await store.hasBudgetExtra(tx, BUDGET_EXTRA.id), await store.listBudgetExtras(tx, [BUDGET_ASKED.window]), await store.listBudgetMarks(tx, [BUDGET_ASKED.window])]).toMatchObject([true, [BUDGET_EXTRA], [BUDGET_MARK]])
       const lists = [store.listConnections(tx), store.listObservations(tx, ids.runId), store.readForOthers(tx, [ids.runId], null).then((found) => found.get(ids.runId)!), store.listEntryStates(tx, 'refunds'), store.listSourceLooks(tx), store.listEntryFacts(tx, ERP, [INVOICE]), store.listFindings(tx), store.listApprovedPages(tx), store.listSourceAnswers(tx), store.listReleasesInUse(tx), store.listOpenStops(tx), store.listAreaPeople(tx), store.listAccessKeys(tx).then((keys) => keys.filter(({ role }) => role !== 'worker')), store.rolesOf(tx, PERSON), store.listIdentities(tx), store.listAccounts(tx, 'refunds'), store.namesOfAccount(tx, 'desk-of-agent'), store.listPersonAccess(tx, PERSON), store.listAccessQuestions(tx, ACCESS), store.listRecoveries(tx), store.listWaitingActions(tx), store.listNewestSettings(tx), store.listSettingChanges(tx, {}), store.listSettingProposals(tx), store.takeSealedSettings(tx, { ...OLD_KEY, after: 0 })]
       expect((await Promise.all(lists)).map((list) => list.length)).toEqual(lists.map(() => 1))
-      expect([await store.listRunsOfList(tx, 1), await store.listLostRuns(tx), await store.listRunEvents(tx, ids.runId)].map((list) => list.length)).toEqual([2, 1, 4])
+      expect([await store.listRunsOfList(tx, 1), await store.listLostRuns(tx), await store.listRunEvents(tx, ids.runId)].map((list) => list.length)).toEqual([2, 1, 5])
       expect((await store.readingsOf(tx, [{ id: FILE.given, caseId: ids.caseId }])).size).toBe(1)
       expect(await store.listAreaEvents(tx)).toHaveLength(4)
       expect([await store.listTakenByNobody(tx), await store.addressesOfLeft(tx, ['lee@example.com', 'sam@example.com']), await store.listFindingsTold(tx), await store.listNoticeReaders(tx, ['approval'])])
         .toEqual([new Set([ALERT.id]), new Set(['lee@example.com']), [{ owner: FINDING.owner, messageId: 'there' }], new Map([['approval', [PERSON]]])])
-      expect(await store.listUnsentEvents(tx, 'record')).toHaveLength(8)
+      expect(await store.listUnsentEvents(tx, 'record')).toHaveLength(9)
       expect(await store.listEventCounts(tx)).toEqual([COUNT])
       expect([await store.listAskedRuns(tx, ids.runId, 'read/credit-check.expert/1'), await store.askedFor(tx, OF_OTHERS), await store.getOthersOfRun(tx, OF_OTHERS), await store.getRunsAbove(tx, OF_OTHERS), await store.packagesOfRuns(tx, [OF_OTHERS])]).toMatchObject([
         [{ runId: OF_OTHERS }], 'read/credit-check.expert/1', { uses: [{ package: 'credit-check' }], calledBy: { package: 'refunds', agent: 'reader' } }, { callers: ['credit-check', 'refunds'] }, new Map([[OF_OTHERS, 'credit-check']]),
@@ -2576,6 +2581,7 @@ describe('no function reaches a row of another area', () => {
         [[GONE, 1]], [ALERT.alert, 'over-there'], 1])
       expect([(await store.listRunQuestions(tx, ASKED_RUNS)).map(({ id, ciphertext }) => [id, ciphertext]), await store.questionCostOf(tx, ASKED_RUNS.day), (await store.groupsOfRuns(tx, {}, 'workflow')).length > 0, (await store.topRuns(tx, {}, 'dearest', 10)).length > 0]).toEqual([
         [[ASKED_RUNS.id, SEALED.ciphertext]], { usd: '1', calls: 1 }, true, true])
+      expect([(await store.readTimesOfRun(tx, ids.runId))?.events.map(({ type }) => type), (await store.timesOfModels(tx, { days: 90, now: at })).map(({ model, calls }) => [model, calls])]).toEqual([['model.called'], [['big', 1], ['big', 1]]])
       expect([await store.nextAlertSecret(tx, ALERT_SECRET.alert, ALERT_SECRET.way), (await store.getAlertSecrets(tx, ALERT_SECRET.alert, ALERT_SECRET.way, at)).length, await store.listAlertSecrets(tx, at)]).toMatchObject([2, 1, [{ ...ALERT_SECRET, changedBy: PERSON }]])
       expect([(await store.sumCostSince(tx, { package: 'refunds', agent: 'refund-agent' }, '2026-12-04')), (await store.listWaitingApprovals(tx)).length, (await store.listLateSchedules(tx, new Date('2100-01-01'))).map(({ id }) => id)]).toEqual(['3', 1, ['daily']])
       const talk = { id: TALK.id, personId: PERSON, turns: 2 }

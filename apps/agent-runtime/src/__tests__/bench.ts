@@ -71,6 +71,7 @@ import { createInstallation, RELEASE_KEY } from './test-program.ts'
 import { until } from './test-runs.ts'
 import { LEDGERLY_ENV, newInvoice, refundsIn, refundsOf, withLedgerly, type Refunds } from './undo-things.ts'
 import { longTalk, manyTalks } from './many-talks.ts'
+import { refundWithAnswer, timedStory } from './timed-runs.ts'
 import { CUSTOMER_AREAS, CustomersDesk } from './customers-desk.ts'
 import { DRAWER_AREAS, filesOfDrawer } from './area-files-desk.ts'
 import { OFFICE_AREAS, OfficesDesk, type OtherRelease } from './two-packages.ts'
@@ -381,6 +382,10 @@ Object.assign(MODEL_AREAS, {
 MODEL_AREAS.gouache = { roles: `{ main: { connection: in-our-network, model: small, ${CHEAP} }, ${DRAWS} }` }
 /** Where the settings file alone says the models, or what is judged. */
 const WITHOUT_SETTINGS = ['loom', 'sonata', 'colander']
+// and those in which a run says where its time went (#2194): one with many runs, and one in which no model was asked yet
+const TIMED_AREAS = ['equinox', 'solstice', 'zenith']
+for (const area of TIMED_AREAS) MODEL_AREAS[area] = { roles: `{ ${MAIN_LIST} }` }
+WITH_RUNS.push(...TIMED_AREAS)
 BOOKING_AREAS.push(...Object.keys(MODEL_AREAS))
 /** Who draws for agents (FIL-6). */
 const drawing = startPictureVendors()
@@ -948,6 +953,11 @@ const DEEDS: Record<string, (input: any) => Promise<unknown>> = {
   async run({ at, isOfRefund, ...options }) {
     const release = isOfRefund ? { release: { id: await installedRelease(program!), package: 'refund' } } : {}
     return { id: await recordedRun(program!, { ...options, ...release, ...(at ? { at: new Date(at) } : {}) }) }
+  },
+  /** `timedStory` of timed-runs.ts: a run whose record says how long everything took, `{ area, kind }`. `ago`: it began so many milliseconds ago. */
+  async timedRun({ area, kind, ago, caseKey }) {
+    const release = (await drawnOnce(`timed ${area}`, () => refundWithAnswer(program!, area))) as { id: string; package: string }
+    return { id: await timedStory(program!, installation.owner, { area, kind, release, caseKey, ...(ago !== undefined && { began: new Date(Date.now() - ago) }) }) }
   },
   /** `refundsToCompare` of pictured-runs.ts: the runs `slow`, `quick` and `broken` of a refund. They are made once in an area. */
   async refundsToCompare({ area }) {

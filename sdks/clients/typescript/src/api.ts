@@ -208,6 +208,8 @@ runs.uses GET /api/v1/areas/{area}/runs/uses
 runs.choices GET /api/v1/areas/{area}/runs/choices
 runs.picture GET /api/v1/areas/{area}/runs/{run}/picture
 runs.step_input GET /api/v1/areas/{area}/runs/{run}/step-input
+runs.times GET /api/v1/areas/{area}/runs/{run}/times
+models.times GET /api/v1/areas/{area}/models/times
 runs.decision GET /api/v1/areas/{area}/runs/{run}/decision
 runs.decision_page GET /api/v1/areas/{area}/runs/{run}/decision/page
 outside_rules.get GET /api/v1/areas/{area}/outside

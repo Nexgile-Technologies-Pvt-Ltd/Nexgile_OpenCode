@@ -56,7 +56,7 @@ const STEPS = { path: 'runs/steps', load: async () => (await withLateTexts(impor
 const PLAN = { path: 'runs/plan', load: async () => (await withLateTexts(import('./PlanView.tsx'), 'plans', 'runs.fact', 'runs.problem', 'runs.scored')).PlanView }
 /** Only in a run with an agent that works on a computer. */
 const COMPUTER = { path: 'runs/computer', load: async () => (await withLateTexts(import('./ComputerView.tsx'), 'computers', 'plans', 'runs.fact', 'runs.problem', 'runs.story')).ComputerView }
-const AGENTS = { path: 'runs/agents', load: async () => (await import('./AgentsView.tsx')).AgentsView }
+const AGENTS = { path: 'runs/agents', load: async () => (await withLateTexts(import('./AgentsView.tsx'), 'runs.fact', 'runs.problem', 'times')).AgentsView }
 const EVENTS = { path: 'runs/events', load: async () => (await withLateTexts(import('./EventsView.tsx'), 'inbox.problem', 'inside', 'runs.code', 'runs.content', 'runs.fact', 'runs.memory', 'runs.problem', 'runs.scored', 'runs.sentences', 'runs.story')).EventsView }
 /** Only in an area where work is judged. */
 const QUALITY = { path: 'runs/quality', load: async () => (await withLateTexts(import('../../quality/pages/RunQuality.tsx'), 'caseTests', 'quality', 'wrong')).RunQuality }
@@ -362,7 +362,7 @@ function Told({ area, me, run, ask, at, followed, times, depth, rest, starts, ag
   const shown = useMemo(() => {
     if (depth === 'steps') return <OpenPage page={STEPS} events={events} words={words} times={times} now={now} repeat={run.endedAt !== null && !run.door && mayRepeat(area) ? (step) => repeatFrom(area.id, run.id, step) : undefined} />
     if (depth === 'picture' || depth === 'plan' || depth === 'computer') return null
-    if (depth === 'agents') return <OpenPage page={AGENTS} area={area.id} run={run} />
+    if (depth === 'agents') return <OpenPage page={AGENTS} area={area} run={run} events={events} words={words} />
     if (depth === 'files' && hasFiles(area)) return <OpenPage page={FILES} area={area} run={run.id} rest={rest} events={events} words={words} times={times} />
     if (depth === 'events') return <OpenPage page={EVENTS} events={events} index={indexRun(events, words.names)} words={words} fileOf={(number) => address.base + addressOf('runs.events', { area: area.id, run: run.id }, { after: number - 1, limit: 1 })} />
     return <StoryView items={storyOf(events, words)} times={times} isWhole={depth === 'print'} eventsPath={areaPath(area.id, 'runs', run.id, 'events')} {...(hasFiles(area) && { filePath: (file: string) => areaPath(area.id, 'runs', run.id, 'files', file) })} {...(isHere({ feature: 'sealed_box' }, area) && { runsAgain: { area: area.id, run: run.id } })} {...(maySee({ needs: 'actions.get' }, area.roles) && { actionPath: (receipt: string) => areaPath(area.id, 'runs', run.id, 'actions', receipt) })} />

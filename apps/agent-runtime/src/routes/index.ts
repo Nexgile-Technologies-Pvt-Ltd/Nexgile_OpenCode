@@ -72,6 +72,7 @@ import { studioPageRoutes } from './studio-page.ts'
 import { telemetryRoutes } from './telemetry.ts'
 import { toolRoutes } from './tools.ts'
 import { troubleRoutes } from './troubles.ts'
+import { timeRoutes } from './times.ts'
 import { toursRoutes } from './tours.ts'
 import { usageRoutes } from './usage.ts'
 import { workRoutes } from './work.ts'
@@ -145,6 +146,7 @@ export const ROUTES: readonly Route[] = [
   ...findRunRoutes,
   ...runQuestionRoutes,
   ...runPictureRoutes,
+  ...timeRoutes,
   ...actionRoutes,
   ...decisionRoutes,
   ...inboxRoutes,

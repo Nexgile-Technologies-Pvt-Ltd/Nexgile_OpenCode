@@ -405,6 +405,7 @@ describe('the numbers above a list', () => {
     expect(before.facts.length).toBeGreaterThan(160)
     // as the migration finds an installation that has worked before
     await owner`delete from run_uses`
+    await owner`delete from model_calls`
     await owner`delete from run_facts`
     await owner`insert into run_facts_left (area_id, before_at, before_id) select distinct area_id, 'infinity'::timestamptz, '' from runs`
     expect(await inFinance((tx) => store.countedSince(tx))).toEqual({ at: null })

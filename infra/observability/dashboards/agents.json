@@ -1124,13 +1124,74 @@
     {
       "id": 20,
       "type": "timeseries",
-      "title": "Tokens",
+      "title": "Until the first word, p95",
+      "description": "From the request to the first word that a person could read, in areas with the part \"models\". A model that only calls a tool has none.",
       "datasource": {
         "type": "prometheus",
         "uid": "${prometheus}"
       },
       "gridPos": {
         "x": 0,
+        "y": 68,
+        "w": 12,
+        "h": 8
+      },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "s",
+          "min": 0,
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              {
+                "color": "green",
+                "value": null
+              }
+            ]
+          },
+          "custom": {
+            "thresholdsStyle": {
+              "mode": "off"
+            },
+            "spanNulls": false
+          }
+        },
+        "overrides": []
+      },
+      "options": {
+        "legend": {
+          "displayMode": "list",
+          "placement": "bottom",
+          "showLegend": true
+        },
+        "tooltip": {
+          "mode": "multi",
+          "sort": "desc"
+        }
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "${prometheus}"
+          },
+          "expr": "histogram_quantile(0.95, sum by (le, gen_ai_request_model) (increase(nexgile_model_first_word_duration_seconds_bucket{job=\"nexgile-agent-runtime\",nexgile_area=~\"$area\"}[1h])))",
+          "legendFormat": "{{gen_ai_request_model}}",
+          "range": true
+        }
+      ]
+    },
+    {
+      "id": 21,
+      "type": "timeseries",
+      "title": "Tokens",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "${prometheus}"
+      },
+      "gridPos": {
+        "x": 12,
         "y": 68,
         "w": 12,
         "h": 8
@@ -1182,7 +1243,7 @@
       ]
     },
     {
-      "id": 21,
+      "id": 22,
       "type": "timeseries",
       "title": "Cost in US dollars",
       "datasource": {
@@ -1190,8 +1251,8 @@
         "uid": "${prometheus}"
       },
       "gridPos": {
-        "x": 12,
-        "y": 68,
+        "x": 0,
+        "y": 76,
         "w": 12,
         "h": 8
       },
@@ -1242,20 +1303,20 @@
       ]
     },
     {
-      "id": 22,
+      "id": 23,
       "type": "row",
       "title": "Programs in sealed boxes in the last hour",
       "collapsed": false,
       "gridPos": {
         "x": 0,
-        "y": 76,
+        "y": 84,
         "w": 24,
         "h": 1
       },
       "panels": []
     },
     {
-      "id": 23,
+      "id": 24,
       "type": "timeseries",
       "title": "Programs by result",
       "description": "With the limit that one came to, or why it was refused. \"unavailable\" means that no box could be made: the service that makes them is away, or its walls have a hole (docs/agents/sealed-box.md).",
@@ -1265,7 +1326,7 @@
       },
       "gridPos": {
         "x": 0,
-        "y": 77,
+        "y": 85,
         "w": 12,
         "h": 8
       },
@@ -1316,7 +1377,7 @@
       ]
     },
     {
-      "id": 24,
+      "id": 25,
       "type": "timeseries",
       "title": "Start of a program, p95",
       "description": "From the call to its first line, with the wait for a free box. More than 0.7 seconds means that too few boxes are kept warm, or too few may work at once.",
@@ -1326,7 +1387,7 @@
       },
       "gridPos": {
         "x": 12,
-        "y": 77,
+        "y": 85,
         "w": 12,
         "h": 8
       },
@@ -1381,7 +1442,7 @@
       ]
     },
     {
-      "id": 25,
+      "id": 26,
       "type": "timeseries",
       "title": "Duration of a program, p95",
       "datasource": {
@@ -1390,7 +1451,7 @@
       },
       "gridPos": {
         "x": 0,
-        "y": 85,
+        "y": 93,
         "w": 12,
         "h": 8
       },
@@ -1441,20 +1502,20 @@
       ]
     },
     {
-      "id": 26,
+      "id": 27,
       "type": "row",
       "title": "Your own systems",
       "collapsed": false,
       "gridPos": {
         "x": 0,
-        "y": 93,
+        "y": 101,
         "w": 24,
         "h": 1
       },
       "panels": []
     },
     {
-      "id": 27,
+      "id": 28,
       "type": "timeseries",
       "title": "Events that wait for a receiver",
       "datasource": {
@@ -1463,7 +1524,7 @@
       },
       "gridPos": {
         "x": 0,
-        "y": 94,
+        "y": 102,
         "w": 12,
         "h": 8
       },
@@ -1514,7 +1575,7 @@
       ]
     },
     {
-      "id": 28,
+      "id": 29,
       "type": "timeseries",
       "title": "The oldest of them waits since",
       "description": "AgentTelemetryWaiting.",
@@ -1524,7 +1585,7 @@
       },
       "gridPos": {
         "x": 12,
-        "y": 94,
+        "y": 102,
         "w": 12,
         "h": 8
       },

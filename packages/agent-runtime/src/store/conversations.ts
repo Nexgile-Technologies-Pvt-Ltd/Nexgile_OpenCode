@@ -395,7 +395,8 @@ export async function answerTurn(tx: AreaTx, { runId, answered, rest = [], token
   if (!held) return null
   const isFirst = answered !== null && !held.isAnswered && !held.isNotWanted
   const [turn] = await sql<{ answered: Uint8Array | null }>`
-    update conversation_turns set tokens = greatest(tokens, ${tokens}::bigint), answered = case when ${isFirst} then ${answered}::bytea else answered end, answered_at = case when ${isFirst} then ${at}::timestamptz else answered_at end
+    update conversation_turns set tokens = greatest(tokens, ${tokens}::bigint), answered = case when ${isFirst} then ${answered}::bytea else answered end, answered_at = case when ${isFirst} then ${at}::timestamptz else answered_at end,
+      first_shown_at = case when ${isFirst} then coalesce(first_shown_at, greatest(${at}::timestamptz, said_at)) else first_shown_at end
     where area_id = ${tx.area} and run_id = ${runId} returning answered`
   if (isFirst) {
     await sql`

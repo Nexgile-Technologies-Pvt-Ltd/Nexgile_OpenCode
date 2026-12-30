@@ -4,4 +4,5 @@
  */
 export { StoredEventWaits, type EventFromOutside } from './event-waits.ts'
 export { innerRunId, StoredInnerRuns, type InnerRunsOptions } from './inner-runs.ts'
+export { type PartOfTime, PARTS_OF_TIME, shortened, type RowOfTime, type TimedCall, type TimesInShort, type TimesOfRun, timesOfRun } from './times.ts'
 export { RunIsOver, StoredJournal, type JournalOptions } from './journal.ts'

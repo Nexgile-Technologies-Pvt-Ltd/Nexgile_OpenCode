@@ -64,6 +64,11 @@ export async function takeWriting(tx: AreaTx, { conversationId, number, isOver }
   if (isOver || !began) await addTalkEvents(tx, { conversationId, number }, [{ type: 'turn.began', facts: {} }], at)
 }
 
+/** The person sees the first words of the answer now. Only the first time counts. The caller holds the turn. */
+export async function noteFirstShown(tx: AreaTx, { conversationId, number }: Pick<HeldTurn, 'conversationId' | 'number'>, at: Date): Promise<void> {
+  await sqlOf(tx)`update conversation_turns set first_shown_at = greatest(${at}, said_at) where area_id = ${tx.area} and conversation_id = ${conversationId} and number = ${number} and first_shown_at is null`
+}
+
 /** One whose `key` the turn has already is left out. The caller holds the conversation. */
 export async function addTalkEvents(tx: AreaTx, { conversationId, number }: Pick<HeldTurn, 'conversationId' | 'number'>, events: readonly NewTalkEvent[], at: Date): Promise<void> {
   if (events.length === 0) return

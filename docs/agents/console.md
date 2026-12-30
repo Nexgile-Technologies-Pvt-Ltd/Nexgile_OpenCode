@@ -60,7 +60,7 @@ One run (`runs/<run>`) has these depths, each with an address of its own:
 | What happened | Sentences that code makes from the record, never a model (`src/runs/story.ts`), with the values beside them: for a decision the rule with its version, the data as it was then, and the person. The items of an `each`, branches side by side and the helpers of an agent stand together and can be opened |
 | Steps (`/steps`) | Every step with its state, how long it took, and what its models cost. What is inside of another step is set in |
 | Files (`/files/<file>/<page>`) | In an area with the part `files` or `sealed_box`: what came in with the case, [what the agents made](calculate.md#charts-and-tables), and beside it a chart, the first rows of a table, or the pages of a scan or a photo, with the words that a person has to check and the places where the values of the agents stand ([files](files.md#a-person-says-what-a-word-is)) |
-| Agents and costs (`/agents`) | Who asked whom: each agent below the workflow or the agent that asked it, also in the runs inside, with how often it was asked, how that ended, and what its models cost, alone and with those it asked |
+| Agents and costs (`/agents`) | In an area with the part `models`, [where the time went](#where-the-time-went) and each call of a model. Then who asked whom: each agent below the workflow or the agent that asked it, also in the runs inside, with how often it was asked, how that ended, and what its models cost, alone and with those it asked |
 | Plan (`/plan`) | Only when a step of the run [plans its own work](plans.md): the parts of the plan with their workers as they are now, each version with its reason, and what the plans, the workers and the end have cost. An operator stops one worker here, or says something to the planner |
 | Everything (`/events`) | Every event as it stands in the record: input, output, model, tokens |
 
@@ -74,6 +74,25 @@ One run (`runs/<run>`) has these depths, each with an address of its own:
 - **How good was it?** With the part [`quality`](quality.md), the page of a run that is over asks everybody who sees it: a thumb up or down, and one line why. What the judges said about the run stands beside it. An operator [makes a test of the case](case-tests.md#in-the-console) there.
 - **Times** are those of the person's own time zone. Where a page is about what holds in an area, such as the last day of a certificate, the last test of a connection or a change of its settings, they are those of the area. When the clocks change during a run, each time says how far it is from UTC, and so does a moment in the hour that comes twice in autumn.
 - A long run shows its first 200 entries and its last 20, and more on request.
+
+### Where the time went
+
+In an area with the [part](runtime.md#new-parts-of-an-area) `models`, **Agents and costs** begins with the time of the run (`src/runs/pages/RunTimes.tsx`). The Runtime works it out of the record (`packages/agent-runtime/src/runs/times.ts`), with the runs that the steps of this one have started. Every moment from the beginning to the end belongs to one part, so the numbers at the top are the whole time together.
+
+| Part | What it says |
+| --- | --- |
+| The numbers at the top | How long until the first word, how long altogether, and how much of it was for models, for tools, for a person who was asked, and for the queue before the run began. Of an answer in a conversation, the first number is the time until the person saw the first word, and otherwise until the model had written it. A wait for a day or an event, and the time of the program itself, stand there when they are more than 1 in 100 |
+| The picture | A line for each step that asked a model, for each tool, each rule and each person, with what it took. The rounds of a loop and the items of a list are on one line. The mark on a bar is the first word of the model. When more than one mark has no room, the line has the first one only. A bar under the mouse says from when to when it was, and a screen reader hears that with each line |
+| Calls of the model | Each call with its first word, its [words in a second](models.md#how-long-a-model-takes), the tokens that went in and came out, those from the cache, those for thinking with what they cost, and why it stopped. A sentence below says which call another model has answered, and why the first one did not |
+| Models, last 7 days | How long the models of this run take in the area until their first word. The [page of the models](models.md#the-page-models) has more of it |
+| What it thought | Below a call, where the role [keeps it](models.md#what-a-model-thinks), for whoever sees the values of the case |
+
+- When two things happened at once, such as two items of a list, the moment counts once: for the model before a tool, for a tool before a person, then for the queue, a wait, and a rule.
+- **Not told by the vendor** stands where a vendor does not say a number. It is never 0. **Not measured** stands in runs from before this part was there, and with calls that were made while the area had it off. Their time counts for the program itself, and the page says so.
+- When a model gave no answer and the step asks once more after a pause, the pause counts for the model. The table has each of these calls, with why it failed.
+- Of a very long run the picture has the 200 longest lines and the table the first 1,000 calls, and the page says how many more there are. The numbers at the top count all of it.
+- While the run goes on, all of it is asked for again every three seconds.
+- A program reads the same with `GET /api/v1/areas/<area>/runs/<run>/times` ([the description of all routes](runtime-openapi.json)). It has no word of the case.
 
 ### Finding runs by everything
 

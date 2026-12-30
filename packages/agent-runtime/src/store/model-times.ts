@@ -1,0 +1,70 @@
+/** How long the models of an area take, from their calls in `model_calls` (SEE-1). Only calls that were measured are there. */
+import { all, type AreaTx, sqlOf } from './internal.ts'
+
+/** Of all numbers the one that 50, 95 and 99 of 100 do not go over. `of`: from so many calls, because the others say nothing about it. */
+export interface Spread {
+  of: number
+  half: number
+  p95: number
+  p99: number
+}
+
+export interface TimesOfModel {
+  /** Both empty: no model was asked, because there was none. */
+  connection: string
+  model: string
+  /** The day by the clock of the area, such as `2027-01-04`. Null: all days together. */
+  day: string | null
+  calls: number
+  /** Those that gave no answer. */
+  failed: number
+  /** Until the first word, in milliseconds. Null: no call wrote one, such as when it only called tools. */
+  firstWord: Spread | null
+  /** The whole call with its tries, in milliseconds. */
+  whole: Spread
+  /** Tokens for thinking. Null: the vendor told it for no call. */
+  thinking: Spread | null
+  /** How many words it wrote in a second, half of the times. */
+  wordsInSecond: number | null
+}
+
+const SPREAD = [0.5, 0.95, 0.99]
+
+/** `days`: today and those before it, by the clock of the area. The model with the most calls first, and of each one all days together before the single ones. */
+export async function timesOfModels(tx: AreaTx, { days, now }: { days: number; now: Date }): Promise<TimesOfModel[]> {
+  interface Raw {
+    connection: string
+    model: string
+    day: string | null
+    calls: number
+    failed: number
+    firstWords: number
+    firstWord: string | null
+    whole: string
+    told: number
+    thinking: string | null
+    speed: number | null
+  }
+  const at = SPREAD.join(',')
+  const rows = await sqlOf(tx)<Raw>`
+    with found as (
+      select c.connection, c.model, (c.at at time zone a.time_zone)::date as day, c.failure, c.ms, c.first_word_ms, c.thinking, case when c.failure is null and c.writing_ms > 0 then c.words / c.writing_ms * 1000 end as speed
+      from areas a join model_calls c on c.area_id = a.id
+      where a.id = ${tx.area} and c.at >= ((${now}::timestamptz at time zone a.time_zone)::date - (${days}::int - 1))::timestamp at time zone a.time_zone and c.at <= ${now}
+    )
+    select connection, model, day::text as day, count(*)::int as calls, count(failure)::int as failed, count(first_word_ms)::int as "firstWords", count(thinking)::int as told,
+      array_to_json(percentile_disc(string_to_array(${at}, ',')::float8[]) within group (order by first_word_ms))::text as "firstWord",
+      array_to_json(percentile_disc(string_to_array(${at}, ',')::float8[]) within group (order by ms))::text as whole,
+      array_to_json(percentile_disc(string_to_array(${at}, ',')::float8[]) within group (order by thinking))::text as thinking,
+      percentile_disc(0.5) within group (order by speed) as speed
+    from found group by grouping sets ((connection, model), (connection, model, day))
+    order by sum(count(*)) filter (where day is null) over (partition by connection, model) desc, connection collate "C", model collate "C", day nulls first`
+  const spread = (text: string | null, of: number): Spread | null => {
+    if (text === null || of === 0) return null
+    const [half, p95, p99] = JSON.parse(text) as [number, number, number]
+    return { of, half, p95, p99 }
+  }
+  return all(rows).map(({ connection, model, day, calls, failed, firstWords, firstWord, whole, told, thinking, speed }) => ({
+    connection, model, day, calls, failed, firstWord: spread(firstWord, firstWords), whole: spread(whole, calls)!, thinking: spread(thinking, told), wordsInSecond: speed === null ? null : Math.round(speed * 10) / 10,
+  }))
+}

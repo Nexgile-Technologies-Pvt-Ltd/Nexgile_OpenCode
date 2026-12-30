@@ -44,6 +44,7 @@ export * from './connection-tests.ts'
 export * from './connection-uses.ts'
 export * from './connections.ts'
 export * from './conversation-events.ts'
+export * from './model-times.ts'
 export * from './conversation-summaries.ts'
 export * from './conversations.ts'
 export * from './door.ts'
@@ -92,6 +93,7 @@ export * from './record-lists.ts'
 export * from './recovery.ts'
 export * from './releases.ts'
 export * from './run-compare.ts'
+export * from './run-times.ts'
 export {
   ANY_MODEL, BAD_RUN_STATES, changeRunTags, changeRunView, countedSince, countOldRuns, deleteRunView, addRunView, factsOfRuns, findRuns, getRunView, type KnownOfRun, listRunChoices, listRunsToCount, listRunTags, listRunViews, LONGEST_TAG, MOST_TAGS, MOST_VIEWS, noteCounted,
   numbersOfRuns, oldestRunAt, roughMs, type RunChoices, type RunFinder, type RunNumbers, type RunTag, type RunUse, type RunView, sumRunUses, type UseNumbers,

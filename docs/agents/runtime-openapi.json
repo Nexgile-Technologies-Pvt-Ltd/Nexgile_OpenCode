@@ -134644,6 +134644,810 @@
         "x-feature": "runs"
       }
     },
+    "/api/v1/areas/{area}/runs/{run}/times": {
+      "get": {
+        "operationId": "runs.times",
+        "summary": "Where the time of a run went, with the runs that its steps have started: every moment belongs to one of the `parts`, so together they are the whole time. With a line for each step, and every call of a model with its first word, its tokens for thinking, and why it stopped. What a vendor does not tell is null, and never 0.",
+        "description": "Needs a role in the area, also one that only a package names. Only where the area has \"models\" under its features; else there is nothing at this address (404).",
+        "parameters": [
+          {
+            "name": "area",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "run",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 200,
+              "pattern": "^[^\\p{Cc}\\p{Cs}]*$"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Done",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "ms": {
+                      "type": "number"
+                    },
+                    "isOver": {
+                      "type": "boolean"
+                    },
+                    "isCut": {
+                      "type": "boolean"
+                    },
+                    "parts": {
+                      "type": "object",
+                      "properties": {
+                        "model": {
+                          "type": "number"
+                        },
+                        "tool": {
+                          "type": "number"
+                        },
+                        "person": {
+                          "type": "number"
+                        },
+                        "queue": {
+                          "type": "number"
+                        },
+                        "wait": {
+                          "type": "number"
+                        },
+                        "rule": {
+                          "type": "number"
+                        },
+                        "rest": {
+                          "type": "number"
+                        }
+                      },
+                      "required": [
+                        "model",
+                        "tool",
+                        "person",
+                        "queue",
+                        "wait",
+                        "rule",
+                        "rest"
+                      ],
+                      "additionalProperties": false
+                    },
+                    "firstWord": {
+                      "anyOf": [
+                        {
+                          "type": "object",
+                          "properties": {
+                            "ms": {
+                              "type": "number"
+                            },
+                            "of": {
+                              "type": "string",
+                              "enum": [
+                                "shown",
+                                "model"
+                              ]
+                            }
+                          },
+                          "required": [
+                            "ms",
+                            "of"
+                          ],
+                          "additionalProperties": false
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
+                    },
+                    "models": {
+                      "type": "object",
+                      "properties": {
+                        "calls": {
+                          "type": "number"
+                        },
+                        "notMeasured": {
+                          "type": "number"
+                        }
+                      },
+                      "required": [
+                        "calls",
+                        "notMeasured"
+                      ],
+                      "additionalProperties": false
+                    },
+                    "rows": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "properties": {
+                          "part": {
+                            "type": "string",
+                            "enum": [
+                              "model",
+                              "tool",
+                              "person",
+                              "queue",
+                              "wait",
+                              "rule"
+                            ]
+                          },
+                          "run": {
+                            "type": "string",
+                            "minLength": 1,
+                            "maxLength": 200,
+                            "pattern": "^[^\\p{Cc}\\p{Cs}]*$"
+                          },
+                          "step": {
+                            "type": "string"
+                          },
+                          "name": {
+                            "type": [
+                              "string",
+                              "null"
+                            ]
+                          },
+                          "spans": {
+                            "type": "array",
+                            "items": {
+                              "type": "array",
+                              "prefixItems": [
+                                {
+                                  "type": "number"
+                                },
+                                {
+                                  "type": "number"
+                                }
+                              ],
+                              "items": false,
+                              "minItems": 2,
+                              "maxItems": 2
+                            }
+                          },
+                          "firstWords": {
+                            "type": "array",
+                            "items": {
+                              "type": "number"
+                            }
+                          },
+                          "ms": {
+                            "type": "number"
+                          }
+                        },
+                        "required": [
+                          "part",
+                          "run",
+                          "step",
+                          "name",
+                          "spans",
+                          "firstWords",
+                          "ms"
+                        ],
+                        "additionalProperties": false
+                      }
+                    },
+                    "moreRows": {
+                      "type": "number"
+                    },
+                    "calls": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "properties": {
+                          "run": {
+                            "type": "string",
+                            "minLength": 1,
+                            "maxLength": 200,
+                            "pattern": "^[^\\p{Cc}\\p{Cs}]*$"
+                          },
+                          "number": {
+                            "type": "integer",
+                            "minimum": -9007199254740991,
+                            "maximum": 9007199254740991
+                          },
+                          "step": {
+                            "type": "string"
+                          },
+                          "role": {
+                            "type": "string"
+                          },
+                          "model": {
+                            "anyOf": [
+                              {
+                                "type": "object",
+                                "properties": {
+                                  "connection": {
+                                    "type": "string"
+                                  },
+                                  "model": {
+                                    "type": "string"
+                                  }
+                                },
+                                "required": [
+                                  "connection",
+                                  "model"
+                                ],
+                                "additionalProperties": false
+                              },
+                              {
+                                "type": "null"
+                              }
+                            ]
+                          },
+                          "failure": {
+                            "type": [
+                              "string",
+                              "null"
+                            ]
+                          },
+                          "isMeasured": {
+                            "type": "boolean"
+                          },
+                          "fromMs": {
+                            "type": "number"
+                          },
+                          "ms": {
+                            "type": [
+                              "number",
+                              "null"
+                            ]
+                          },
+                          "firstWordMs": {
+                            "type": [
+                              "number",
+                              "null"
+                            ]
+                          },
+                          "wordsInSecond": {
+                            "type": [
+                              "number",
+                              "null"
+                            ]
+                          },
+                          "tokens": {
+                            "anyOf": [
+                              {
+                                "type": "object",
+                                "properties": {
+                                  "input": {
+                                    "type": "number"
+                                  },
+                                  "cached": {
+                                    "type": [
+                                      "number",
+                                      "null"
+                                    ]
+                                  },
+                                  "output": {
+                                    "type": "number"
+                                  },
+                                  "thinking": {
+                                    "type": [
+                                      "number",
+                                      "null"
+                                    ]
+                                  },
+                                  "estimated": {
+                                    "type": "boolean"
+                                  }
+                                },
+                                "required": [
+                                  "input",
+                                  "cached",
+                                  "output",
+                                  "thinking",
+                                  "estimated"
+                                ],
+                                "additionalProperties": false
+                              },
+                              {
+                                "type": "null"
+                              }
+                            ]
+                          },
+                          "thinkingUsd": {
+                            "type": [
+                              "string",
+                              "null"
+                            ]
+                          },
+                          "costUsd": {
+                            "type": [
+                              "string",
+                              "null"
+                            ]
+                          },
+                          "stopped": {
+                            "type": [
+                              "string",
+                              "null"
+                            ]
+                          },
+                          "tries": {
+                            "type": "array",
+                            "items": {
+                              "type": "object",
+                              "properties": {
+                                "connection": {
+                                  "type": "string"
+                                },
+                                "model": {
+                                  "type": "string"
+                                },
+                                "failure": {
+                                  "type": [
+                                    "string",
+                                    "null"
+                                  ]
+                                }
+                              },
+                              "required": [
+                                "connection",
+                                "model",
+                                "failure"
+                              ],
+                              "additionalProperties": false
+                            }
+                          },
+                          "passedOver": {
+                            "type": "array",
+                            "items": {
+                              "type": "object",
+                              "properties": {
+                                "connection": {
+                                  "type": "string"
+                                },
+                                "model": {
+                                  "type": "string"
+                                },
+                                "reason": {
+                                  "type": "string"
+                                }
+                              },
+                              "required": [
+                                "connection",
+                                "model",
+                                "reason"
+                              ],
+                              "additionalProperties": false
+                            }
+                          },
+                          "thought": {
+                            "anyOf": [
+                              {
+                                "type": "integer",
+                                "minimum": -9007199254740991,
+                                "maximum": 9007199254740991
+                              },
+                              {
+                                "type": "null"
+                              }
+                            ]
+                          }
+                        },
+                        "required": [
+                          "run",
+                          "number",
+                          "step",
+                          "role",
+                          "model",
+                          "failure",
+                          "isMeasured",
+                          "fromMs",
+                          "ms",
+                          "firstWordMs",
+                          "wordsInSecond",
+                          "tokens",
+                          "thinkingUsd",
+                          "costUsd",
+                          "stopped",
+                          "tries",
+                          "passedOver",
+                          "thought"
+                        ],
+                        "additionalProperties": false
+                      }
+                    },
+                    "moreCalls": {
+                      "type": "number"
+                    },
+                    "inner": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "properties": {
+                          "id": {
+                            "type": "string",
+                            "minLength": 1,
+                            "maxLength": 200,
+                            "pattern": "^[^\\p{Cc}\\p{Cs}]*$"
+                          },
+                          "package": {
+                            "type": "string"
+                          },
+                          "workflow": {
+                            "type": "string"
+                          }
+                        },
+                        "required": [
+                          "id",
+                          "package",
+                          "workflow"
+                        ],
+                        "additionalProperties": false
+                      }
+                    }
+                  },
+                  "required": [
+                    "ms",
+                    "isOver",
+                    "isCut",
+                    "parts",
+                    "firstWord",
+                    "models",
+                    "rows",
+                    "moreRows",
+                    "calls",
+                    "moreCalls",
+                    "inner"
+                  ],
+                  "additionalProperties": false
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "bad_request",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "not_signed_in",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "forbidden",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "not_found",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "internal",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "unavailable",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "session": []
+          },
+          {
+            "accessKey": []
+          }
+        ],
+        "x-roles": [
+          "*"
+        ],
+        "x-feature": "models"
+      }
+    },
+    "/api/v1/areas/{area}/models/times": {
+      "get": {
+        "operationId": "models.times",
+        "summary": "How long the models of the area took in the last days until their first word and altogether, and how many tokens they spent on thinking: for each model, and for each one by the days of the area. Only calls that were measured count. Null: no call says anything about it.",
+        "description": "Needs the role builder or operator or auditor or administrator in the area. Only where the area has \"models\" under its features; else there is nothing at this address (404).",
+        "parameters": [
+          {
+            "name": "area",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "days",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "default": 7,
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 30
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Done",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "timeZone": {
+                      "type": "string"
+                    },
+                    "today": {
+                      "type": "string",
+                      "format": "date",
+                      "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))$"
+                    },
+                    "models": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "properties": {
+                          "connection": {
+                            "type": "string"
+                          },
+                          "model": {
+                            "type": "string"
+                          },
+                          "day": {
+                            "anyOf": [
+                              {
+                                "type": "string",
+                                "format": "date",
+                                "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))$"
+                              },
+                              {
+                                "type": "null"
+                              }
+                            ]
+                          },
+                          "calls": {
+                            "type": "number"
+                          },
+                          "failed": {
+                            "type": "number"
+                          },
+                          "firstWord": {
+                            "anyOf": [
+                              {
+                                "type": "object",
+                                "properties": {
+                                  "of": {
+                                    "type": "number"
+                                  },
+                                  "half": {
+                                    "type": "number"
+                                  },
+                                  "p95": {
+                                    "type": "number"
+                                  },
+                                  "p99": {
+                                    "type": "number"
+                                  }
+                                },
+                                "required": [
+                                  "of",
+                                  "half",
+                                  "p95",
+                                  "p99"
+                                ],
+                                "additionalProperties": false
+                              },
+                              {
+                                "type": "null"
+                              }
+                            ]
+                          },
+                          "whole": {
+                            "type": "object",
+                            "properties": {
+                              "of": {
+                                "type": "number"
+                              },
+                              "half": {
+                                "type": "number"
+                              },
+                              "p95": {
+                                "type": "number"
+                              },
+                              "p99": {
+                                "type": "number"
+                              }
+                            },
+                            "required": [
+                              "of",
+                              "half",
+                              "p95",
+                              "p99"
+                            ],
+                            "additionalProperties": false
+                          },
+                          "thinking": {
+                            "anyOf": [
+                              {
+                                "type": "object",
+                                "properties": {
+                                  "of": {
+                                    "type": "number"
+                                  },
+                                  "half": {
+                                    "type": "number"
+                                  },
+                                  "p95": {
+                                    "type": "number"
+                                  },
+                                  "p99": {
+                                    "type": "number"
+                                  }
+                                },
+                                "required": [
+                                  "of",
+                                  "half",
+                                  "p95",
+                                  "p99"
+                                ],
+                                "additionalProperties": false
+                              },
+                              {
+                                "type": "null"
+                              }
+                            ]
+                          },
+                          "wordsInSecond": {
+                            "type": [
+                              "number",
+                              "null"
+                            ]
+                          }
+                        },
+                        "required": [
+                          "connection",
+                          "model",
+                          "day",
+                          "calls",
+                          "failed",
+                          "firstWord",
+                          "whole",
+                          "thinking",
+                          "wordsInSecond"
+                        ],
+                        "additionalProperties": false
+                      }
+                    }
+                  },
+                  "required": [
+                    "timeZone",
+                    "today",
+                    "models"
+                  ],
+                  "additionalProperties": false
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "bad_request",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "not_signed_in",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "forbidden",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "not_found",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "internal",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "unavailable",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "session": []
+          },
+          {
+            "accessKey": []
+          }
+        ],
+        "x-roles": [
+          "builder",
+          "operator",
+          "auditor",
+          "administrator"
+        ],
+        "x-feature": "models"
+      }
+    },
     "/api/v1/areas/{area}/actions/{action}": {
       "get": {
         "operationId": "actions.get",

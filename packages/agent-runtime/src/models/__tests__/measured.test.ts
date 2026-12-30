@@ -93,7 +93,8 @@ describe.each([...KINDS])('%s', (kind: Kind) => {
     const answer = await make(kind).client.call(request())
     expect(answer).toMatchObject({ kind: 'failed', code: 'broken_answer' })
     expect(of(answer).firstWordMs).toBeGreaterThan(0)
-    expect(of(answer)).toMatchObject({ words: 0, stopped: null, tries: [{ connection: kind, model: modelAt(kind), failure: 'broken_answer' }] })
+    // the words that had come until then
+    expect(of(answer)).toMatchObject({ words: 3, stopped: null, tries: [{ connection: kind, model: modelAt(kind), failure: 'broken_answer' }] })
   })
 })
 

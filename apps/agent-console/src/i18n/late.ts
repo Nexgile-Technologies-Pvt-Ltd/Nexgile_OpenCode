@@ -119,6 +119,7 @@ export const LATE = [
   'starts.form',
   'starts.refused',
   'studio',
+  'times',
   'tools',
   'tour',
   'traces',

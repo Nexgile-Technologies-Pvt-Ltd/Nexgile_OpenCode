@@ -30,6 +30,8 @@ export class RequestWatch {
   private cached: number | null = null
   private isApart = false
   private stopped: string | null = null
+  /** What came until now, to count its words when the answer breaks off. It ends with this watch. */
+  private written = ''
 
   constructor(private readonly beganAt: Date) {}
 
@@ -47,6 +49,7 @@ export class RequestWatch {
 
   /** Some of the answer that a person could read. */
   word(text: string): void {
+    this.written += text
     if (!/\S/.test(text)) return
     this.lastWordAt = performance.now()
     this.firstWordAt ??= this.lastWordAt
@@ -63,7 +66,7 @@ export class RequestWatch {
     return this.isApart ? this.thinking! : 0
   }
 
-  /** `text`: all that it wrote. A server that sends no pieces gives the first word with the last one. `tries`: this request, when it was sent. */
+  /** `text`: all that it wrote. Empty: the answer broke off, and what had come counts. A server that sends no pieces gives the first word with the last one. `tries`: this request, when it was sent. */
   ends({ text, thinkingUsd, tries }: { text: string; thinkingUsd: (tokens: number) => Decimal | null; tries: ModelMeasured['tries'] }): ModelMeasured {
     const now = performance.now()
     if (this.firstWordAt === null && /\S/.test(text)) this.firstWordAt = this.lastWordAt = now
@@ -76,7 +79,7 @@ export class RequestWatch {
       firstPieceMs: since(firstPieceAt),
       firstWordMs: since(firstWordAt),
       writingMs: firstWordAt === null || lastWordAt === firstWordAt ? null : rounded(lastWordAt! - firstWordAt),
-      words: wordsIn(text),
+      words: wordsIn(text === '' ? this.written : text),
       thinking: this.thinking,
       thinkingUsd: this.thinking === null ? null : thinkingUsd(this.thinking),
       cached: this.cached,

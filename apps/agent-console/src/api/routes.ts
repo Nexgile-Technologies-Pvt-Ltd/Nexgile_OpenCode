@@ -16972,6 +16972,130 @@ export interface ApiRoutes {
       action: string | null
     }
   }
+  /** Where the time of a run went, with the runs that its steps have started: every moment belongs to one of the `parts`, so together they are the whole time. With a line for each step, and every call of a model with its first word, its tokens for thinking, and why it stopped. What a vendor does not tell is null, and never 0. */
+  'runs.times': {
+    params: {
+      area: string
+      run: string
+    }
+    query: undefined
+    body: undefined
+    answer: {
+      ms: number
+      isOver: boolean
+      isCut: boolean
+      parts: {
+        model: number
+        tool: number
+        person: number
+        queue: number
+        wait: number
+        rule: number
+        rest: number
+      }
+      firstWord: {
+        ms: number
+        of: "shown" | "model"
+      } | null
+      models: {
+        calls: number
+        notMeasured: number
+      }
+      rows: Array<{
+        part: "model" | "tool" | "person" | "queue" | "wait" | "rule"
+        run: string
+        step: string
+        name: string | null
+        spans: Array<[number, number]>
+        firstWords: Array<number>
+        ms: number
+      }>
+      moreRows: number
+      calls: Array<{
+        run: string
+        number: number
+        step: string
+        role: string
+        model: {
+          connection: string
+          model: string
+        } | null
+        failure: string | null
+        isMeasured: boolean
+        fromMs: number
+        ms: number | null
+        firstWordMs: number | null
+        wordsInSecond: number | null
+        tokens: {
+          input: number
+          cached: number | null
+          output: number
+          thinking: number | null
+          estimated: boolean
+        } | null
+        thinkingUsd: string | null
+        costUsd: string | null
+        stopped: string | null
+        tries: Array<{
+          connection: string
+          model: string
+          failure: string | null
+        }>
+        passedOver: Array<{
+          connection: string
+          model: string
+          reason: string
+        }>
+        thought: number | null
+      }>
+      moreCalls: number
+      inner: Array<{
+        id: string
+        package: string
+        workflow: string
+      }>
+    }
+  }
+  /** How long the models of the area took in the last days until their first word and altogether, and how many tokens they spent on thinking: for each model, and for each one by the days of the area. Only calls that were measured count. Null: no call says anything about it. */
+  'models.times': {
+    params: {
+      area: string
+    }
+    query: {
+      days?: number
+    }
+    body: undefined
+    answer: {
+      timeZone: string
+      today: string
+      models: Array<{
+        connection: string
+        model: string
+        day: string | null
+        calls: number
+        failed: number
+        firstWord: {
+          of: number
+          half: number
+          p95: number
+          p99: number
+        } | null
+        whole: {
+          of: number
+          half: number
+          p95: number
+          p99: number
+        }
+        thinking: {
+          of: number
+          half: number
+          p95: number
+          p99: number
+        } | null
+        wordsInSecond: number | null
+      }>
+    }
+  }
   /** One action by its receipt: what was sent and answered, whether it can be taken back and with which values, and who has done so already. */
   'actions.get': {
     params: {
@@ -20838,6 +20962,8 @@ run_questions.forget DELETE ~/run-questions *
 run_questions.stop POST ~/run-questions/{question}/stop *
 runs.picture GET ~/runs/{run}/picture *
 runs.step_input GET ~/runs/{run}/step-input *
+runs.times GET ~/runs/{run}/times *
+models.times GET ~/models/times builder,operator,auditor,administrator
 actions.get GET ~/actions/{action} operator,auditor
 actions.undo POST ~/actions/{action}/undo operator
 runs.decision GET ~/runs/{run}/decision *
