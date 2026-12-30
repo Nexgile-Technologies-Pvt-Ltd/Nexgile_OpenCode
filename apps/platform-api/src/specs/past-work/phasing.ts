@@ -1,6 +1,7 @@
 /**
  * PAS-1: which items get a phase next, and which phases there are afterwards. Phases of an earlier reading stay as they are:
- * what lies between them goes into them, newer work may go on with the last one, and there are never more than ten. Pure.
+ * what lies between them goes into them, a few newer items go on with the last one, more of them may begin another, and there are
+ * never more than ten. Pure.
  */
 import { PAST_WORK_LIMITS } from '@nexgile/platform-client'
 import { sectionsOf, type NamedPhase, type PhaseRelease, type Section } from './phases.ts'
@@ -18,6 +19,9 @@ export interface PhaseTask {
   most: number
 }
 
+/** Fewer items than this, before the first phase or after the last one, are no phase of their own: nobody is asked about them. */
+const A_PHASE = 5
+
 const itemOf = (i: ItemRow) => ({ id: i.id, at: i.from.getTime(), title: i.title, feature: i.featureName })
 
 export function phaseTask(items: readonly ItemRow[], phases: readonly PhaseRow[], releases: readonly PhaseRelease[]): PhaseTask {
@@ -28,12 +32,13 @@ export function phaseTask(items: readonly ItemRow[], phases: readonly PhaseRow[]
   const newer = items.filter((i) => i.from > last.to)
   const between = items.filter((i) => i.from >= first.from && i.from <= last.to)
   const direct = between.map((i) => ({ itemId: i.id, phaseId: phases.findLast((p) => p.from <= i.from)!.id }))
-  if (room <= 0) {
-    direct.push(...older.map((i) => ({ itemId: i.id, phaseId: first.id })), ...newer.map((i) => ({ itemId: i.id, phaseId: last.id })))
-    return { direct, sections: [], before: null, most: 0 }
-  }
-  if (older.length > 0) return { direct, sections: sectionsOf(older.map(itemOf), releases), before: null, most: room }
-  return { direct, sections: sectionsOf(newer.map(itemOf), releases), before: last, most: room }
+  const goOn = (few: readonly ItemRow[], into: PhaseRow) => direct.push(...few.map((i) => ({ itemId: i.id, phaseId: into.id })))
+  const asked = (rows: readonly ItemRow[], before: PhaseRow | null): PhaseTask => ({ direct, sections: sectionsOf(rows.map(itemOf), releases), before, most: Math.min(room, Math.ceil(rows.length / A_PHASE)) })
+  if (room > 0 && older.length >= A_PHASE) return asked(older, null)
+  goOn(older, first)
+  if (room > 0 && newer.length >= A_PHASE) return asked(newer, last)
+  goOn(newer, last)
+  return { direct, sections: [], before: null, most: 0 }
 }
 
 /** The new phases with names that no other one has, and the items that go on with the phase before them. */

@@ -23,17 +23,27 @@ describe('which phase an item goes to', () => {
 
   test('what lies in a phase, or in the pause after it, goes there; what is newer may go on with the last one', () => {
     const phases = [phase('1', 10, 20), phase('2', 40, 50)]
-    const task = phaseTask([item('in', 10), item('pause', 30), item('end', 50), item('new', 51)], phases, [])
+    const news = Array.from({ length: 11 }, (_, i) => item(`new ${i + 10}`, 51 + i))
+    const task = phaseTask([item('in', 10), item('pause', 30), item('end', 50), ...news], phases, [])
     expect(task.direct).toEqual([{ itemId: 'in', phaseId: '1' }, { itemId: 'pause', phaseId: '1' }, { itemId: 'end', phaseId: '2' }])
-    expect(idsOf(task)).toEqual(['new'])
+    expect(idsOf(task)).toEqual(news.map((i) => i.id))
     expect(task.before).toEqual(phases[1]!)
-    expect(task.most).toBe(8)
+    // no more phases than the items can fill
+    expect(task.most).toBe(3)
+  })
+
+  test('a few newer or older items are no phase: they go on with the one next to them, and nobody is asked', () => {
+    const phases = [phase('1', 10, 20), phase('2', 40, 50)]
+    const task = phaseTask([item('old', 1), ...[51, 52, 60, 90].map((at) => item(`new ${at}`, at))], phases, [])
+    expect(task).toMatchObject({ sections: [], most: 0 })
+    expect(task.direct).toEqual([{ itemId: 'old', phaseId: '1' }, ...[51, 52, 60, 90].map((at) => ({ itemId: `new ${at}`, phaseId: '2' }))])
   })
 
   test('what is older than the first phase comes first, and does not go on with one', () => {
-    const task = phaseTask([item('old', 1), item('new', 60)], [phase('1', 10, 20)], [])
-    expect(idsOf(task)).toEqual(['old'])
-    expect(task.before).toBeNull()
+    const olds = [1, 2, 3, 4, 5].map((at) => item(`old ${at}`, at))
+    const task = phaseTask([...olds, item('new', 60)], [phase('1', 10, 20)], [])
+    expect(idsOf(task)).toEqual(olds.map((i) => i.id))
+    expect(task).toMatchObject({ before: null, most: 1 })
   })
 
   test('with ten phases nobody is asked: older items go to the first one and newer ones to the last', () => {

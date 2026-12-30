@@ -467,7 +467,8 @@ through the API (`specs.pastWork.*`).
   thinks briefly about the newest 2,400 pieces of work and settles older ones at once: that costs a tenth, and puts some more of them under a neighbouring feature.
 - **What it costs.** The amount who starts it allows, 3 US dollars without another one. At the limit it pauses, with everything that is there, and goes on when
   somebody allows more. The answer gives an estimate for what is left.
-- **Again.** The second time only what is new is read. Phases and items that are there stay as they are.
+- **Again.** The second time only what is new is read. Phases and items that are there stay as they are. Fewer than five new items go on with the last
+  phase; more of them can begin another one.
 - **People.** Nobody who wrote, checked or merged something is named, in the proposal or in what the agent gets. The names in the commits are kept only
   while a repository is read, to take them out of the texts.
 - **Repositories that you may not open.** Items in which such a repository has a part are not in your answer, and it says how many repositories are hidden.
