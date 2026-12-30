@@ -190,7 +190,7 @@ describe('whoever has only a role that a package names', () => {
       expect([query, body.of, body.runs, body.costUsd, body.half, body.hasRuns]).toEqual([query, 0, 0, '0', null, false])
       expect((await get(`/runs/uses?${query}`, who.colleague)).body.uses).toEqual([])
     }
-    expect((await get('/runs/choices?last=90d', who.colleague)).body).toEqual({ packages: [], who: [], startedBy: [], models: [], errors: [], costCentres: [], tags: [] })
+    expect((await get('/runs/choices?last=90d', who.colleague)).body).toEqual({ packages: [], who: [], startedBy: [], models: [], errors: [], costCentres: [], channels: [], languages: [], tags: [] })
     const choices = (await get('/runs/choices?last=90d', who.employee)).body
     expect([choices.who.map(({ name }: { name: string }) => name), choices.startedBy, choices.errors]).toEqual([['employee'], ['event', 'workflow'], []])
   })

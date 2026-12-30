@@ -231,7 +231,7 @@ export const findRunRoutes = [
     method: 'GET',
     path: '/api/v1/areas/:area/runs/choices',
     who: { kind: 'any_role' },
-    summary: 'What there is to choose from in the filter of the runs: the workflows, agents, releases, people, access keys, tools, models, errors, cost centres and tags of the runs of a time that the caller may see.',
+    summary: 'What there is to choose from in the filter of the runs: the workflows, agents, releases, people, access keys, tools, models, errors, cost centres, chat programs, languages and tags of the runs of a time that the caller may see.',
     query: z.object({ last: FINDER.last, from: FINDER.from, to: FINDER.to }),
     answer: z.object({
       packages: z.array(
@@ -251,6 +251,9 @@ export const findRunRoutes = [
       errors: z.array(z.string()),
       /** Empty when no run counts for one. `-`: runs without one. A title is null when the settings of the area have none for it. */
       costCentres: z.array(z.object({ id: z.string(), title: z.string().nullable() })),
+      /** The chat programs over which people have written to agents, such as `slack`, and the languages in which they wrote, such as `de`. */
+      channels: z.array(z.string()),
+      languages: z.array(z.string()),
       /** Of all runs of the area, whatever the time is. Empty for whoever has only a role that a package names. */
       tags: z.array(z.string()),
     }),
@@ -280,7 +283,7 @@ export const findRunRoutes = [
           })),
           who: byName([...people.map((id) => ({ id: `person:${id}`, kind: 'person' as const, name: names.people[id] ?? null })), ...keys.map((id) => ({ id: `api:${id}`, kind: 'api' as const, name: names.keys[id] ?? null }))]),
           startedBy: STARTS.filter((kind) => found.startedBy.some((one) => one.kind === kind) || (kind === 'workflow' && found.hasInner)),
-          models: found.models.toSorted(), errors: found.errors.toSorted(),
+          models: found.models.toSorted(), errors: found.errors.toSorted(), channels: found.channels, languages: found.languages,
           costCentres: centres.length === 0 ? [] : [...byName(centres.map((id) => ({ id, title: titles.get(id) ?? null }))), ...(found.costCentres.includes(null) ? [{ id: NO_CENTRE, title: null }] : [])],
           tags: seesAllRuns(caller, area) ? found.tags : [],
         }

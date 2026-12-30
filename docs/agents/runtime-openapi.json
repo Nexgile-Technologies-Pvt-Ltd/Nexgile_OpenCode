@@ -137537,10 +137537,7 @@
             "in": "query",
             "required": false,
             "schema": {
-              "type": "string",
-              "minLength": 1,
-              "maxLength": 200,
-              "pattern": "^[^\\p{Cc}\\p{Cs}]*$"
+              "type": "string"
             }
           },
           {
@@ -137548,10 +137545,7 @@
             "in": "query",
             "required": false,
             "schema": {
-              "type": "string",
-              "minLength": 1,
-              "maxLength": 200,
-              "pattern": "^[^\\p{Cc}\\p{Cs}]*$"
+              "type": "string"
             }
           },
           {
@@ -137559,10 +137553,7 @@
             "in": "query",
             "required": false,
             "schema": {
-              "type": "string",
-              "minLength": 1,
-              "maxLength": 200,
-              "pattern": "^[^\\p{Cc}\\p{Cs}]*$"
+              "type": "string"
             }
           },
           {
@@ -137570,10 +137561,7 @@
             "in": "query",
             "required": false,
             "schema": {
-              "type": "string",
-              "minLength": 1,
-              "maxLength": 200,
-              "pattern": "^[^\\p{Cc}\\p{Cs}]*$"
+              "type": "string"
             }
           },
           {
@@ -137589,8 +137577,7 @@
             "in": "query",
             "required": false,
             "schema": {
-              "type": "string",
-              "pattern": "^(?:person|api):"
+              "type": "string"
             }
           },
           {
@@ -137598,14 +137585,7 @@
             "in": "query",
             "required": false,
             "schema": {
-              "type": "string",
-              "enum": [
-                "person",
-                "api",
-                "schedule",
-                "event",
-                "workflow"
-              ]
+              "type": "string"
             }
           },
           {
@@ -137613,9 +137593,7 @@
             "in": "query",
             "required": false,
             "schema": {
-              "type": "string",
-              "minLength": 1,
-              "maxLength": 500
+              "type": "string"
             }
           },
           {
@@ -137623,10 +137601,7 @@
             "in": "query",
             "required": false,
             "schema": {
-              "type": "string",
-              "minLength": 1,
-              "maxLength": 200,
-              "pattern": "^[^\\p{Cc}\\p{Cs}]*$"
+              "type": "string"
             }
           },
           {
@@ -137653,10 +137628,7 @@
             "in": "query",
             "required": false,
             "schema": {
-              "type": "string",
-              "minLength": 1,
-              "maxLength": 200,
-              "pattern": "^[^\\p{Cc}\\p{Cs}]*$"
+              "type": "string"
             }
           },
           {
@@ -137664,10 +137636,7 @@
             "in": "query",
             "required": false,
             "schema": {
-              "type": "string",
-              "minLength": 1,
-              "maxLength": 50,
-              "pattern": "^[^\\p{Cc}\\p{Cf}\\p{Cs}]*$"
+              "type": "string"
             }
           },
           {
@@ -137675,10 +137644,7 @@
             "in": "query",
             "required": false,
             "schema": {
-              "type": "string",
-              "minLength": 1,
-              "maxLength": 50,
-              "pattern": "^[^\\p{Cc}\\p{Cf}\\p{Cs}]*$"
+              "type": "string"
             }
           },
           {
@@ -137686,15 +137652,7 @@
             "in": "query",
             "required": false,
             "schema": {
-              "type": "string",
-              "enum": [
-                "texts",
-                "approvals",
-                "answers",
-                "decisions",
-                "stops",
-                "faults"
-              ]
+              "type": "string"
             }
           },
           {
@@ -137702,19 +137660,115 @@
             "in": "query",
             "required": false,
             "schema": {
-              "type": "string",
-              "enum": [
-                "time",
-                "first_word",
-                "tokens",
-                "cost",
-                "talk",
-                "person",
-                "score",
-                "wait",
-                "tool",
-                "cache"
-              ]
+              "type": "string"
+            }
+          },
+          {
+            "name": "conversation",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "case",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "moreTokensThan",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "minimum": 0,
+              "maximum": 1000000000000
+            }
+          },
+          {
+            "name": "fewerTokensThan",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "minimum": 0,
+              "maximum": 1000000000000
+            }
+          },
+          {
+            "name": "moreThinkingThan",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "minimum": 0,
+              "maximum": 1000000000000
+            }
+          },
+          {
+            "name": "firstWordOverMs",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "minimum": 0,
+              "maximum": 1000000000000
+            }
+          },
+          {
+            "name": "scoreFrom",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "number",
+              "minimum": 1,
+              "maximum": 5
+            }
+          },
+          {
+            "name": "scoreTo",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "number",
+              "minimum": 1,
+              "maximum": 5
+            }
+          },
+          {
+            "name": "mark",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "channel",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "language",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "not",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string"
             }
           },
           {
@@ -140309,10 +140363,7 @@
             "in": "query",
             "required": false,
             "schema": {
-              "type": "string",
-              "minLength": 1,
-              "maxLength": 200,
-              "pattern": "^[^\\p{Cc}\\p{Cs}]*$"
+              "type": "string"
             }
           },
           {
@@ -140320,10 +140371,7 @@
             "in": "query",
             "required": false,
             "schema": {
-              "type": "string",
-              "minLength": 1,
-              "maxLength": 200,
-              "pattern": "^[^\\p{Cc}\\p{Cs}]*$"
+              "type": "string"
             }
           },
           {
@@ -140331,10 +140379,7 @@
             "in": "query",
             "required": false,
             "schema": {
-              "type": "string",
-              "minLength": 1,
-              "maxLength": 200,
-              "pattern": "^[^\\p{Cc}\\p{Cs}]*$"
+              "type": "string"
             }
           },
           {
@@ -140342,10 +140387,7 @@
             "in": "query",
             "required": false,
             "schema": {
-              "type": "string",
-              "minLength": 1,
-              "maxLength": 200,
-              "pattern": "^[^\\p{Cc}\\p{Cs}]*$"
+              "type": "string"
             }
           },
           {
@@ -140361,8 +140403,7 @@
             "in": "query",
             "required": false,
             "schema": {
-              "type": "string",
-              "pattern": "^(?:person|api):"
+              "type": "string"
             }
           },
           {
@@ -140370,14 +140411,7 @@
             "in": "query",
             "required": false,
             "schema": {
-              "type": "string",
-              "enum": [
-                "person",
-                "api",
-                "schedule",
-                "event",
-                "workflow"
-              ]
+              "type": "string"
             }
           },
           {
@@ -140385,9 +140419,7 @@
             "in": "query",
             "required": false,
             "schema": {
-              "type": "string",
-              "minLength": 1,
-              "maxLength": 500
+              "type": "string"
             }
           },
           {
@@ -140395,10 +140427,7 @@
             "in": "query",
             "required": false,
             "schema": {
-              "type": "string",
-              "minLength": 1,
-              "maxLength": 200,
-              "pattern": "^[^\\p{Cc}\\p{Cs}]*$"
+              "type": "string"
             }
           },
           {
@@ -140425,10 +140454,7 @@
             "in": "query",
             "required": false,
             "schema": {
-              "type": "string",
-              "minLength": 1,
-              "maxLength": 200,
-              "pattern": "^[^\\p{Cc}\\p{Cs}]*$"
+              "type": "string"
             }
           },
           {
@@ -140436,10 +140462,7 @@
             "in": "query",
             "required": false,
             "schema": {
-              "type": "string",
-              "minLength": 1,
-              "maxLength": 50,
-              "pattern": "^[^\\p{Cc}\\p{Cf}\\p{Cs}]*$"
+              "type": "string"
             }
           },
           {
@@ -140447,10 +140470,7 @@
             "in": "query",
             "required": false,
             "schema": {
-              "type": "string",
-              "minLength": 1,
-              "maxLength": 50,
-              "pattern": "^[^\\p{Cc}\\p{Cf}\\p{Cs}]*$"
+              "type": "string"
             }
           },
           {
@@ -140458,15 +140478,7 @@
             "in": "query",
             "required": false,
             "schema": {
-              "type": "string",
-              "enum": [
-                "texts",
-                "approvals",
-                "answers",
-                "decisions",
-                "stops",
-                "faults"
-              ]
+              "type": "string"
             }
           },
           {
@@ -140474,19 +140486,115 @@
             "in": "query",
             "required": false,
             "schema": {
-              "type": "string",
-              "enum": [
-                "time",
-                "first_word",
-                "tokens",
-                "cost",
-                "talk",
-                "person",
-                "score",
-                "wait",
-                "tool",
-                "cache"
-              ]
+              "type": "string"
+            }
+          },
+          {
+            "name": "conversation",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "case",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "moreTokensThan",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "minimum": 0,
+              "maximum": 1000000000000
+            }
+          },
+          {
+            "name": "fewerTokensThan",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "minimum": 0,
+              "maximum": 1000000000000
+            }
+          },
+          {
+            "name": "moreThinkingThan",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "minimum": 0,
+              "maximum": 1000000000000
+            }
+          },
+          {
+            "name": "firstWordOverMs",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "minimum": 0,
+              "maximum": 1000000000000
+            }
+          },
+          {
+            "name": "scoreFrom",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "number",
+              "minimum": 1,
+              "maximum": 5
+            }
+          },
+          {
+            "name": "scoreTo",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "number",
+              "minimum": 1,
+              "maximum": 5
+            }
+          },
+          {
+            "name": "mark",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "channel",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "language",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "not",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string"
             }
           },
           {
@@ -141377,10 +141485,7 @@
             "in": "query",
             "required": false,
             "schema": {
-              "type": "string",
-              "minLength": 1,
-              "maxLength": 200,
-              "pattern": "^[^\\p{Cc}\\p{Cs}]*$"
+              "type": "string"
             }
           },
           {
@@ -141388,10 +141493,7 @@
             "in": "query",
             "required": false,
             "schema": {
-              "type": "string",
-              "minLength": 1,
-              "maxLength": 200,
-              "pattern": "^[^\\p{Cc}\\p{Cs}]*$"
+              "type": "string"
             }
           },
           {
@@ -141399,10 +141501,7 @@
             "in": "query",
             "required": false,
             "schema": {
-              "type": "string",
-              "minLength": 1,
-              "maxLength": 200,
-              "pattern": "^[^\\p{Cc}\\p{Cs}]*$"
+              "type": "string"
             }
           },
           {
@@ -141410,10 +141509,7 @@
             "in": "query",
             "required": false,
             "schema": {
-              "type": "string",
-              "minLength": 1,
-              "maxLength": 200,
-              "pattern": "^[^\\p{Cc}\\p{Cs}]*$"
+              "type": "string"
             }
           },
           {
@@ -141429,8 +141525,7 @@
             "in": "query",
             "required": false,
             "schema": {
-              "type": "string",
-              "pattern": "^(?:person|api):"
+              "type": "string"
             }
           },
           {
@@ -141438,14 +141533,7 @@
             "in": "query",
             "required": false,
             "schema": {
-              "type": "string",
-              "enum": [
-                "person",
-                "api",
-                "schedule",
-                "event",
-                "workflow"
-              ]
+              "type": "string"
             }
           },
           {
@@ -141453,9 +141541,7 @@
             "in": "query",
             "required": false,
             "schema": {
-              "type": "string",
-              "minLength": 1,
-              "maxLength": 500
+              "type": "string"
             }
           },
           {
@@ -141463,10 +141549,7 @@
             "in": "query",
             "required": false,
             "schema": {
-              "type": "string",
-              "minLength": 1,
-              "maxLength": 200,
-              "pattern": "^[^\\p{Cc}\\p{Cs}]*$"
+              "type": "string"
             }
           },
           {
@@ -141493,10 +141576,7 @@
             "in": "query",
             "required": false,
             "schema": {
-              "type": "string",
-              "minLength": 1,
-              "maxLength": 200,
-              "pattern": "^[^\\p{Cc}\\p{Cs}]*$"
+              "type": "string"
             }
           },
           {
@@ -141504,10 +141584,7 @@
             "in": "query",
             "required": false,
             "schema": {
-              "type": "string",
-              "minLength": 1,
-              "maxLength": 50,
-              "pattern": "^[^\\p{Cc}\\p{Cf}\\p{Cs}]*$"
+              "type": "string"
             }
           },
           {
@@ -141515,10 +141592,7 @@
             "in": "query",
             "required": false,
             "schema": {
-              "type": "string",
-              "minLength": 1,
-              "maxLength": 50,
-              "pattern": "^[^\\p{Cc}\\p{Cf}\\p{Cs}]*$"
+              "type": "string"
             }
           },
           {
@@ -141526,15 +141600,7 @@
             "in": "query",
             "required": false,
             "schema": {
-              "type": "string",
-              "enum": [
-                "texts",
-                "approvals",
-                "answers",
-                "decisions",
-                "stops",
-                "faults"
-              ]
+              "type": "string"
             }
           },
           {
@@ -141542,19 +141608,115 @@
             "in": "query",
             "required": false,
             "schema": {
-              "type": "string",
-              "enum": [
-                "time",
-                "first_word",
-                "tokens",
-                "cost",
-                "talk",
-                "person",
-                "score",
-                "wait",
-                "tool",
-                "cache"
-              ]
+              "type": "string"
+            }
+          },
+          {
+            "name": "conversation",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "case",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "moreTokensThan",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "minimum": 0,
+              "maximum": 1000000000000
+            }
+          },
+          {
+            "name": "fewerTokensThan",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "minimum": 0,
+              "maximum": 1000000000000
+            }
+          },
+          {
+            "name": "moreThinkingThan",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "minimum": 0,
+              "maximum": 1000000000000
+            }
+          },
+          {
+            "name": "firstWordOverMs",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "minimum": 0,
+              "maximum": 1000000000000
+            }
+          },
+          {
+            "name": "scoreFrom",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "number",
+              "minimum": 1,
+              "maximum": 5
+            }
+          },
+          {
+            "name": "scoreTo",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "number",
+              "minimum": 1,
+              "maximum": 5
+            }
+          },
+          {
+            "name": "mark",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "channel",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "language",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "not",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string"
             }
           }
         ],
@@ -141739,7 +141901,7 @@
     "/api/v1/areas/{area}/runs/choices": {
       "get": {
         "operationId": "runs.choices",
-        "summary": "What there is to choose from in the filter of the runs: the workflows, agents, releases, people, access keys, tools, models, errors, cost centres and tags of the runs of a time that the caller may see.",
+        "summary": "What there is to choose from in the filter of the runs: the workflows, agents, releases, people, access keys, tools, models, errors, cost centres, chat programs, languages and tags of the runs of a time that the caller may see.",
         "description": "Needs a role in the area, also one that only a package names. Only where the area has the part \"runs\" switched on; else there is nothing at this address (404).",
         "parameters": [
           {
@@ -142000,6 +142162,18 @@
                         "additionalProperties": false
                       }
                     },
+                    "channels": {
+                      "type": "array",
+                      "items": {
+                        "type": "string"
+                      }
+                    },
+                    "languages": {
+                      "type": "array",
+                      "items": {
+                        "type": "string"
+                      }
+                    },
                     "tags": {
                       "type": "array",
                       "items": {
@@ -142014,6 +142188,8 @@
                     "models",
                     "errors",
                     "costCentres",
+                    "channels",
+                    "languages",
                     "tags"
                   ],
                   "additionalProperties": false

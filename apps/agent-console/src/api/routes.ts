@@ -17360,7 +17360,7 @@ export interface ApiRoutes {
       release?: string
       state?: string
       who?: string
-      startedBy?: "person" | "api" | "schedule" | "event" | "workflow"
+      startedBy?: string
       model?: string
       tool?: string
       longerThanMs?: number
@@ -17368,8 +17368,20 @@ export interface ApiRoutes {
       error?: string
       tag?: string
       costCentre?: string
-      proof?: "texts" | "approvals" | "answers" | "decisions" | "stops" | "faults"
-      has?: "time" | "first_word" | "tokens" | "cost" | "talk" | "person" | "score" | "wait" | "tool" | "cache"
+      proof?: string
+      has?: string
+      conversation?: string
+      case?: string
+      moreTokensThan?: number
+      fewerTokensThan?: number
+      moreThinkingThan?: number
+      firstWordOverMs?: number
+      scoreFrom?: number
+      scoreTo?: number
+      mark?: string
+      channel?: string
+      language?: string
+      not?: string
       own?: "cases"
       before?: string
       limit?: number
@@ -17721,7 +17733,7 @@ export interface ApiRoutes {
       release?: string
       state?: string
       who?: string
-      startedBy?: "person" | "api" | "schedule" | "event" | "workflow"
+      startedBy?: string
       model?: string
       tool?: string
       longerThanMs?: number
@@ -17729,8 +17741,20 @@ export interface ApiRoutes {
       error?: string
       tag?: string
       costCentre?: string
-      proof?: "texts" | "approvals" | "answers" | "decisions" | "stops" | "faults"
-      has?: "time" | "first_word" | "tokens" | "cost" | "talk" | "person" | "score" | "wait" | "tool" | "cache"
+      proof?: string
+      has?: string
+      conversation?: string
+      case?: string
+      moreTokensThan?: number
+      fewerTokensThan?: number
+      moreThinkingThan?: number
+      firstWordOverMs?: number
+      scoreFrom?: number
+      scoreTo?: number
+      mark?: string
+      channel?: string
+      language?: string
+      not?: string
       per?: "hour" | "day" | "week" | "month"
       with?: string
       against?: "before" | "year_ago"
@@ -17866,7 +17890,7 @@ export interface ApiRoutes {
       release?: string
       state?: string
       who?: string
-      startedBy?: "person" | "api" | "schedule" | "event" | "workflow"
+      startedBy?: string
       model?: string
       tool?: string
       longerThanMs?: number
@@ -17874,8 +17898,20 @@ export interface ApiRoutes {
       error?: string
       tag?: string
       costCentre?: string
-      proof?: "texts" | "approvals" | "answers" | "decisions" | "stops" | "faults"
-      has?: "time" | "first_word" | "tokens" | "cost" | "talk" | "person" | "score" | "wait" | "tool" | "cache"
+      proof?: string
+      has?: string
+      conversation?: string
+      case?: string
+      moreTokensThan?: number
+      fewerTokensThan?: number
+      moreThinkingThan?: number
+      firstWordOverMs?: number
+      scoreFrom?: number
+      scoreTo?: number
+      mark?: string
+      channel?: string
+      language?: string
+      not?: string
     }
     body: undefined
     answer: {
@@ -17895,7 +17931,7 @@ export interface ApiRoutes {
       completeFrom: string | null
     }
   }
-  /** What there is to choose from in the filter of the runs: the workflows, agents, releases, people, access keys, tools, models, errors, cost centres and tags of the runs of a time that the caller may see. */
+  /** What there is to choose from in the filter of the runs: the workflows, agents, releases, people, access keys, tools, models, errors, cost centres, chat programs, languages and tags of the runs of a time that the caller may see. */
   'runs.choices': {
     params: {
       area: string
@@ -17939,6 +17975,8 @@ export interface ApiRoutes {
         id: string
         title: string | null
       }>
+      channels: Array<string>
+      languages: Array<string>
       tags: Array<string>
     }
   }

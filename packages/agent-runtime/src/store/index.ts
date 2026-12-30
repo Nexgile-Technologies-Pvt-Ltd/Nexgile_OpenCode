@@ -105,6 +105,7 @@ export {
   noteSummed, numbersOfRuns, oldestRunAt, roughMs, RUN_HAS, RUN_SUMS, type RunChoices, type RunFinder, type RunHas, type RunNumbers, type RunSum, type RunSums, type RunTag, type RunUse,
   type RunView, summedSince, sumOldRuns, sumRunUses, type UseNumbers,
 } from './run-facts.ts'
+export type { PartOfPackage, RunAsk, RunOwner } from './run-asks.ts'
 export { costOfOthers, getRunsAbove, listBelow, listRepeatsOf, listSameWork, listStarters, listTalkers, packagesOfRuns, repeatsOfRuns } from './run-family.ts'
 export * from './run-news.ts'
 export * from './run-questions.ts'

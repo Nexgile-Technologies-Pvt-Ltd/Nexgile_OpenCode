@@ -1,6 +1,6 @@
 import { describe, expect, test } from 'bun:test'
 import type { RunChoices } from '@nexgile/agent-runtime/store'
-import { filterOfModel, Known, timesOfModel, timeWords } from '../filter-of-model.ts'
+import { filterOfModel, isRead, Known, timesOfModel, timeWords, withWords } from '../filter-of-model.ts'
 
 const NOW = new Date('2026-12-28T15:00:00Z')
 const ZONE = 'Europe/Berlin'
@@ -37,6 +37,19 @@ describe('a filter of the model', () => {
     ['until today', { from: '2026-12-25', to: '2026-12-28' }, { from: '2026-12-25', ...END }],
     ['until a day that comes', { to: '2027-01-31' }, END],
   ])('with %s', (_, given, wanted) => expect(read(given)).toEqual(wanted as never))
+
+  test('of a page with "or" and "not" holds as it is, and what the model asks for itself is meant as it stands', () => {
+    const page = { agent: 'refunds/clerk,help/clerk', state: 'done', tag: 'late', not: 'state,tag', moreTokensThan: '4000' }
+    expect(read({ as_page: true }, page)).toEqual({ ...page, ...END })
+    expect(read({ as_page: true, state: 'bad' }, page)).toEqual({ ...page, state: 'failed,overdue', not: 'tag', ...END })
+    // what goes with another package goes with its "not" too
+    expect(read({ as_page: true, package: 'help' }, { package: 'refunds', tool: 'read-invoice', not: 'tool' })).toEqual({ package: 'help', ...END })
+    // "all but this package" is no package in which the model finds a tool
+    expect(read({ as_page: true, tool: 'read-page' }, { package: 'refunds', not: 'package' })).toEqual({ package: 'help', tool: 'read-page', ...END })
+    expect(withWords({ agent: 'a', tool: 't', not: 'agent,tool' }, { agent: 'b' })).toEqual({ agent: 'b', tool: 't', not: 'tool' })
+    expect(['agent', 'state', 'tag', 'moreTokensThan'].map((field) => isRead(page, field))).toEqual([false, false, false, false])
+    expect([isRead({ agent: 'clerk' }, 'agent'), isRead({ state: 'failed,overdue' }, 'state')]).toEqual([true, true])
+  })
 
   test('takes over what the page shows, when it asks for it, and changes it', () => {
     const page = { who: 'person:ada', tag: 'late', search: 'INV-1', state: 'done' }

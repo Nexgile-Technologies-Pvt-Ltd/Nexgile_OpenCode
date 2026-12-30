@@ -68,6 +68,19 @@ describe('a conversation', () => {
     expect((await t.w.events(second.runId)).map(({ type }) => type)).toEqual(['run.started', 'step.started', 'model.called', 'step.finished', 'run.finished'])
   })
 
+  test('keeps in which language each message is written, and one that is too short to tell has that of the message before it', async () => {
+    await t.activate()
+    const languagesOf = async (id: string) => ((await t.w.sql`select language from conversation_turns where conversation_id = ${id} order by number`) as Array<{ language: string | null }>).map(({ language }) => language)
+    const first = await t.begin('Können Sie mir bitte sagen, ob die Rechnung schon bezahlt ist?')
+    await t.answer(first)
+    for (const text of ['Ok', 'Thank you, and when will the other invoice be paid to us?', '17']) await t.answer(await t.send(first.conversation, text))
+    expect(await languagesOf(first.conversation)).toEqual(['de', 'de', 'en', 'en'])
+    // nothing came before it, so nobody can tell
+    const short = await t.begin('Ok')
+    await t.answer(short)
+    expect(await languagesOf(short.conversation)).toEqual([null])
+  })
+
   test('two messages at the same moment are both kept, in one order, and the second one waits for the first answer', async () => {
     await t.activate()
     const first = await t.begin('One')
