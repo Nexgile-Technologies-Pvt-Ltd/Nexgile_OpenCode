@@ -32,6 +32,8 @@ export const REFUSAL_KEYS: Readonly<Record<string, string>> = {
   nothing_to_change: 'specs.refusals.nothingToChange',
   nothing_to_do: 'specs.refusals.nothingToDo',
   point_not_wrong: 'specs.refusals.pointNotWrong',
+  // the history of the code that agents read
+  reading_state: 'specs.refusals.readingState',
   // what the agent is asked for
   no_open_items: 'specs.agent.check.errors.noOpenItems',
   not_linked: 'specs.refusals.featureNotLinked',

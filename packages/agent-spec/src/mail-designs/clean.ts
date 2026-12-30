@@ -85,7 +85,9 @@ const SMALLEST_IN_PLACE = 11
 const SEEN = 2
 const READ = 4.5
 
-const PLACE = /\{\{\s*([^{}]{0,60}?)\s*\}\}/g
+/** What stands around the name is cut away afterwards: an expression that does it takes long on a line of spaces. */
+const PLACE = /\{\{([^{}]*)\}\}/g
+const LONGEST_NAME = 60
 const hasWords = (text: string): boolean => /[^\s\u00a0\u200b-\u200d\u2060\ufeff]/.test(text)
 
 class Findings {
@@ -292,8 +294,9 @@ function placed(root: Element, out: Findings): void {
         line += text.match(/\n/g)?.length ?? 0
       }
       for (const match of child.text.matchAll(PLACE)) {
+        const name = match[1]!.trim().toLowerCase()
+        if (name.length > LONGEST_NAME) continue
         words(child.text.slice(from, match.index))
-        const name = match[1]!.toLowerCase()
         if (!isPlace(name) || inLink || seen.has(name)) out.add(line, 'place', match[0])
         else {
           seen.add(name)

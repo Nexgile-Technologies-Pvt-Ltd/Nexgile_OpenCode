@@ -51,6 +51,9 @@ The tool you opened last stays in the menu too, until you open another one.
 | | **Sources to check** | Files that changed since a requirement used them | `/sources-to-check` |
 | | **Question sets** | Ask several people the same questions, with a last day. For Editors and above | `/question-sets` |
 | | **Topics** | What a product of this kind needs an answer to, and what is missing | `/topics` |
+| | **Rules to check** | Say of one rule at a time whether it is right in your work. For whoever may comment | `/checks` |
+| | **Progress of the checks** | How far the people are whom you asked to check rules. For Editors and above | `/checks/progress` |
+| | **What changed?** | Does the code still do what the rules of each feature say? | `/what-changed` |
 | **Planning** | **Results** | How long the work takes, what comes back, and what the agents cost for each finished item | `/results` |
 | | **Releases** | What is in each version, frozen as it was, and the comparison of two of them | `/releases` |
 | | **Demand lists** | What a customer or a contract asks for, line by line | `/demands` |
@@ -58,6 +61,15 @@ The tool you opened last stays in the menu too, until you open another one.
 | | **Change requests** | Wishes that came after a version was frozen, and how they were decided | `/changes` |
 | **Old systems** | **What the old system does** | Let an agent read old code and write down what it does | `/old-system` |
 | | **Old and new compared** | Does the new system do everything that the old one did? | `/parity` |
+| | **Plan the switch-over** | Who does what in the hours when the new system takes over | `/switch-over` |
+| | **What was measured** | How long the old system takes, and how much it works through | `/measurements` |
+| | **Programs without source** | Describe from its screens what an old program does | `/lost-programs` |
+| | **SAP and Salesforce** | What you have there, and what an upgrade does to it | `/upgrades` |
+| **More than one product** | **Shared requirements** | Requirements that other projects use as their own | `/shared-requirements` |
+| | **Where features are live** | In which countries, for which customers and at which sites | `/places` |
+| | **Forks** | What the copies of the product for one customer do differently | `/forks` |
+| | **Bring products together** | Choose for each thing which product's way stays | `/merge` |
+| | **Compare with another system** | Find the same thing in two systems, and where their rules differ | `/o/<organisation>/specs/compare?projects=<KEY>` |
 | **History** | **What happened** | Everything that was done in the project, by person and day, and the versions of all documents | `/history` |
 | | **All conversations** | Your own chats with the agent in this project | `/ask` |
 

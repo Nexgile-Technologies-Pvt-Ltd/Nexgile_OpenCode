@@ -31626,6 +31626,7 @@
   "specs.refusals.pointNotWrong": "Only an assumption that turned out wrong changes something.",
   "specs.refusals.pointTaken": "Somebody suggested this already.",
   "specs.refusals.projectReadOnly": "The system of this project was switched off, so the project can only be read.",
+  "specs.refusals.readingState": "The reading of the history was started, stopped or finished in the meantime. Look at the page again.",
   "specs.refusals.repositoryImported": "This repository was imported or uploaded. Delete the import instead.",
   "specs.refusals.repositoryUnread": "Nexgile cannot read this repository now. The repositories of the project say why.",
   "specs.refusals.scopeChanging": "Documents were added while the release was frozen. Try again in a moment.",
