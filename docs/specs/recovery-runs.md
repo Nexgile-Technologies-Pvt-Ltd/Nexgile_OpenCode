@@ -298,9 +298,16 @@ day of its last change.
 the words of a file or a ticket beside them where these say the same, or the reason why it was concluded where no single line says it.
 
 **Only on paper.** What a source promises and no code does gets no criterion. It stands on the page of the run under **Only on paper**, in one
-sentence with its source and its words. An area looks in its own code only, so when all areas are over one more answer reads the chapters and
-tickets that no area read, and looks for each of these promises in all of the code. One that is found there leaves the list. A draft, an open ticket and a
-source that says nothing about now promise nothing.
+sentence with its source and its words. An area looks in its own code only, so the answers after the areas look for each of these promises in all
+of the code. One that is found there leaves the list. A draft, an open ticket and a source that says nothing about now promise nothing.
+
+**Every source beside every page.** An area looks for what is written about its own code, so a sentence of the handbook that no area thinks of would be
+read by nobody. When all areas are over, one more answer therefore gets the files and the done tickets **whole**, with the criteria of the pages
+beside them and the lines of code these rest on, and goes through them sentence by sentence. What does not agree becomes a
+[flag](comments.md#flags) at its line of the page, also on a page that you created meanwhile; what no code does goes to **Only on paper**. One answer
+compares up to 90,000 characters of sources with up to 120,000 characters of pages, those first that share the most words. A longer Knowledge takes
+more answers, at most four, and the page of the run says of the rest that it was not read. A file that not everybody of the project may open is
+compared in an answer of its own, so [Create asks](restricted-sources.md) only for the pages where that answer added a flag.
 
 **What I read**, on the page of the run, names every source that you may open yourself, with what became of it: read, some of its chapters, or
 not, with the reason (a newer one is in its place, withdrawn, its time is over, its text could not be read, the person the run works for may

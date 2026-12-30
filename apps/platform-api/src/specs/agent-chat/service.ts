@@ -93,6 +93,7 @@ import { documentAtPath, documentFileOf, rebuildDocumentLinks } from '../design-
 import { noteReview } from '../document-review.ts'
 import type { CommentsEnv } from '../comments.ts'
 import { readLiveDocument } from '../collab/index.ts'
+import { withLater } from '../flags/add.ts'
 import { lookAtFlagsLater } from '../flags/queue.ts'
 import { raiseFlags } from '../flags/raise.ts'
 import { flagsOfProposal, flagsOn } from '../flags/stored.ts'
@@ -1906,7 +1907,7 @@ async function makeFlags(env: AgentChatEnv, input: Pick<ApplyInput, 'orgId' | 'c
       const message = await readMessage(tx, input.messageId, { lock: true })
       const now = message?.proposals.find((p) => p.id === input.proposalId)
       if (!message || !now?.applied?.created) return null
-      return setApplied(tx, message, now.id, { ...now.applied, flags: raised })
+      return setApplied(tx, message, now.id, withLater({ ...now.applied, flags: raised }, proposal, now))
     },
     { name: 'specs.flags.made' },
   )

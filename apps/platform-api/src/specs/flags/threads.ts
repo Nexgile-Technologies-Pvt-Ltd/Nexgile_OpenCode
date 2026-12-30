@@ -46,7 +46,7 @@ const sha256 = (parts: readonly unknown[]) => createHash('sha256').update(JSON.s
 const folded = (text: string) => wordsOf(text).join(' ')
 
 /** What the other place is, in the same words however it was quoted. Lines of code move, so for a mark that outlives a change their file is enough. */
-function keyOf(other: StoredPlace, exact: boolean): unknown[] {
+export function keyOf(other: StoredPlace, exact: boolean): unknown[] {
   switch (other.type) {
     case 'document':
       return ['document', other.documentId, other.quote === null ? (other.anchor ?? '') : folded(other.quote)]

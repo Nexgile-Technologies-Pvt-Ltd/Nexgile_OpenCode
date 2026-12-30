@@ -53,6 +53,7 @@ import { checksLeft, jobsHaveRoom, workRules, type RunRules } from '../rule-verd
 import { drawRunMap, type RunMapEnv } from './draw-map.ts'
 import { AREA_GOES_ON_TEXT, AREA_TEXT, MERGE_CHAT_TITLE, MERGE_TEXT, mergesOf, SOURCES_CHAT_TITLE, SOURCES_TEXT } from './prompt.ts'
 import { workReading, type ReadingEnv } from './reading.ts'
+import { COMPARISONS_MOST, textsToCompare } from './compare.ts'
 import { isAnythingLeft, leftToRead } from './source-state.ts'
 import { tellBudget, tellPaused, tellReady, tellReadyLater } from './notices.ts'
 import { MAP_CHAT_TITLE, MAP_TEXT, mapAnswerOf } from './run-map.ts'
@@ -354,14 +355,18 @@ async function tryHasRoom(tx: OrgTx, run: RunRow, area: AreaRow, job: JobRow, co
   return before.length + 1 < ROUNDS_PER_TRY && limit - spent >= limit * ROUND_LEAST
 }
 
-/** SOU-1: files, chapters or tickets are left that no area read, or an area found a promise in no code of its own, and no answer looked at them yet. */
+/**
+ * SOU-1: texts are left that no answer laid beside the pages of the run (compare.ts), or, before the first of these answers, something that no
+ * area read, or a promise that an area found in no code of its own.
+ */
 async function wantsSources(env: RecoveryWorkEnv, tx: OrgTx, run: RunRow): Promise<boolean> {
   if (!run.withSources || !fullDepthOf(tx.orgId) || !run.startedBy || run.spentUsd >= run.budgetUsd!) return false
   const jobs = await readJobs(tx, run.id, { kind: 'sources' })
-  if (jobs.some((j) => j.state === 'done') || jobs.filter((j) => j.state === 'failed' && j.error !== NO_MACHINE).length >= MERGE_TRIES) return false
+  const done = jobs.filter((j) => j.state === 'done').length
+  if (done >= COMPARISONS_MOST || jobs.filter((j) => j.state === 'failed' && j.error !== NO_MACHINE).length >= MERGE_TRIES) return false
   const on = (key: FlagKey) => env.flagEnabled(key, { orgId: tx.orgId, userId: run.startedBy! })
   const who = { userId: run.startedBy, projectId: run.projectId, knowledge: on('specs.knowledge'), tickets: on('specs.agent_tracker_items') && on('specs.tracker_comments') }
-  return isAnythingLeft(await tx.readForModel(await modelOfJobs(tx), () => leftToRead(tx, who, run.id)))
+  return tx.readForModel(await modelOfJobs(tx), async () => (await textsToCompare(tx, who, run.id)).texts.length > 0 || (done === 0 && isAnythingLeft(await tx.readFilesAs({ userId: who.userId }, () => leftToRead(tx, who, run.id)))))
 }
 
 /** The answers that are about the whole run and not about one area. */

@@ -910,6 +910,7 @@ async function prepareRecovery(env: AgentChatEnv, deps: AgentChatTurnsDeps, turn
       const made = await recoveryPrompt(env, tx, {
         work,
         userId: turn.userId,
+        messageId: turn.messageId,
         base: { project: { name: names?.name ?? '', key: names?.key ?? '', orgId: tx.orgId, orgSlug: names?.orgSlug ?? '', projectId: project.id }, today: today.day, timeZone: today.timeZone },
         messages,
         repositoryNames: facts.repositoryNames,

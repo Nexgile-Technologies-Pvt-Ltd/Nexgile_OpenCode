@@ -38222,12 +38222,20 @@ exports[`the tools clients see tools/list matches the snapshot 1`] = `
       "readOnlyHint": false,
       "title": "Note what is only on paper",
     },
-    "description": "For an answer of a long recovery run: what a knowledge file or a copied ticket promises and no code does, each with its words, for the list "Only on paper" of the run; or which of the promises in your list the code does after all. All of a call is noted or nothing.",
+    "description": "For an answer of a long recovery run: what a knowledge file or a copied ticket promises and no code does, each with its words, for the list "Only on paper" of the run; or which of the promises in your list the code does after all: all of a call is noted or nothing. And \`flags\` for the pages of the run: those that hold are kept, and the others are named with the reason.",
     "execution": {
       "taskSupport": "forbidden",
     },
     "inputSchema": {
       "properties": {
+        "flags": {
+          "description": "Differences, as \`flags\` of propose_document, each with \`page\`: the name of its page",
+          "items": {
+            "type": "object",
+          },
+          "maxItems": 40,
+          "type": "array",
+        },
         "inCode": {
           "description": "Promises of your list that the code does after all",
           "items": {
@@ -38300,6 +38308,9 @@ exports[`the tools clients see tools/list matches the snapshot 1`] = `
         {
           "additionalProperties": false,
           "properties": {
+            "flagged": {
+              "type": "integer",
+            },
             "inCode": {
               "type": "integer",
             },

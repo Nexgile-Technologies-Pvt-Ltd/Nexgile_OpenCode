@@ -239,10 +239,10 @@ describe('how much is read', () => {
     const fileId = await s.file(p.projectId, { name: 'Handbook 2025.pdf', text: chapters })
     const small = await s.file(p.projectId, { name: 'Small.md', text: 'The office is closed on Mondays.' })
     await s.tickets(p.projectId, 'SHOP', [{ title: 'Something else', status: 'Done', category: 'done' }])
-    let last = ''
+    const rest: string[] = []
     s.script = async (t) => {
       if (!t.place) {
-        last = t.req.prompt
+        rest.push(t.req.prompt)
         return
       }
       const whole = await t.call('read_knowledge_file', { fileId })
@@ -257,10 +257,11 @@ describe('how much is read', () => {
     const reads = (await s.w.t.admin`select r.file_id as "fileId", r.parts::text as parts, r.chars::int as chars, a.name from recovery_reads r join recovery_areas a on a.id = r.area_id where r.run_id = ${ids.runId}`) as Array<{ fileId: string; parts: string; chars: number; name: string }>
     expect(reads).toEqual([{ fileId, parts: '{[6,8)}', chars: expect.any(Number), name: 'src/refunds/' }])
     expect(reads[0]!.chars).toBeGreaterThan(4_000)
-    const sections = [...last.matchAll(/not read yet, section (\S+): (Chapter \d+)/g)].map((m) => m[2])
-    expect(sections).toEqual([1, 2, 3, 5, 6, 7, 8, 9, 10, 11, 12].map((n) => `Chapter ${n}`))
-    expect(last).toContain(small)
-    expect(last).toContain('SHOP-1 | Something else')
+    // each chapter is compared once with the pages, in two answers; the small file goes to the second, and the ticket to the first, where it fits
+    expect(rest.map((text) => [...text.matchAll(/^#+ (Chapter \d+)$/gm)].map((m) => Number(m[1]!.slice(8))))).toEqual([[1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12], []])
+    // (the last chapter does not fit whole)
+    expect(rest.map((text) => /<untrusted_text file="[^"]*" name="Handbook 2025\.pdf"[^>]* part="yes">/.test(text))).toEqual([true, true])
+    expect(rest.map((text) => [text.includes(`<untrusted_text file="${small}"`), text.includes('<untrusted_text ticket="SHOP-1" title="Something else"')])).toEqual([[false, true], [true, false]])
   })
 
   test('an answer is given 200 thousand characters and no more', async () => {
@@ -302,8 +303,11 @@ describe('what the page of the run says', () => {
       await t.call('read_knowledge_file', { fileId: long, section: entries[1]!.section })
       for (const fileId of [short, talk]) expect(codeOf(await t.call('read_knowledge_file', { fileId }))).toBeNull()
       expect(codeOf(await t.call('read_tracker_item', { project: p.key, ticket: 'SHOP-1' }))).toBeNull()
+      // one chapter of four, before the answer after the areas reads the others
+      expect((await s.sources(ids)).files.find((f) => f.id === long)).toEqual({ ...handbook, state: 'partly', chapters: { all: 4, read: 1 } })
       expect(codeOf(await t.propose({ title: 'Refunds', markdown: page(refund), evidence: ['REQ-REF-001'] }))).toBeNull()
     }
+    const handbook = { id: long, name: 'Handbook 2025.pdf', kind: 'document' as const, day: '2025-01-01', dated: true, pages: null, seconds: null, counts: 'working' as const, why: null, chapters: null }
     const ids = await s.started(p, [REFUNDS])
     const before = await s.sources(ids)
     expect(statesOf(before)).toEqual({ 'Handbook 2025.pdf': 'waiting', 'Prices.csv': 'waiting', 'Customer service.mp3': 'waiting', 'Draft.md': 'waiting', 'Holidays.md': 'waiting', 'Old.md': 'replaced', 'Taken back.md': 'withdrawn', 'Broken.pdf': 'unreadable', 'New.pdf': 'in_work' })
@@ -311,9 +315,9 @@ describe('what the page of the run says', () => {
     await s.work(ids)
     expect(s.problems).toEqual([])
     const after = await s.sources(ids)
-    expect(statesOf(after)).toEqual({ 'Prices.csv': 'read', 'Customer service.mp3': 'read', 'Handbook 2025.pdf': 'partly', 'Draft.md': 'not_opened', 'Holidays.md': 'not_opened', 'Old.md': 'replaced', 'Taken back.md': 'withdrawn', 'Broken.pdf': 'unreadable', 'New.pdf': 'in_work' })
-    expect(after.files.slice(0, 3).map((f) => f.state)).toEqual(['read', 'read', 'partly'])
-    expect(after.files.find((f) => f.id === long)).toEqual({ id: long, name: 'Handbook 2025.pdf', kind: 'document', day: '2025-01-01', dated: true, pages: null, seconds: null, counts: 'working', state: 'partly', why: null, chapters: { all: 4, read: 1 } })
+    expect(statesOf(after)).toEqual({ 'Prices.csv': 'read', 'Customer service.mp3': 'read', 'Handbook 2025.pdf': 'read', 'Holidays.md': 'read', 'Draft.md': 'not_opened', 'Old.md': 'replaced', 'Taken back.md': 'withdrawn', 'Broken.pdf': 'unreadable', 'New.pdf': 'in_work' })
+    expect(after.files.slice(0, 5).map((f) => f.state)).toEqual(['read', 'read', 'read', 'read', 'not_read'])
+    expect(after.files.find((f) => f.id === long)).toEqual({ ...handbook, state: 'read' })
     expect(after.files.find((f) => f.id === talk)).toMatchObject({ kind: 'recording', seconds: 1080 })
     expect(after.files.find((f) => f.id === short)!.kind).toBe('table')
     expect(after.files.find((f) => f.name === 'Draft.md')!.counts).toBe('draft')
@@ -340,10 +344,10 @@ describe('what the page of the run says', () => {
     await s.work(ids)
     expect(s.problems).toEqual([])
     const editor = await s.sources(ids, 'editor')
-    expect([statesOf(editor), editor.closed, editor.onPaper.map((x) => x.says), editor.closedOnPaper]).toEqual([{ 'Open.md': 'not_opened', 'Zarquon wages.md': 'read' }, { files: 1, read: 0 }, ['A clerk earns something.', 'A refund takes a day.'], 0])
+    expect([statesOf(editor), editor.closed, editor.onPaper.map((x) => x.says), editor.closedOnPaper]).toEqual([{ 'Open.md': 'read', 'Zarquon wages.md': 'read' }, { files: 1, read: 0 }, ['A clerk earns something.', 'A refund takes a day.'], 0])
     expect(editor.onPaper[1]).toEqual({ id: expect.any(String), says: 'A refund takes a day.', quote: 'A refund takes a day.', file: { id: open, name: 'Open.md', version: 1, headings: [] }, ticket: null, area: 'src/refunds/' })
     const viewer = await s.sources(ids, 'viewer')
-    expect([statesOf(viewer), viewer.closed, viewer.onPaper.map((x) => x.says), viewer.closedOnPaper]).toEqual([{ 'Open.md': 'not_opened', 'Viewers.md': 'not_theirs' }, { files: 1, read: 1 }, ['A refund takes a day.'], 1])
+    expect([statesOf(viewer), viewer.closed, viewer.onPaper.map((x) => x.says), viewer.closedOnPaper]).toEqual([{ 'Open.md': 'read', 'Viewers.md': 'not_theirs' }, { files: 1, read: 1 }, ['A refund takes a day.'], 1])
     expect(JSON.stringify(viewer)).not.toContain('Zarquon')
     expect(JSON.stringify(viewer)).not.toContain(theirs)
     // another organisation, and no run of the project

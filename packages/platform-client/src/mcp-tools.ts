@@ -1794,18 +1794,6 @@ const PaperPromise = z
   })
   .refine((p) => (p.fileId === undefined) !== (p.ticket === undefined), { message: 'must name either a file (fileId) or a ticket (ticket)' })
   .refine((p) => p.comment === undefined || p.ticket !== undefined, { message: 'needs its ticket', path: ['comment'] })
-const NoteOnlyOnPaperInput = z
-  .strictObject({
-    promises: z.array(PaperPromise).min(1).max(20).optional().describe('What a file or a ticket promises and no code does'),
-    inCode: z
-      .array(z.strictObject({ promise: Id.describe('The id of a promise in your list'), where: z.string().trim().min(1).max(500).refine(oneLine, { message: 'must be one line' }).describe('The file and the lines that do it') }))
-      .min(1)
-      .max(100)
-      .optional()
-      .describe('Promises of your list that the code does after all'),
-    requestId: RequestId.optional(),
-  })
-  .refine((v) => v.promises !== undefined || v.inCode !== undefined, { message: 'needs promises or inCode' })
 
 /**
  * RUL-1: the lines of code a rule rests on. The server reads the file at the commit and compares: lines that hold other
@@ -2761,29 +2749,46 @@ const ProposeStructureInput = z.strictObject({
 /**
  * SOU-2: what the sources of a proposed page do not agree on, and what is open: it stands as a comment at its place once the page is there.
  */
-const NamedFlag = z
-  .strictObject({
-    at: EvidenceWord(REQUIREMENT_SOURCE_LIMITS.anchorChars).describe('The id of its line, or the words of a heading'),
-    quote: z.string().trim().min(1).max(COMMENT_LIMITS.quoteExact).optional().describe('The words there that would change'),
-    kind: z.enum(FINDING_KINDS).describe('contradicts: another source says otherwise. differs: the code does. missing: nobody says it. unclear: two readings'),
-    says: z.string().trim().min(1).max(FLAG_LIMITS.saysChars).refine(oneLine, { message: 'must be one line' }).describe('What the other place says, and where'),
-    wrote: z.string().trim().max(FLAG_LIMITS.wroteChars).refine(oneLine, { message: 'must be one line' }).optional().describe('What you wrote for now, and why'),
-    question: z.string().trim().min(1).max(ANSWER_LIMITS.questionChars).refine(oneLine, { message: 'must be one line' }),
-    other: inWords(OtherPlace).optional().describe('That place with its exact words: {fileId, quote}, {ticket, comment, quote}, {documentId, quote} or {path, line, endLine, quote}'),
-    answers: FlagAnswers.optional().describe(`2 or 3: ${FLAG_ANSWER_WORDS}`),
-    recommended: AnswerNumber.optional(),
-  })
-  .superRefine((f, ctx) => {
-    const answers = f.answers ?? []
-    if (f.other === undefined && (f.kind === 'contradicts' || f.kind === 'differs' || f.kind === 'twice')) ctx.addIssue({ code: 'custom', message: `is needed: ${f.kind} is about two places`, path: ['other'] })
-    if (answers.length < 2 && (answers.length > 0 || f.kind === 'contradicts' || f.kind === 'differs' || f.kind === 'unclear')) ctx.addIssue({ code: 'custom', message: 'must be at least 2, so that a person has a choice', path: ['answers'] })
-    answersFit(f, ctx)
-  })
+const NAMED_FLAG = {
+  at: EvidenceWord(REQUIREMENT_SOURCE_LIMITS.anchorChars).describe('The id of its line, or the words of a heading'),
+  quote: z.string().trim().min(1).max(COMMENT_LIMITS.quoteExact).optional().describe('The words there that would change'),
+  kind: z.enum(FINDING_KINDS).describe('contradicts: another source says otherwise. differs: the code does. missing: nobody says it. unclear: two readings'),
+  says: z.string().trim().min(1).max(FLAG_LIMITS.saysChars).refine(oneLine, { message: 'must be one line' }).describe('What the other place says, and where'),
+  wrote: z.string().trim().max(FLAG_LIMITS.wroteChars).refine(oneLine, { message: 'must be one line' }).optional().describe('What you wrote for now, and why'),
+  question: z.string().trim().min(1).max(ANSWER_LIMITS.questionChars).refine(oneLine, { message: 'must be one line' }),
+  other: inWords(OtherPlace).optional().describe('That place with its exact words: {fileId, quote}, {ticket, comment, quote}, {documentId, quote} or {path, line, endLine, quote}'),
+  answers: FlagAnswers.optional().describe(`2 or 3: ${FLAG_ANSWER_WORDS}`),
+  recommended: AnswerNumber.optional(),
+}
+const flagFits = (f: Pick<z.output<z.ZodObject<typeof NAMED_FLAG>>, 'kind' | 'other' | 'answers' | 'quote' | 'recommended'>, ctx: z.RefinementCtx): void => {
+  const answers = f.answers ?? []
+  if (f.other === undefined && (f.kind === 'contradicts' || f.kind === 'differs' || f.kind === 'twice')) ctx.addIssue({ code: 'custom', message: `is needed: ${f.kind} is about two places`, path: ['other'] })
+  if (answers.length < 2 && (answers.length > 0 || f.kind === 'contradicts' || f.kind === 'differs' || f.kind === 'unclear')) ctx.addIssue({ code: 'custom', message: 'must be at least 2, so that a person has a choice', path: ['answers'] })
+  answersFit(f, ctx)
+}
+const NamedFlag = z.strictObject(NAMED_FLAG).superRefine(flagFits)
+/** A flag for a page that another answer proposed: `page` is its name. */
+const PageFlag = z.strictObject({ page: z.string().trim().min(1).max(200), ...NAMED_FLAG }).superRefine(flagFits)
 const NamedFlags = z
   .array(NamedFlag)
   .max(FLAG_LIMITS.perDocument)
   .optional()
   .describe('Every difference between your sources and every open question of the text, each at its line, never only in your answer')
+
+const NoteOnlyOnPaperInput = z
+  .strictObject({
+    promises: z.array(PaperPromise).min(1).max(20).optional().describe('What a file or a ticket promises and no code does'),
+    inCode: z
+      .array(z.strictObject({ promise: Id.describe('The id of a promise in your list'), where: z.string().trim().min(1).max(500).refine(oneLine, { message: 'must be one line' }).describe('The file and the lines that do it') }))
+      .min(1)
+      .max(100)
+      .optional()
+      .describe('Promises of your list that the code does after all'),
+    /** SOU-2: what the answer after the areas finds when it lays the texts beside the pages of the run. */
+    flags: z.array(inWords(PageFlag)).min(1).max(FLAG_LIMITS.perDocument).optional().describe('Differences, as `flags` of propose_document, each with `page`: the name of its page'),
+    requestId: RequestId.optional(),
+  })
+  .refine((v) => v.promises !== undefined || v.inCode !== undefined || v.flags !== undefined, { message: 'needs promises, inCode or flags' })
 
 const ProposeDocumentInput = z.strictObject({
   type: z
@@ -4350,7 +4355,7 @@ const WriteProgrammeWeekOutput = z.strictObject({ day: z.string(), url: z.string
 const NoteForNextRunOutput = z.strictObject({ changes: z.number().int(), kept: z.enum(['when_the_run_ends', 'now']), chars: z.number().int(), maxChars: z.number().int() })
 
 /** `known`: another answer of the run noted them already. `onPaper`: how many the run has now. */
-const NoteOnlyOnPaperOutput = z.strictObject({ noted: z.number().int(), known: z.number().int(), inCode: z.number().int(), onPaper: z.number().int() })
+const NoteOnlyOnPaperOutput = z.strictObject({ noted: z.number().int(), known: z.number().int(), inCode: z.number().int(), onPaper: z.number().int(), flagged: z.number().int().optional() })
 
 const ReadLearningPlacesOutput = z.strictObject({ from: z.number().int(), to: z.number().int(), total: z.number().int(), next: z.number().int().nullable() })
 /** `no` is null for a pattern that was not kept, since too little speaks for it. */
@@ -7481,7 +7486,7 @@ export const SPECS_MCP_TOOLS = {
     agentOnly: true,
     title: 'Note what is only on paper',
     description:
-      'For an answer of a long recovery run: what a knowledge file or a copied ticket promises and no code does, each with its words, for the list "Only on paper" of the run; or which of the promises in your list the code does after all. All of a call is noted or nothing.',
+      'For an answer of a long recovery run: what a knowledge file or a copied ticket promises and no code does, each with its words, for the list "Only on paper" of the run; or which of the promises in your list the code does after all: all of a call is noted or nothing. And `flags` for the pages of the run: those that hold are kept, and the others are named with the reason.',
     input: NoteOnlyOnPaperInput,
     output: NoteOnlyOnPaperOutput,
   }),

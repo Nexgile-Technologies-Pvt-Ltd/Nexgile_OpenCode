@@ -314,6 +314,27 @@ The [API](../cloud/rest-api.md): `kind`, `offer` and `other` of `specs.comments.
 of its documents, of those that the caller may read. `notAProblem` of `specs.comments.resolveThread` takes the reason, a thread names the
 comment with it, and the list of threads answers `reviewedAt`.
 
+### Flags
+
+A flag is a comment with a kind that an agent sets **while it writes a page**: two of its sources do not agree, the code does something else, or
+nobody says what has to be said. The page says what holds for now, and the flag stands at the sentence with what the other place says, what was
+written for now and why, a question, and two or three answers of which one can be recommended. This is there while the switch `specs.full_depth` is on.
+
+- **Before the page is there** its flags wait with the proposal. The card in the chat has their number by kind, and the answer names only the most
+  important ones.
+- **Create** makes each one a comment at its words, once. When the program ends in the middle, those that are missing are made later, and the card says
+  how many still wait. A line that a person changed before keeps its flag; when the words are gone, it stands at the whole document.
+- **An answer that a flag offers** keeps the text, puts other words in the place of those it is about, adds some, or takes them away, here or at the
+  other place. Deciding does that at once and resolves the thread with the answer and the reason. Both can be right: the text stays, and the reason says
+  why. Opening the thread again brings the words of before back, as long as nobody changed them since.
+- **The same difference on other pages** of the project, one that rests on the same words of the same source, can be decided together with it: each page
+  that has such an answer gets it, and the others stay open.
+- **Who may.** Whoever may edit the text decides. A Commenter's decision to change the text is a suggestion, and one to keep it a reply, and the flag stays open. Who
+  may not open the other place learns that there is one, and neither its name, its words nor the answers.
+- **It does not come back.** A flag that somebody closed is not made again for the same words and the same source, whatever it was closed with. Other
+  words, or another source, are another difference.
+- A coding agent and the agents of Nexgile can set one in a document that is there, with `question` and `answers` of `comment_on_document`.
+
 ## Only for members
 
 Somebody from outside, such as a customer, may read a document as a [guest](guests.md). They read its comments too, except those for

@@ -14,6 +14,8 @@ const IN_TX = createJobQueue(
   }),
 )
 
-export async function lookAtFlagsLater(tx: OrgTx, of: { messageId: string; proposalId: string }, now: Date): Promise<void> {
-  await IN_TX.enqueue({ kind: FLAGS_RAISE_JOB, payload: { orgId: tx.orgId, ...of }, dedupeKey: `specs-flags:${of.messageId}:${of.proposalId}`, runAt: new Date(now.getTime() + FLAGS_LOOK_AFTER_MS), maxAttempts: FLAGS_RAISE_ATTEMPTS }, tx)
+/** `again`: a page that was created before has so many flags now, and the new ones are made without a wait. */
+export async function lookAtFlagsLater(tx: OrgTx, of: { messageId: string; proposalId: string }, now: Date, { again }: { again?: number } = {}): Promise<void> {
+  const [dedupeKey, wait] = again === undefined ? [`specs-flags:${of.messageId}:${of.proposalId}`, FLAGS_LOOK_AFTER_MS] : [`specs-flags:${of.messageId}:${of.proposalId}:${again}`, 0]
+  await IN_TX.enqueue({ kind: FLAGS_RAISE_JOB, payload: { orgId: tx.orgId, ...of }, dedupeKey, runAt: new Date(now.getTime() + wait), maxAttempts: FLAGS_RAISE_ATTEMPTS }, tx)
 }

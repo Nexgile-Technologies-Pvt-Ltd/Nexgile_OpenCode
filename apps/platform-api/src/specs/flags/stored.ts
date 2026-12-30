@@ -17,6 +17,8 @@ export interface ProposalFlag {
   answers: Array<Omit<ReviewWalkAnswer, 'settles'>>
   recommended: number | null
   other: StoredPlace | null
+  /** TRC-9: restricted files that the answer had read which added it to the page of another answer: Create asks about them too. */
+  rests?: string[]
 }
 
 /** The flags that a proposal has, on the server. */

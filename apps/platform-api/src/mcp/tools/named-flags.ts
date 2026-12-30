@@ -31,15 +31,30 @@ export type NamedFlag = NonNullable<SpecsMcpToolInput<'propose_document'>['flags
 /** Refused flags the message names; `details.flags` has them all. */
 const NAMED_IN_TEXT = 6
 
-interface Refused {
+export interface Refused {
   index: number
   problem: string
+}
+
+interface FlaggedPage {
+  projectId: string
+  markdown: string
+  kind: SpecDocumentKind
+  renumbered: ReadonlyMap<string, string>
+}
+
+interface CheckedFlags {
+  flags: ProposalFlag[]
+  /** The files and tickets whose words they name. */
+  read: Array<{ checked: CheckedSource; comment: number | null }>
 }
 
 /** The flags of a call whose other places in documents and in the code were looked up. */
 export interface AskedFlags {
   /** Checks what the transaction of the proposal can: the text, the files and the tickets. Answers the flags in the order of the text, or refuses the call. */
-  check(tx: OrgTx, page: { projectId: string; markdown: string; kind: SpecDocumentKind; renumbered: ReadonlyMap<string, string> }): Promise<{ flags: ProposalFlag[]; read: Array<{ checked: CheckedSource; comment: number | null }> }>
+  check(tx: OrgTx, page: FlaggedPage): Promise<CheckedFlags>
+  /** The same for a page that is proposed already: those that hold, and what is wrong with each of the others (`index` in the call). */
+  sift(tx: OrgTx, page: FlaggedPage): Promise<CheckedFlags & { refused: Refused[] }>
 }
 
 function refusal(flags: readonly NamedFlag[], refused: readonly Refused[]): McpToolFailure {
@@ -102,41 +117,48 @@ export async function askedFlags(deps: McpToolDeps, ctx: McpToolContext, where: 
     else places[index] = { ...place, repository: outcome.code.repository, line: outcome.code.lineFrom, endLine: outcome.code.lineTo }
   }
 
-  return {
-    async check(tx, { projectId, markdown, kind, renumbered }) {
-      const wrong = [...refused]
-      const anchors = sourceAnchorsOf(markdown, kind)
-      const now = (text: string) => replaceRuleIds(text, renumbered)
-      const stands = flags.map((flag, index) => {
-        const at = changedRuleId(flag.at, renumbered)
-        const found = resolveSourceAnchor(at, anchors)
-        if (!found || isAmbiguousAnchor(at, found)) {
-          wrong.push({ index, problem: found ? `the text has ${at} more than once: give each its own number.` : `the text has no ${at}: name a criterion or a rule by the id its line begins with, or a heading by its words.` })
-          return null
-        }
-        if (flag.quote !== undefined && !holdsQuote(textUnder(markdown, found), now(flag.quote))) wrong.push({ index, problem: `quote is not in ${found.id}: copy the words from there, or leave quote out for the whole line.` })
-        return found
-      })
-      const lookedUp = places.flatMap((place, index) => {
-        const named = place && namedOfPlace(place)
-        return named ? [{ index, named, place }] : []
-      })
-      const said = await checkNamedSources(tx, { userId }, projectId, lookedUp.map((l) => l.named))
-      for (const r of said.refused) wrong.push({ index: lookedUp[r.index]!.index, problem: `other: ${problemText(r)}` })
-      if (wrong.length > 0) throw refusal(flags, wrong)
-      const kept = [...places]
-      for (const [i, { index, place }] of lookedUp.entries()) kept[index] = placeOfSource(place, said.checked[i]!)
-      const order = new Map(anchors.map((a) => [a.id, a.line]))
-      return {
-        flags: flags
-          .map((flag, index): ProposalFlag => ({
-            anchor: stands[index]!.id, anchorText: stands[index]!.text, quote: flag.quote === undefined ? null : now(flag.quote), kind: flag.kind, says: now(flag.says), wrote: now(flag.wrote ?? ''), question: now(flag.question),
-            answers: (flag.answers ?? []).map((a) => ({ title: now(a.title), pro: now(a.pro ?? ''), con: now(a.con ?? ''), side: a.side ?? 'here', change: a.change, text: now(a.text ?? '') })),
-            recommended: flag.recommended ?? null, other: kept[index]!,
-          }))
-          .toSorted((a, b) => (order.get(a.anchor) ?? 0) - (order.get(b.anchor) ?? 0)),
-        read: said.checked.map((checked, i) => ({ checked: checked!, comment: flags[lookedUp[i]!.index]!.other?.comment ?? null })),
+  const sift: AskedFlags['sift'] = async (tx, { projectId, markdown, kind, renumbered }) => {
+    const wrong = [...refused]
+    const anchors = sourceAnchorsOf(markdown, kind)
+    const now = (text: string) => replaceRuleIds(text, renumbered)
+    const stands = flags.map((flag, index) => {
+      const at = changedRuleId(flag.at, renumbered)
+      const found = resolveSourceAnchor(at, anchors)
+      if (!found || isAmbiguousAnchor(at, found)) {
+        wrong.push({ index, problem: found ? `the text has ${at} more than once: give each its own number.` : `the text has no ${at}: name a criterion or a rule by the id its line begins with, or a heading by its words.` })
+        return null
       }
+      if (flag.quote !== undefined && !holdsQuote(textUnder(markdown, found), now(flag.quote))) wrong.push({ index, problem: `quote is not in ${found.id}: copy the words from there, or leave quote out for the whole line.` })
+      return found
+    })
+    const lookedUp = places.flatMap((place, index) => {
+      const named = place && namedOfPlace(place)
+      return named ? [{ index, named, place }] : []
+    })
+    const said = await checkNamedSources(tx, { userId }, projectId, lookedUp.map((l) => l.named))
+    for (const r of said.refused) wrong.push({ index: lookedUp[r.index]!.index, problem: `other: ${problemText(r)}` })
+    const isWrong = new Set(wrong.map((r) => r.index))
+    const kept = [...places]
+    for (const [i, { index, place }] of lookedUp.entries()) if (!isWrong.has(index)) kept[index] = placeOfSource(place, said.checked[i]!)
+    const order = new Map(anchors.map((a) => [a.id, a.line]))
+    return {
+      flags: flags
+        .flatMap((flag, index): ProposalFlag[] => isWrong.has(index) ? [] : [{
+          anchor: stands[index]!.id, anchorText: stands[index]!.text, quote: flag.quote === undefined ? null : now(flag.quote), kind: flag.kind, says: now(flag.says), wrote: now(flag.wrote ?? ''), question: now(flag.question),
+          answers: (flag.answers ?? []).map((a) => ({ title: now(a.title), pro: now(a.pro ?? ''), con: now(a.con ?? ''), side: a.side ?? 'here', change: a.change, text: now(a.text ?? '') })),
+          recommended: flag.recommended ?? null, other: kept[index]!,
+        }])
+        .toSorted((a, b) => (order.get(a.anchor) ?? 0) - (order.get(b.anchor) ?? 0)),
+      read: said.checked.flatMap((checked, i) => (checked && !isWrong.has(lookedUp[i]!.index) ? [{ checked, comment: flags[lookedUp[i]!.index]!.other?.comment ?? null }] : [])),
+      refused: wrong.toSorted((a, b) => a.index - b.index),
+    }
+  }
+  return {
+    sift,
+    async check(tx, page) {
+      const { refused: wrong, ...checked } = await sift(tx, page)
+      if (wrong.length > 0) throw refusal(flags, wrong)
+      return checked
     },
   }
 }
