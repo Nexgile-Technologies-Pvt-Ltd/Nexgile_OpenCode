@@ -3,6 +3,7 @@
  * out of it. What stands between the two is the draft that a person looks through: the shape, the data with its marks, and what is behind each mark.
  */
 import { writeFile } from '@nexgile/agent-spec/files'
+import { languageOf } from '@nexgile/agent-spec/judges'
 import { type AgentPackage, PACKAGE_LIMITS, type PackageTest, type RecordedKind } from '@nexgile/agent-spec/schema'
 import type { Json, JsonObject } from '../contracts/index.ts'
 import { canonicalJson } from '../ledger/key.ts'
@@ -50,7 +51,7 @@ export async function makeUp(pkg: AgentPackage, seen: SeenCase, { shape, data }:
   const all = { days, months, countsInMonths: texts.countsInMonths, moments, timeZone, random }
   const move = daysToMove({ ...all, fixed: named.all }) ?? daysToMove({ ...all, fixed: named.withoutDocuments })
 
-  const replacer = new CaseReplacer({ find, isInPackage: texts.has, isWordOfPackage: texts.hasWord, days: move, order, near })
+  const replacer = new CaseReplacer({ find, isInPackage: texts.has, isWordOfPackage: texts.hasWord, days: move, order, near, language: languageOf(written.join('\n')) })
   const marked = await replacer.replace(data, [...people, ...knownOf(seen)], signal)
   return { shape: { ...shape, at: new Date(began.getTime() + (move ?? 0) * DAY_MS).toISOString() }, data: marked as CaseData, state: replacer.state }
 }

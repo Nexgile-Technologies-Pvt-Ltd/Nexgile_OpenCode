@@ -30,6 +30,8 @@ export interface ReplacerState {
   days: number | null
   order: Order
   near: Day
+  /** The language in which the case is written. Not there in what was kept before this was known. */
+  language?: string | null
 }
 
 export interface ReplacerOptions extends Omit<ReplacerState, 'pieces' | 'names' | 'counts' | 'phones'>, Partial<Pick<ReplacerState, 'pieces' | 'names' | 'counts' | 'phones'>> {
@@ -124,8 +126,8 @@ export class CaseReplacer {
   }
 
   get state(): ReplacerState {
-    const { days, order, near } = this.options
-    return { pieces: this.pieces, names: [...this.names.words], phones: [...this.phones], counts: Object.fromEntries([...this.counts].map(([kind, all]) => [kind, Object.fromEntries(all)])), days, order, near }
+    const { days, order, near, language = null } = this.options
+    return { pieces: this.pieces, names: [...this.names.words], phones: [...this.phones], counts: Object.fromEntries([...this.counts].map(([kind, all]) => [kind, Object.fromEntries(all)])), days, order, near, language }
   }
 
   /** The value with marks. `known`: values that belong to people of the case, wherever they stand. */
