@@ -399,7 +399,7 @@ describe('what the report reads', () => {
     feature_comparison_rows: 'result',
     design_standard_exceptions: 'state',
     spec_suggestions: 'source source_ref source_key kind after_sha256 status',
-    spec_comment_threads: 'status agent_rating rated_skill_ids kind not_a_problem_of asked_problem',
+    spec_comment_threads: 'status agent_rating rated_skill_ids kind not_a_problem_of asked_problem raised_from flag_mark flag_place',
     spec_comments: 'source source_ref mentions verdict',
     spec_review_questions: 'model',
     specs: 'slug type workflow approval_policy approval_steps',
@@ -558,7 +558,8 @@ describe('what the report reads', () => {
     // hashes of lines and paths; the reason a person wrote is read
     release_fixes: 'branch also_on commit_sha change_key places answer main_commit outcome on_main_commit',
     recovery_areas: 'repository_name name paths state commit_sha last_error words branch',
-    recovery_runs: 'state pause error repositories kind model_word way',
+    recovery_runs: 'state pause error repositories kind model_word way report',
+    recovery_report_lines: 'same_key costs weighed_by choice',
     recovery_features: 'code places state changed changed_by',
     recovery_tree_changes: 'changed_by state error',
     // names and paths of files and documents; what an agent found in them is read
