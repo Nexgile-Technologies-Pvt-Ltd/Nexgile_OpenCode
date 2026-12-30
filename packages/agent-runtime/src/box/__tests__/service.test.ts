@@ -54,7 +54,7 @@ describe('the service of the boxes', () => {
     const maker = new MadeUpMaker()
     const { url, keeper } = await serviceOf(maker)
     const boxes = new RemoteBoxes({ address: url, key: KEY })
-    expect(await boxes.state()).toEqual({ ...keeper.state, browser: null, computers: null, benches: null })
+    expect(await boxes.state()).toEqual({ ...keeper.state, browser: null, computers: null, benches: null, readers: null })
     expect(await boxes.state()).toMatchObject({ way: 'gvisor', why: null, atWork: 0, most: 2, triedAt: '2026-12-28T10:00:00.000Z' })
     maker.broken = 'Docker does not answer.'
     expect(await boxes.run(callOf('x'))).toEqual({ kind: 'refused', code: 'no_box', message: 'Docker does not answer.' })

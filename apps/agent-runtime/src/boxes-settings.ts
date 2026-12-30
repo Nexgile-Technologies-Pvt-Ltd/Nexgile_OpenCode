@@ -22,13 +22,15 @@ export type BoxMakerSettings =
 export interface BrowserSettings {
   image: string
   most: number
+  /** Beside `most`: so many websites are read in a browser at the same time, for knowledge bases (KNW-3). 0: none. */
+  readers: number
   warm: number
   processors: number
   limits: BoxLimits
 }
 
 /** Computers that agents work on (SBX-4): boxes with the same browser that stay open for the time of a step. */
-export type ComputersSettings = Omit<BrowserSettings, 'image' | 'warm'>
+export type ComputersSettings = Omit<BrowserSettings, 'image' | 'warm' | 'readers'>
 
 /** Workbenches (TOL-4): boxes with a shell that stay open for the time of a step. Each kind of tools has an image of its own. */
 export interface WorkbenchesSettings {
@@ -115,7 +117,7 @@ function schemas(source: SettingsSource) {
     limits: limits({ seconds: 60, memoryMb: 512, processes: 64, diskMb: 100, outputKb: 1024, files: 100 }),
     // a page may need as much as a few programs, and has a program for each of its parts
     browser: z
-      .strictObject({ image, most: count(1, 1000, 4), warm: count(0, 100, 1), processors: processors(2), limits: limits({ seconds: 80, memoryMb: 1536, processes: 400, diskMb: 300, outputKb: 256, files: 50 }) })
+      .strictObject({ image, most: count(1, 1000, 4), readers: count(0, 100, 2), warm: count(0, 100, 1), processors: processors(2), limits: limits({ seconds: 80, memoryMb: 1536, processes: 400, diskMb: 300, outputKb: 256, files: 50 }) })
       .nullish()
       .transform((v): BrowserSettings | null => v ?? null),
     // it is open while its agent thinks and while a person looks. After its time another one goes on from where it was

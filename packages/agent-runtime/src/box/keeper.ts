@@ -2,7 +2,7 @@
  * Looks after the boxes of one machine or one cluster (SBX-1): some wait warm, so many are at work at the same time, and the others stand in
  * a line. It runs nothing before its own trial from the inside has found every way out closed (`probe.ts`), and tries that again each day.
  */
-import { BOX_LANGUAGES, type Boxes, type BoxCall, type BoxEnd, type BoxLanguage, type BoxLimits, type BoxState, type BoxTimes, type BoxTrial, BROWSER, type Clock, COMPUTER, WORKBENCH } from '../contracts/index.ts'
+import { BOX_LANGUAGES, type Boxes, type BoxCall, type BoxEnd, type BoxLanguage, type BoxLimits, type BoxState, type BoxTimes, type BoxTrial, BROWSER, type Clock, COMPUTER, READER, WORKBENCH } from '../contracts/index.ts'
 import { type BoxMaker, type MadeFor, NoBox } from './maker.ts'
 import { whyNoName } from './names.ts'
 import { type ProbePlace, PROBE_PLACES, probeAnswer, probeCall } from './probe.ts'
@@ -30,7 +30,7 @@ export interface KeeperOptions {
   againMs?: number
 }
 
-export type BoxUse = 'programs' | typeof BROWSER | typeof COMPUTER | typeof WORKBENCH
+export type BoxUse = 'programs' | typeof BROWSER | typeof COMPUTER | typeof WORKBENCH | typeof READER
 
 export interface KeeperLog {
   info(event: string, details: Record<string, string | number | boolean | null>): void
@@ -48,7 +48,7 @@ const MOST_WAITING = 500
 const WARM_MS = 15 * 60_000
 const DAY_MS = 86_400_000
 /** What nobody has read before it runs. */
-const WHOSE: Record<BoxUse, string> = { programs: 'code that an agent has written', browser: 'what a page of the web brings along', computer: 'what a page of the web brings along', workbench: 'the commands of an agent' }
+const WHOSE: Record<BoxUse, string> = { programs: 'code that an agent has written', browser: 'what a page of the web brings along', computer: 'what a page of the web brings along', reader: 'what a page of the web brings along', workbench: 'the commands of an agent' }
 const STARTS = 200
 type Refused = Extract<BoxEnd, { kind: 'refused' }>
 const BUSY: Refused = { kind: 'refused', code: 'busy', message: 'All boxes are at work, and none became free in time.' }
@@ -156,7 +156,7 @@ export class BoxKeeper implements Boxes {
     const cancel = () => void end()
     this.over.signal.addEventListener('abort', cancel, { once: true })
     void session.run(call, { inside: [], ...this.options.sites, ...sites }, () => performance.now(), output).then(({ errors }) => {
-      if (errors !== '') this.options.log.warn(call.language === WORKBENCH ? 'workbench_said' : 'computer_said', { box: session.box.name, why: errors.slice(-1000) })
+      if (errors !== '') this.options.log.warn(`${call.language}_said`, { box: session.box.name, why: errors.slice(-1000) })
     }, () => {}).finally(async () => {
       clearTimeout(time)
       this.over.signal.removeEventListener('abort', cancel)

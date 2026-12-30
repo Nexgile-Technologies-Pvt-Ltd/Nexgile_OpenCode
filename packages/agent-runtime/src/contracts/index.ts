@@ -19,6 +19,9 @@ export {
 export {
   BENCH_IMAGES, PACKAGE_KINDS, type BenchAnswer, type BenchAsk, type BenchCall, type BenchEntry, type Benches, type BenchImage, type BenchLimits, type BenchLook, type BenchNet, type BenchOpened, type BenchSaid, type PackageKind, type PackageSource,
 } from './benches.ts'
+export {
+  PART_KINDS, READER, READER_LANES, type PageBegin, type PageReaders, type PageSeen, type PartGiven, type PartWanted, type ReaderAnswer, type ReaderAsk, type ReaderCall, type ReaderOpened, type ReaderSaid,
+} from './readers.ts'
 export { NothingHappened, NotNow, notNowPauseMs, RUN_STATES, RunCanceled, StepFailed, UnknownProgram, UnknownRun, type DurableContext, type DurableEngine, type RunState, type StandsFor, type StepFailure, type StepOptions, type StepWork } from './engine.ts'
 export { approvalSignal, isUndoKey, questionSignal, REFUSALS, type ActionGateway, type ActionRequest, type ActionResult, type Refusal, type SeenBy, undoKey, workerSignal } from './gateway.ts'
 export type { BelowLeast, CheckedSentences, HeldPassage, HeldSentence, HeldSentences, HeldSource, HeldSourceKind, SentenceIs, SentenceShare, SentencesRule } from './sentences.ts'

@@ -43,7 +43,14 @@ describe('infra/agent-runtime/browser', () => {
   })
 
   test('only its own program, that of the box and the notices go into the build', () => {
-    expect(dockerfile.match(/^COPY (?!--from)\S.*(?= \S+$)/gm)).toEqual(['COPY infra/agent-runtime/browser/drive.ts infra/agent-runtime/browser/computer.ts infra/agent-runtime/browser/page.ts infra/agent-runtime/browser/words.ts', 'COPY infra/agent-runtime/box/inside.py', 'COPY LICENSE NOTICE TRADEMARK.md', 'COPY infra/agent-runtime/browser/notices.mjs'])
+    expect(dockerfile.match(/^COPY (?!--from)\S.*(?= \S+$)/gm)).toEqual(['COPY infra/agent-runtime/browser/drive.ts infra/agent-runtime/browser/computer.ts infra/agent-runtime/browser/read.ts infra/agent-runtime/browser/in-page.ts infra/agent-runtime/browser/page.ts infra/agent-runtime/browser/words.ts', 'COPY infra/agent-runtime/box/inside.py', 'COPY LICENSE NOTICE TRADEMARK.md', 'COPY infra/agent-runtime/browser/notices.mjs'])
+  })
+
+  test('each of its files is one that Docker is given', () => {
+    const given = readFileSync(join(ROOT, '.dockerignore'), 'utf8').split('\n')
+    const files = [...dockerfile.matchAll(/^COPY (?!--from)(.+) \S+$/gm)].flatMap(([, all]) => all!.split(' ')).filter((file) => file.startsWith('infra/'))
+    expect(files.length).toBeGreaterThan(7)
+    expect(files.filter((file) => !given.includes(`!${file}`))).toEqual([])
   })
 
   test.skipIf(!ENABLED)('the built image gives nobody the rights of another user', () => {

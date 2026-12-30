@@ -1,5 +1,5 @@
 import { describe, expect, test } from 'bun:test'
-import { isPattern, isTaken, pageAddress } from '../addresses.ts'
+import { hasRoute, isPattern, isTaken, pageAddress, withoutRoute } from '../addresses.ts'
 
 const HOME = 'https://help.acme.test/guides/'
 const at = (written: string, on: string = HOME) => pageAddress(written, on)?.href ?? null
@@ -68,8 +68,30 @@ describe('which pages a source takes', () => {
     expect(taken([], ['*print=*'], '/rates?print=1')).toBe(false)
   })
 
+  test('an entry without "#" says nothing about what stands behind it, and one with it does', () => {
+    const route = (take: string[], leave: string[], path: string) => isTaken({ take, leave }, pageAddress(path, HOME, true)!)
+    expect(route(['/shop'], [], '/shop#/lamp-7')).toBe(true)
+    expect(route(['/shop/*'], [], '/shop#/lamp-7')).toBe(true)
+    expect(route(['/shop#/lamp-*'], [], '/shop#/lamp-7')).toBe(true)
+    expect(route(['/shop#/lamp-*'], [], '/shop')).toBe(false)
+    expect(route([], ['*#/basket*'], '/shop#/basket/1')).toBe(false)
+    expect(route([], ['*#/basket*'], '/shop#/lamp-7')).toBe(true)
+  })
+
   test('what an entry looks like', () => {
     for (const one of ['/guides/*', '*.pdf', 'https://help.acme.test/a']) expect(isPattern(one)).toBe(true)
     for (const one of ['guides', '/a b', '', 'https://help.acme.test']) expect(isPattern(one)).toBe(false)
+  })
+})
+
+describe('addresses behind "#/"', () => {
+  test('are pages of their own only for a source that opens them', () => {
+    const of = (written: string, withRoutes = true) => pageAddress(written, 'https://help.acme.test/shop', withRoutes)?.href
+    expect([of('#/lamp-7'), of('#!/lamp-7'), of('/shop?a=1&utm_source=x#/l%61mp')]).toEqual(['https://help.acme.test/shop#/lamp-7', 'https://help.acme.test/shop#!/lamp-7', 'https://help.acme.test/shop?a=1#/lamp'])
+    // a place in the page, and the page itself
+    expect([of('#prices'), of('#/'), of('#!/'), of('#!'), of('#')]).toEqual(Array(5).fill('https://help.acme.test/shop'))
+    expect(of('#/lamp-7', false)).toBe('https://help.acme.test/shop')
+    expect([hasRoute('https://help.acme.test/shop#/lamp-7'), hasRoute('https://help.acme.test/shop#prices'), hasRoute('https://help.acme.test/shop#/')]).toEqual([true, false, false])
+    expect(withoutRoute('https://help.acme.test/shop?a=1#/lamp-7')).toBe('https://help.acme.test/shop?a=1')
   })
 })

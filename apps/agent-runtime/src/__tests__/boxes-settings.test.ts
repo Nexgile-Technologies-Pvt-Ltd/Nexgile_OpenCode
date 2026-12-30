@@ -35,7 +35,7 @@ describe('the settings of the box service', () => {
 
   test('boxes with a browser have an image and limits of their own', () => {
     const image = `registry.example.com/nexgile/agent-browser@sha256:${'b'.repeat(64)}`
-    expect(read(`${LEAST}docker: {}\nbrowser: { image: "${image}" }`).browser).toEqual({ image, most: 4, warm: 1, processors: 2, limits: { seconds: 80, memory: 1536 * 1024 * 1024, processes: 400, disk: 300 * 1024 * 1024, output: 256 * 1024, files: 50 } })
+    expect(read(`${LEAST}docker: {}\nbrowser: { image: "${image}" }`).browser).toEqual({ image, most: 4, readers: 2, warm: 1, processors: 2, limits: { seconds: 80, memory: 1536 * 1024 * 1024, processes: 400, disk: 300 * 1024 * 1024, output: 256 * 1024, files: 50 } })
     expect(read(`${LEAST}docker: {}\nbrowser: { image: "${image}", most: 1, warm: 0, limits: { memoryMb: 800 } }`).browser).toMatchObject({ most: 1, warm: 0, limits: { memory: 800 * 1024 * 1024, seconds: 80 } })
     expect(problemsOf(() => read(`${LEAST}docker: {}\nbrowser: { image: agent-browser, sites: [] }`)).join('\n')).toMatch(/browser\.image \(line \d+\): is not the name of an image[^]*browser[^]*sites/)
   })

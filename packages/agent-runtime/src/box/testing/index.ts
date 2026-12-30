@@ -147,3 +147,4 @@ export async function until(what: () => boolean, ms = 3000): Promise<void> {
 
 export { MadeUpBoxes, ProcessBoxes } from './without-box.ts'
 export { ownBrowser, ownComputers, type OwnComputers } from './own-computers.ts'
+export { ownReaders, type OwnReaders } from './own-readers.ts'

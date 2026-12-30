@@ -2,6 +2,7 @@
 import { afterEach, describe, expect, test } from 'bun:test'
 import { FAKE_SITE_PASSWORD, FAKE_SITE_USER, type FakeWebsite, helpSite, ODD_ROBOTS, startFakeWebsite } from '../../../../../infra/dev/fake-website.ts'
 import { systemClock } from '../../clock/index.ts'
+import type { PartWanted } from '../../contracts/index.ts'
 import { Gates } from '../gates.ts'
 import { type Got, hostsOf, Site, type SiteParts, type SiteRules } from '../site.ts'
 
@@ -150,6 +151,51 @@ describe('a guest on a site', () => {
     expect((await get('/')).kind).toBe('page')
     site.slowMs = 600
     expect(said(await get('/prices'))).toEqual(['broken', 'timeout', null])
+  })
+
+  test('gives a part of a page as the site has it, also from a place that somebody has named, and says why there is none', async () => {
+    const site = started({ robots: 'User-agent: *\nDisallow: /closed/' })
+    site.pages.set('/api/all', { type: 'application/json', raw: '{"a":1}', headers: { 'set-cookie': 'seen=1; Path=/', 'x-more': 'yes' } }).set('/app.js', { status: 302, headers: { location: '/moved.js?v=1#x' } }).set('/moved.js', { type: 'text/javascript', raw: 'go()' })
+      .set('/out.js', { status: 302, headers: { location: 'https://chat.example.com/x.js' } }).set('/round', { status: 302, headers: { location: '/round' } }).set('/huge.js', { type: 'text/javascript', raw: 'x'.repeat(13 * 1024 * 1024) }).set('/private.json', { isPrivate: true, type: 'application/json', raw: '{}' })
+    const origin = `http://help.nordwind.test:${site.port}`
+    const { site: one } = reader(site, { signIn: { isFor: (address) => address.includes('/private'), headers: { authorization: `Basic ${btoa(`${FAKE_SITE_USER}:${FAKE_SITE_PASSWORD}`)}` } }, places: new Set([`other.test:${site.port}`]) })
+    const wanted = (address: string, more: Partial<PartWanted> = {}): PartWanted => ({ number: 1, kind: 'data', address, method: 'GET', headers: {}, body: null, ...more })
+    const part = await one.part(wanted(`${origin}/api/all`, { headers: { accept: 'application/json', 'x-key': 'k', host: 'evil.test', 'user-agent': 'Mozilla', range: 'bytes=0-1', 'sec-fetch-site': 'none' } }), signal)
+    expect(part).toEqual({ given: { status: 200, headers: expect.objectContaining({ 'content-type': 'application/json', 'set-cookie': 'seen=1; Path=/', 'x-more': 'yes' }), bytes: btoa('{"a":1}') }, why: null, host: `help.nordwind.test:${site.port}` })
+    const [asked] = site.log.filter(({ path }) => path === '/api/all')
+    expect(asked!.headers).toMatchObject({ accept: 'application/json', 'x-key': 'k', host: `help.nordwind.test:${site.port}`, 'user-agent': 'nexgile-agent-runtime/1.0 (reads pages for a knowledge base)' })
+    expect(asked!.headers).not.toHaveProperty('range')
+    const why = async (address: string, more: Partial<PartWanted> = {}) => {
+      const { given, why: reason } = await one.part(wanted(address.startsWith('/') ? origin + address : address, more), signal)
+      return [given.status, reason]
+    }
+    expect(Buffer.from((await one.part(wanted(`${origin}/app.js`), signal)).given.bytes, 'base64').toString()).toBe('go()')
+    expect(await why('/nothing')).toEqual([404, null])
+    expect(await why('/private.json')).toEqual([200, null])
+    expect(await why('/closed/by-robots')).toEqual([null, 'robots'])
+    expect(await why('/out.js')).toEqual([null, 'other_site'])
+    expect(await why('/round')).toEqual([null, 'loop'])
+    expect(await why('/huge.js')).toEqual([null, 'too_large'])
+    expect(await why('https://chat.example.com/x.js')).toEqual([null, 'other_site'])
+    expect(await why('data:text/plain,a')).toEqual([null, 'other_site'])
+    // named, but its address is one of the own network
+    expect(await why(`http://other.test:${site.port}/api/all`)).toEqual([null, 'host_inside'])
+    site.busy = 1
+    site.retryAfter = '30'
+    expect(await one.part(wanted(`${origin}/api/all`), signal)).toMatchObject({ given: { status: null }, why: 'busy', waitMs: 30_000 })
+  })
+
+  test('asks nothing for a page that could change something at the site: only a question may be sent', async () => {
+    const site = started()
+    site.pages.set('/graphql', { type: 'application/json', raw: '{"data":{}}' })
+    const { site: one } = reader(site)
+    const send = async (method: string, body: string | null) => (await one.part({ number: 1, kind: 'data', address: `http://help.nordwind.test:${site.port}/graphql`, method, headers: { 'content-type': 'application/json' }, body }, signal)).why
+    expect(await send('POST', JSON.stringify({ query: 'query A { a }' }))).toBeNull()
+    expect(await send('POST', JSON.stringify([{ query: '{ a }' }, { query: 'fragment F on A { b } query B { ...F }' }]))).toBeNull()
+    site.forget()
+    for (const body of [null, '', 'a=1', '{}', JSON.stringify({ query: 'mutation { order }' }), JSON.stringify([{ query: '{ a }' }, { query: 'mutation B { order }' }]), JSON.stringify({ query: '# query\nmutation { order }' }), JSON.stringify({ query: 'query A { a } mutation B { order }' }), JSON.stringify({ query: 'subscription { a }' }), JSON.stringify({ query: '{ a }', extensions: { persistedQuery: {} }, operationName: 'x' }).replace('{ a }', 'x')]) expect([body, await send('POST', body)]).toEqual([body, 'changes'])
+    for (const method of ['PUT', 'PATCH', 'DELETE', 'HEAD', 'OPTIONS']) expect(await send(method, null)).toBe('changes')
+    expect(site.log).toEqual([])
   })
 
   test('ends at once when somebody ends it', async () => {

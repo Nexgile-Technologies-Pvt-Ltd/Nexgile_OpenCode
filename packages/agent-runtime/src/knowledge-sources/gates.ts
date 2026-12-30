@@ -41,6 +41,12 @@ export class Gates {
     this.lineOf(host).pauseMs = pauseMs
   }
 
+  /** So long the site is left alone between two answers. */
+  pauseOf(host: string): number {
+    const line = this.lineOf(host)
+    return this.gapOf(line, this.clock.now().getTime())
+  }
+
   /** Nobody asks this site for so long, and after that one page at a time. */
   rest(host: string, ms: number): void {
     const line = this.lineOf(host)

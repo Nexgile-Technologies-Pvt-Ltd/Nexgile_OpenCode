@@ -27,6 +27,8 @@ declare module '@mixmark-io/domino' {
     readonly documentElement: HtmlElement
     readonly body: HtmlElement | null
     createElement(name: string): HtmlElement
+    /** Throws when it is no selector. */
+    querySelectorAll(selector: string): Iterable<HtmlElement>
     createTextNode(text: string): HtmlNode
   }
   export function createDocument(html: string, force: boolean): HtmlDocument
