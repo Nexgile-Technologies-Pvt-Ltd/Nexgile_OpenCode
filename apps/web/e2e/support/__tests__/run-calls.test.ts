@@ -3,6 +3,7 @@
  * spans many requests and the runner compacts the conversation, so the last request no longer holds the first calls.
  */
 import { describe, expect, test } from 'bun:test'
+import { readFileSync } from 'node:fs'
 import type { RecordedRequest } from '../../../../electron/e2e/support/fake-llm-server.ts'
 import { bareToolName, callsOfAnswer, type ResponseCalls } from '../../specs/support/run-calls.ts'
 
@@ -97,12 +98,25 @@ describe('callsOfAnswer', () => {
   test('what is written down already is known by the words of each tool, and only by its own', () => {
     const said = {
       comment_on_document: 'Nothing written: an open thread already says this.',
-      propose_open_point: 'OP-3 is about the same passages.',
+      propose_open_point: 'OP-3 is about the same passages, and nothing was added. It waits for a person to accept or dismiss it: name it by its key.',
       report_difference: 'Difference 1 was known and waits for a person. Nothing new was written down; do not report it again.',
     }
     const answers = [...Object.entries(said), ['report_difference', 'Difference 12 was known, and the code is right. Nothing new was written down.'], ['report_difference', 'Difference 1 was known and is open again; a person decides which side is right.'], ['report_difference', 'Difference 2 is written down.'], ['comment_on_document', said.report_difference], ['toString', 'Difference 1 was known']] as Array<[string, string]>
     const r = request(user('Go.'), made(...answers.map(([name], i) => call(`k${i}`, name))), ...answers.map(([, text], i) => result(`k${i}`, text)))
     expect(callsOfAnswer([r], noResponse).map((c) => c.existing ?? false)).toEqual([true, true, true, true, false, false, false, false])
+  })
+
+  // a real run's oddity that was there already counted as a second point: only one of the five sentences was known here
+  test('each sentence that the server says of a point that is there already is known, and a point that was added is none', () => {
+    const tool = readFileSync(new URL('../../../../platform-api/src/mcp/tools/propose-open-point.ts', import.meta.url), 'utf8')
+    const kinds = [...tool.matchAll(/'((?:is about|asks) the same [a-z ]+)'/g)].map((m) => `OP-3 ${m[1]}, and nothing was added. It is open.`)
+    const ofSentence = [...tool.matchAll(/`\$\{key\} (asks about the same [^.`]+\.)/g)].map((m) => `OP-12 ${m[1]} Read it with list_open_points.`)
+    expect([kinds.length, ofSentence.length, tool.split('nothing was added').length - 1]).toEqual([4, 1, 2])
+    const added = [...tool.matchAll(/`Proposed as \$\{key\}: ([^`$]+)/g)].map((m) => `Proposed as OP-4: ${m[1]}`)
+    expect(added).toHaveLength(4)
+    const existing = (texts: string[]) => callsOfAnswer([request(user('Go.'), made(...texts.map((_, i) => call(`p${i}`, 'propose_open_point'))), ...texts.map((text, i) => result(`p${i}`, text)))], noResponse).map((c) => c.existing ?? false)
+    expect(existing([...kinds, ...ofSentence])).toEqual([true, true, true, true, true])
+    expect(existing([...added, 'invalid_input: OP-3 is not open.', 'OP-3 is decided.'])).toEqual([false, false, false, false, false, false])
   })
 
   test('a request with no messages, or messages that are not a list, adds nothing', () => {

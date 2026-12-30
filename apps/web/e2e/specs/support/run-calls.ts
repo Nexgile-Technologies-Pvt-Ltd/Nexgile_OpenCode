@@ -25,8 +25,11 @@ const REFUSAL = new RegExp(`^\\s*(?:Error:\\s*)?(${SPECS_MCP_ERROR_CODES.join('|
 const INVALID_CALL = /^\s*(?:Error:\s*)?(?:Validation failed for tool|(?:MCP error -32602: )?Input validation error)\b/
 /** GRN-4.1: `comment_on_document`'s answer when an open thread already makes the finding (comment-on-document.ts). */
 const EXISTING = /^\s*Nothing written: an open thread/
-/** REG-1.2: `propose_open_point`'s answer when a point is about the same passages already (propose-open-point.ts). */
-const EXISTING_POINT = /^\s*OP-\d+ is about the same passages/
+/**
+ * REG-1.2: `propose_open_point`'s answer when there is such a point already (propose-open-point.ts): "OP-3 is about the
+ * same oddity, and nothing was added.", or the same rule, passages, question or sentence.
+ */
+const EXISTING_POINT = /^\s*OP-\d+ (?:is about|asks|asks about) the same [a-z ]{1,60}, and nothing was added\./
 /** DFT-2: `report_difference`'s answer when the difference is written down already; one that opens again is news (report-difference.ts). */
 const KNOWN_DIFFERENCE = /^\s*Difference \d+ was known(?! and is open again)/
 const EXISTING_BY: ReadonlyMap<string, RegExp> = new Map([['comment_on_document', EXISTING], ['propose_open_point', EXISTING_POINT], ['report_difference', KNOWN_DIFFERENCE]])
