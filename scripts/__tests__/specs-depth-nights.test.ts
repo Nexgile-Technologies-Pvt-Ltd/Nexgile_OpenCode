@@ -323,9 +323,9 @@ describe('two runs beside each other', () => {
   })
 
   test('a page that was written from new words is the same page when its name says so', () => {
-    const before = [page('1', 'Match an invoice with its order', 'Finance looks at both.'), page('2', 'Orders in the shop', LONG)]
+    const before = [page('1', 'Match an invoice with its order', 'Finance looks at both and asks whoever bought it when more came than somebody wanted.'), page('2', 'Orders in the shop', LONG)]
     // the product may put on the page of a feature tomorrow what is a page of requirements today
-    const after = [page('8', 'Basket and checkout in the shop', 'Someone puts plants into a cart, types a voucher, chooses when it should arrive.'), { ...page('9', 'Matching an invoice with its order', 'Tolerances decide.'), kind: 'requirements' }]
+    const after = [page('8', 'Basket and checkout in the shop', 'Someone puts plants into a cart, types a voucher, chooses when it should arrive.'), { ...page('9', 'Matching an invoice with its order', 'Tolerances decide whether approval is needed: two percent or ten euros, never above fifty.'), kind: 'requirements' }]
     expect(pairPages(before, after).map(([a, b]) => [a?.id, b?.id])).toEqual([['1', '9'], ['2', undefined], [undefined, '8']])
   })
 
