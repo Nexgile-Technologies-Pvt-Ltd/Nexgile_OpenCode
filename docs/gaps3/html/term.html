@@ -1,0 +1,68 @@
+<!doctype html><html lang="en"><meta charset="utf-8"><title>Drawing</title><style>*{box-sizing:border-box;margin:0}body{width:1200px;height:750px;overflow:hidden;font:12.5px/1.5 Inter,"Liberation Sans",Arial,sans-serif;color:#17191b;background:#fcfdfd;--p:#00857a;--pl:#dcefed;--pd:#00665e;--b:#e1e5e7;--m:#5d6468;--am:#a04a08;--aml:#fdf3e4;--rd:#b42318;--rdl:#fdecea;--gr:#1a7f4b;--grl:#e6f5ec;--bl:#2456b8;--bll:#e8effc}
+.i{flex:none;vertical-align:-2.5px}.r{display:flex;align-items:center;gap:8px}.top-a{align-items:flex-start}.c{display:flex;flex-direction:column;gap:8px}.g{flex:1;min-width:0}.m{color:var(--m)}.s{font-size:11.5px}.xs{font-size:10.5px}.b{font-weight:600}.sb{justify-content:space-between}.w{flex-wrap:wrap}.tl{color:var(--pd)}.red{color:var(--rd)}
+h1{font-size:21px;letter-spacing:-.02em;line-height:1.25}h2{font-size:14.5px;letter-spacing:-.01em}h3{font-size:12.5px}
+.top{height:42px;background:#fff;border-bottom:1px solid var(--b);display:flex;align-items:center;padding:0 16px;gap:14px}.logo{font-weight:700;font-size:13px}.logo b{color:var(--p)}.top a{color:#3c4246;font-weight:500;padding:5px 10px;border-radius:8px}.top a.on{background:#eef2f3}
+.btn{display:inline-flex;align-items:center;gap:5px;border:1px solid var(--b);background:#fff;border-radius:8px;padding:4px 11px;font-weight:500;white-space:nowrap;color:#17191b}.btn.p{background:var(--p);color:#fff;border-color:var(--p)}.btn.sm{padding:2px 8px;font-size:11.5px}.btn.d{color:#fff;background:#d92d20;border-color:#d92d20}
+.card{background:#fff;border:1px solid var(--b);border-radius:11px;padding:12px 14px}.tint{background:#f3f6f6}.chip{display:inline-flex;align-items:center;gap:4px;font-size:11px;font-weight:500;border-radius:20px;padding:1px 8px;background:#eef1f2;color:#3c4246;white-space:nowrap;flex:none}.chip.p{background:var(--pl);color:var(--pd)}.chip.a{background:var(--aml);color:var(--am)}.chip.d{background:var(--rdl);color:var(--rd)}.chip.g{background:var(--grl);color:var(--gr)}.chip.b{background:var(--bll);color:var(--bl)}.chip.o{background:#fff;border:1px solid var(--b)}
+.in{border:1px solid #c4cbcf;background:#fff;border-radius:8px;padding:5px 9px;display:flex;align-items:center;gap:7px;min-height:29px}.lb{font-size:11.5px;color:#3c4246;font-weight:500;margin-bottom:3px}
+table{border-collapse:collapse;width:100%}td,th{text-align:left;padding:7px 9px;border-bottom:1px solid #edf0f1;font-weight:400;vertical-align:top}th{font-size:11px;color:var(--m);font-weight:500}tr:last-child td{border-bottom:0}.num{text-align:right;font-variant-numeric:tabular-nums}
+.dot{width:7px;height:7px;border-radius:50%;background:#23a05f;flex:none;display:inline-block}.dot.a{background:#d97706}.dot.r{background:#d43c2e}.dot.x{background:#c3cad0}.av{width:22px;height:22px;border-radius:50%;background:#d9ece9;color:var(--pd);font-size:9.5px;font-weight:700;display:inline-flex;align-items:center;justify-content:center;flex:none}.av.o{background:#fde8cc;color:#8a4a06}.av.v{background:#e4e0fb;color:#4a36a8}.sq{border-radius:7px;width:28px;height:28px;font-size:11px}
+.tg{width:28px;height:16px;border-radius:9px;background:#c9d0d3;position:relative;flex:none;display:inline-block}.tg:after{content:"";position:absolute;width:12px;height:12px;border-radius:50%;background:#fff;top:2px;left:2px}.tg.on{background:var(--p)}.tg.on:after{left:14px}
+.pb{height:7px;background:#e6eaed;border-radius:4px;overflow:hidden}.pb i{display:block;height:100%;background:var(--p)}.pb.a i{background:#d97706}.pb.r i{background:#d43c2e}
+.side{width:176px;background:#f3f5f6;border-right:1px solid var(--b);padding:12px 8px;display:flex;flex-direction:column;gap:1px;height:100%}.side a{padding:2.55px 9px;border-radius:7px;color:#33393d}.side a.on{background:var(--pl);color:var(--pd);font-weight:600}.side h6{font-size:10.5px;font-weight:600;color:#7a8288;padding:9px 9px 2px}
+.main{flex:1;min-width:0;padding:18px 22px;display:flex;flex-direction:column;gap:12px;overflow:hidden}.tabs{display:flex;gap:4px;border-bottom:1px solid var(--b)}.tabs a{padding:5px 11px;color:#3c4246}.tabs a.on{font-weight:600;border-bottom:2px solid var(--p);background:#f3f6f6;border-radius:7px 7px 0 0}
+.seg{display:inline-flex;border:1px solid var(--b);border-radius:8px;overflow:hidden;background:#fff}.seg a{padding:3px 10px;border-right:1px solid var(--b)}.seg a:last-child{border:0}.seg a.on{background:var(--pl);color:var(--pd);font-weight:600}
+.me{background:#e8f3f2;border-radius:12px;padding:8px 12px;margin-left:auto;max-width:78%}.mono{font-family:"DejaVu Sans Mono",Menlo,monospace;font-size:11px}.code{background:#f3f5f6;border:1px solid var(--b);border-radius:8px;padding:8px 10px;white-space:pre;overflow:hidden}
+.ph{background:#dfeceb;padding:9px 18px 0}.steps{display:flex;gap:8px;margin-top:8px}.steps span{flex:1;border-bottom:2px solid #a9cdc9;padding-bottom:7px;display:flex;gap:8px;align-items:center;font-weight:500}.steps span.on{border-color:var(--pd);font-weight:700}.steps i{font-style:normal;width:19px;height:19px;border-radius:50%;border:1px solid #8a9599;background:#fff;display:inline-flex;align-items:center;justify-content:center;font-size:10.5px}.steps .on i,.steps .ok i{background:var(--pd);color:#fff;border-color:var(--pd)}
+.pv a{padding:3px 8px;border-radius:7px;font-size:11.5px}.pv a.on{background:#fff;font-weight:600}
+.node{background:#fff;border:1.3px solid #6f787c;border-radius:12px;padding:7px 11px;width:190px}.node .k{color:var(--pd);font-size:10.5px;display:flex;gap:4px;align-items:center}.node.sel{border-color:var(--p);box-shadow:0 0 0 3px #bfe3df}.wire{width:1.3px;height:14px;background:#6f787c;margin:0 auto}
+.stk{background:#fff6cf;border:1px solid #ecd98a;border-radius:4px;padding:8px 10px;color:#5b4a06;font-size:11.5px}.cv{background:#f1f4f4 radial-gradient(#d5dcde 1px,transparent 1px) 0 0/16px 16px}
+[data-hit]{outline:3px solid #e6178a;outline-offset:3px;border-radius:8px}.sd{width:204px;background:#f6f8f8;border-right:1px solid var(--b);padding:10px 8px;display:flex;flex-direction:column;gap:2px;flex:none}.sd a{padding:4px 9px;border-radius:7px;color:#33393d;display:flex;gap:8px;align-items:center;white-space:nowrap;overflow:hidden}.sd a.on{background:#e6ebec;font-weight:600}.sd h6{font-size:10.5px;font-weight:600;color:#7a8288;padding:10px 9px 2px}
+.tt{height:36px;border-bottom:1px solid var(--b);display:flex;align-items:center;gap:9px;padding:0 13px;flex:none;background:#fff}.pane{border-left:1px solid var(--b);display:flex;flex-direction:column;min-width:0;background:#fff}.pb2{padding:11px 13px;display:flex;flex-direction:column;gap:9px;flex:1;min-height:0;overflow:hidden}
+.box{border:1px solid #c4cbcf;border-radius:13px;background:#fff;padding:9px 12px;display:flex;align-items:center;gap:9px}.you{background:#e9eeef;border-radius:12px;padding:7px 12px;margin-left:auto;max-width:80%}
+.foot{height:20px;border-top:1px solid var(--b);display:flex;gap:12px;align-items:center;padding:0 10px;font-size:10px;color:var(--m);background:#fff}
+.add{background:#e6f5ec}.del{background:#fdecea}.ln{color:#98a1a5;display:inline-block;width:26px;text-align:right;margin-right:9px}.dk{background:#14191c;color:#d7dee0;border-radius:9px;padding:12px 14px;white-space:pre;overflow:hidden;font-family:"DejaVu Sans Mono",Menlo,monospace;font-size:11px;line-height:1.55}.dk b{color:#fff}.dk .g1{color:#7fd6a4}.dk .y1{color:#f0c36d}.dk .t1{color:#66d1c5}.dk .m1{color:#8b989d}.dk .r1{color:#f29a8f}
+.ov{position:absolute;inset:0;background:rgba(18,24,27,.38);display:flex;align-items:center;justify-content:center}.md{background:#fff;border-radius:13px;box-shadow:0 20px 60px rgba(0,0,0,.25);padding:16px 18px;display:flex;flex-direction:column;gap:10px}
+.ph2{width:262px;height:560px;border:8px solid #1c2326;border-radius:34px;background:#fff;overflow:hidden;display:flex;flex-direction:column;flex:none;position:relative}.ph2 .nb{height:26px;font-size:10.5px;display:flex;justify-content:space-between;padding:6px 18px 0;font-weight:600}
+.cmt{border:1px solid #cfd8da;border-radius:9px;background:#fff;padding:8px 11px;margin:5px 0 5px 34px}</style><body><div style="height:750px;background:#eef2f3;padding:20px 24px;display:flex;gap:18px"><div class="dk" style="flex:1;height:708px;font-size:12px"><span class="m1">~/shop-demo · main · standard, medium · Auto                0.18 US dollars</span>
+
+<span class="t1">&gt;</span> <b>The test for vouchers fails. Repair it.</b>
+
+  I read the test and what it calls.
+  <span class="m1">▸ Read 3 files</span>
+  <span class="m1">▸ Ran npm test -- voucher</span>   <span class="r1">1 failed</span>
+
+  The voucher is taken off twice, in total.ts and in pay.ts.
+
+  <b>src/cart/total.ts</b>
+  <span class="r1"> 42 -  return round(sum - voucher.amount)</span>
+  <span class="g1"> 42 +  return round(sum)</span>
+
+  <span class="y1">Allow this command?</span>  npm test
+  <b>❯ Yes</b>
+    Yes, and do not ask again for npm test
+    No, and say what to do instead
+
+<span class="m1">───────────────────────────────────────────────────────────</span>
+<span class="t1">&gt;</span> <span class="m1">Write a message, / for commands, @ for files</span>
+<span class="m1">Esc stop · Ctrl+R steps · Shift+Tab mode</span></div><div style="flex:1;min-width:0" class="c">
+<div class="dk" ><span class="t1">$</span> git log -20 | <b>nexgile -p "Write the notes for this version" --json</b> &gt; notes.json
+<span class="t1">$</span> echo $?
+0</div>
+<div class="dk" ><span class="t1">$</span> <b>nexgile cloud run --here "Export in the time zone of the shop"</b>
+<span class="y1">2 changed files are not pushed.</span> Send them along? <b>Yes</b>
+<span class="g1">✓</span> Thread started in shop-demo   https://…/threads/01K…
+<span class="t1">$</span> <b>nexgile cloud list</b>
+ 01K…  Export in the time zone   <span class="y1">waits for you</span>   3 min   0.52
+ 01J…  Faster tests              <span class="g1">finished</span>       21 min  2.10
+<span class="t1">$</span> <b>nexgile cloud watch 01K…</b>
+ Should old exports be made again?  [y/n] <b>n</b>
+ <span class="g1">✓</span> finished, pull request #216, checks green
+<span class="t1">$</span> <b>nexgile cloud apply 01K…</b>
+<span class="g1">✓</span> 3 files changed in your folder, nothing overwritten</div>
+<div class="dk" ><span class="t1">$</span> <b>nexgile cloud ssh-config</b>
+<span class="g1">✓</span> ~/.ssh/config knows shop-demo.nexgile
+<span class="t1">$</span> <b>ssh shop-demo.nexgile</b>
+<span class="m1">nexgile@shop-demo:~/shop-demo$</span>
+<span class="t1">$</span> <b>nexgile cloud forward 5432</b>
+<span class="g1">✓</span> localhost:5432 → shop-demo, PostgreSQL. Ends with Ctrl+C</div></div></div></body></html>
