@@ -185,8 +185,10 @@ reviewer sees the criteria without a test at a glance. Draft and deprecated case
 
 - The counts are not part of the document: its Markdown, the repository and an export are unchanged, and typing
   around them (at the end of a criterion, a new criterion, in Suggesting) leaves them after their criterion. A new
-  criterion shows **No test** as soon as the checks have read it (a fraction of a second after the typing stops); the
-  checks find the criteria, so their ids are the ones the test cases link to (`2.3`, a bugfix's `E1`).
+  criterion shows **No test** as soon as the checks have read it (a fraction of a second after the typing stops); one
+  that somebody only suggests has no count until it is accepted, and the count of the criterion above it stands before
+  the suggested words. The checks find the criteria, so their ids are the ones the test cases link to (`2.3`, a
+  bugfix's `E1`).
 - They follow the cases without a reload: a case made Active, deprecated, deleted or changed in bulk anywhere in the
   project updates the counts of an open page within a second (the project's event stream), and they are read again
   when the window gets the focus back.
