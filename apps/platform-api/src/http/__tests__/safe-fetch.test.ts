@@ -137,6 +137,10 @@ describe('checkTarget and safeFetch', () => {
     for (const status of [301, 302, 303, 307, 308]) {
       expect(await reason(safeFetch('https://gitlab.example.com', { resolve: resolveTo('8.8.8.8'), fetch: answer(status, null, { location: 'https://169.254.169.254/' }) }))).toBe(`redirect:${status}`)
     }
+    // or a redirect is the answer itself, for whoever only asks where a page is now
+    const calls: string[] = []
+    const moved = await safeFetch('https://gitlab.example.com/old', { answerRedirect: true, maxRedirects: 3, resolve: resolveTo('8.8.8.8'), fetch: async (u) => (calls.push(u), new Response(null, { status: 301, headers: { location: 'https://169.254.169.254/' } })) })
+    expect([moved.status, moved.headers.get('location'), calls]).toEqual([301, 'https://169.254.169.254/', ['https://gitlab.example.com/old']])
     for (const maxRedirects of [-1, 6, 1.5]) await expect(safeFetch('https://x.example', { maxRedirects })).rejects.toThrow(TypeError)
   })
 

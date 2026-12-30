@@ -16,6 +16,7 @@ const NOTICES: Readonly<Record<NoticeCode, string>> = {
   wrong_order: 'studio.skills.notice.wrongOrder', wants_all: 'studio.skills.notice.wantsAll', program_elsewhere: 'studio.skills.notice.programElsewhere', other_kind: 'studio.skills.notice.otherKind', macro: 'studio.skills.notice.macro',
   not_for_the_box: 'studio.skills.notice.notForTheBox', not_in_the_box: 'studio.skills.notice.notInTheBox', needs_network: 'studio.skills.notice.needsNetwork', unreadable_program: 'studio.skills.notice.unreadableProgram',
   gives_no_tools: 'studio.skills.notice.givesNoTools', file_missing: 'studio.skills.notice.fileMissing',
+  no_licence: 'studio.skills.notice.noLicence', licence_forbids: 'studio.skills.notice.licenceForbids', licence_unknown: 'studio.skills.notice.licenceUnknown',
 }
 /** These notices say something about one name, so the same kind with another name is a line of its own. */
 const NAMES_SOMETHING: ReadonlySet<NoticeCode> = new Set(['other_kind', 'not_in_the_box', 'needs_network', 'file_missing'])
@@ -41,7 +42,9 @@ export function noticeGroups(notices: readonly StudioSkillNotice[]): NoticeGroup
   }
   return [...groups.values()].sort((one, other) => Number(other.isMarked) - Number(one.isMarked))
 }
-export const noticeWords = (t: TFunction, { code, what = '' }: Pick<NoticeGroup, 'code' | 'what'>): string => t(NOTICES[code], { what: written(what) })
+/** A licence can have no name. */
+const NOTICES_NO_NAME: Readonly<Partial<Record<NoticeCode, string>>> = { licence_forbids: 'studio.skills.notice.licenceForbidsNoName', licence_unknown: 'studio.skills.notice.licenceUnknownNoName' }
+export const noticeWords = (t: TFunction, { code, what = '' }: Pick<NoticeGroup, 'code' | 'what'>): string => t((what === '' ? NOTICES_NO_NAME[code] : undefined) ?? NOTICES[code], { what: written(what) })
 /** The kinds that an approval has to name. */
 export const markedCodes = (notices: readonly StudioSkillNotice[]): NoticeCode[] => [...new Set(notices.map(({ code }) => code))].filter((code) => MARKED.has(code))
 

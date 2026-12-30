@@ -18,7 +18,7 @@
  * 7.13 (read 2026-12-23).
  */
 import { inflateSync } from 'node:zlib'
-import { safeFetch, SafeFetchError, type SafeResponse } from '../../http/safe-fetch.ts'
+import { safeFetch, SafeFetchError, type SafeFetchOptions, type SafeFetchReason, type SafeResponse } from '../../http/safe-fetch.ts'
 import type { FetchRules } from '../../modules/git/gitlab.ts'
 import { gitObjectSha, readTreeObject, type GitObjectType } from '../code-imports/git-objects.ts'
 import type { GitTreeEntry } from './git-host.ts'
@@ -26,8 +26,8 @@ import type { GitTreeEntry } from './git-host.ts'
 export interface GitRemote {
   /** Where the repository is cloned from, without a user name. */
   cloneUrl: string
-  /** The `Authorization` header. */
-  authorization: string
+  /** The `Authorization` header. Null: a repository that is open to everybody (BLD-7, `open-git.ts`). */
+  authorization: string | null
   rules: FetchRules
 }
 
@@ -55,6 +55,8 @@ export class GitFetchError extends Error {
     readonly status: number | null = null,
     /** The headers of an answer that says when to ask again. */
     readonly headers: Headers | null = null,
+    /** Why the call itself failed. */
+    readonly network: SafeFetchReason | null = null,
   ) {
     super(message)
   }
@@ -105,42 +107,50 @@ export function* packets(body: Uint8Array): Generator<Packet> {
 }
 
 /** What the server says instead of an answer (`ERR upload-pack: not our ref …`). */
-function refused(text: string): GitFetchError {
-  if (/not our ref|unknown revision|bad object|missing|could not parse|no such/i.test(text)) return new GitFetchError('no_object', 'The repository has no such object.')
+export function refused(text: string): GitFetchError {
+  // GitLab says so with a 200
+  if (/due to load|try again|temporar/i.test(text)) return new GitFetchError('unavailable', 'The Git server has too much to do.')
+  if (/not our ref|unknown revision|bad object|missing|could not parse|no such|does not exist/i.test(text)) return new GitFetchError('no_object', 'The repository has no such object.')
   return new GitFetchError('bad_answer', 'The Git server did not take the request.')
 }
 
 export const textOf = (p: Uint8Array): string => utf8.decode(p).replace(/\n$/, '')
 
-/** One request to the server's `git-upload-pack` (reading) or `git-receive-pack` (a push). */
-export async function askGit(remote: GitRemote, service: 'git-upload-pack' | 'git-receive-pack', body: string | Uint8Array, opts: { maxBytes: number; timeoutMs?: number }): Promise<Uint8Array> {
+/** Azure DevOps shows a page to sign in to whoever does not say that they are Git. */
+const AS_GIT = 'git/2.43.0 (nexgile-platform)'
+/** How this side names itself, and who asks. */
+const whoAsks = ({ authorization }: GitRemote): Record<string, string> => (authorization === null ? { 'user-agent': AS_GIT } : { authorization, 'user-agent': 'nexgile-platform' })
+
+/** One request to the server's `git-upload-pack` (reading) or `git-receive-pack` (a push). `version`: of the protocol that reads. */
+export function askGit(remote: GitRemote, service: 'git-upload-pack' | 'git-receive-pack', body: string | Uint8Array, opts: { maxBytes: number; timeoutMs?: number; version?: 0 | 2 }): Promise<Uint8Array> {
+  return callGit(remote, `/${service}`, `application/x-${service}-result`, {
+    method: 'POST',
+    headers: { 'content-type': `application/x-${service}-request`, ...(service === 'git-upload-pack' && opts.version !== 0 ? { 'git-protocol': 'version=2' } : {}) },
+    body,
+    timeoutMs: opts.timeoutMs ?? TIMEOUT_MS,
+    maxBytes: opts.maxBytes,
+  })
+}
+
+/** What the server says before anything else: which version of the protocol it speaks and what it can, or with the older one all of its branches and tags too. */
+export const helloOf = (remote: GitRemote, version: 0 | 2): Promise<Uint8Array> =>
+  callGit(remote, '/info/refs?service=git-upload-pack', 'application/x-git-upload-pack-advertisement', { method: 'GET', headers: version === 2 ? { 'git-protocol': 'version=2' } : {}, timeoutMs: 20_000, maxBytes: REFS_MAX_BYTES })
+
+async function callGit(remote: GitRemote, path: string, answers: string, call: SafeFetchOptions): Promise<Uint8Array> {
   let res: SafeResponse
   try {
-    res = await safeFetch(`${remote.cloneUrl.replace(/\/+$/, '')}/${service}`, {
-      ...remote.rules,
-      method: 'POST',
-      headers: {
-        authorization: remote.authorization,
-        'user-agent': 'nexgile-platform',
-        'content-type': `application/x-${service}-request`,
-        accept: `application/x-${service}-result`,
-        ...(service === 'git-upload-pack' ? { 'git-protocol': 'version=2' } : {}),
-      },
-      body,
-      timeoutMs: opts.timeoutMs ?? TIMEOUT_MS,
-      maxBytes: opts.maxBytes,
-    })
+    res = await safeFetch(`${remote.cloneUrl.replace(/\/+$/, '')}${path}`, { ...remote.rules, ...call, headers: { ...whoAsks(remote), accept: answers, ...call.headers } })
   } catch (err) {
     if (!(err instanceof SafeFetchError)) throw err
     if (err.reason === 'too_large') throw new GitFetchError('too_large', 'The answer of the Git server is too large to read.')
     const later = err.reason === 'timeout' || err.reason === 'network' || err.reason === 'dns_failed'
-    throw new GitFetchError(later ? 'unavailable' : 'bad_answer', `The Git server could not be reached (${err.reason}).`)
+    throw new GitFetchError(later ? 'unavailable' : 'bad_answer', `The Git server could not be reached (${err.reason}).`, null, null, err.reason)
   }
   if (res.status === 401 || res.status === 403) throw new GitFetchError('refused', 'The Git server refused the credentials.', res.status)
   if (res.status === 404) throw new GitFetchError('not_found', 'There is no repository at this address.', 404)
   if (res.status === 429) throw new GitFetchError('busy', 'The Git server asks to wait.', 429, res.headers)
   if (res.status >= 500) throw new GitFetchError('unavailable', `The Git server answered ${res.status}.`, res.status, res.headers)
-  if (res.status !== 200 || !(res.headers.get('content-type') ?? '').startsWith(`application/x-${service}-result`)) throw new GitFetchError('bad_answer', `The server does not speak Git here (${res.status}).`, res.status)
+  if (res.status !== 200 || !(res.headers.get('content-type') ?? '').startsWith(answers)) throw new GitFetchError('bad_answer', `The server does not speak Git here (${res.status}).`, res.status)
   return res.body
 }
 
@@ -373,7 +383,7 @@ export function wordsOfCommit(content: Uint8Array): { message: string; author: s
 }
 
 /** When a commit's content says that it was made. */
-function timeOfCommit(content: Uint8Array): Date {
+export function timeOfCommit(content: Uint8Array): Date {
   const seconds = /^committer .*> (\d+) [+-]\d{4}$/m.exec(utf8.decode(content))?.[1]
   return new Date(Number(seconds ?? 0) * 1_000)
 }

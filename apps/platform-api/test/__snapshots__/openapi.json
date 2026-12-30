@@ -138831,12 +138831,15 @@
                                   "program_elsewhere",
                                   "other_kind",
                                   "macro",
+                                  "no_licence",
+                                  "licence_forbids",
                                   "not_for_the_box",
                                   "not_in_the_box",
                                   "needs_network",
                                   "unreadable_program",
                                   "gives_no_tools",
-                                  "file_missing"
+                                  "file_missing",
+                                  "licence_unknown"
                                 ]
                               },
                               "file": {
@@ -140052,12 +140055,15 @@
                                   "program_elsewhere",
                                   "other_kind",
                                   "macro",
+                                  "no_licence",
+                                  "licence_forbids",
                                   "not_for_the_box",
                                   "not_in_the_box",
                                   "needs_network",
                                   "unreadable_program",
                                   "gives_no_tools",
-                                  "file_missing"
+                                  "file_missing",
+                                  "licence_unknown"
                                 ]
                               },
                               "file": {
@@ -141050,12 +141056,15 @@
                                   "program_elsewhere",
                                   "other_kind",
                                   "macro",
+                                  "no_licence",
+                                  "licence_forbids",
                                   "not_for_the_box",
                                   "not_in_the_box",
                                   "needs_network",
                                   "unreadable_program",
                                   "gives_no_tools",
-                                  "file_missing"
+                                  "file_missing",
+                                  "licence_unknown"
                                 ]
                               },
                               "file": {
@@ -142138,12 +142147,15 @@
                                   "program_elsewhere",
                                   "other_kind",
                                   "macro",
+                                  "no_licence",
+                                  "licence_forbids",
                                   "not_for_the_box",
                                   "not_in_the_box",
                                   "needs_network",
                                   "unreadable_program",
                                   "gives_no_tools",
-                                  "file_missing"
+                                  "file_missing",
+                                  "licence_unknown"
                                 ]
                               },
                               "file": {
@@ -143118,12 +143130,15 @@
                                     "program_elsewhere",
                                     "other_kind",
                                     "macro",
+                                    "no_licence",
+                                    "licence_forbids",
                                     "not_for_the_box",
                                     "not_in_the_box",
                                     "needs_network",
                                     "unreadable_program",
                                     "gives_no_tools",
-                                    "file_missing"
+                                    "file_missing",
+                                    "licence_unknown"
                                   ]
                                 },
                                 "file": {
