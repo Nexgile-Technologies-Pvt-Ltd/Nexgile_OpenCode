@@ -25,6 +25,7 @@
  * POST /internal/v1/runner/person-git       runner.personGit             the session token (PRQ-6)
  * POST /internal/v1/runner/person-git/push  runner.personGitPush         the session token (PRQ-6)
  * POST /internal/v1/runner/person-git/pull  runner.personGitPull         the session token (PRQ-6)
+ * POST /internal/v1/runner/spend            runner.spend                 the session token (CTL-1)
  * POST /internal/v1/runner/run-films                           runner.runFilms.begin     the session token (CWK-5)
  * PUT  /internal/v1/runner/run-films/:filmId/pictures/:place   runner.runFilms.picture   the session token (CWK-5)
  * PUT  /internal/v1/runner/run-films/:filmId/parts/:partNumber runner.runFilms.part      the session token (CWK-5)
@@ -74,6 +75,7 @@ import { SOURCE_SIGN_INS_ROUTE, SourceSignInRecordRequest, SourceSignInRecordRes
 import { AI_SETTINGS_ROUTE, RunnerAiSettingsResponse } from './ai-settings.ts'
 import { CODE_INDEX_REPORT_ROUTE, CodeIndexContentReport, CodeIndexContentReportResponse } from './code-index.ts'
 import { LIBRARY_SKILLS_ROUTE, RUNNER_LIBRARY_BUNDLE_CONTENT_TYPE, RunnerLibraryBundleParams, RunnerLibrarySkillList } from './skills-library.ts'
+import { RunnerSpendRequest, RunnerSpendResponse, SPEND_ROUTE } from './spend.ts'
 import { RunnerSpecsAccess, RunnerSpecsAccessRequest, SPECS_ACCESS_ROUTE } from './specs-access.ts'
 
 /** Why a runner credential was refused (`details.reason` of the 401, and the audit and metrics reason). */
@@ -157,6 +159,17 @@ export const RUNNER_ROUTES = {
     path: '/internal/v1/runner/events',
     body: RunnerEventsBody,
     response: RunnerEventsResponse,
+    auth: 'runner',
+    scope: 'none',
+    maxBodyBytes: RUNNER_MAX_BODY_BYTES,
+  }),
+  // CTL-1: what a runner may use up of the budgets of its organisation (internal/spend.ts)
+  'runner.spend': defineRoute({
+    id: 'runner.spend',
+    method: 'POST',
+    path: SPEND_ROUTE,
+    body: RunnerSpendRequest,
+    response: RunnerSpendResponse,
     auth: 'runner',
     scope: 'none',
     maxBodyBytes: RUNNER_MAX_BODY_BYTES,

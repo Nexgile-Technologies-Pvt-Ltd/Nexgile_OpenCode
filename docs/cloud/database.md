@@ -2281,6 +2281,11 @@ The base tables:
   began with), `away` (those that it waits for, with since when and when they are asked again) and `may_be_weaker`, the pause `model_away`, and `model` to
   `recovery_jobs`, `recovery_readings` and `rule_verdict_jobs`: which model did this piece of work, and for which one it stood in. Null is the default model, as
   in every run from before. Expand only, no new table.
+- `0621_spend_budgets.sql` (CTL-1, [budgets in money](budgets.md)) adds six tables on the tenant convention: `spend_budgets`, what the organisation and
+  each person may spend in a day, a week or a month, and what holds for one person in place of it (it ends with the membership); `spend_entries`, what
+  each use of a model cost, once for each report, whoever pays; `spend_buckets`, the same in sums of 15 minutes, in 16 slots so that many writers do not
+  wait for one row; `spend_purses`, the small amounts that a runner holds; `spend_notices`, which warning was told; `spend_orgs`, a number that goes up
+  with each change of a budget. They are filled only while the switch `cloud.person_budgets` is on. Expand only: new tables.
 
 `bun packages/db/src/migrate.ts verify` (also `bun run --cwd packages/db migrate:check`) migrates a scratch database
 from zero and fails when:

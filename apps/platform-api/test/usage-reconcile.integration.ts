@@ -119,13 +119,13 @@ describe('retention', () => {
       insert into quota_notices (org_id, period_start, limit_key, threshold, sent_at)
       select ${o.id}, date '2020-01-01' + g, 'ai.cost_estimate_microusd.monthly', 80, ${monthsAgo(13, 1)} from generate_series(1, 10) g`
     const r = await runUsageRetention(w.t.db, now)
-    expect(r).toEqual({ events: 12000, daily: 12000, notices: 12000 })
+    expect(r).toEqual({ events: 12000, daily: 12000, notices: 12000, spend: 0 })
     const left = await w.t.admin`select
       (select count(*)::int from usage_events where org_id = ${o.id}) as events,
       (select count(*)::int from usage_daily where org_id = ${o.id}) as daily,
       (select count(*)::int from quota_notices where org_id = ${o.id}) as notices`
     expect(left[0]).toEqual({ events: 10, daily: 10, notices: 10 })
-    expect(await runUsageRetention(w.t.db, now)).toEqual({ events: 0, daily: 0, notices: 0 })
+    expect(await runUsageRetention(w.t.db, now)).toEqual({ events: 0, daily: 0, notices: 0, spend: 0 })
   }, 120_000)
 })
 

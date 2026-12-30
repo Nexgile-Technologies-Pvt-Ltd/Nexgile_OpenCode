@@ -114,7 +114,8 @@ lists the flags that speak of an agent and do not have it, with the reason.
 
 The card **What agents may spend** on the AI page holds eight numbers for the whole organisation. Each has a standard, the
 service's own number, which holds while its line is empty. Owners and admins set a higher or a lower one, up to a bound of the
-service. They see beside each how much of it is used now.
+service. They see beside each how much of it is used now. Limits for each person and for everything together, also for chats and threads, are
+[budgets in money](budgets.md); the first limit that ends stops the work.
 
 | Number | Standard | At most | What happens when it is reached |
 |---|---|---|---|
@@ -274,8 +275,12 @@ answer already counted keeps its cost. A running workspace takes a change within
 
 An owner or admin who types more tokens than the model can do gets the server's own refusal in the chat, so take the numbers from the
 server's documentation or settings. In the API the field is `modelDetails`, by model id: `contextWindow`, `maxOutputTokens`,
-`readsImages`, `inputPrice`, `cachedInputPrice` and `outputPrice`. Entries of models that are not listed are dropped, and a
-provider's own models keep none.
+`readsImages`, `inputPrice`, `cachedInputPrice` and `outputPrice`. Entries of models that are not listed are dropped. Of a provider's
+own models only the prices are kept.
+
+**The prices of your contract.** An organisation that pays a provider other prices than those of its public list enters them the same way, at the
+connection of the provider, while [budgets in money](budgets.md) are on. What a budget counts is worked out with them. A price that stays empty is the
+one of the list, except that of a cache, which follows the price of input as it does on the list.
 
 **A small context window.** The agent's instructions and all its tools take about 48,000 tokens in a Code chat. Below a window of
 about 95,000 tokens the model gets only the tools to read, search, edit, run commands, plan and ask, and finds the others by name when

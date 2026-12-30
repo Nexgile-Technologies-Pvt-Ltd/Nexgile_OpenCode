@@ -454,6 +454,31 @@ export const TABLE_FILES: Record<string, TableFile> = {
             select org_id, specs_day_usd, recovery_day_usd, request_usd, runs_day_usd, run_usd, runs_at_once, jobs_at_once, answers_per_person, version, updated_by, updated_at
             from org_agent_limits where org_id = ${tx.orgId}`,
   },
+  // CTL-1 (#2381): the budgets in money and what was spent, whoever pays the model
+  spend_budgets: {
+    columns: ['org_id', 'id', 'scope', 'user_id', 'work', 'period', 'amount_microusd', 'warn_percent', 'version', 'created_by', 'created_at', 'updated_by', 'updated_at'],
+    page: (tx, after, limit) => tx.named('privacy.export_t_spend_budgets')<Row>`
+      select org_id, id, scope, user_id, work, period, amount_microusd, warn_percent, version, created_by, created_at, updated_by, updated_at
+      from spend_budgets where org_id = ${tx.orgId} and (${afterId(after)}::uuid is null or id > ${afterId(after)}::uuid)
+      order by id limit ${limit}`,
+  },
+  spend_entries: {
+    columns: ['org_id', 'key', 'at', 'user_id', 'workspace_id', 'session_id', 'thread_id', 'work', 'model', 'connection_kind', 'microusd', 'priced', 'purse_id', 'recorded_at'],
+    page: (tx, after, limit) => tx.named('privacy.export_t_spend_entries')<Row>`
+      select org_id, key, at, user_id, workspace_id, session_id, thread_id, work, model, connection_kind, microusd, priced, purse_id, recorded_at
+      from spend_entries where org_id = ${tx.orgId} and (${afterId(after, 'key')}::text is null or key > ${afterId(after, 'key')}::text)
+      order by key limit ${limit}`,
+  },
+  spend_buckets: {
+    columns: ['org_id', 'subject', 'at', 'work', 'slot', 'microusd'],
+    page: (tx, after, limit) => tx.named('privacy.export_t_spend_buckets')<Row>`
+      select org_id, subject, at, work, slot, microusd
+      from spend_buckets
+      where org_id = ${tx.orgId}
+        and (${afterId(after, 'subject')}::text is null
+          or (subject, at, work, slot) > (${afterId(after, 'subject')}::text, ${after ? (after.at as Date) : null}::timestamptz, ${afterId(after, 'work')}::text, ${after ? (after.slot as number) : null}::smallint))
+      order by subject, at, work, slot limit ${limit}`,
+  },
   // SPC-13's part (#1132): the specs projects, with their documents, versions, comments, work items and approvals.
   ...SPEC_TABLE_FILES,
   // QAL-4: where knowledge comes from, meetings, Figma, measurements, the trackers, how feedback arrives, what automations did

@@ -69,9 +69,17 @@ describe('helpers', () => {
     const address = 'https://llm.acme.example/v1'
     expect(modelDetailsFor({ presetId: 'custom', baseUrl: address, models }, details)).toEqual({ 'acme-large': { inputPrice: 0.3 } })
     expect(modelDetailsFor({ presetId: 'anthropic', baseUrl: address, models }, details)).toEqual({ 'acme-large': { inputPrice: 0.3 } })
-    expect(modelDetailsFor({ presetId: 'anthropic', baseUrl: null, models }, details)).toEqual({})
-    expect(modelDetailsFor({ presetId: 'openai', baseUrl: null, models }, details)).toEqual({})
     expect(modelDetailsFor({ presetId: 'custom', baseUrl: address, models }, undefined)).toEqual({})
+  })
+
+  test("of a provider's own models only the prices of a contract are kept (CTL-1); the size and the abilities are the provider's to say", () => {
+    const details = { 'acme-large': { contextWindow: 1000, inputPrice: 0.3, outputPrice: 1.2, supportsImages: true }, 'acme-small': { contextWindow: 5 }, 'acme-gone': { inputPrice: 1 } }
+    for (const presetId of ['anthropic', 'openai']) {
+      expect(modelDetailsFor({ presetId, baseUrl: null, models: ['acme-large', 'acme-small'] }, details)).toEqual({ 'acme-large': { inputPrice: 0.3, outputPrice: 1.2 } })
+      // a connection that names no models offers all of the provider's: a price may be for each of them
+      expect(modelDetailsFor({ presetId, baseUrl: null, models: [] }, details)).toEqual({ 'acme-large': { inputPrice: 0.3, outputPrice: 1.2 }, 'acme-gone': { inputPrice: 1 } })
+      expect(modelDetailsFor({ presetId, baseUrl: null, models: ['acme-small'] }, details)).toEqual({})
+    }
   })
 
   test('uniqueList drops repeats in order and keeps null', () => {

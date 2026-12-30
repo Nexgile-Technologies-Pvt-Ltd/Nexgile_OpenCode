@@ -107,6 +107,29 @@ function longDate(iso: string): string {
   return `${new Intl.DateTimeFormat('en-GB', { dateStyle: 'long', timeZone: 'UTC' }).format(new Date(iso))} (UTC)`
 }
 
+/** CTL-1: a budget of the organisation, or of the person who reads this. The new one begins at midnight where the organisation is. */
+const budget =
+  (whose: 'organization' | 'person'): EmailTemplate<'budget.organization' | 'budget.person'> =>
+  (data, ctx) => {
+    const key = `${P}.budget.${whose}`
+    const params = {
+      orgName: ctx.orgName,
+      percent: data.percent,
+      amount: new Intl.NumberFormat('en', { maximumFractionDigits: 2 }).format(data.amountUsd),
+      period: String(ctx.t(`${P}.budget.periods.${data.period}`)),
+      work: String(ctx.t(`web.budgets.work.${data.work}`)),
+      date: `${new Intl.DateTimeFormat('en-GB', { dateStyle: 'long', timeStyle: 'short', timeZone: data.timeZone }).format(new Date(data.resetsAt))} (${data.timeZone})`,
+    }
+    const subject: Msg = { key: `${key}.subject_${data.mark}`, params }
+    return {
+      subject,
+      heading: subject,
+      paragraphs: [{ key: `${P}.budget.used`, params }, { key: `${key}.body_${data.mark}`, params }],
+      action: { label: { key: `${key}.action` }, href: whose === 'organization' ? `${orgPath(ctx)}/settings/usage` : '/account/usage' },
+      reason: reason(ctx),
+    }
+  }
+
 const usd = (amount: number) => new Intl.NumberFormat('en', { style: 'currency', currency: 'USD' }).format(amount)
 
 /** A reason of PLT-07's `WORKSPACE_FAILURE_REASONS`, or `other` for a code added since. */
@@ -399,6 +422,8 @@ export const EMAIL_TEMPLATES: { [T in NotificationType]: EmailTemplate<T> } = {
       reason: reason(ctx),
     }
   },
+  'budget.organization': budget('organization'),
+  'budget.person': budget('person'),
   'api_token.expiring': (data, ctx) => {
     const params = { name: data.name, orgName: ctx.orgName, date: longDate(data.expiresAt) }
     if (data.directory) {

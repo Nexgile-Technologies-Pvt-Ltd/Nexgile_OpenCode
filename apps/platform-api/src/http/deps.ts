@@ -100,6 +100,9 @@ import { createNotificationMetrics, type NotificationMetrics } from '../notifica
 import { Inbox } from '../notifications/inbox.ts'
 import { OBJECT_CLASSES } from '../modules/storage/classes.ts'
 import { olderFilesOff, withKnowledgeLimits } from '../knowledge/object-class.ts'
+import { useBudgets } from '../modules/usage/budget-gate.ts'
+import { BUDGETS_FLAG } from '../modules/usage/budgets.ts'
+import { withBudgets } from '../modules/usage/runner-spending.ts'
 import { createUsageServices, type UsageServices } from '../modules/usage/index.ts'
 import { createLegalGate, type LegalGate } from '../legal/acceptance.ts'
 import { createBillingServices, type BillingServices } from '../modules/billing/service.ts'
@@ -355,7 +358,8 @@ export function createDeps(config: PlatformConfig, logger: Logger, overrides: Pa
   // HND-06: OAuth access tokens on `oauth` and `session_or_token` routes, in front of API tokens.
   const oauthMetrics = overrides.oauth?.metrics ?? createOAuthMetrics(metrics.registry)
   const oauth = overrides.oauth ?? { metrics: oauthMetrics, verifier: createOAuthVerifier({ db, now, publicUrl: config.publicUrl, metrics: oauthMetrics, log: logger }) }
-  const usage = overrides.usage ?? createUsageServices({ config, db, auditSink, rateLimitStore, registry: metrics.registry, logger, notifier, now })
+  const usage = overrides.usage ?? createUsageServices({ config, db, auditSink, rateLimitStore, registry: metrics.registry, logger, notifier, now, budgetsOn: (orgId) => flags.isEnabled(BUDGETS_FLAG, { orgId }) })
+  useBudgets(usage.budgets)
   const billing = overrides.billing ?? createBillingServices({ config, db, auditSink, notifier, rateLimitStore, registry: metrics.registry, logger, now })
   // MCH-9: a machine's connection, and what a person does with one. The rows of a connection are read with our own database: nobody is signed in there
   const ownMachines =
@@ -577,10 +581,12 @@ export function createDeps(config: PlatformConfig, logger: Logger, overrides: Pa
     personGit,
     // A process with the worker role also reconciles the workspaces its API changes, right away.
     runners,
-    runnerControl: overrides.runnerControl ?? createRunnerControl({ config, db, logger, metrics, auditSink, provider: () => runners.provider, keys, git: () => git, gitTokens: () => gitTokens, now, notifier, usageSink: usage.runnerEventSink, hostedModel: hostedModelGate({ config, flags }), importsEnabled: (orgId, kind) => flags.isEnabled(kind === 'database' ? 'specs.code_imports' : 'specs.code_uploads', { orgId }) }),
-    runnerCalls:
+    runnerControl: overrides.runnerControl ?? createRunnerControl({ config, db, logger, metrics, auditSink, provider: () => runners.provider, keys, git: () => git, gitTokens: () => gitTokens, now, notifier, usageSink: usage.runnerEventSink, budgets: usage.budgets, hostedModel: hostedModelGate({ config, flags }), importsEnabled: (orgId, kind) => flags.isEnabled(kind === 'database' ? 'specs.code_imports' : 'specs.code_uploads', { orgId }) }),
+    runnerCalls: withBudgets(
       overrides.runnerCalls ??
-      createRunnerCalls({ runners, sign: (payload, opts) => keys.signWithPlatformKey(payload, opts), issuer: config.publicUrl, tlsCaFile: config.runners.tlsCaFile, dialProxy: config.runners.dialProxy, logger, metrics, now }),
+        createRunnerCalls({ runners, sign: (payload, opts) => keys.signWithPlatformKey(payload, opts), issuer: config.publicUrl, tlsCaFile: config.runners.tlsCaFile, dialProxy: config.runners.dialProxy, logger, metrics, now }),
+      { db: ownDb, budgets: usage.budgets },
+    ),
     objectStore,
     objects,
     embedder,

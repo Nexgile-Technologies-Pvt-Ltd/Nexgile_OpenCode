@@ -82,6 +82,7 @@ import { handoffHandlers } from './handoff/handlers.ts'
 import { handoverHandlers } from './handover/routes.ts'
 import { notificationHandlers } from './notifications/handlers.ts'
 import { unsubscribeHandlers } from './notifications/unsubscribe.ts'
+import { budgetHandlers, runnerSpendHandlers } from './modules/usage/budget-handlers.ts'
 import { usageHandlers } from './modules/usage/handlers.ts'
 import { apiTokenHandlers } from './modules/api-tokens/handlers.ts'
 import { billingHandlers } from './modules/billing/handlers.ts'
@@ -215,6 +216,8 @@ export function createHandlers(deps: AppDeps): Handlers<typeof ROUTES> {
     ...notificationHandlers(deps),
     ...unsubscribeHandlers(deps),
     ...usageHandlers(deps),
+    ...budgetHandlers(deps),
+    ...runnerSpendHandlers(deps),
     ...apiTokenHandlers(deps),
     ...billingHandlers(deps),
     ...openApiHandlers(),

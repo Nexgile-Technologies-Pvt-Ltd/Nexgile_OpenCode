@@ -18,6 +18,7 @@ import { CLOUD_RUN_TRY_LIMITS, CloudRunTry } from '../schemas/cloud-run-try.ts'
 import { COWORK_THREAD_LIMITS, COWORK_THREAD_NEEDS } from '../schemas/cowork-threads.ts'
 import { CLOUD_RUN_STEP_MODELS_MAX, MODEL_KINDS, MODEL_REPLACED_WHY, ModelNameSaid, RUN_MODEL_ROLES } from '../schemas/model-words.ts'
 import { OrgConnectionWorkspaceSlug } from './ai-settings.ts'
+import { UsageSpendFields } from './spend.ts'
 
 /** The most `data` may hold, as UTF-8 JSON. */
 export const RUNNER_EVENT_DATA_MAX_BYTES = 8 * 1024
@@ -115,6 +116,8 @@ export const UsageAiTokensData = z.strictObject({
   cacheReadTokens: Count,
   cacheCreationTokens: Count,
   costUsd: z.number().min(0).finite(),
+  // CTL-1: only to a platform that said `spend` in its heartbeat answer
+  ...UsageSpendFields,
 })
 
 /** WEB-17: the warning a runner sends when a chat on one of the organisation's shared AI connections failed. */

@@ -70,6 +70,7 @@ import { isAwayForGood, MODEL_AWAY, modelSaid, modelsOfRun, withAway, withEnded,
 import { readArea, readAreas, readRun, readRunMap, writeArea, writeRun, writeRunMap, type AreaRow, type RunRow } from './store.ts'
 import { hasOpenFeatures } from './tree-store.ts'
 import { answersInLine, endJob, enqueueWork, insertJob, lockOrgRecovery, readDocuments, readJobs, RECOVERY_WORK_JOB, recoverySpendToday, renewLease, withoutMachine, NO_MACHINE, type JobRow } from './work-store.ts'
+import { budgetEnded } from '../../modules/usage/budget-gate.ts'
 
 export interface RecoveryWorkEnv {
   db: Db
@@ -521,7 +522,9 @@ export async function dayLimitOf(env: Pick<RecoveryWorkEnv, 'config' | 'chat' | 
   const hosted = env.chat.hostedModel?.config && (await agentOf(env, tx, run))?.hostedModel ? env.chat.hostedModel.config.dailyCostUsd : null
   const others = hosted === null ? 0 : await agentSpendToday(tx, tx.orgId, at.getTime())
   const limitUsd = Math.min(orgDailyCostUsd, hosted ?? Infinity)
-  return { limitUsd, areaUsd: Math.min(areaMaxUsd, limitUsd), leftUsd: usd(Math.min(orgDailyCostUsd, hosted === null ? Infinity : hosted - others) - spentUsd), reservedUsd }
+  // CTL-1: at the end of a budget of the person who started it, or of the organisation, nothing is left either
+  const isOver = await budgetEnded(tx, { userId: run.startedBy ?? run.createdBy, work: 'specs' })
+  return { limitUsd, areaUsd: Math.min(areaMaxUsd, limitUsd), leftUsd: isOver ? 0 : usd(Math.min(orgDailyCostUsd, hosted === null ? Infinity : hosted - others) - spentUsd), reservedUsd }
 }
 
 /** ACC-5: the monthly cap of the plan on Nexgile's own model. */

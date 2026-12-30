@@ -38,6 +38,8 @@ const ADMINS = [
   'secret.org.manage',
   'audit.read',
   'usage.read',
+  // CTL-1: say what the organisation and its people may spend
+  'budget.manage',
   'api_token.service.manage',
   // the company's directory over SCIM: its token has this role; a person never calls it
   'directory.sync',

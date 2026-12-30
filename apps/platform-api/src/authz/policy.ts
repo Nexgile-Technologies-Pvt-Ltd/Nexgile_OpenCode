@@ -40,6 +40,8 @@ export const POLICY: Readonly<Record<Action, readonly OrgRole[] | 'resource'>> =
   'secret.org.manage': ADMINS,
   'audit.read': ADMINS,
   'usage.read': ADMINS,
+  // CTL-1: budgets in money for the organisation and its people
+  'budget.manage': ADMINS,
   'api_token.service.manage': ADMINS,
   'billing.manage': OWNER,
   'org.sso.manage': OWNER,

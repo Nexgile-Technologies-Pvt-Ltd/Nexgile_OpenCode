@@ -11,6 +11,7 @@ describe('endForCallError', () => {
   })
 
   test('a deleted or unknown workspace: failed / workspace_gone', () => {
+    expect(endForCallError(new RunnerCallError('refused', 'The budget of the person is used up.', 'budget_ended'))).toEqual({ status: 'refused', errorCode: 'quota_exceeded', errorMessage: 'The budget of the person is used up.', commentOnItem: true })
     for (const detail of ['deleted', 'not_found']) expect(endForCallError(new RunnerCallError('workspace_unavailable', 'gone', detail))).toEqual({ status: 'failed', errorCode: 'workspace_gone', commentOnItem: true })
   })
 

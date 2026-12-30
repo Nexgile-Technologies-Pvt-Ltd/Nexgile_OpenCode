@@ -3674,6 +3674,14 @@ async function aUsageRow(ctx: TwoOrgContext): Promise<string> {
   return ws
 }
 
+/** CTL-1: an exception from the budgets of A, for A's viewer. */
+async function aBudget(ctx: TwoOrgContext): Promise<string> {
+  const id = Bun.randomUUIDv7()
+  await ctx.world.t.admin`delete from spend_budgets where org_id = ${A(ctx)}`
+  await ctx.world.t.admin`insert into spend_budgets (org_id, id, scope, user_id, work, period, amount_microusd) values (${A(ctx)}, ${id}, 'person', ${ctx.members.A.viewer.userId}, 'all', 'month', 5000000)`
+  return id
+}
+
 /** A's billing customer (PLT-16): its reference must not reach B's members. */
 async function aBillingCustomer(ctx: TwoOrgContext): Promise<string> {
   const ref = `fake_cus_iso_${A(ctx).slice(-12)}`
@@ -5585,6 +5593,7 @@ export const ISOLATION_FIXTURES: Record<RouteId, IsolationFixture> = {
   'runner.personGit': { exempt: "a runner's session token names its workspace and organisation; the person it names counts only while they are in that workspace (person-git-push.integration.ts: a person of another organisation gets the answer for nobody)" },
   'runner.personGitPush': { exempt: "a runner's session token names its workspace and organisation; a person who is not in that workspace, or a repository that is not, is 404 (person-git-push.integration.ts)" },
   'runner.personGitPull': { exempt: "a runner's session token names its workspace and organisation; a person who is not in that workspace, or a repository that is not, is 404 (person-git-push.integration.ts)" },
+  'runner.spend': { exempt: "a runner's session token names its workspace and organisation; a purse of another workspace is 404, and one of another organisation is another purse (budgets.integration.ts)" },
   'runner.events': { exempt: "a runner's session token names its workspace and organisation; an event naming another one is invalid_data (runner-control.integration.ts)" },
   'runner.fileTransfers.content': { exempt: "a runner's session token names its workspace and organisation; a transfer of another workspace or organisation is 404 (file-transfers.integration.ts)" },
   'runner.fileTransfers.claimed': { exempt: "a runner's session token names its workspace and organisation; a transfer of another workspace or organisation is 404 (file-transfers.integration.ts)" },
@@ -6566,6 +6575,23 @@ export const ISOLATION_FIXTURES: Record<RouteId, IsolationFixture> = {
   'usage.summary': { setup: async (ctx) => ({ input: { params: { orgId: A(ctx) }, query: { period: 'current' } }, ids: [await aUsageRow(ctx)] }) },
   'usage.daily': {
     setup: async (ctx) => ({ input: { params: { orgId: A(ctx) }, query: { meter: 'runner.seconds', from: usageDay(ctx, -1), to: usageDay(ctx, 1), groupBy: 'workspace' } }, ids: [await aUsageRow(ctx)] }),
+  },
+  // CTL-1: budgets in money. An intruder neither reads, sets, raises nor takes away those of another organisation
+  'budgets.list': { setup: async (ctx) => ({ input: { params: { orgId: A(ctx) } }, ids: [await aBudget(ctx)] }) },
+  'budgets.people': { setup: async (ctx) => ({ input: { params: { orgId: A(ctx) }, query: {} }, ids: [await aBudget(ctx), ctx.members.A.viewer.userId] }) },
+  'budgets.mine': { setup: async (ctx) => ({ input: { params: { orgId: A(ctx) } }, ids: [await aBudget(ctx)] }) },
+  'budgets.create': { setup: async (ctx) => ({ input: { params: { orgId: A(ctx) }, body: { scope: 'each_person', work: 'all', period: 'day', amountUsd: 0 } }, ids: [] }) },
+  'budgets.update': {
+    setup: async (ctx) => {
+      const budgetId = await aBudget(ctx)
+      return { input: { params: { orgId: A(ctx), budgetId }, body: { expectedVersion: 1, amountUsd: 0 } }, ids: [budgetId] }
+    },
+  },
+  'budgets.delete': {
+    setup: async (ctx) => {
+      const budgetId = await aBudget(ctx)
+      return { input: { params: { orgId: A(ctx), budgetId }, query: { expectedVersion: '1' } }, ids: [budgetId] }
+    },
   },
   'usage.export': { setup: async (ctx) => ({ input: { params: { orgId: A(ctx) }, query: { from: usageDay(ctx, -1), to: usageDay(ctx, 1) } }, ids: [await aUsageRow(ctx)] }) },
   'plan.get': { setup: async (ctx) => ({ input: { params: { orgId: A(ctx) } }, ids: [] }) },

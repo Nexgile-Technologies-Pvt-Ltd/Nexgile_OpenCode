@@ -46,6 +46,12 @@ The rules each route declares (PLT-13; the binder refuses a route without one). 
 | `billing.plans.list` (GET /api/v1/orgs/:orgId/billing/plans) | person | 60 | 1 min | 429 `rate_limited` with `Retry-After` | PLT-16 |
 | `billing.portal` (POST /api/v1/orgs/:orgId/billing/portal) | person | 20 | 1 hour | 429 `rate_limited` with `Retry-After` | PLT-16 |
 | `billing.webhook` (POST /api/v1/webhooks/billing/:provider) | all callers together | 100 | 1 s | 429 `rate_limited` with `Retry-After` | PLT-16 |
+| `budgets.create` (POST /api/v1/orgs/:orgId/budgets) | person | 60 | 1 min | 429 `rate_limited` with `Retry-After` | CTL-1 |
+| `budgets.delete` (DELETE /api/v1/orgs/:orgId/budgets/:budgetId) | person | 60 | 1 min | 429 `rate_limited` with `Retry-After` | CTL-1 |
+| `budgets.list` (GET /api/v1/orgs/:orgId/budgets) | person | 60 | 1 min | 429 `rate_limited` with `Retry-After` | CTL-1 |
+| `budgets.mine` (GET /api/v1/orgs/:orgId/budgets/mine) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | CTL-1 |
+| `budgets.people` (GET /api/v1/orgs/:orgId/budgets/people) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | CTL-1 |
+| `budgets.update` (PATCH /api/v1/orgs/:orgId/budgets/:budgetId) | person | 60 | 1 min | 429 `rate_limited` with `Retry-After` | CTL-1 |
 | `fileTransfers.cancel` (POST /api/v1/orgs/:orgId/workspaces/:workspaceId/file-transfers/:transferId/cancel) | person | 120 | 1 hour | 429 `rate_limited` with `Retry-After` | WEB-14 |
 | `fileTransfers.create` (POST /api/v1/orgs/:orgId/workspaces/:workspaceId/file-transfers) | person | 120 | 1 hour | 429 `rate_limited` with `Retry-After` | WEB-14 |
 | `fileTransfers.get` (GET /api/v1/orgs/:orgId/workspaces/:workspaceId/file-transfers/:transferId) | person | 300 | 1 min | 429 `rate_limited` with `Retry-After` | WEB-14 |
@@ -299,6 +305,7 @@ The rules each route declares (PLT-13; the binder refuses a route without one). 
 | `runner.secrets` (GET /internal/v1/runner/secrets) | runner instance | 30 | 1 hour | 429 `rate_limited` with `Retry-After` | PLT-15 |
 | `runner.sourceSignIns.create` (POST /internal/v1/runner/source-sign-ins) | runner instance | 120 | 1 min | 429 `rate_limited` with `Retry-After` | WEB-16 |
 | `runner.specsAccess` (POST /internal/v1/runner/specs-access) | runner instance | 600 | 1 hour | 429 `rate_limited` with `Retry-After` | CWK-1 |
+| `runner.spend` (POST /internal/v1/runner/spend) | runner instance | 600 | 1 min | 429 `rate_limited` with `Retry-After` | CTL-1 |
 | `runner.workspace` (GET /internal/v1/runner/workspace) | runner instance | 60 | 1 hour | 429 `rate_limited` with `Retry-After` | PLT-15 |
 | `scim.config` (GET /api/v1/orgs/:orgId/scim/v2/ServiceProviderConfig) | organisation | 3,000 | 1 min | 429 `rate_limited` with `Retry-After` | PLT-18 |
 | `scim.groups.create` (POST /api/v1/orgs/:orgId/scim/v2/Groups) | organisation | 3,000 | 1 min | 429 `rate_limited` with `Retry-After` | PLT-18 |
@@ -2378,6 +2385,7 @@ The load balancer or WAF in front of platform-api (OPS-02's `api-service` module
 | A request body of `runner.runFilms.picture` | request | 2 MiB | — | 413 `payload_too_large` | CWK-5 |
 | A request body of `runner.sourceSignIns.create` | request | 1 MiB | — | 413 `payload_too_large` | WEB-16 |
 | A request body of `runner.specsAccess` | request | 1 MiB | — | 413 `payload_too_large` | CWK-1 |
+| A request body of `runner.spend` | request | 1 MiB | — | 413 `payload_too_large` | CTL-1 |
 | A request body of `scim.groups.create` | request | 8 MiB | — | 413 `payload_too_large` | PLT-18 |
 | A request body of `scim.groups.replace` | request | 8 MiB | — | 413 `payload_too_large` | PLT-18 |
 | A request body of `scim.groups.update` | request | 8 MiB | — | 413 `payload_too_large` | PLT-18 |
@@ -2559,6 +2567,8 @@ Each organisation's limits come from its plan with its own overrides on top (PLT
 | The most an organisation may set for cloud runs at once ([organisation-ai.md](organisation-ai.md#what-agents-may-spend)) | organisation | 100 (`AGENT_LIMITS_MAX_RUNS_AT_ONCE`) | — | 400 `validation_failed` | WEB-17 |
 | The most an organisation may set for agent jobs at once ([organisation-ai.md](organisation-ai.md#what-agents-may-spend)) | organisation | 10 (`AGENT_LIMITS_MAX_JOBS_AT_ONCE`) | — | 400 `validation_failed` | WEB-17 |
 | The most an organisation may set for what one person asks the agents in a day ([organisation-ai.md](organisation-ai.md#what-agents-may-spend)) | organisation | 500 (`AGENT_LIMITS_MAX_ANSWERS_PER_PERSON`) | — | 400 `validation_failed` | WEB-17 |
+| What the organisation may spend on models, whoever pays them, in all or for one kind of work ([budgets.md](budgets.md)) | organisation | what the organisation set; none without a budget | a day, a week or a month, in the time zone of the organisation | 402 `quota_exceeded` (`details.limitKey`: `budget`): nothing starts that costs; what goes on is finished | CTL-1 |
+| What one person may spend on models, whoever pays them, in all or for one kind of work ([budgets.md](budgets.md)) | person | what the organisation set; none without a budget | a day, a week or a month, in the time zone of the organisation | 402 `quota_exceeded` (`details.limitKey`: `budget`): nothing starts that costs; what goes on is finished | CTL-1 |
 
 ## Runners
 

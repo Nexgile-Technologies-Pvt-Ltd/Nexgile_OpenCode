@@ -93,6 +93,8 @@ registerNotificationLink('workspace.asked_for', (_item, org) => orgPath(org, '/a
 // company's directory to the page where the owners make the next one
 registerNotificationLink('api_token.expiring', (item, org) => (item.payload.directory === true ? orgPath(org, '/settings/sso') : payloadString(item, 'kind') === 'service' ? orgPath(org, '/settings/api-tokens') : '/account/api-tokens'))
 registerNotificationLink('quota.warning', (_item, org) => orgPath(org, '/settings/usage'))
+registerNotificationLink('budget.organization', (_item, org) => orgPath(org, '/settings/usage'))
+registerNotificationLink('budget.person', () => '/account/usage')
 registerNotificationLink('member.joined', (_item, org) => orgPath(org, '/settings/members'))
 registerNotificationLink('setup.handover_finished', (_item, org) => orgPath(org, '/settings/setup'))
 registerNotificationLink('setup.handover_ending', (_item, org) => orgPath(org, '/settings/setup'))

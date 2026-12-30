@@ -28,6 +28,7 @@ const MATRIX: Record<Action, string> = {
   'secret.org.manage': '✓ ✓ · ·',
   'audit.read': '✓ ✓ · ·',
   'usage.read': '✓ ✓ · ·',
+  'budget.manage': '✓ ✓ · ·',
   'api_token.service.manage': '✓ ✓ · ·',
   'billing.manage': '✓ · · ·',
   'org.sso.manage': '✓ · · ·',

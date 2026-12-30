@@ -193,12 +193,12 @@ export const FEATURE_GROUPS: readonly FeatureGroup[] = [
     id: 'tests-and-operation',
     title: 'Test cases, test runs and bugs; plans, limits, operation of the cloud',
     pages: [
-      'specs/tests', 'specs/test-accounts-file', 'specs/test-data', 'cloud/billing', 'cloud/usage-and-quotas', 'cloud/limits', 'cloud/feature-flags', 'cloud/rest-api', 'cloud/supported-browsers', 'cloud/platform-api',
+      'specs/tests', 'specs/test-accounts-file', 'specs/test-data', 'cloud/billing', 'cloud/usage-and-quotas', 'cloud/budgets', 'cloud/limits', 'cloud/feature-flags', 'cloud/rest-api', 'cloud/supported-browsers', 'cloud/platform-api',
       'cloud/observability', 'cloud/slo', 'cloud/capacity-and-cost', 'cloud/database', 'cloud/object-storage', 'cloud/backups', 'cloud/deploy', 'cloud/fly',
       'cloud/infrastructure', 'cloud/runner-hosting', 'cloud/runner-gateway', 'cloud/runner-control-channel', 'cloud/local-stack',
     ],
     routes: [
-      'health', 'openapi', 'usage', 'plan', 'billing', 'flags', 'ops', 'specs.testRuns', 'specs.testAccounts', 'specs.testCases', 'specs.testCaseRules', 'specs.lineTests', 'specs.testData', 'specs.testExecutions',
+      'health', 'openapi', 'usage', 'budgets', 'plan', 'billing', 'flags', 'ops', 'specs.testRuns', 'specs.testAccounts', 'specs.testCases', 'specs.testCaseRules', 'specs.lineTests', 'specs.testData', 'specs.testExecutions',
       'specs.testBugs',
     ],
     channels: [],

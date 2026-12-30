@@ -525,6 +525,14 @@ async function authorsStep(ctx: DeletionStepContext): Promise<StepResult> {
         await n('api_tokens', tx.named('privacy.authors_tokens')`update api_tokens set revoked_by = null where revoked_by = ${id} returning id`),
         await n('runner_events', tx.named('privacy.authors_runner_events')`update runner_events set user_id = null where user_id = ${id} returning id`),
         await n('usage_events', tx.named('privacy.authors_usage')`update usage_events set user_id = null where user_id = ${id} returning id`),
+        // CTL-1: what was spent stays in the sums of the organisation, without a person; their own sums and budgets go
+        await n('spend_entries', tx.named('privacy.authors_spend')`update spend_entries set user_id = null where user_id = ${id} returning key`),
+        await n('spend_purses', tx.named('privacy.authors_purses')`update spend_purses set user_id = null where user_id = ${id} returning id`),
+        await n('spend_budgets', tx.named('privacy.spend_budgets')`delete from spend_budgets where user_id = ${id} returning id`),
+        await n('spend_budgets_by', tx.named('privacy.authors_spend_budgets')`
+          update spend_budgets set created_by = nullif(created_by, ${id}), updated_by = nullif(updated_by, ${id}) where created_by = ${id} or updated_by = ${id} returning id`),
+        await n('spend_buckets', tx.named('privacy.spend_buckets')`delete from spend_buckets where org_id in (select id from organizations) and subject = ${`user:${id}`} returning org_id`),
+        await n('spend_notices', tx.named('privacy.spend_notices')`delete from spend_notices where subject = ${`user:${id}`} returning budget_id`),
         await n('gateway_connections', tx.named('privacy.authors_gateway')`delete from gateway_connections where user_id = ${id} returning id`),
         await n('spec_projects', tx.named('privacy.authors_spec_projects')`update spec_projects set created_by = null where created_by = ${id} returning id`),
         await n('spec_project_members', tx.named('privacy.authors_spec_members')`update spec_project_members set added_by = null where added_by = ${id} returning user_id`),

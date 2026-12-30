@@ -82,6 +82,10 @@ export function defaultDevPayload(type: NotificationType, ctx: { workspace: { id
       return { guestId: crypto.randomUUID(), guestName: 'A development guest', domain: 'client.test', projectId: crypto.randomUUID(), projectKey: 'NEX' }
     case 'quota.warning':
       return { limitKey: 'runner.seconds.monthly', threshold: '80', percent: 80, resetsAt: at(30 * day), stopsAt: null }
+    case 'budget.organization':
+      return { mark: 'warning', work: 'all', period: 'month', amountUsd: 2000, percent: 80, resetsAt: at(9 * day), timeZone: 'UTC' }
+    case 'budget.person':
+      return { mark: 'end', work: 'all', period: 'day', amountUsd: 25, percent: 100, resetsAt: at(day), timeZone: 'UTC' }
     case 'api_token.expiring':
       return { id: crypto.randomUUID(), name: 'development token', kind: 'personal', expiresAt: at(7 * day) }
     case 'org.suspended':

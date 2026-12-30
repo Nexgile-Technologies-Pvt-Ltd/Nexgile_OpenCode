@@ -41,6 +41,7 @@
     "./config/pi-provider-ids": "./src/config/pi-provider-ids.ts",
     "./config/preferred-models": "./src/config/preferred-models.ts",
     "./config/profile-settings": "./src/config/profile-settings.ts",
+    "./config/model-prices": "./src/config/model-prices.ts",
     "./config/provider-catalog": "./src/config/provider-catalog.ts",
     "./config/provider-options": "./src/config/provider-options.ts",
     "./config/taa": "./src/config/taa.ts",

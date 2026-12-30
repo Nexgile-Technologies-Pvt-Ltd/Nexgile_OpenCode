@@ -14,7 +14,7 @@
  * `en.json`; payloads are `z.strictObject`s of ids, codes and short display values whose keys never name a token, a
  * secret, a password or content; a type sent to an address (`allowExternalRecipient`) is mandatory email only.
  */
-import { AGENT_WORK_ENDS, AI_CONNECTION_STOP_REASONS, CHANGE_REQUEST_DECISIONS, CHANGE_REQUEST_KEY_PATTERN, CLOSING_DATE_KINDS, GUEST_GRANT_ROLES, GUEST_PROJECT_ROLES, GUEST_ROLES, KNOWLEDGE_CONNECTION_KINDS, MEETING_CONNECTION_KINDS, OPEN_POINT_KEY_PATTERN, PAGE_ALERT_KINDS, PARITY_LEVELS, PROJECT_REQUEST_KEY_PATTERN, RECOVERY_PAUSES, SETUP_HANDOVER_STEPS, SOURCE_VALIDITY_STEPS, SPECS_SHARE_ROLES, SpecsRoleSchema, STUDIO_HOSTED_PROBLEMS, STUDIO_HOSTED_STOPS, STUDIO_HOSTED_USES, STUDIO_GAPS_GROUPS, STUDIO_LOCK_PARTS, STUDIO_NOT_RIGHT, STUDIO_PROJECT_RIGHTS, THEME_ANSWER_LIMITS, THEME_KEY_PATTERN, WORK_ITEM_KEY_PATTERN, WORK_ITEM_LIMITS, WORK_ITEM_QUERY_LIMITS, WORKSPACE_WORK_KINDS } from '@nexgile/platform-client'
+import { AGENT_WORK_ENDS, AI_CONNECTION_STOP_REASONS, BUDGET_PERIODS, BUDGET_WORKS, CHANGE_REQUEST_DECISIONS, CHANGE_REQUEST_KEY_PATTERN, CLOSING_DATE_KINDS, GUEST_GRANT_ROLES, GUEST_PROJECT_ROLES, GUEST_ROLES, KNOWLEDGE_CONNECTION_KINDS, MEETING_CONNECTION_KINDS, OPEN_POINT_KEY_PATTERN, PAGE_ALERT_KINDS, PARITY_LEVELS, PROJECT_REQUEST_KEY_PATTERN, RECOVERY_PAUSES, SETUP_HANDOVER_STEPS, SOURCE_VALIDITY_STEPS, SPECS_SHARE_ROLES, SpecsRoleSchema, STUDIO_HOSTED_PROBLEMS, STUDIO_HOSTED_STOPS, STUDIO_HOSTED_USES, STUDIO_GAPS_GROUPS, STUDIO_LOCK_PARTS, STUDIO_NOT_RIGHT, STUDIO_PROJECT_RIGHTS, THEME_ANSWER_LIMITS, THEME_KEY_PATTERN, WORK_ITEM_KEY_PATTERN, WORK_ITEM_LIMITS, WORK_ITEM_QUERY_LIMITS, WORKSPACE_WORK_KINDS } from '@nexgile/platform-client'
 import { PACKAGE_LIMITS } from '@nexgile/agent-spec/schema'
 import { z } from 'zod'
 import type { Action } from '../authz/actions.ts'
@@ -61,6 +61,15 @@ const Display = z.string().max(200)
 const Role = z.enum(['admin', 'editor', 'viewer'])
 const Counted = z.number().int().min(0)
 const Moment = z.iso.datetime({ offset: true })
+const BudgetPayload = z.strictObject({
+  mark: z.enum(['warning', 'end']),
+  work: z.enum(BUDGET_WORKS),
+  period: z.enum(BUDGET_PERIODS),
+  amountUsd: z.number().min(0),
+  percent: z.number().int().min(0).max(100_000),
+  resetsAt: z.iso.datetime({ offset: true }),
+  timeZone: z.string().max(100),
+})
 const Dollars = z.string().regex(/^\d{1,15}(?:\.\d{1,6})?$/)
 
 /**
@@ -624,6 +633,20 @@ export const NOTIFICATION_TYPES = {
       stopsAt: z.iso.datetime({ offset: true }).nullable(),
     }),
     defaults: { inApp: true, email: true },
+  },
+  // CTL-1: a budget in money is nearly used up (`warning`), or used up (`end`), once a period: that of the organisation goes to its owners and admins,
+  // that of a person to them. Days, weeks and months begin at midnight in `timeZone`.
+  'budget.organization': {
+    category: 'billing',
+    owner: 'CTL-1',
+    payload: BudgetPayload,
+    defaults: { inApp: true, email: true },
+  },
+  'budget.person': {
+    category: 'billing',
+    owner: 'CTL-1',
+    payload: BudgetPayload,
+    defaults: { inApp: true, email: false },
   },
   // PLT-14: an API token expires in 7 days (to its owner; a service token's creator and the admins). Mandatory: a script
   // that stops working without warning is worse than one more email. `directory`: the token of the company's directory

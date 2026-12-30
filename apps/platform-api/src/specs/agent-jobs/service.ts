@@ -56,6 +56,7 @@ import { refuseWhenNotReady } from './readiness.ts'
 import { checkedJobSources } from './sources.ts'
 import { activeJobOfDocument, readJob, type AgentJobBaseVersion, type AgentJobRow } from './store.ts'
 import type { JobTurns } from './turns.ts'
+import { requireBudget } from '../../modules/usage/budget-gate.ts'
 
 export const DISPATCH_JOB = 'specs.agent_job.dispatch'
 export const WATCHDOG_JOB = 'specs.agent_job.watchdog'
@@ -554,6 +555,7 @@ export async function createAgentJobWith(env: AgentJobsEnv, tx: OrgTx, input: Cr
       throw new ApiError('rate_limited', undefined, { headers: { 'Retry-After': String(rate.retryAfterSeconds) }, details: { retryAfterSeconds: rate.retryAfterSeconds } })
     }
   }
+  await requireBudget(tx, { userId: input.requestedBy, work: 'specs' })
   // ACC-5: on Nexgile's own model the day's limit is its own, lower cap
   const day = await agentDayLimit(tx, env, ready.hostedModel)
   const today = await agentDayCost(tx, tx.orgId, nowMs, { withRecovery: ready.hostedModel })

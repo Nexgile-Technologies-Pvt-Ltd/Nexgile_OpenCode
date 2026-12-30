@@ -54,6 +54,7 @@ import type { Line } from '../../modules/runners/line/line.ts'
 import { leaveLine } from '../../modules/runners/line/store.ts'
 import { outsideSubject } from '../../modules/runners/line/work.ts'
 import { orgSuspended } from '../../modules/runners/store.ts'
+import { requireBudget } from '../../modules/usage/budget-gate.ts'
 import type { Logger } from '../../observability/logger.ts'
 import type { Counter, Histogram } from '../../observability/metrics.ts'
 import { chooseWorkspace, type Chosen } from './choose.ts'
@@ -517,6 +518,7 @@ export async function startThread(caller: DoorCaller, input: StartThreadInput, w
       if (before) return { row: await sameCaller(tx, caller, before), created: false as const, others: [] }
       if (await orgSuspended(tx)) throw new ApiError('org_suspended')
       await lockOrgHandoff(tx)
+      await requireBudget(tx, { userId: caller.userId, work: 'thread' })
       const config = await handoffConfigOf(tx, env.config)
       const budgetUsd = runBudget(budgetBounds(config), input.budgetUsd)
       if (!caller.isService) await checkPersonRate(env, tx, caller.userId)
@@ -617,6 +619,7 @@ export async function sendMessage(caller: DoorCaller, threadId: string, input: S
       if (await orgSuspended(tx)) throw new ApiError('org_suspended')
       if (!row.isFollowed) throw refusal('access_lost', 'The person whom this thread worked for may no longer work in its workspace. Start a new thread.')
       if (hasEnded(row) && !row.runnerThreadId) throw refusal('never_started', 'This thread never started. Start a new one.')
+      await requireBudget(tx, { userId: row.actsFor, work: 'thread' })
       const waiting = (await waitingMessages(tx, row.id)).length
       if (waiting >= L.waitingMessages) throw refusal('too_many_waiting', `${waiting} messages wait for this thread already. Send the next one when it has them.`, { limit: L.waitingMessages })
       const rests = hasEnded(row) || row.state === 'needs_you'

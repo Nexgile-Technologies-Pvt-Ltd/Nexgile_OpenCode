@@ -83,6 +83,10 @@ function renderEveryBranch(ctx: RenderContext): Array<{ type: string; email: Ren
       one('quota.warning', { ...SAMPLE_PAYLOADS['quota.warning'], threshold, limitKey, stopsAt: threshold === 'grace' ? '2026-11-30T12:10:00.000Z' : null }, ctx)
     }
   }
+  // CTL-1: a budget of each period, its warning and its end, for the organisation and for a person
+  for (const type of ['budget.organization', 'budget.person'] as const) {
+    for (const period of ['day', 'week', 'month'] as const) for (const mark of ['warning', 'end'] as const) one(type, { ...SAMPLE_PAYLOADS[type], period, mark }, ctx)
+  }
   one('api_token.expiring', { ...SAMPLE_PAYLOADS['api_token.expiring'], kind: 'service' }, ctx)
   one('api_token.expiring', { ...SAMPLE_PAYLOADS['api_token.expiring'], kind: 'service', directory: true }, ctx)
   one('billing.payment_failed', { ...SAMPLE_PAYLOADS['billing.payment_failed'], reminder: true }, ctx)

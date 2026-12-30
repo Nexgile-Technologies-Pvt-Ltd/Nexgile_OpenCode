@@ -1433,6 +1433,24 @@
   "specs": {
     "optional": true
   },
+  "spend_budgets": {
+    "optional": true
+  },
+  "spend_buckets": {
+    "optional": true
+  },
+  "spend_entries": {
+    "optional": true
+  },
+  "spend_notices": {
+    "optional": true
+  },
+  "spend_orgs": {
+    "optional": true
+  },
+  "spend_purses": {
+    "optional": true
+  },
   "sso_break_glass_uses": {
     "optional": true
   },

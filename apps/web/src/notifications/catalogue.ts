@@ -10,7 +10,7 @@
  *   name), always rendered as text.
  */
 import { AUTOMATION_PAUSED_REASONS, NOTIFICATION_TYPES_PUBLIC, type PageAlertKind, type PublicNotificationTypeEntry } from '@nexgile/platform-client'
-import { formatDate, formatDateTime, formatMoney } from '../format'
+import { formatDate, formatDateTime, formatDollars, formatMoney } from '../format'
 
 export type NotificationTypeInfo = PublicNotificationTypeEntry
 export type NotificationCategory = PublicNotificationTypeEntry['category']
@@ -474,6 +474,13 @@ const projectRequestDetail = (kind: unknown, payload: Record<string, unknown>, l
   return found && request && neededBy && (date || !found.dated) ? { key: found.key, values: { request, neededBy, date } } : null
 }
 
+/** CTL-1: how much of a budget in money is used, and when the next one begins. */
+const budgetDetail = ({ mark, percent, amountUsd, resetsAt, timeZone }: Record<string, unknown>, { locale }: { locale: string }): NotificationDetail | null => {
+  if (typeof percent !== 'number' || typeof amountUsd !== 'number' || typeof resetsAt !== 'string') return null
+  const values = { percent, amount: formatDollars(amountUsd, { locale }), when: formatDateTime(resetsAt, { locale, ...(typeof timeZone === 'string' ? { timeZone } : {}) }) }
+  return { key: mark === 'end' ? 'web.notifications.inbox.budget.end' : 'web.notifications.inbox.budget.warning', values }
+}
+
 const COUNTED: Readonly<Record<string, (payload: Record<string, unknown>, words: { somebody: string; locale: string }) => NotificationDetail | null>> = {
   // The last notice names the time when running workspaces stop: whoever reads it here may never open the email
   'quota.warning': ({ limitKey, percent, stopsAt }, { locale }) => {
@@ -482,6 +489,8 @@ const COUNTED: Readonly<Record<string, (payload: Record<string, unknown>, words:
     const values: NotificationDetail['values'] = when ? { percent, when } : { percent }
     return { key: QUOTA_KEYS[limitKey]![when ? 'stops' : 'plain'], values }
   },
+  'budget.organization': budgetDetail,
+  'budget.person': budgetDetail,
   'git.token_expiring': ({ expiresAt }, { locale }) => {
     const date = day(typeof expiresAt === 'string' ? expiresAt.slice(0, 10) : null, locale)
     return date ? { key: 'web.notifications.inbox.signInEnds', values: { date } } : null

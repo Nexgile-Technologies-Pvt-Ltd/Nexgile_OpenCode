@@ -80,6 +80,8 @@ export const SAMPLE_PAYLOADS: { [T in NotificationType]: NotificationPayload<T> 
   'api_token.expiring': { id: '01a22d90-0000-7000-8000-000000000001', name: 'CI deploy', kind: 'personal', expiresAt: '2026-12-07T09:30:00.000Z' },
   'org.suspended': { suspendedAt: '2026-11-30T12:00:00.000Z' },
   'quota.warning': { limitKey: 'runner.seconds.monthly', threshold: '80', percent: 80, resetsAt: '2026-12-01T00:00:00.000Z', stopsAt: null },
+  'budget.organization': { mark: 'warning', work: 'all', period: 'month', amountUsd: 2000, percent: 83, resetsAt: '2026-12-31T23:00:00.000Z', timeZone: 'Europe/Berlin' },
+  'budget.person': { mark: 'end', work: 'all', period: 'day', amountUsd: 25, percent: 101, resetsAt: '2026-12-15T23:00:00.000Z', timeZone: 'Europe/Berlin' },
   'billing.payment_failed': { subscriptionId: '01934f5e-7a1b-7c3d-8e9f-0000000000b1', planName: 'Team', graceEndsAt: '2026-12-07T09:30:00.000Z', reminder: false },
   'git.token_expiring': { installationId: '01934f5e-7a1b-7c3d-8e9f-0000000000c1', host: 'gitlab.com', label: 'Acme GitLab', expiresAt: '2026-12-14T23:59:59.999Z' },
   'knowledge.connection_ending': { connectionId: '01934f5e-7a1b-7c3d-8e9f-0000000000c2', name: 'Company handbook', system: 'sharepoint', kind: 'ends', on: '2027-01-14T10:00:00.000Z', closesOn: '2027-01-21T10:00:00.000Z' },

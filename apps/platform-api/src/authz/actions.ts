@@ -30,6 +30,7 @@ export const ROLE_ACTION_NAMES = [
   'secret.org.manage',
   'audit.read',
   'usage.read',
+  'budget.manage',
   'api_token.service.manage',
   'billing.manage',
   // Single sign-on: verified domains, identity providers and enforcement (PLT-18).

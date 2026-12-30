@@ -1,18 +1,19 @@
 import type { OrgTx } from '@nexgile/db'
-import type { CoworkModels } from '@nexgile/platform-client'
+import type { AiModelDetails, BudgetEnd, CoworkModels } from '@nexgile/platform-client'
 import { filterAllowedModels } from '@nexgile/shared/managed-settings/match'
 import type { AppDeps } from '../../http/deps.ts'
 import type { StreamOutput } from '../../http/bind-routes.ts'
 import { unpackEncrypted } from '../../notifications/email-data.ts'
 import { bytes } from '../keys/crypto.ts'
 import { personalWorkspaceId } from '../runners/store.ts'
-import { askModel, chatModelNamed, chatModelsOf, ChatProblem, offeredModels, type ChatModel, type ChatQuestion, type ChatReply } from './cowork-models.ts'
+import { NOTHING_USED, askModel, chatModelsOf, ChatProblem, costOfQuestion, offeredModels, pricedModel, type ChatModel, type ChatQuestion, type ChatReply } from './cowork-models.ts'
 import { AI_KEY_LABEL, readAiPolicy } from './service.ts'
 
 type Prompt = ChatQuestion & { modelId?: string }
 export interface Connection {
   id: string; preset_id: string; provider_type: string; base_url: string | null
   models: string[]; default_model: string | null; key_ciphertext: Uint8Array
+  model_details: Record<string, AiModelDetails> | null
 }
 const contentType = 'application/x-ndjson'
 /** Of a provider with hundreds of models, the picker shows the first ones. An organisation that wants others lists them. */
@@ -37,8 +38,9 @@ export function selectChatModel(rows: readonly Connection[], allowed: string[] |
     if (!model) continue
     // A selection may only narrow the same connection shown in the picker.
     if (requested && !models.includes(requested)) return null
-    const asked: ChatModel | null = chatModelNamed(known, requested ?? model)
-    return asked && { row, model: requested ?? model, models, asked }
+    const name = requested ?? model
+    const priced = pricedModel(known, name, row.model_details?.[name])
+    return priced && { row, model: name, models, ...priced }
   }
   return null
 }
@@ -56,7 +58,7 @@ async function chatConnection(tx: OrgTx, requested?: string) {
   // No workspace is selected. Only an org-wide connection is eligible.
   // Respect an explicit default even when it is restricted or unsupported.
   const rows = await tx.named('ai_settings.cowork')<Connection>`
-    select id, preset_id, provider_type, base_url, models, default_model, key_ciphertext from org_ai_connections
+    select id, preset_id, provider_type, base_url, models, default_model, model_details, key_ciphertext from org_ai_connections
     where org_id = ${tx.orgId} and workspace_scope = 'all'
       and (${policy.defaultConnectionSlug}::text is null or slug = ${policy.defaultConnectionSlug})
     order by default_model is null, updated_at desc, id`
@@ -90,42 +92,62 @@ export async function apiKeyOf(deps: Pick<AppDeps, 'keys'>, tx: OrgTx, row: Pick
 }
 
 /** Counts what an answer cost, once for each `turnId`. That it could not be counted takes nothing from the answer. */
-export async function recordTokens(deps: AppDeps, about: { orgId: string; userId: string; model: string; turnId: string }, usage: ChatReply['usage']): Promise<void> {
-  const { orgId, userId, model, turnId } = about
-  const amounts = [
-    ['ai.tokens.input', usage.input],
-    ['ai.tokens.cache_read', usage.cacheRead],
-    ['ai.tokens.cache_creation', usage.cacheWrite],
-    ['ai.tokens.output', usage.output],
-  ] as const
+export async function recordTokens(deps: AppDeps, about: { orgId: string; userId: string; model: string; priced: boolean; turnId: string; purseId?: string | null }, usage: ChatReply['usage'] | null): Promise<void> {
+  const { orgId, userId, model, priced, turnId, purseId = null } = about
+  if (!usage && !purseId) return
+  const whole = (n: number) => (Number.isSafeInteger(n) && n > 0 ? n : 0)
   await deps.db.withOrg(orgId, async org => {
-    for (const [meter, quantity] of amounts) {
-      if (!Number.isSafeInteger(quantity) || quantity <= 0) continue
-      await deps.usage.recorder.record(org, {
-        meter, quantity, occurredAt: new Date(), userId, dimensions: { model, connectionKind: 'byok' },
-        source: 'cowork', idempotencyKey: 'cowork:' + turnId + ':' + meter,
+    if (usage) {
+      await deps.usage.aiUse.record(org, {
+        key: 'cowork:' + turnId, source: 'cowork', at: new Date(deps.now()), model, connectionKind: 'byok',
+        tokens: { input: whole(usage.input), output: whole(usage.output), cacheRead: whole(usage.cacheRead), cacheWrite: whole(usage.cacheWrite) },
+        // The page of the use has had no costs of this chat so far; they come with the budgets
+        costUsd: deps.usage.budgets.on(orgId) ? usage.cost.total : 0, priced,
+        userId, workspaceId: null, work: 'chat', purseId,
       })
     }
+    if (purseId) await deps.usage.budgets.close(org, purseId, usage !== null)
   }, { userId, name: 'cowork.tokens' }).catch(() => deps.logger.warn('Cowork usage recording failed', { event: 'cowork_usage_failed' }))
+}
+
+/** How long a question waits for others whose answers may still use up what is left of a budget. */
+const LONGEST_WAIT_MS = 60_000
+
+/** Holds what the answer can cost at most. Null: it has no end; `busy`: others held the rest of a budget for too long. */
+async function holdMoney(deps: AppDeps, about: { orgId: string; userId: string }, { asked, priced }: { asked: ChatModel; priced: boolean }, input: Prompt, signal: AbortSignal): Promise<{ purseId: string | null } | { end: BudgetEnd } | 'busy'> {
+  const { orgId, userId } = about
+  const cost = costOfQuestion(asked, input)
+  const micro = { most: Math.ceil(cost.most * 1e6), certain: Math.ceil(cost.certain * 1e6) }
+  // A model that costs nothing goes on at the end of a budget; one that nobody knows a price for does not
+  if (micro.most === 0 && priced) return { purseId: null }
+  for (const until = Date.now() + LONGEST_WAIT_MS; !signal.aborted; ) {
+    const opened = await deps.db.withOrg(orgId, tx => deps.usage.budgets.open(tx, { userId, work: 'chat' }, micro), { userId, name: 'cowork.budget' })
+    if (opened.state === 'granted') return { purseId: opened.purseId }
+    if (opened.state === 'ended') return { end: opened.end }
+    if (Date.now() + opened.retryMs > until) break
+    await Bun.sleep(opened.retryMs)
+  }
+  return 'busy'
 }
 
 async function resolveModel(deps: AppDeps, tx: OrgTx, userId: string, requested?: string) {
   const selected = await chatConnection(tx, requested)
   if (!selected) return { error: (await answersInWorkspace(tx, userId)) && !requested ? 'workspace' : 'no_model' } as const
-  const { row, model, asked } = selected
-  return { apiKey: await apiKeyOf(deps, tx, row), model, asked, preset: row.preset_id }
+  const { row, model, asked, priced } = selected
+  return { apiKey: await apiKeyOf(deps, tx, row), model, asked, priced, preset: row.preset_id }
 }
 
 export async function coworkResponse(deps: AppDeps, orgId: string, userId: string, input: Prompt, signal: AbortSignal): Promise<StreamOutput> {
   const selected = await deps.db.withOrg(orgId, tx => resolveModel(deps, tx, userId, input.modelId), { userId, name: 'cowork.model' })
   if ('error' in selected) return { contentType, body: JSON.stringify({ error: selected.error }) + '\n' }
-  const { apiKey, model, asked, preset } = selected
+  const { apiKey, model, asked, priced, preset } = selected
   const abort = new AbortController()
   const stop = AbortSignal.any([signal, abort.signal, AbortSignal.timeout(LONGEST_ANSWER_MS)])
   const encoder = new TextEncoder()
   const turnId = crypto.randomUUID()
 
-  const record = (usage: ChatReply['usage']) => recordTokens(deps, { orgId, userId, model, turnId }, usage)
+  let purseId: string | null = null
+  const record = (usage: ChatReply['usage'] | null) => recordTokens(deps, { orgId, userId, model, priced, turnId, purseId }, usage)
 
   return { contentType, body: new ReadableStream<Uint8Array>({
     async start(controller) {
@@ -135,6 +157,10 @@ export async function coworkResponse(deps: AppDeps, orgId: string, userId: strin
       const emit = (event: object) => write(JSON.stringify(event))
       const pulse = setInterval(() => write(''), PULSE_MS)
       try {
+        const held = await holdMoney(deps, { orgId, userId }, { asked, priced }, input, stop)
+        if (held === 'busy') return emit({ error: stop.aborted ? 'timeout' : 'limited' })
+        if ('end' in held) return emit({ error: 'budget', end: held.end })
+        purseId = held.purseId
         emit({ model })
         const { usage, scope, cut } = await askModel(asked, input, { instructions, apiKey, signal: stop, onText: text => emit({ text }) })
         emit({ done: true, scope, ...(cut && { cut }) })
@@ -142,8 +168,8 @@ export async function coworkResponse(deps: AppDeps, orgId: string, userId: strin
       } catch (cause) {
         const problem = cause instanceof ChatProblem ? cause : null
         emit({ error: problem?.code ?? (stop.aborted ? 'timeout' : 'provider') })
-        // What the provider counted before it failed, or before the person stopped the answer, costs the organisation too
-        if (problem?.usage) await record(problem.usage)
+        // What the provider counted before it failed, or before the person stopped the answer, costs the organisation too. One that refused counted nothing
+        await record(problem?.usage ?? (problem && problem.status !== null && problem.status >= 400 ? NOTHING_USED : null))
         if (!abort.signal.aborted) {
           deps.logger.warn('Cowork got no answer from the model', { event: 'cowork_model_failed', preset, model, code: problem?.code ?? 'provider', status: problem?.status ?? null })
         }

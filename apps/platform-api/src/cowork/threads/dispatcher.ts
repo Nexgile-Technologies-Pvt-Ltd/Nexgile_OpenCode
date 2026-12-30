@@ -37,6 +37,7 @@ import { RunnerCallError, type RunnerCallTarget } from '../../modules/runners/ca
 import { REPOSITORY_MOUNT_ROOT } from '../../modules/runners/control.ts'
 import { WorkspaceUnavailableError } from '../../modules/runners/errors.ts'
 import { outsideSubject, placeOrRest, timeSinceLine, type Place } from '../../modules/runners/line/work.ts'
+import { BUDGET_ENDED } from '../../modules/usage/runner-spending.ts'
 import { forgetRunnerWorkspace, runnerWorkspaceId } from '../../specs/agent-jobs/runner-workspace.ts'
 import {
   actingFor,
@@ -331,6 +332,7 @@ export function endForCallError(err: unknown): EndInput | null {
     const why = err.detail ? WAKE_REFUSED[err.detail] : undefined
     return why ? { state: 'failed', code: 'workspace_unavailable', message: why } : null
   }
+  if (err.detail === BUDGET_ENDED) return { state: 'failed', code: 'quota_exceeded', message: 'A budget in money is used up: that of the organisation, or that of the person whom it works for.' }
   // an image from before this part: it goes once the workspace was stopped and started
   if (err.reason === 'refused' || /unknown channel|no handler/i.test(err.message)) return { state: 'failed', code: 'workspace_too_old', message: 'The workspace runs an older version that cannot do this yet. Stop it, start it, and try again.' }
   if (err.reason === 'runner_error') return { state: 'failed', code: 'start_failed', message: 'The workspace answered with an error.' }

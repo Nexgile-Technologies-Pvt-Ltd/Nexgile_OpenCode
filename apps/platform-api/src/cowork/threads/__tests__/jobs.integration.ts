@@ -88,6 +88,7 @@ describe('a start that fails on its way', () => {
     [lost('workspace_unavailable', 'suspended'), 'workspace_unavailable'],
     [lost('workspace_unavailable', 'owner_left'), 'workspace_unavailable'],
     [lost('refused'), 'workspace_too_old'],
+    [lost('refused', 'budget_ended'), 'quota_exceeded'],
     [lost('runner_error'), 'start_failed'],
     [() => ({ ok: false, code: 'disk_full', message: 'The disk of the workspace is full.' }), 'disk_full'],
     [() => ({ ok: false, code: 'folder_not_trusted', message: 'Not trusted.' }), 'folder_not_trusted'],

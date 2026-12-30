@@ -45,6 +45,8 @@ export const NOTIFICATION_TYPES_PUBLIC: readonly PublicNotificationTypeEntry[] =
   entry('workspace.transferred', 'agents', true, true, false),
   entry('workspace.asked_for', 'agents', true, false, false),
   entry('quota.warning', 'billing', true, true, false),
+  entry('budget.organization', 'billing', true, true, false),
+  entry('budget.person', 'billing', true, false, false),
   entry('api_token.expiring', 'security', true, true, true),
   entry('org.suspended', 'security', true, true, true),
   entry('billing.payment_failed', 'billing', true, true, true),

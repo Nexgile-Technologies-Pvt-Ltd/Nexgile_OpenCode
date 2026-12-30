@@ -408,7 +408,7 @@ describe('connections', () => {
     expect([row!.name, row!.version]).toEqual(['Team AI', 4])
   })
 
-  test("what the models of the organisation's own server can do and cost: stored, changed, dropped with the model, delivered; a provider's own models have none (#1174)", async () => {
+  test("what the models of the organisation's own server can do and cost: stored, changed, dropped with the model, delivered; a provider's own models have only prices (#1174, CTL-1)", async () => {
     const o = await newOrg()
     const ws = await runningWorkspace(o.org.id, o.owner)
     const large = { contextWindow: 1_000_000, maxOutputTokens: 64_000, readsImages: true, inputPrice: 0.3, cachedInputPrice: 0.006, outputPrice: 1.2 }
@@ -436,9 +436,10 @@ describe('connections', () => {
     const nonsense = await app.call(o.owner, 'PATCH', connections(o.org.id, id), { expectedVersion: 3, modelDetails: { small: { inputPrice: -1 } } })
     expect(nonsense.status).toBe(400)
 
-    const own = await created(o.owner, o.org.id, { slug: 'provider', modelDetails: { 'deepseek-chat': { inputPrice: 5 } } })
+    // CTL-1: of a provider's own models only the prices of the organisation's contract are kept
+    const own = await created(o.owner, o.org.id, { slug: 'provider', modelDetails: { 'deepseek-chat': { inputPrice: 5, contextWindow: 64_000, readsImages: true } } })
     handedOut.add(own.key)
-    expect(own.answer.body.connection.modelDetails).toEqual({})
+    expect(own.answer.body.connection.modelDetails).toEqual({ 'deepseek-chat': { inputPrice: 5 } })
   })
 
   test('a stale expectedVersion answers 409 version_conflict with the current version and changes nothing, also when two writes race', async () => {

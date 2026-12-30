@@ -844,6 +844,8 @@ export const ROUTE_OWNERS: ReadonlyArray<readonly [pattern: string, owner: strin
   ['sourceSignIns.*', 'WEB-16'],
   ['runner.sourceSignIns.*', 'WEB-16'],
   ['ai.*', 'WEB-17'],
+  ['budgets.*', 'CTL-1'],
+  ['runner.spend', 'CTL-1'],
   ['runner.aiSettings', 'WEB-17'],
   ['runner.librarySkills.*', 'SAG-03'],
   ['runner.specsAccess', 'CWK-1'],
@@ -2755,6 +2757,15 @@ function agentLimitRows(c: PlatformConfig): Limit[] {
     row('runsAtOnce', 'cloud runs at once', 'AGENT_LIMITS_MAX_RUNS_AT_ONCE'),
     row('jobsAtOnce', 'agent jobs at once', 'AGENT_LIMITS_MAX_JOBS_AT_ONCE'),
     row('answersPerPerson', 'what one person asks the agents in a day', 'AGENT_LIMITS_MAX_ANSWERS_PER_PERSON'),
+    // CTL-1: the organisation sets the amount itself
+    ...(['organisation', 'person'] as const).map((key): Limit => ({
+      what: `What ${key === 'person' ? 'one person' : 'the organisation'} may spend on models, whoever pays them, in all or for one kind of work ([budgets.md](budgets.md))`,
+      key,
+      limit: 'what the organisation set; none without a budget',
+      window: 'a day, a week or a month, in the time zone of the organisation',
+      over: '402 `quota_exceeded` (`details.limitKey`: `budget`): nothing starts that costs; what goes on is finished',
+      owner: 'CTL-1',
+    })),
   ]
 }
 

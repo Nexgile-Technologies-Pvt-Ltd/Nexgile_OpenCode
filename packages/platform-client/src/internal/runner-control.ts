@@ -11,6 +11,7 @@
  */
 import { z } from 'zod'
 import { CodePageSchema } from '../schemas/code-index.ts'
+import { RunnerSpendState } from './spend.ts'
 
 /** `protocolVersion` of `register`; a breaking change of these routes raises it. */
 export const RUNNER_PROTOCOL_VERSION = 1
@@ -180,6 +181,8 @@ export const RunnerHeartbeatResponse = z.object({
   disabledFeatures: z.array(z.string().max(100)).max(200).optional(),
   /** Of `RUNNER_ROLLOUT_FLAGS`, those that are on: a runner newer than its platform must not take silence for a yes. */
   enabledFeatures: z.array(z.string().max(100)).max(50).optional(),
+  /** CTL-1: budgets in money; absent while the organisation has none, and from platforms before them. */
+  spend: RunnerSpendState.optional(),
 })
 export type RunnerHeartbeatResponse = z.infer<typeof RunnerHeartbeatResponse>
 

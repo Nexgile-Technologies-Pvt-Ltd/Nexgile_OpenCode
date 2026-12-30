@@ -32,6 +32,10 @@ import {
   AGENT_WORK_ENDS,
   AGENT_CHAT_TARGET_TYPES,
   AGENT_LIMIT_NAMES,
+  BUDGET_PERIODS,
+  BUDGET_SCOPES,
+  BUDGET_WORKS,
+  SPEND_WORKS,
   AI_PERMISSION_MODES,
   AI_POLICY_GLOB_MAX,
   AI_POLICY_LIST_MAX,
@@ -620,6 +624,7 @@ const AiSlug = z.string().max(40).regex(/^[a-z0-9][a-z0-9-]{0,39}$/)
 /** So many people a row names whose words came in with a version of a Studio project. */
 export const STUDIO_WRITERS_MAX = 100
 const AiGlobs = z.array(z.string().max(AI_POLICY_GLOB_MAX)).max(AI_POLICY_LIST_MAX).nullable()
+const BUDGET_NUMBERS = z.strictObject({ period: z.enum(BUDGET_PERIODS), amount_usd: z.number().min(0).nullable(), warn_percent: z.number().int() })
 const AI_CONNECTION_FIELDS = ['name', 'preset_id', 'provider_type', 'base_url', 'models', 'default_model', 'model_details', 'workspace_scope', 'workspaces'] as const
 const AI_POLICY_FIELDS = ['allowed_models', 'allowed_mcp_servers', 'default_permission_mode', 'allow_bypass_permissions', 'allow_workspace_connections', 'default_connection_slug'] as const
 
@@ -6797,6 +6802,31 @@ export const AUDIT_ACTIONS = {
     details: z.strictObject({ changes: z.array(z.strictObject({ limit: z.enum(AGENT_LIMIT_NAMES), from: z.number().min(0), to: z.number().min(0) })).max(AGENT_LIMIT_NAMES.length) }),
     description: 'An admin changed what the agents of the organisation may spend or do at once: each limit that changed, with the number before and after (US dollars, or a count).',
     sample: { changes: [{ limit: 'runsDayUsd', from: 200, to: 500 }, { limit: 'jobsAtOnce', from: 3, to: 5 }] },
+  },
+  // CTL-1: budgets in money (docs/cloud/budgets.md). Amounts in US dollars; no names
+  'budgets.created': {
+    targetType: ORG,
+    details: z.strictObject({ scope: z.enum(BUDGET_SCOPES), work: z.enum(BUDGET_WORKS), period: z.enum(BUDGET_PERIODS), amount_usd: z.number().min(0).nullable(), warn_percent: z.number().int(), user_id: z.uuid().optional() }),
+    description: 'An admin set a budget in money: for the organisation, for each person, or for one person (`user_id`) in place of that; without an amount: no limit for this person.',
+    sample: { scope: 'each_person', work: 'all', period: 'day', amount_usd: 25, warn_percent: 80 },
+  },
+  'budgets.updated': {
+    targetType: ORG,
+    details: z.strictObject({ scope: z.enum(BUDGET_SCOPES), work: z.enum(BUDGET_WORKS), user_id: z.uuid().optional(), from: BUDGET_NUMBERS, to: BUDGET_NUMBERS }),
+    description: 'An admin changed a budget in money, with its period, amount and warning before and after.',
+    sample: { scope: 'organization', work: 'all', from: { period: 'month', amount_usd: 2000, warn_percent: 80 }, to: { period: 'month', amount_usd: 2500, warn_percent: 80 } },
+  },
+  'budgets.deleted': {
+    targetType: ORG,
+    details: z.strictObject({ scope: z.enum(BUDGET_SCOPES), work: z.enum(BUDGET_WORKS), period: z.enum(BUDGET_PERIODS), amount_usd: z.number().min(0).nullable(), user_id: z.uuid().optional() }),
+    description: 'An admin took a budget in money away.',
+    sample: { scope: 'organization', work: 'automation', period: 'month', amount_usd: 300 },
+  },
+  'budgets.use_not_reported': {
+    targetType: ORG,
+    details: z.strictObject({ amount_usd: z.number().min(0), work: z.enum(SPEND_WORKS), workspace_id: z.uuid().optional(), user_id: z.uuid().optional() }),
+    description: 'A workspace used money that it never reported (it was killed in the middle of a call, or its report was changed). The amount counts as spent for the person (`user_id`) and the organisation.',
+    sample: { amount_usd: 0.42, work: 'chat', workspace_id: '01890a5d-ac96-774b-bcce-b302099a8057' },
   },
   // Whether the organisation uses AI at all (docs/cloud/organisation-ai.md, "An organisation that uses no AI")
   'ai_use.updated': {

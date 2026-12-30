@@ -5,6 +5,7 @@
  */
 import { ACTIVITY_ROUTES } from './schemas/activity.ts'
 import { AGENT_LIMITS_ROUTES } from './schemas/agent-limits.ts'
+import { BUDGET_ROUTES } from './schemas/budgets.ts'
 import { DIRECTORY_ROUTES } from './schemas/directory.ts'
 import { AI_SETTINGS_ROUTES } from './schemas/ai-settings.ts'
 import { MODEL_WORDS_ROUTES } from './schemas/model-words.ts'
@@ -413,6 +414,7 @@ export const ROUTES = {
   ...AI_SETTINGS_ROUTES,
   ...MODEL_WORDS_ROUTES,
   ...AGENT_LIMITS_ROUTES,
+  ...BUDGET_ROUTES,
   ...DIRECTORY_ROUTES,
   ...STUDIO_AREA_ROUTES,
 } as const

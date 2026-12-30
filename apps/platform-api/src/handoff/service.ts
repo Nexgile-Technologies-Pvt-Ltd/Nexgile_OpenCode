@@ -58,6 +58,7 @@ import type { RunPullRequests } from './pull-requests.ts'
 import { closeSteps, makeSteps } from './steps.ts'
 import { activeRunOfItem, heldRuns, isFinal, itemKeyOf, itemKeysOf, readRun, roundAskedAt, runActor, waitingRuns, type RunRow } from './store.ts'
 import { repositoryArchived } from './workspaces.ts'
+import { requireBudget } from '../modules/usage/budget-gate.ts'
 
 export const DISPATCH_JOB = 'handoff.dispatch'
 export const WATCHDOG_JOB = 'handoff.watchdog'
@@ -430,6 +431,7 @@ export async function createCloudRun(env: HandoffEnv, tx: OrgTx, input: CreateCl
   const waitsFor = open.filter((key) => !forced.includes(key)).slice(0, 1000)
   const waits = !input.force && waitsFor.length > 0
   if (input.source === 'person' && !input.rateChecked) await checkPersonRate(env, tx, input.requestedBy, nowMs)
+  await requireBudget(tx, { userId: input.requestedBy, work: 'cloud_run' })
   // one that waits for other work takes no place yet: it looks for one when that is done
   const room = waits ? null : await noRoomFor(config, tx, budget, nowMs)
   if (room && input.source === 'automation' && !input.byLabel) refuseForRoom(env, tx.orgId, room)
@@ -552,6 +554,7 @@ export async function createCloudTaskRun(env: HandoffEnv, tx: OrgTx, input: Crea
   if (repository.archived) throw repositoryArchived([repository.fullName])
 
   const nowMs = env.now()
+  await requireBudget(tx, { userId: input.requestedBy, work: 'cloud_run' })
   await lockOrgHandoff(tx)
   const room = await noRoomFor(config, tx, budget, nowMs)
   if (room) refuseForRoom(env, tx.orgId, room)

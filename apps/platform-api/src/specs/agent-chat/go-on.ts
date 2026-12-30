@@ -25,6 +25,7 @@ import { endSteps } from './steps.ts'
 import { lockMessageAndChat, notifyAnswer, readChat, readMessage, type AgentChatMessageRow, type AgentChatRow } from './store.ts'
 import { afterPart, capOfPart, isAtWork, needsUsd, partMsOf, progressOf, WORK_GONE_MS, WORK_PART_MIN_MS, WORK_PART_MIN_USD, WORK_WATCH_MS, type Seen, type StoredWork } from './work.ts'
 import { workflowCapsOf } from './workflow-caps.ts'
+import { budgetEnded } from '../../modules/usage/budget-gate.ts'
 
 type PartEnded = Omit<FinishTurnInput, 'orgId' | 'messageId'>
 
@@ -180,6 +181,7 @@ async function startPart(env: AgentChatEnv, tx: OrgTx, chat: AgentChatRow, messa
     throw err
   }
   await lockOrgAgentJobs(tx)
+  if (await budgetEnded(tx, { userId: chat.userId, work: 'specs' })) return { ends: 'day' }
   const { limitUsd } = await agentDayLimit(tx, env, hosted)
   const today = await agentDayCost(tx, tx.orgId, nowMs, { withRecovery: hosted })
   // the day has this answer as what it may cost now: what its parts cost counts, and the rest is asked for again
