@@ -17,6 +17,8 @@ import type { FakeGithubHelpers, ScriptedModel } from '../support/fixtures.ts'
 import { signedInRequestContext } from '../support/people.ts'
 import { platformClient } from '../support/platform.ts'
 import { NEEDS_RUNNER_CONTAINERS, runnerContainers } from '../support/runners.ts'
+import { alone } from '../support/alone.ts'
+import { budgetCounts, percentile, pressToShown } from '../support/perf.ts'
 import { en } from '../support/session-checks.ts'
 import { sideways } from '../support/sideways.ts'
 import { seedDocument, seedDocuments, writeFromOutside } from './support/spec-editor.ts'
@@ -34,11 +36,12 @@ const outcome = (page: Page, offer: AutomationOfferId) => page.locator(`[data-of
 const said = (page: Page) => page.locator('[data-offer-said]')
 const line = (page: Page, id: string) => page.locator(`[data-automation-line="${id}"]`)
 
-async function connectModel(team: SpecsTeam, model: Pick<ScriptedModel, 'baseUrl' | 'model'>): Promise<void> {
+/** `prices`: somebody entered what the model costs, so the page can say it. */
+async function connectModel(team: SpecsTeam, model: Pick<ScriptedModel, 'baseUrl' | 'model'>, prices?: { inputPrice: number; cachedInputPrice: number; outputPrice: number }): Promise<void> {
   const client = clientOf(team)
   await client.call('ai.connections.create', {
     params: { orgId: team.orgId },
-    body: { slug: 'scripted', name: 'Scripted model', presetId: 'custom', providerType: 'pi_compat', baseUrl: model.baseUrl, models: [model.model], defaultModel: model.model, apiKey: 'e2e-fake-model-key', workspaceScope: 'all' },
+    body: { slug: 'scripted', name: 'Scripted model', presetId: 'custom', providerType: 'pi_compat', baseUrl: model.baseUrl, models: [model.model], defaultModel: model.model, ...(prices ? { modelDetails: { [model.model]: prices } } : {}), apiKey: 'e2e-fake-model-key', workspaceScope: 'all' },
   })
   const { policy } = await client.call('ai.policy.get', { params: { orgId: team.orgId } })
   const { version, allowedModels, allowedMcpServers, defaultPermissionMode, allowWorkspaceConnections } = policy
@@ -289,6 +292,163 @@ test('SWI-1: a repository was just connected: the home asks once, with its two t
   // the same question under the repositories: answered as well
   await openShown(page, team, specsPaths.settings(team.orgSlug, 'TOD', 'repositories'), page.locator('[data-repository-name]'))
   await expect(page.locator('[data-checks-offer]')).toHaveCount(0)
+})
+
+test('SWI-1: who starts a run over the whole code ticks what keeps its documents true; the run starts, and what cannot be switched on is said', async ({ browser, specsTeam, scriptedModel, fakeGithub, consoleGuard }) => {
+  test.setTimeout(240_000)
+  // one of the two that are ticked meets a server that is away
+  consoleGuard.allow(/automation-lines\/design|ERR_NETWORK_CHANGED/)
+  const team = await specsTeam(browser, [{ email: EDDIE, orgRole: 'editor' }])
+  const client = clientOf(team)
+  await connectModel(team, await scriptedModel(() => undefined, { reply: 'ok' }), { inputPrice: 0.3, cachedInputPrice: 0.006, outputPrice: 1.2 })
+  const demo = await demoOf(team, fakeGithub)
+  await fakeGithub.pushCommit(demo.fullName, Object.fromEntries(Array.from({ length: 25 }, (_, i) => [`src/billing/part${i + 1}.ts`, `export const part${i + 1} = ${i + 1}\n`])), 'The old system')
+  const project = await createProject(team, { name: 'The old system', key: 'OLD', visibility: 'organisation' })
+  await addProjectMember(team, project.id, EDDIE, 'editor')
+  const at = { orgId: team.orgId, projectId: project.id }
+  await client.call('specs.repositories.connect', { params: at, body: { gitRepositoryId: demo.id } })
+  await client.call('specs.recovery.create', { params: at, body: { filesPerArea: 30, budgetUsd: 5 } })
+  const url = `${specsPaths.project(team.orgSlug, 'OLD')}/recovery`
+  const page = team.owner.page
+  const start = page.locator('[data-recovery-press="start"]')
+  const dialog = page.locator('dialog[open]')
+  const ticks = dialog.locator('[data-first-week-choose]')
+
+  // switched off, the dialog is the one from before
+  await openShown(page, team, url, page.locator('[data-recovery-run-state="planned"]'))
+  await start.click()
+  await expect(dialog).toContainText('$5.00')
+  await expect(dialog.locator('[data-first-week]')).toHaveCount(0)
+  await page.keyboard.press('Escape')
+
+  await setFlag('specs.full_depth', '--enabled', 'true', '--allow-org', team.orgSlug)
+  await reloadShown(page, team, start)
+  await start.focus()
+  await page.keyboard.press('Enter')
+  await expect(ticks).toHaveCount(3)
+  for (const id of ['compare', 'design', 'sort'] as const) {
+    await expect(dialog.getByRole('checkbox', { name: NAME[id] })).not.toBeChecked()
+    await expect(dialog.locator(`[id="${await dialog.getByRole('checkbox', { name: NAME[id] }).getAttribute('aria-describedby')}"] [data-first-week-cost]`)).toContainText('$')
+  }
+  await expectNoSeriousViolations(page, { include: 'dialog[open]' })
+  await page.setViewportSize({ width: 320, height: 800 })
+  await expect.poll(() => sideways(page), { message: 'no sideways scroll at 320 px' }).toEqual([])
+  await page.setViewportSize({ width: 1280, height: 900 })
+
+  // two are ticked with the keyboard; the sum follows
+  for (const id of ['design', 'sort'] as const) {
+    await dialog.getByRole('checkbox', { name: NAME[id] }).focus()
+    await page.keyboard.press('Space')
+  }
+  await expect(dialog.locator('[data-first-week-sum]')).toContainText('$')
+  await page.route('**/automation-lines/design', (route) => route.fulfill({ status: 503, contentType: 'application/json', body: JSON.stringify({ error: { code: 'unavailable', message: 'Away' } }) }))
+  await page.locator('[data-recovery-save]').click()
+  await expect(dialog).toHaveCount(0, { timeout: 30_000 })
+  await expect(page.locator('[data-recovery-run-state="running"]')).toBeVisible()
+  await expect(page.locator('[data-first-week-said="1"]')).toContainText(NAME.sort)
+  await expect(page.locator('[data-first-week-failed="design"]')).toContainText(NAME.design)
+  await expect.poll(async () => (await client.call('specs.automations.overview', { params: at })).lines.filter((l) => l.on).map((l) => l.id)).toEqual(['sort'])
+  await client.call('specs.recovery.stop', { params: { ...at, runId: (await client.call('specs.recovery.list', { params: at })).items[0]!.id } })
+})
+
+test('@speed SWI-1: a name of 200 signs, a slow server and one that says no, two tabs, Back, a reload in the middle: nothing begins twice, nothing is lost; with 1,000 messages the home shows its offer at once', async ({ browser, specsTeam, scriptedModel, consoleGuard }) => {
+  test.setTimeout(420_000)
+  const team = await specsTeam(browser, [])
+  const page = team.owner.page
+  consoleGuard.allow(/automation-offers\/design|ERR_NETWORK_CHANGED/)
+  await setFlag('specs.full_depth', '--enabled', 'true', '--allow-org', team.orgSlug)
+  const client = clientOf(team)
+  await connectModel(team, await scriptedModel(() => undefined, { reply: 'It fits.' }))
+  const project = await createProject(team, { name: 'Rückgaben', key: 'RET' })
+  const at = { orgId: team.orgId, projectId: project.id }
+  const url = specsPaths.project(team.orgSlug, 'RET')
+  const name = `<b>Rückgabe</b> 🛒 مرحبا بالعالم ${'Größenüberschreitungsnachweis'.repeat(8)}`.slice(0, 200)
+  const spec = await createSpec(team, project.id, { name, type: 'feature' })
+  const documents = Object.fromEntries(spec.documents.map((d) => [d.kind, d.id]))
+  await seedDocuments(team, [
+    { document: documents.requirements!, markdown: '# Returns\n\n## Requirements\n\n### Requirement 1: Taken back\n\n#### Acceptance Criteria\n\n1. THE SYSTEM SHALL take a parcel back for 30 days\n' },
+    { document: documents.design!, markdown: '# Returns\n\n## Overview\n\nThe label is valid for 30 days.\n' },
+  ])
+  await writeFromOutside(team, { project, spec, documents }, 'requirements', team.owner.email, 'A parcel is taken back for 60 days.')
+  await visit(page, team, url)
+  await later(team, '15 minutes')
+  await reloadShown(page, team, card(page, 'design'))
+
+  // the name as it was typed, in every width and theme, also at twice the size
+  await expect(card(page, 'design').locator('[data-offer-because]')).toContainText(`“${name}” was changed`)
+  await expect(card(page, 'design').locator('b')).toHaveCount(0)
+  for (const colorScheme of ['dark', 'light'] as const) {
+    await page.emulateMedia({ colorScheme })
+    await expectNoSeriousViolations(page, { include: 'main' })
+  }
+  for (const width of [320, 390, 640, 1280, 1440]) {
+    await page.setViewportSize({ width, height: 800 })
+    await expect.poll(() => sideways(page), { message: `no sideways scroll at ${width} px` }).toEqual([])
+  }
+
+  // the answer takes its time, and then it is no: it says so where the card is, and the same button tries again
+  const second = await page.context().newPage()
+  await openShown(second, team, url, card(second, 'design'))
+  let asked = 0
+  await page.route('**/automation-offers/design', async (route) => {
+    asked++
+    await new Promise((resolve) => setTimeout(resolve, 3_000))
+    await route.fulfill({ status: 500, contentType: 'application/json', body: JSON.stringify({ error: { code: 'internal', message: 'It broke' } }) })
+  })
+  await press(page, 'design', 'yes').focus()
+  await page.keyboard.press('Enter')
+  await expect(press(page, 'design', 'yes')).toHaveAttribute('aria-busy', 'true')
+  for (const what of ['yes', 'try', 'not_now', 'never'] as const) await expect(press(page, 'design', what)).toBeDisabled()
+  await page.keyboard.press('Enter')
+  await expect(page.locator('[data-offer-problem="design"]')).toBeFocused({ timeout: 15_000 })
+  await expect(page.locator('[data-offer-problem="design"]')).not.toBeEmpty()
+  expect(asked).toBe(1)
+  await expect(card(page, 'design')).toBeVisible()
+  expect((await client.call('specs.automations.list', { params: at })).items).toEqual([])
+  await page.unroute('**/automation-offers/design')
+
+  // the page is loaded again while the answer is on its way: it counted, once, and the other tab follows by itself
+  await page.route('**/automation-offers/design', async (route) => {
+    const response = await route.fetch()
+    await new Promise((resolve) => setTimeout(resolve, 5_000))
+    await route.fulfill({ response }).catch(() => undefined)
+  })
+  await press(page, 'design', 'yes').click()
+  await expect.poll(async () => (await client.call('specs.automations.list', { params: at })).items.map((a) => a.enabled)).toEqual([true])
+  await page.unrouteAll({ behavior: 'ignoreErrors' })
+  await reloadShown(page, team, outcome(page, 'design'))
+  await expect(outcome(second, 'design')).toBeVisible({ timeout: 30_000 })
+  for (const tab of [page, second]) await expect(card(tab, 'design')).toHaveCount(0)
+  const automation = (await client.call('specs.automations.list', { params: at })).items[0]!
+  expect((await client.call('specs.automations.runs', { params: { orgId: team.orgId, automationId: automation.id }, query: { limit: 25 } })).items).toHaveLength(1)
+  await second.close()
+  await page.goto(`${url}/automations`)
+  await expect(line(page, 'design')).toBeVisible()
+  await page.goBack()
+  await expect(outcome(page, 'design')).toBeVisible()
+  await page.goForward()
+  await expect(line(page, 'design')).toBeVisible()
+
+  // a thousand messages that nobody sorted
+  await systemSql(`insert into feedback_items (id, org_id, project_id, number, title, body, source, submitter) select gen_random_uuid(), '${team.orgId}', '${project.id}', n, 'Message ' || n, 'With a hundred items.', 'member', '{"kind":"member","userId":"${team.owner.userId}"}'::jsonb from generate_series(1, 1000) n`)
+  await later(team, '25 hours')
+  await reloadShown(page, team, line(page, 'design'))
+  const homeLink = `nav a[href="${url}"]`
+  await expect(page.locator(homeLink).first()).toBeVisible()
+  const { value: times } = await alone(async () => {
+    const times: number[] = []
+    for (let i = 0; i < 12; i++) {
+      times.push(await pressToShown(page, homeLink, '[data-offer="sort"]'))
+      await page.goBack()
+      await expect(line(page, 'design')).toBeVisible()
+    }
+    return times
+  })
+  console.log(`[swi-1] from the press on Home to its offer, with 1,000 messages: ${times.join(', ')} ms; p95 ${percentile(times, 0.95)} ms`)
+  if (await budgetCounts(page)) expect(percentile(times, 0.95)).toBeLessThan(1_000)
+  await page.locator(homeLink).first().click()
+  await expect(card(page, 'sort').locator('[data-offer-because]')).toHaveText('Offered now because: 1,000 messages have arrived, and none is sorted yet.')
+  await expect(card(page, 'sort').locator('[data-offer-cost]')).toContainText('It starts with the 10 newest messages')
 })
 
 test.describe('with runner containers', () => {
