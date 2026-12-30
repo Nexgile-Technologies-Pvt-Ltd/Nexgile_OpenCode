@@ -236,7 +236,7 @@ export const ChatSchema = z.strictObject({
     .min(1)
     .max(SHEET_KINDS.length)
     .superRefine(noneTwice)
-    .describe('What the agent may put beside the chat, with versions: [chart, table, document]. "page" is a page without scripts, "diagram" one drawn from a text, "code" a text of code. A program takes the numbers of a chart and of a table from what the agent has read. Without it, the agent answers in words.')
+    .describe('What it may put beside the chat, with versions: [chart, table, document]. A program takes the numbers from what was read. Without it, it answers in words.')
     .optional(),
 })
 export type Chat = z.infer<typeof ChatSchema>

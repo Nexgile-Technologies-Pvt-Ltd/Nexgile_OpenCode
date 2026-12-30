@@ -477,6 +477,28 @@ describe('files', () => {
     expect(here().at(-1)).toBe('Letter to Ms. Example.docx: Dear M')
   })
 
+  test('what stands beside an answer is behind a button to the Console: one with its name, and several in one message', async () => {
+    await w.link('ada')
+    const at = (sheet: number) => `${file.link}?sheet=${sheet}&version=1`
+    const answers = (...titles: Array<string | null>) => { w.talks.answer = () => ({ kind: 'done', answer: saying('Here it is.', { beside: titles.map((title, index) => ({ title, link: at(index + 1) })) }) }) }
+    answers('Turnover *by* month')
+    await w.write({ text: 'Make me a chart' })
+    expect(here().slice(-2)).toEqual(['Here it is.', '“Turnover \\*by\\* month” stands beside this answer. You see it in the Console.'])
+    expect(last().message.buttons).toEqual([{ label: 'Open in the Console', link: at(1) }])
+    answers(null)
+    await w.write({ text: 'Another one', language: 'de' })
+    expect(here().at(-1)).toBe('Neben dieser Antwort steht noch etwas. Sie sehen es in der Console.')
+    // Teams takes six buttons in one message
+    answers('One', null, 'T'.repeat(60), 'Four', 'Five', 'Six', 'Seven')
+    await w.write({ text: 'Many' })
+    expect(here().at(-1)).toBe(`Beside this answer stand: One, without a name, ${'T'.repeat(60)}, Four, Five, Six, Seven. You see them in the Console.`)
+    expect(last().message.buttons).toEqual([['One', 1], ['without a name', 2], ['T'.repeat(40), 3], ['Four', 4], ['Five', 5], ['Six', 6]].map(([label, sheet]) => ({ label, link: at(sheet as number) })) as never)
+    // an answer without one is one message, as before
+    answers()
+    await w.write({ text: 'Nothing' })
+    expect(here().at(-1)).toBe('Here it is.')
+  })
+
   test('a person who is asked first gets it where they say, once, and nobody else gets it', async () => {
     await w.link('ada')
     await w.link('ben', { person: { id: 'T1/bo', name: 'Bo' } })

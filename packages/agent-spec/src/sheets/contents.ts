@@ -88,3 +88,6 @@ export function linesOf(data: SheetData): { rows: Cell[][]; byHand: ReadonlyMap<
   }
   return { rows, byHand }
 }
+
+/** A page of an agent as it is shown and saved: one that says nothing about its letters gets plain ones, and whatever the page says itself wins. What is kept stays as it was written. */
+export const shownPage = (html: string): string => html.replace('<head>', '<head><style>:where(html){font-family:system-ui,sans-serif;line-height:1.5}</style>')

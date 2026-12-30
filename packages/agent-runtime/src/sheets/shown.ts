@@ -1,6 +1,7 @@
 /** A sheet as somebody reads it: the values that they may see in the place of the signs that are kept. */
 import { escaped, keysOf, type SheetContent, type SheetData } from '@nexgile/agent-spec/sheets'
 import { signsIn } from '../content-checks/signs.ts'
+import { namesAlong, withNames } from './content.ts'
 
 type Shown = (text: string) => Promise<string>
 
@@ -38,7 +39,9 @@ export async function shownSheet(content: SheetContent, shown: Shown): Promise<S
       const { along, show, colours, ...chart } = content.chart
       const titleOf = new Map(content.data.columns.map(({ title }, at) => [title, data.columns[at]!.title]))
       const named = (title: string): string => titleOf.get(title) ?? title
-      return { ...content, data, chart: { ...chart, ...(along !== undefined && { along: named(along) }), ...(show && { show: show.map(named) }), ...(colours && { colours: Object.fromEntries(Object.entries(colours).map(([title, colour]) => [named(title), colour])) }) } }
+      const [was, is] = [namesAlong(content.data, content.chart), namesAlong(data, { ...content.chart, ...(along !== undefined && { along: named(along) }) })]
+      const pieces = new Map(chart.form === 'pie' ? was.map((one, at) => [one, is[at]!]) : [])
+      return { ...content, data, chart: { ...chart, ...(along !== undefined && { along: named(along) }), ...(show && { show: show.map(named) }), ...(colours && { colours: withNames(colours, titleOf, pieces) }) } }
     }
     case 'diagram': return { ...content, text: await shown(content.text), drawn: content.drawn && (await inTags(content.drawn, shown)) }
     case 'picture': return { ...content, name: await shown(content.name), shows: await shown(content.shows) }

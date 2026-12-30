@@ -105,6 +105,9 @@ const WITHOUT_SOURCES = `- Do not write the fields "sources" and "content_rules"
 const WITH_BASES = `- What later cases shall find, such as the solution of a closed ticket, a signed contract or a decision with its reasons, is a step of the kind "keep-in-knowledge": it puts a text or a file into a knowledge base of the company. Its "key" says what the document is and stays the same for the same thing, such as "ticket-\${input.number}", and never holds a name or an address. Name in "hide" what the others who search there shall not read, such as names. Write such a step only when the person wants that something is kept, and say in your answer that whoever looks after the base has to let this package bring documents, on the page of the base in the Console.
 `
 
+const WITH_CHAT = `- An agent that people talk with, and whose answers are often numbers for several months or products, a report or a longer text, gets "sheets" in "chat": it names the kinds that it may put beside the chat, such as [chart, table, document]. A program takes the numbers of a chart and a table from what the agent has read, so its reads give lists with a field for each column, and the instructions only say when to show something. What the agent can read, it can show: never give it a read that the people in "open_to" must not see.
+`
+
 /** Of a group without words of its own above. The guide to the format names it all, and a Runtime of before refuses a package that has it. */
 const WITHOUT: ReadonlyArray<readonly [NewPartsGroup, string]> = [
   ['cht', 'the fields "chat" of an agent, "talk" of a test and "from_person", and the value ${run.person}'],
@@ -195,7 +198,7 @@ The person wants to know why, and a change that puts it right. Begin with read_t
 
 - A fixed workflow, with a model only at the steps that need reading, writing or judging. Rules and amounts are decided by rules and conditions, never by a model.
 ${hasScores ? WITH_SCORES : WITHOUT_SCORES}${hasOthers ? WITH_OTHERS : WITHOUT_OTHERS}- A team of agents only when the person asks for one.
-${hasScripts ? WITH_CODE : WITHOUT_CODE}${hasComputers ? WITH_COMPUTERS : WITHOUT_COMPUTERS}${hasBases ? WITH_BASES : ''}${hasFiles ? WITH_FILES : WITHOUT_FILES}${hasSources ? WITH_SOURCES : WITHOUT_SOURCES}${without(on)}- Each action that changes something outside has a limit, and a person approves it unless the project's rules say that it is not needed.
+${hasScripts ? WITH_CODE : WITHOUT_CODE}${hasComputers ? WITH_COMPUTERS : WITHOUT_COMPUTERS}${hasBases ? WITH_BASES : ''}${on.has('cht') ? WITH_CHAT : ''}${hasFiles ? WITH_FILES : WITHOUT_FILES}${hasSources ? WITH_SOURCES : WITHOUT_SOURCES}${without(on)}- Each action that changes something outside has a limit, and a person approves it unless the project's rules say that it is not needed.
 - Whoever has to agree is asked before the action, never after it: a "no" does not bring back what was paid or sent. The "approval" of an action is asked while the action waits, and a step behind the action runs when the money is gone. So when somebody has to agree in addition, also "after the approval that there is", ask them in a step before the action, and tell the person that they are asked first and why.
 - Tests for the usual case, for each limit, and for what must not happen.
 - Ids are short English words in small letters with hyphens, also when the person writes in another language. Titles, descriptions, instructions and questions for people are in the language of the person, or in the one that the package already uses.

@@ -117,9 +117,10 @@ export function SheetTable({ title, data, view, onView, words, onCell, room, few
                   const way = view.sort?.column === column.title ? (view.sort.down ? 'down' : 'up') : null
                   return (
                     <th key={column.title} scope="col" aria-sort={way === null ? 'none' : way === 'up' ? 'ascending' : 'descending'} className="sticky top-0 z-[1] border-b border-border bg-sunken p-0 font-medium">
-                      <button type="button" title={words.say('sort', { column: headed(column, words) })} onClick={() => sort(column.title)} className={`flex min-h-8 w-full cursor-pointer items-center gap-1 px-3 py-1.5 whitespace-nowrap text-secondary hover:text-foreground focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-[var(--focus-ring)] pointer-coarse:min-h-11 ${isAmountColumn(column) ? 'justify-end' : ''}`}>
+                      <button type="button" title={words.say('sort', { column: headed(column, words) })} onClick={() => sort(column.title)} className={`relative flex min-h-8 w-full cursor-pointer items-center px-3 py-1.5 whitespace-nowrap text-secondary hover:text-foreground focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-[var(--focus-ring)] pointer-coarse:min-h-11 ${isAmountColumn(column) ? 'justify-end' : ''}`}>
                         <span dir="auto" className="max-w-60 truncate">{headed(column, words)}</span>
-                        <span aria-hidden="true" className="w-3 shrink-0">{way === null ? '' : way === 'up' ? '↑' : '↓'}</span>
+                        {/* in the space at the edge, so that the title of a column of numbers ends where its numbers end */}
+                        {way !== null && <span aria-hidden="true" className={`absolute top-1/2 -translate-y-1/2 ${isAmountColumn(column) ? 'start-0.5' : 'end-0.5'}`}>{way === 'up' ? '↑' : '↓'}</span>}
                       </button>
                     </th>
                   )
@@ -151,6 +152,8 @@ export function SheetTable({ title, data, view, onView, words, onCell, room, few
                           data-cell={`${place}:${one}`}
                           aria-colindex={one + 1}
                           tabIndex={isActive ? 0 : -1}
+                          // a screen reader puts the focus there without a key or a pointer
+                          onFocus={() => { if (!isActive) setActive({ line: place, column: one }) }}
                           onClick={() => setActive({ line: place, column: one })}
                           onDoubleClick={() => begin(place, one)}
                           className={`border-b border-border px-3 py-1.5 align-top focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-[var(--focus-ring)] ${isAmountColumn(column) ? 'text-end whitespace-nowrap tabular-nums' : isOfTime(column) ? 'whitespace-nowrap' : 'text-start'} ${cell === null ? 'text-secondary' : ''} ${changed ? 'bg-accent-tint font-medium' : ''} ${isActive && isNear ? 'outline-1 -outline-offset-1 outline-[var(--border-control)]' : ''}`}

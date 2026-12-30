@@ -36,6 +36,7 @@ Before others, a search in the [documents of your company](knowledge-bases.md) f
 | Take your question back | Delete your message while the agent still works: what it wrote so far goes too |
 | Give it a file | Send it with your question. A file that cannot be opened is named, and nothing is asked without it |
 | Get a file | A file that the agent has made comes after its words. Where the chat program takes no file from a bot, a sentence leads to it in the Console |
+| See a chart, a table or a page | What the agent puts [beside the chat](sheets.md) comes as a link: it opens in the Console, where you can also change it |
 
 When a person has to approve something first, the bot says so once, with a button that leads to it in the Console: it can be you who may decide. The answer comes when they have decided. Until then you can go on asking.
 

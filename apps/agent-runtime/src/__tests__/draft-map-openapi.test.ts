@@ -29,10 +29,10 @@ const map = (): BusinessMap => JSON.parse(readFileSync(out, 'utf8'))
 test('without --operations, it lists them and writes nothing', async () => {
   const { code, said } = await draft('--openapi', file)
   expect(code).toBe(0)
-  expect(said).toHaveLength(18)
+  expect(said).toHaveLength(19)
   expect(said[0]).toBe('GET /status  read, Says that Ledgerly answers')
   expect(said).toContain('POST /refunds  action, Books a refund')
-  expect(said.at(-1)).toBe("17 operations. Choose some with --operations, such as --operations 'GET /status', and say --connection and --out.")
+  expect(said.at(-1)).toBe("18 operations. Choose some with --operations, such as --operations 'GET /status', and say --connection and --out.")
   expect(existsSync(out)).toBe(false)
 })
 
@@ -40,7 +40,7 @@ test('writes the drafts with what is open, says the most important, and the seco
   const all = ['--openapi', file, '--operations', '*', '--connection', 'ledgerly', '--out', out]
   const { code, said, err } = await draft(...all)
   expect([code, err]).toEqual([0, ''])
-  expect(said.slice(0, 2)).toEqual(['Found: 4 objects, 3 links, 9 reads and 7 actions in 17 chosen operations of 17.', 'Entries: 23 new, 0 changed, 0 as before, 0 proposed beside what a person wrote, 0 stay removed.'])
+  expect(said.slice(0, 2)).toEqual(['Found: 4 objects, 3 links, 10 reads and 7 actions in 18 chosen operations of 18.', 'Entries: 24 new, 0 changed, 0 as before, 0 proposed beside what a person wrote, 0 stay removed.'])
   expect(said).toContain('- POST /oauth/token: This is the sign-in of the service. It belongs to the connection, and no agent needs it.')
   expect(said.find((line) => line.startsWith('- [high] create-refund: Who says yes before "Books a refund" happens'))).toBeDefined()
   const refund = map().entries.find(({ content }) => content.id === 'create-refund')!
@@ -49,13 +49,13 @@ test('writes the drafts with what is open, says the most important, and the seco
   if (process.platform !== 'win32') expect(statSync(out).mode & 0o777).toBe(0o600)
 
   const first = map()
-  expect((await draft(...all)).said[1]).toBe('Entries: 0 new, 0 changed, 23 as before, 0 proposed beside what a person wrote, 0 stay removed.')
+  expect((await draft(...all)).said[1]).toBe('Entries: 0 new, 0 changed, 24 as before, 0 proposed beside what a person wrote, 0 stay removed.')
   expect(map()).toEqual(first)
 })
 
 test('drafts only what fits the patterns, joins a map that is there, and leaves what a person wrote', async () => {
   const some = (...patterns: string[]) => draft('--openapi', file, ...patterns.flatMap((one) => ['--operations', one]), '--connection', 'ledgerly', '--out', out, '--name', 'finance')
-  expect((await some('POST /refunds')).said[0]).toBe('Found: 1 object, 0 links, 1 read and 1 action in 1 chosen operation of 17.')
+  expect((await some('POST /refunds')).said[0]).toBe('Found: 1 object, 0 links, 1 read and 1 action in 1 chosen operation of 18.')
   const before = map()
   const refund = before.entries.find(({ content }) => content.id === 'create-refund')!
   const changed = changeContent(refund, { ...refund.content, title: 'Give money back' }, { kind: 'person', id: 'person:olivia', roles: [] }, '2027-01-10T09:00:00Z')
@@ -63,7 +63,7 @@ test('drafts only what fits the patterns, joins a map that is there, and leaves 
   writeFileSync(out, JSON.stringify({ ...before, entries: before.entries.map((entry) => (entry === refund ? changed.entry : entry)) }))
   expect((refund.content['source'] as { ref: string }).ref).toBe('finance')
   const { said } = await some('GET *', '* /refunds*')
-  expect(said[0]).toBe('Found: 4 objects, 3 links, 9 reads and 2 actions in 11 chosen operations of 17.')
+  expect(said[0]).toBe('Found: 4 objects, 3 links, 10 reads and 2 actions in 12 chosen operations of 18.')
   expect(map().entries.find(({ content }) => content.id === 'create-refund')!.content.title).toBe('Give money back')
 })
 

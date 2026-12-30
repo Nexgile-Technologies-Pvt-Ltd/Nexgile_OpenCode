@@ -2,7 +2,7 @@
  * What an agent has put beside a chat (docs/agents/sheets.md), with its versions: back and forward, two of them compared, changed by hand, large, and as a file. The Console and
  * Studio have the same pane. Where it stands, and how it is asked and kept, each of them says.
  */
-import { type CellChange, hasText, type SheetContent, SHEET_LIMITS, type SheetView, textOfSheet, withByHand } from '@nexgile/agent-spec/sheets'
+import { type CellChange, hasText, type SheetContent, SHEET_LIMITS, type SheetView, shownPage, textOfSheet, withByHand } from '@nexgile/agent-spec/sheets'
 import { type ReactNode, type RefObject, useEffect, useId, useMemo, useRef, useState } from 'react'
 import type { FileSeparator } from '@nexgile/ui/figures'
 import type { Compared as ComparedPart } from './Compared.tsx'
@@ -17,6 +17,8 @@ export interface SheetVersionAbout {
   title: string | null
   kind: SheetContent['kind']
   by: 'agent' | 'person'
+  /** The version from which it was made. */
+  basedOn?: number | null
   at: string
 }
 export type ServerFile = 'docx' | 'pdf' | 'xlsx'
@@ -130,6 +132,9 @@ export function SheetPane(props: SheetPaneProps) {
     return null
   }
 
+  const body = useRef<HTMLDivElement>(null)
+  /** Why nothing came of it stands at the top, and a browser keeps in view what stood there before. */
+  const lookUp = (): void => void requestAnimationFrame(() => body.current?.scrollTo?.({ top: 0 }))
   /** One thing at a time, and what came of it in words. */
   const run = async (does: () => Promise<string | null>): Promise<void> => {
     if (isBusy.current) return
@@ -142,6 +147,7 @@ export function SheetPane(props: SheetPaneProps) {
     } catch (error) {
       // it is an alert, which is read out by itself
       setState({ is: 'wrong', sentence: error instanceof Refused ? error.message : words.say('notSaved') })
+      lookUp()
     } finally {
       isBusy.current = false
     }
@@ -153,7 +159,7 @@ export function SheetPane(props: SheetPaneProps) {
     if (sent.title === undefined && sent.text === undefined && sent.cells === undefined) { write(null); return }
     void run(async () => {
       const answer = await change(sent)
-      if (!answer.ok && answer.sentence === null) return null
+      if (!answer.ok && answer.sentence === null) { lookUp(); return null }
       if (!answer.ok) throw new Refused(answer.sentence!)
       write(null)
       onVersion(answer.version)
@@ -175,7 +181,7 @@ export function SheetPane(props: SheetPaneProps) {
   const actions = (
     <Actions
       {...props} title={title} drawn={drawn} run={run} isWorking={state.is === 'works'}
-      isComparing={compared !== null} onCompare={() => (compared ? noMore() : void compare(versions[at > 0 ? at - 1 : 1]!.version))} canCompare={versions.length > 1 && !isEditing && content != null}
+      isComparing={compared !== null} onCompare={() => (compared ? noMore() : void compare((versions.find((one) => one.version === versions[at]?.basedOn) ?? versions[at > 0 ? at - 1 : 1]!).version))} canCompare={versions.length > 1 && !isEditing && content != null}
       isEditing={isEditing} editButton={editButton} onEdit={() => { const now = begin(); if (now) { noMore(); setState({ is: 'idle', sentence: '' }); write(now) } }}
     />
   )
@@ -188,7 +194,7 @@ export function SheetPane(props: SheetPaneProps) {
         </div>
         {!isUnder && actions}
       </div>
-      <div tabIndex={0} role="group" aria-label={title} className="flex min-h-0 min-w-0 flex-1 flex-col gap-3 overflow-y-auto overscroll-contain px-4 py-3 *:shrink-0 print:overflow-visible" data-sheet-body="">
+      <div ref={body} tabIndex={0} role="group" aria-label={title} className="flex min-h-0 min-w-0 flex-1 flex-col gap-3 overflow-y-auto overscroll-contain px-4 py-3 *:shrink-0 print:overflow-visible" data-sheet-body="">
         {children}
         {version < newest && !isEditing && <p className="text-label-sm text-secondary print:hidden">{words.say('newer', { version, newest })} <button type="button" onClick={() => onVersion(newest)} className={LINK}>{words.say('toNewest', { version: newest })}</button></p>}
         <p role={state.is === 'wrong' ? 'alert' : undefined} className={`text-label-sm empty:hidden print:hidden ${state.is === 'wrong' ? 'rounded-md bg-destructive-tint px-3 py-2' : 'text-secondary'}`} data-sheet-state={state.is}>{state.sentence}</p>
@@ -231,6 +237,7 @@ function Actions({ versions, version, onVersion, view, host, separator, file, ma
   const { words } = host
   const at = versions.findIndex((one) => one.version === version)
   const [earlier, later] = [versions[at - 1], versions[at + 1]]
+  const all = versions.at(-1)?.version ?? version
   const under = drawn && 'data' in drawn ? drawn.data.sources.map((source) => sentenceOf(source, words)) : []
   /** Makes a file with code that is loaded for it, and says what it is called. */
   const kept = async (end: string, make: (save: Awaited<ReturnType<typeof loadSave>>) => Promise<Blob | string> | Blob | string, type?: string): Promise<string> => {
@@ -261,7 +268,7 @@ function Actions({ versions, version, onVersion, view, host, separator, file, ma
     ...(drawn.kind === 'document' && made ? [{ id: 'docx', label: words.say('save.docx'), does: () => byServer('docx') }, { id: 'pdf', label: words.say('save.pdf'), does: () => byServer('pdf') }] : []),
     ...('data' in drawn ? [...(made ? [{ id: 'xlsx', label: words.say('save.xlsx'), does: () => byServer('xlsx') }] : []), { id: 'csv', label: words.say('save.csv'), does: () => kept('csv', () => csvOfSheet(drawn.data, view, separator), 'text/csv;charset=utf-8') }] : []),
     ...(drawn.kind === 'document' ? [{ id: 'html', label: words.say('save.html'), does: () => kept('html', async () => (await loadDocument()).htmlOfDocument(title, drawn.text, words.language), 'text/html;charset=utf-8') }, { id: 'md', label: words.say('save.md'), does: () => kept('md', () => drawn.text, 'text/markdown;charset=utf-8') }] : []),
-    ...(drawn.kind === 'page' ? [{ id: 'html', label: words.say('save.html'), ...(address === null ? { does: () => kept('html', () => drawn.html, 'text/html;charset=utf-8') } : { href: address }) }] : []),
+    ...(drawn.kind === 'page' ? [{ id: 'html', label: words.say('save.html'), ...(address === null ? { does: () => kept('html', () => shownPage(drawn.html), 'text/html;charset=utf-8') } : { href: address }) }] : []),
     ...(drawn.kind === 'picture' && address !== null ? [{ id: 'file', label: words.say('save.file'), href: address, name: drawn.name }] : []),
     ...(drawn.kind === 'code' || drawn.kind === 'diagram' ? [{ id: 'txt', label: words.say('save.text'), does: () => kept('txt', () => drawn.text) }] : []),
     ...(drawn.kind !== 'page' && !isUnder ? [{ id: 'print', label: words.say('save.print'), does: async () => { print(); return null } }] : []),
@@ -270,9 +277,10 @@ function Actions({ versions, version, onVersion, view, host, separator, file, ma
   const isOff = isWorking || !drawn
   return (
     <div className="flex min-w-0 flex-wrap items-center gap-2 print:hidden">
-      <div role="group" aria-label={words.say('version', { version, all: versions.length })} className="flex min-w-0 items-center">
+      {/* how many there are is not said before it is known */}
+      <div role="group" aria-label={words.say('version', { version, all })} className={`flex min-w-0 items-center ${versions.length === 0 ? 'invisible' : ''}`}>
         <button type="button" title={words.say('earlier')} aria-label={words.say('earlier')} disabled={!earlier || isEditing} onClick={() => onVersion(earlier!.version)} className={`${QUIET} px-1.5`} data-sheet-earlier=""><Sign name="back" /></button>
-        <span className="text-label-sm whitespace-nowrap text-secondary tabular-nums" data-sheet-at="">{words.say(isUnder ? 'versionShort' : 'version', { version, all: versions.at(-1)?.version ?? version })}</span>
+        <span className="text-label-sm whitespace-nowrap text-secondary tabular-nums" data-sheet-at="">{words.say(isUnder ? 'versionShort' : 'version', { version, all })}</span>
         <button type="button" title={words.say('later')} aria-label={words.say('later')} disabled={!later || isEditing} onClick={() => onVersion(later!.version)} className={`${QUIET} px-1.5`} data-sheet-later=""><Sign name="on" /></button>
       </div>
       <div className="ms-auto flex min-w-0 flex-wrap items-center justify-end gap-2">

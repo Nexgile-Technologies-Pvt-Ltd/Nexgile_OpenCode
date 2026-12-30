@@ -98,6 +98,10 @@ test('the normal way: a chart, changed in words, an older version changed again,
   await expect(sheet).toContainText('Version 5 of 5')
   await expect(sheet.getByRole('heading', { name: 'Turnover by month' })).toBeVisible()
   await expect(sheet.locator('[data-sheet-chart=bars]')).toBeVisible()
+  // what it has changed is told against the version from which it was made, and not against the one before it in the list
+  await sheet.getByRole('button', { name: 'Compare', exact: true }).click()
+  await expect(sheet.getByRole('region', { name: 'What version 5 has changed in version 2' })).toContainText('The form of the chart is another one.')
+  await sheet.getByRole('button', { name: 'Compare', exact: true }).click()
   expect((await bench.tell('sheets', { area: 'sheet-one' })).said).toContain('The person has sheet 1 open now, version 2')
   const { versions } = await talk.get(`conversations/${talk.conversation}/sheets/1`)
   expect(versions.map(({ version, title }: { version: number; title: string }) => [version, title])).toEqual([[1, 'Turnover by month'], [2, 'Turnover by month'], [3, 'Turnover by month'], [4, 'The first quarter'], [5, 'Turnover by month']])
@@ -206,8 +210,15 @@ test('a person changes a cell, the name and a text by hand: the agent sees it, a
   }
   await sheet.getByRole('button', { name: 'Save as version 3' }).click()
   await expect(sheet.getByRole('heading', { name: 'By the first' })).toBeVisible()
-  await pane(other).getByRole('button', { name: 'Save as version 3' }).click()
-  await expect(pane(other)).toContainText('There is a newer version of this sheet, so nothing was saved.')
+  // also when they have scrolled down in it meanwhile
+  await other.setViewportSize({ width: 1280, height: 560 })
+  const save = pane(other).getByRole('button', { name: 'Save as version 3' })
+  await save.scrollIntoViewIfNeeded()
+  const inside = pane(other).locator('[data-sheet-body]')
+  await inside.evaluate((body) => body.scrollTo(0, 60))
+  expect(await inside.evaluate((body) => body.scrollTop)).toBe(60)
+  await save.click()
+  await expect(pane(other).getByText('There is a newer version of this sheet, so nothing was saved.')).toBeInViewport({ ratio: 1 })
   await expect(pane(other).getByRole('textbox', { name: 'Name of the sheet' })).toHaveValue('By the second')
   expect((await get(`conversations/${conversation}/sheets/1`)).versions).toHaveLength(3)
   await other.close()
@@ -279,6 +290,28 @@ test('a table of 5,000 lines: searched, filtered, sorted, and the agent knows wh
   expect([csv.length, csv[1]]).toEqual([6, '2026-01,Lamp No. 4999,14994.98'])
   await sheet.getByRole('button', { name: 'Show all lines' }).click()
   await expect(sheet).toContainText('5,000 lines')
+  // on paper: every line, and nothing of the page behind it. The browser takes what stands there right after it has said that it prints
+  await page.evaluate(() => {
+    window.print = () => {
+      window.dispatchEvent(new Event('beforeprint'))
+      const sheet = document.querySelector('dialog:modal')
+      const isSeen = (element: Element | null | undefined): boolean => (element?.getBoundingClientRect().height ?? 0) > 0
+      const last = [...(sheet?.querySelectorAll('tr') ?? [])].at(-1)
+      document.body.dataset.printed = JSON.stringify({ rows: sheet?.querySelectorAll('tr').length, last: isSeen(last), whole: document.documentElement.scrollHeight > 100_000, chat: isSeen(document.querySelector('main textarea')), buttons: isSeen(sheet?.querySelector('[data-sheet-save]')) })
+      window.dispatchEvent(new Event('afterprint'))
+    }
+  })
+  await sheet.locator('[data-sheet-save] > summary').click()
+  await page.evaluate(() => { const print = window.print; window.print = () => { document.documentElement.dataset.waits = ''; (window as unknown as { goOn: () => void }).goOn = print } })
+  await sheet.locator('[data-sheet-as=print]').click()
+  await expect(page.locator('html')).toHaveAttribute('data-waits', '')
+  await page.emulateMedia({ media: 'print' })
+  await page.evaluate(() => (window as unknown as { goOn: () => void }).goOn())
+  expect(JSON.parse((await page.locator('body').getAttribute('data-printed'))!)).toEqual({ rows: 5_001, last: true, whole: true, chat: false, buttons: false })
+  await page.emulateMedia({ media: 'screen' })
+  // and then it stands beside the conversation again, with the few lines that are in sight
+  await expect(sheet).toBeVisible()
+  expect(await grid.getByRole('row').count()).toBeLessThan(80)
   await context.close()
 })
 

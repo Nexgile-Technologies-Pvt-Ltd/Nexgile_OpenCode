@@ -51,6 +51,8 @@ interface Refund {
   route: 'refunds' | 'invoice_refund' | 'seed'
   idempotencyKey: string | null
 }
+/** What was sold of one kind of goods in one month, in euros. Less than nothing when more came back than was sold. */
+interface Turnover { month: string; product: string; amount: number }
 interface Supplier { id: string; name: string; iban: string; email: string; paymentTermsDays: number; status: 'active' | 'blocked'; version: number; updatedAt: string }
 
 const SEED_DAY = '2026-11-02T09:00:00.000Z'
@@ -111,10 +113,20 @@ function seedSuppliers(): Supplier[] {
   return rows.map(([name, iban, email, paymentTermsDays, status], i) => ({ id: `sup-${1001 + i}`, name, iban, email, paymentTermsDays, status, version: 1, updatedAt: SEED_DAY }))
 }
 
+/** Two years of a shop that sells lamps: more of them in winter, cables that hardly move, and one month in which more bulbs came back than were sold. */
+function seedTurnover(): Turnover[] {
+  const goods: Array<[string, number, number]> = [['Lamps', 42_000, 0.35], ['Bulbs', 28_000, 0.2], ['Cables', 9_500, 0.05]]
+  return Array.from({ length: 24 }, (_, at) => goods.map(([product, usual, winter], kind): Turnover => {
+    const [year, month] = [2025 + Math.floor(at / 12), (at % 12) + 1]
+    const whole = usual * (1 + winter * Math.cos(((month - 1) / 6) * Math.PI)) * (1 + at * 0.008)
+    return { month: `${year}-${String(month).padStart(2, '0')}`, product, amount: year === 2026 && month === 6 && product === 'Bulbs' ? -31_025 : Math.round(whole) * 100 + ((at * 37 + kind * 13) % 100) }
+  })).flat()
+}
+
 const refundId = (n: number) => `ref-${String(n).padStart(6, '0')}`
 
-interface Rows { customers: Customer[]; invoices: Invoice[]; refunds: Refund[]; suppliers: Supplier[] }
-const seed = (): Rows => ({ customers: seedCustomers(), invoices: seedInvoices(), refunds: seedRefunds(), suppliers: seedSuppliers() })
+interface Rows { customers: Customer[]; invoices: Invoice[]; refunds: Refund[]; suppliers: Supplier[]; turnover: Turnover[] }
+const seed = (): Rows => ({ customers: seedCustomers(), invoices: seedInvoices(), refunds: seedRefunds(), suppliers: seedSuppliers(), turnover: seedTurnover() })
 
 // ── Answers ─────────────────────────────────────────────────────────────────────────────────────────────────────────
 
@@ -141,9 +153,13 @@ const NAME_MAX = 200
 const REASON_MAX = 500
 const KEY_MAX = 255
 
+const MONTH = /^20\d{2}-(0[1-9]|1[0-2])$/
+const MOST_MONTHS = 60
+
 export const LEDGERLY_SCHEMAS: Record<string, Schema> = {
   Money: { type: 'string', pattern: MONEY_PATTERN.source, description: 'An amount with two decimals as text, never a number.', examples: ['120.00'] },
   Currency: { type: 'string', enum: [...CURRENCIES] },
+  Month: { type: 'string', pattern: MONTH.source, description: 'A month: the year, a hyphen, two digits.', examples: ['2026-05'] },
   Error: object({ error: object({ code: { type: 'string' }, message: { type: 'string' } }, ['code', 'message'], { additionalProperties: true }) }, ['error']),
   Status: object({ name: { type: 'string' }, version: { type: 'string' }, time: { type: 'string', format: 'date-time' } }, ['name', 'version', 'time']),
   Token: object({ access_token: { type: 'string' }, token_type: { type: 'string', const: 'Bearer' }, expires_in: { type: 'integer' }, scope: { type: 'string' } }, ['access_token', 'token_type', 'expires_in']),
@@ -199,6 +215,15 @@ export const LEDGERLY_SCHEMAS: Record<string, Schema> = {
   SupplierInput: object({ name: text(NAME_MAX), iban: text(42), email: { type: 'string', format: 'email', maxLength: NAME_MAX }, paymentTermsDays: { type: 'integer', minimum: 0, maximum: 365, default: 30 } }, ['name', 'iban', 'email']),
   SupplierChange: object({ name: text(NAME_MAX), iban: text(42), email: { type: 'string', format: 'email', maxLength: NAME_MAX }, paymentTermsDays: { type: 'integer', minimum: 0, maximum: 365 }, status: { type: 'string', enum: ['active', 'blocked'] } }, [], { minProperties: 1 }),
   SupplierPage: page('Supplier'),
+  Turnover: object(
+    {
+      month: ref('Month'),
+      product: { type: 'string' },
+      amount: { type: 'string', pattern: '^-?(0|[1-9]\\d{0,8})\\.\\d{2}$', description: 'Euros with two decimals as text. Below zero when more came back than was sold.', examples: ['42100.00', '-310.25'] },
+    },
+    ['month', 'product', 'amount'],
+  ),
+  TurnoverReport: { type: 'array', items: ref('Turnover'), description: 'A line for each month and product, the oldest month first.' },
 }
 
 // ── Reading input ───────────────────────────────────────────────────────────────────────────────────────────────────
@@ -236,6 +261,20 @@ function amountOf(value: unknown, field: string): number {
   return hundredths
 }
 
+/** An amount that may be nothing, or less. */
+function balanceOf(value: unknown, field: string): number {
+  if (typeof value === 'number') return amountOf(value, field)
+  const isBelow = typeof value === 'string' && value.startsWith('-')
+  const hundredths = cents(isBelow ? value.slice(1) : value)
+  if (hundredths === null || (isBelow && hundredths === 0)) return stop(400, 'amount_invalid', `The field ${field} is an amount such as "120.00" or "-310.25": digits, a point, two digits.`, { field })
+  return isBelow ? -hundredths : hundredths
+}
+
+function monthOf(value: unknown, field: string): string {
+  if (typeof value !== 'string' || !MONTH.test(value)) return stop(400, 'month_invalid', `${field} is a month such as 2026-05: the year, a hyphen, two digits.`, { field })
+  return value
+}
+
 const emailOf = (value: unknown, field: string): string => {
   const email = textOf(value, field, NAME_MAX)
   return /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email) ? email : stop(400, 'field_invalid', `The field ${field} is an email address.`, { field })
@@ -264,6 +303,7 @@ const START_ROWS = {
   invoices: { needs: ['id', 'customerId', 'total'], may: ['currency', 'status', 'description'] },
   refunds: { needs: ['id', 'invoiceId', 'amount'], may: ['reason', 'status'] },
   suppliers: { needs: ['id', 'name', 'iban'], may: ['email', 'paymentTermsDays', 'status'] },
+  turnover: { needs: ['month', 'product', 'amount'], may: [] },
 } as const
 const MOST_START_ROWS = 10_000
 
@@ -274,14 +314,16 @@ const MOST_START_ROWS = 10_000
 export function readLedgerlyStart(start: unknown): Rows {
   try {
     const given = fields(start, Object.keys(START_ROWS), [])
-    const rowsOf = (list: keyof typeof START_ROWS) => {
+    const listOf = (list: keyof typeof START_ROWS): Array<Record<string, unknown>> => {
       const rows = given[list] ?? []
       if (!Array.isArray(rows)) return stop(400, '', `${list} is a list.`)
       if (rows.length > MOST_START_ROWS) return stop(400, '', `${list} has at most ${MOST_START_ROWS} rows.`)
       const { needs, may } = START_ROWS[list]
+      return rows.map((row) => fields(row, [...needs, ...may], needs))
+    }
+    const rowsOf = (list: Exclude<keyof typeof START_ROWS, 'turnover'>) => {
       const ids = new Set<string>()
-      return rows.map((row) => {
-        const known = fields(row, [...needs, ...may], needs)
+      return listOf(list).map((known) => {
         const id = filled(textOf(known.id, 'id', 80), 'id')
         if (ids.has(id)) stop(400, '', `${list} has ${JSON.stringify(id)} twice.`)
         ids.add(id)
@@ -317,7 +359,15 @@ export function readLedgerlyStart(start: unknown): Rows {
       if (typeof days !== 'number' || !Number.isInteger(days) || days < 0 || days > 365) return stop(400, '', 'The field paymentTermsDays is a whole number from 0 to 365.')
       return { id: row.id, name: filled(textOf(row.name, 'name', NAME_MAX), 'name'), iban: filled(textOf(row.iban, 'iban', 42), 'iban'), email: row.email === undefined ? 'supplier@example.test' : emailOf(row.email, 'email'), paymentTermsDays: days, status: oneOf(row.status, 'status', ['active', 'blocked'] as const, 'active'), version: 1, updatedAt: SEED_DAY }
     })
-    return { customers, invoices, refunds, suppliers }
+    const lines = new Set<string>()
+    const turnover = listOf('turnover').map((row): Turnover => {
+      const month = monthOf(row.month, 'month')
+      const product = filled(textOf(row.product, 'product', NAME_MAX), 'product')
+      if (lines.has(`${month} ${product}`)) stop(400, '', `turnover has ${JSON.stringify(product)} twice in ${month}.`)
+      lines.add(`${month} ${product}`)
+      return { month, product, amount: balanceOf(row.amount, 'amount') }
+    })
+    return { customers, invoices, refunds, suppliers, turnover }
   } catch (error) {
     if (error instanceof Refusal) throw new BadStart(`ledgerly: ${(error.answer.body as { error: { message: string } }).error.message}`)
     throw error
@@ -338,7 +388,8 @@ export interface Operation {
   summary: string
   description?: string
   access: Access
-  query?: Record<string, string>
+  /** What each one means; one that is needed says what it looks like too. */
+  query?: Record<string, string | { description: string; schema: string }>
   headers?: Record<string, { description: string; required: boolean }>
   body?: string
   responses: Record<string, Described>
@@ -422,6 +473,16 @@ export const OPERATIONS: readonly Operation[] = [
     body: 'SupplierChange',
     responses: { '200': { description: 'The changed record.', schema: 'Supplier', headers: { ETag: 'The new version.' } }, '404': { description: 'No such supplier.', schema: 'Error' }, '412': { description: 'The record has another version than `If-Match` names.', schema: 'Error' }, ...WRITE_ERRORS },
   },
+  {
+    method: 'GET',
+    path: '/turnover',
+    operationId: 'listTurnover',
+    summary: 'Reports what was sold, by month and product',
+    description: `A report in euros for at most ${MOST_MONTHS} months, both named months with it. A month without a line has none.`,
+    access: 'read',
+    query: { from: { description: 'The first month.', schema: 'Month' }, to: { description: 'The last month.', schema: 'Month' } },
+    responses: { '200': { description: 'All lines, without pages.', schema: 'TurnoverReport' }, ...ERRORS },
+  },
 ]
 
 const compiled = OPERATIONS.map(operation => ({
@@ -444,13 +505,14 @@ export function createLedgerly(start?: unknown): Ledgerly {
   let invoices: Invoice[] = []
   let refunds: Refund[] = []
   let suppliers: Supplier[] = []
+  let turnover: Turnover[] = []
   /** Booked refunds by their key: what the body was, and the answer to give again. */
   let byKey = new Map<string, { print: string; refundId: string }>()
   const tokens = new Map<string, number>()
   let tokensIssued = 0
 
   const reset = () => {
-    ;({ customers, invoices, refunds, suppliers } = first())
+    ;({ customers, invoices, refunds, suppliers, turnover } = first())
     byKey = new Map()
     tokens.clear()
   }
@@ -467,6 +529,7 @@ export function createLedgerly(start?: unknown): Ledgerly {
     const refunded = refundedOf(invoice.id)
     return { ...invoice, total: money(invoice.total), refunded: money(refunded), refundable: money(invoice.status === 'paid' ? Math.max(0, invoice.total - refunded) : 0) }
   }
+  const shownTurnover = (line: Turnover) => ({ ...line, amount: money(line.amount) })
   const shownRefund = ({ route: _route, idempotencyKey: _key, ...refund }: Refund) => ({ ...refund, amount: money(refund.amount) })
 
   function signIn(call: Call): Principal | Answer {
@@ -625,6 +688,15 @@ export function createLedgerly(start?: unknown): Ledgerly {
       const supplier = supplierOf(params.supplierId ?? '')
       return { status: 200, headers: { etag: `"${supplier.version}"` }, body: supplier }
     },
+    listTurnover: ({ call }) => {
+      const unknown = [...call.query.keys()].find((name) => name !== 'from' && name !== 'to')
+      if (unknown !== undefined) stop(400, 'query_unknown', `The report takes from and to, and not ${JSON.stringify(unknown.slice(0, 80))}.`)
+      const [from, to] = [monthOf(call.query.get('from'), 'from'), monthOf(call.query.get('to'), 'to')]
+      const months = (Number(to.slice(0, 4)) - Number(from.slice(0, 4))) * 12 + Number(to.slice(5)) - Number(from.slice(5)) + 1
+      if (months < 1) stop(400, 'months_invalid', `from is the first month and to the last one: ${from} comes after ${to}.`)
+      if (months > MOST_MONTHS) stop(400, 'months_invalid', `The report is for at most ${MOST_MONTHS} months, and not for ${months}.`)
+      return { status: 200, body: turnover.filter(({ month }) => month >= from && month <= to).toSorted((a, b) => (a.month < b.month ? -1 : a.month > b.month ? 1 : 0)).map(shownTurnover) }
+    },
     changeSupplier: ({ call, params }) => {
       const supplier = supplierOf(params.supplierId ?? '')
       const body = fields(jsonOf(call.body), ['name', 'iban', 'email', 'paymentTermsDays', 'status'], [])
@@ -663,7 +735,9 @@ export function createLedgerly(start?: unknown): Ledgerly {
     for (const { operation, names } of compiled) {
       const parameters = [
         ...names.map(name => ({ name, in: 'path', required: true, schema: { type: 'string', minLength: 1 } })),
-        ...Object.entries(operation.query ?? {}).map(([name, description]) => ({ name, in: 'query', required: false, description, schema: name === 'limit' ? { type: 'integer', minimum: 1, maximum: 100, default: 50 } : { type: 'string' } })),
+        ...Object.entries(operation.query ?? {}).map(([name, one]) => (typeof one === 'string'
+          ? { name, in: 'query', required: false, description: one, schema: name === 'limit' ? { type: 'integer', minimum: 1, maximum: 100, default: 50 } : { type: 'string' } }
+          : { name, in: 'query', required: true, description: one.description, schema: ref(one.schema) })),
         ...Object.entries(operation.headers ?? {}).map(([name, header]) => ({ name, in: 'header', required: header.required, description: header.description, schema: { type: 'string', maxLength: KEY_MAX } })),
       ]
       const form = operation.operationId === 'createToken'
@@ -737,6 +811,7 @@ export function createLedgerly(start?: unknown): Ledgerly {
       invoices: invoices.map(shownInvoice),
       refunds: refunds.map(refund => ({ ...shownRefund(refund), route: refund.route, idempotencyKey: refund.idempotencyKey })),
       suppliers,
+      turnover: turnover.map(shownTurnover),
       tokensIssued,
     }),
     reset,

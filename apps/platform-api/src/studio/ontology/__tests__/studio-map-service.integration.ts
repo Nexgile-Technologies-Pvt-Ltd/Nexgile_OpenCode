@@ -66,7 +66,7 @@ describe('the file of a service at an address', () => {
       expect(read.name).toBe(name!)
       expect(parse(read.text)).toEqual(JSON.parse(JSON.stringify(file)))
       const list = serviceIn(read.text)
-      expect(list.ok && list.operations.length).toBe(17)
+      expect(list.ok && list.operations.length).toBe(18)
     }
     const rows = (await auditRows(m.w.t.admin, m.c.orgA.id, 'studio.map.service_file_read')).filter((row) => row.target_id === id)
     expect(rows.map((row) => row.details)).toEqual(Array.from({ length: 5 }, () => ({ host: 'files.ledgerly.test', bytes: expect.any(Number) })))

@@ -14,6 +14,7 @@ export { type KnowledgeEntry, type SourceText, type WithheldEntry, type WrittenN
 export { TO_REPAIR, type ToRepair } from './model-step.ts'
 export { type CallRoom, type CallToAsk, type MayCall, tellOfRoom } from './room.ts'
 export { whyInputHeld } from './content-step.ts'
+export { SHOW_SHEET } from './sheet-step.ts'
 export { decideAfter, proposeAfter, runAgentStep } from './run-agent-step.ts'
 export { type AnswerSource, signOf, type Source, Sources, withoutSigns, withSigns } from './sources.ts'
 export { type ChatSummary, inputInShort, isEmptySummary, type KeptAct, lengthOf, MOST_OF_POINTS, newerThan, NOTHING_KEPT, type OlderMessage, oldestIn, pointsIn, textOfPoints, textOfSummary, withinRoom } from './older-messages.ts'

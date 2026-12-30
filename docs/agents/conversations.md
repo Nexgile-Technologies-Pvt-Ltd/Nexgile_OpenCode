@@ -265,6 +265,7 @@ The Console saves a conversation as a file to read (Markdown) or as JSON. The fi
 - What the person typed is shown as they typed it: `<name>`, a `#` at the beginning of a line, each line apart.
 - An answer keeps its bold words, lists, tables and code. A picture, a tag, and a link with other words in front of its address stand there as text. The page shows no pictures of an answer either: whoever opens one tells a foreign server that they do.
 - The sources have the same numbers as in the answer.
+- What the agent has put [beside the chat](sheets.md) stands at the end, each sheet in its newest version: a chart and a table with their numbers, a cell that somebody has changed by hand with a mark. The JSON has every version.
 
 What an area [keeps about a person](memory.md) is saved the same way.
 

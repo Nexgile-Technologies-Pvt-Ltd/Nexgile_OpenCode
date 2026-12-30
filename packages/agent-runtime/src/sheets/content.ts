@@ -1,5 +1,5 @@
 /** What both the agent and a person need to make a version of a sheet: the texts of it for the checks, and what a list says of it. */
-import { type Cell, drawChart, isAmountColumn, linesOf, SHEET_LIMITS, type SheetContent, type SheetData, summaryOf, viewOf, type SheetView, isFiltered } from '@nexgile/agent-spec/sheets'
+import { type Cell, type Chart, drawChart, isAmountColumn, linesOf, linesOfChart, SHEET_LIMITS, type SheetContent, type SheetData, summaryOf, viewOf, type SheetView, isFiltered } from '@nexgile/agent-spec/sheets'
 import { parseExact } from '@nexgile/agent-spec/expr'
 import type { Json, JsonObject } from '../contracts/index.ts'
 import type { SheetHead } from './types.ts'
@@ -55,11 +55,13 @@ export function withChecked(title: string | null, content: SheetContent, given: 
       }
       if (content.kind === 'table') return { title: name, content: { ...content, data: next } }
       const { chart } = content
+      const [was, is] = [namesAlong(data, chart), namesAlong(next, { ...chart, ...(along !== undefined && { along }) })]
+      const piecesNow = new Map(chart.form === 'pie' ? was.map((one, at) => [one, is[at]!]) : [])
       return {
         title: name,
         content: {
           ...content, data: next,
-          chart: { ...chart, ...(along !== undefined && { along }), ...(chart.show && { show: chart.show.map((one) => titles.get(one) ?? one) }), ...(chart.colours && { colours: Object.fromEntries(Object.entries(chart.colours).map(([one, colour]) => [titles.get(one) ?? one, colour])) }) },
+          chart: { ...chart, ...(along !== undefined && { along }), ...(chart.show && { show: chart.show.map((one) => titles.get(one) ?? one) }), ...(chart.colours && { colours: withNames(chart.colours, titles, piecesNow) }) },
         },
       }
     }
@@ -67,6 +69,10 @@ export function withChecked(title: string | null, content: SheetContent, given: 
     default: return { title: name, content: { ...content, text: checked.text as string } as SheetContent }
   }
 }
+
+/** The colours by the names that stand in the sheet now: of its columns, and in a pie of its pieces. */
+export const withNames = (colours: NonNullable<Chart['colours']>, titles: ReadonlyMap<string, string>, pieces: ReadonlyMap<string, string>): NonNullable<Chart['colours']> =>
+  Object.fromEntries(Object.entries(colours).map(([one, colour]) => [titles.get(one) ?? pieces.get(one) ?? one, colour]))
 
 export function headOf(title: string | null, content: SheetContent): SheetHead {
   if (content.kind !== 'chart' && content.kind !== 'table') return { title }
@@ -85,10 +91,16 @@ const WHY: Readonly<Record<Extract<ReturnType<typeof drawChart>, { ok: false }>[
   no_axis: 'A chart needs a column for its axis beside the numbers.',
   other_units: 'The columns that the chart shows have different units, such as EUR and pieces, and one axis cannot show both. Show those with the same unit, or make two charts.',
 }
+/** What stands along the axis of a chart, line by line: in a pie each one is the name of a piece. */
+export function namesAlong(data: SheetData, chart: Chart): string[] {
+  const { along, rows } = linesOfChart(data, chart)
+  return along === null ? [] : rows.map((row) => row[along] ?? '')
+}
 /** Why it cannot be drawn. Null: it can. */
 export function whyNoChart(content: Extract<SheetContent, { kind: 'chart' }>): string | null {
   const { data, chart } = content
-  const named = [chart.along, ...(chart.show ?? []), ...Object.keys(chart.colours ?? {})].find((title) => title !== undefined && !data.columns.some((column) => column.title === title))
+  const pieces = chart.form === 'pie' ? namesAlong(data, chart) : []
+  const named = [chart.along, ...(chart.show ?? []), ...Object.keys(chart.colours ?? {}).filter((name) => !pieces.includes(name))].find((title) => title !== undefined && !data.columns.some((column) => column.title === title))
   if (named !== undefined) return `There is no column "${named}". The columns are: ${data.columns.map(({ title }) => `"${title}"`).join(', ')}.`
   const drawn = drawChart(data, chart, { width: 640, height: 360, words: PLAIN })
   return drawn.ok ? null : WHY[drawn.why]

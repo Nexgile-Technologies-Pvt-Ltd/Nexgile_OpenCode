@@ -3,7 +3,7 @@
  * desk and its two helpers in packages/adk/examples/returned-goods, the reader of letters in packages/agent-runtime/examples/refund, the
  * help desk in packages/agent-runtime/examples/helpdesk, with which people talk, whoever sorts letters in the package of `nexgile-agents init` and
  * in the first example of each kit (packages/adk/README.md, sdks/python/README.md), and the dispatcher in packages/agent-spec/fixtures/v1/parcels,
- * who asks the agent of a freight company, and the buyer on a computer of its own (`made-up-buyer.ts`), and the two of the data team who repair a delivery of files on a workbench (`made-up-data-clerk.ts`). It also plays the help desk of the app store (`made-up-help-desk.ts`), keeps the minutes of a conversation that has become long, judges (`made-up-judge.ts`), and answers questions about runs (`asked-about-runs.ts`). It is a program of a few rules and does what their instructions say, with what their tools give. Whoever asks something else gets the fixed
+ * who asks the agent of a freight company, the buyer on a computer of its own (`made-up-buyer.ts`), the two of the data team who repair a delivery of files on a workbench (`made-up-data-clerk.ts`), and whoever shows the turnover beside the chat (`made-up-turnover.ts`). It also plays the help desk of the app store (`made-up-help-desk.ts`), keeps the minutes of a conversation that has become long, judges (`made-up-judge.ts`), and answers questions about runs (`asked-about-runs.ts`). It is a program of a few rules and does what their instructions say, with what their tools give. Whoever asks something else gets the fixed
  * sentence.
  */
 import { playRunQuestion } from './asked-about-runs.ts'
@@ -11,6 +11,7 @@ import { buyer } from './made-up-buyer.ts'
 import { dataTeam } from './made-up-data-clerk.ts'
 import { playHelpDeskOfStore } from './made-up-help-desk.ts'
 import { isJudge, playJudge } from './made-up-judge.ts'
+import { playTurnover } from './made-up-turnover.ts'
 import { messageText, offeredToolName, type FakeResponder, type FakeTurn } from '../../apps/electron/e2e/support/fake-llm-server.ts'
 
 interface Message { role: string; content: unknown }
@@ -265,6 +266,16 @@ export const playMadeUpAgents: FakeResponder = (body) => {
     const said = written.map((text) => text.replace(WHO_AND_WHEN, ''))
     const who = WHO_AND_WHEN.exec(written.at(-1) ?? '')?.[2]
     const turn = playHelpDeskOfStore({ said, name: who && (JSON.parse(who) as { name?: string }).name, before: texts('assistant', messages.slice(0, place)), answers: texts('tool', messages.slice(place)) }, { guides, ticket, open, order }, (content) => dataIn([{ role: 'tool', content }]))
+    return { ...turn, ...(turn.content !== undefined && { everyMs: 25 }) }
+  }
+  const [listTurnover, showSheet] = [tool('list-turnover'), tool('^show-sheet$')]
+  if (listTurnover && showSheet) {
+    const place = messages.findLastIndex(({ role }) => role === 'user')
+    const written = messageText(messages[place] ?? {})
+    // what the person has written stands before the first thing that the Runtime tells
+    const last = written.replace(OLDER, '').split(/\n+(?=These sheets stand beside the chat:)|\n+(?=<data-|\[Sent on )/)[0]!
+    const answers = messages.slice(place).filter(({ role }) => role === 'tool').map(messageText)
+    const turn = playTurnover({ last, sheets: written.slice(last.length), answers }, { list: listTurnover, show: showSheet }, (content) => dataIn([{ role: 'tool', content }]))
     return { ...turn, ...(turn.content !== undefined && { everyMs: 25 }) }
   }
   const [ask, move] = [tool('ask-freight'), tool('move-delivery')]

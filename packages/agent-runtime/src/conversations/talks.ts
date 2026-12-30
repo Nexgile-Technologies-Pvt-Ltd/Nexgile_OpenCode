@@ -1,5 +1,5 @@
 /** Conversations as the chat programs of people need them (CHN-1): `ChannelDesk` brings a message, and asks for its answer until it is there. */
-import { MOST_FILES } from '../agent-step/index.ts'
+import { MOST_FILES, SHOW_SHEET } from '../agent-step/index.ts'
 import { unsourcedIn } from '../claims/index.ts'
 import type { AnswerFile, Said, Taken, TalkAnswer, Talks, Turn } from '../channels/index.ts'
 import { type Files, USUAL_MOST_OF_A_FILE } from '../files/index.ts'
@@ -21,7 +21,7 @@ export interface TalksOptions {
   /** Without it, or in an area that takes none, a person reads that no file comes with a message here. */
   files?: TakesFiles
   /** Where the person opens a conversation in the Console. */
-  linkTo(areaId: string, conversation: string): string
+  linkTo(areaId: string, conversation: string, sheet?: { sheet: number; version: number }): string
 }
 
 export function talksOf({ conversations, files: desk, linkTo }: TalksOptions): Talks {
@@ -48,13 +48,15 @@ export function talksOf({ conversations, files: desk, linkTo }: TalksOptions): T
       const file = ({ id, name, type, size }: Of<'file'>): AnswerFile => ({ ref: `${conversation}/${turn}/${id}`, name, type, size, link })
       const text = partsOf(message.parts, 'text')[0]?.text ?? ''
       const unsourced = unsourcedIn(text, partsOf(message.parts, 'held')[0])
+      // an answer that has changed one of them twice means the last one
+      const made = new Map(partsOf(message.parts, 'tool').flatMap(({ tool, state, sheet, title }) => (tool.id === SHOW_SHEET && state === 'read' && sheet ? [[sheet.sheet, { title: title === tool.id ? null : title, link: linkTo(areaId, conversation, sheet) }]] : [])))
       const answer: TalkAnswer = {
-        text: shortSigns(text), ...(unsourced.length > 0 && { unsourced: unsourced.map((place) => shortSigns(text.slice(0, place)).length) }), agent, link, seenBy: isForAll ? 'everyone' : 'asker', files: partsOf(message.parts, 'file').map(file),
+        text: shortSigns(text), ...(unsourced.length > 0 && { unsourced: unsourced.map((place) => shortSigns(text.slice(0, place)).length) }), agent, link, seenBy: isForAll ? 'everyone' : 'asker', files: partsOf(message.parts, 'file').map(file), ...(made.size > 0 && { beside: [...made.values()] }),
         sources: partsOf(message.parts, 'source').map(({ title, document }) => ({ title, link: document?.address ?? null })),
       }
       if (message.state === 'answered') return { kind: 'done', answer, ...needsThem }
       if (message.state === 'stopped') return { kind: 'stopped', answer }
-      if (message.state === 'failed') return { kind: 'done', answer: { ...answer, text: (message.problem ?? problemOfAnswer(null)).message, unsourced: [], sources: [], files: [] }, ...needsThem }
+      if (message.state === 'failed') return { kind: 'done', answer: { ...answer, text: (message.problem ?? problemOfAnswer(null)).message, unsourced: [], sources: [], files: [], beside: [] }, ...needsThem }
       return { kind: 'works', answer, ...needsThem, ...(message.state === 'waits' && { waits: 'for_person' }), ...(message.state === 'held' && { waits: 'held' }) }
     },
     async stop(areaId, { personId, conversation, turn }) {

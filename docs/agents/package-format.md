@@ -325,7 +325,7 @@ timeout: 5m
 | `chat.history.model` |  | text | The role of the model that writes the summary, such as "small". Without it, the model of the agent does. |
 | `chat.knows` |  | list: `name`, `email` | What the model is told of the person who writes, out of the list of people of this Runtime: [name, email]. It stands beside their message, as data of the case. Without it, the model does not hear who writes. "from_person" in a field of an action works in both cases. |
 | `chat.examples` |  | list: text | Questions with which people can begin, such as "How do I send a chair back?". The page for employees offers them beside the name of the agent, and the person can change one before it is sent. |
-| `chat.sheets` |  | list: `page`, `chart`, `table`, `document`, `diagram`, `picture`, `code` | What the agent may put beside the chat, with versions: [chart, table, document]. "page" is a page without scripts, "diagram" one drawn from a text, "code" a text of code. A program takes the numbers of a chart and of a table from what the agent has read. Without it, the agent answers in words. |
+| `chat.sheets` |  | list: `page`, `chart`, `table`, `document`, `diagram`, `picture`, `code` | What it may put beside the chat, with versions: [chart, table, document]. A program takes the numbers from what was read. Without it, it answers in words. |
 | `team` |  | fields | Only for an agent that asks others: its helpers, and what they may do. |
 | `team.helpers` | yes | list: fields | The agents that this one can ask. |
 | `team.helpers[].agent` | yes | text | Another agent of the package, or with "package" an agent of that one. What it is for stands in its own file: the title, the description and the input. |

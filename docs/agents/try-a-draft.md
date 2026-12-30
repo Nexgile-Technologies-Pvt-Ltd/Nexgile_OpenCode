@@ -90,6 +90,7 @@ when `studio.gaps.cht` is on for your organisation.
    When one model fails, the others go on, and **Send again** asks this one alone.
 4. **Look at what it did.** Under each answer stand the tools that ran, with what they got and gave. The answer to a [question about tables](questions.md#what-the-person-sees) stands there as people
    will see it: the lines or the chart, the file, and how it was asked. A number in the answer opens its source. "1 source is missing" means: the agent read something, and no sentence of its answer names it.
+   A chart, a table, a document or a page that the agent puts [beside the chat](sheets.md#in-studio) opens beside it here too, with its versions.
 5. **See what it was told.** "Show everything the model reads" has the instructions, all messages and the tools of the last call, as the model got them, after the [content checks](content-checks.md).
 6. **Say yes and no for everybody.** An approval or a question stands under the answer. What is booked is booked in the systems for tests.
 7. **Stop** ends an answer at once. What was written until then stays, and the agent knows at the next message that it was stopped.

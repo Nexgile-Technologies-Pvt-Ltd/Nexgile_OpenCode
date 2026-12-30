@@ -108,6 +108,8 @@ describe('what a new session of the assistant is told', () => {
     expect(off).toContain('beside its words: say so.\n\n# When tests did not pass')
     const chatOnly = assistantPrompt(without('cht'), [person('Hi')])
     expect(chatOnly).toContain('when somebody asks for what they do: the fields "chat" of an agent, "talk" of a test and "from_person", and the value ${run.person}. propose_package_change does not take a file that has one.\n- Each action')
+    // what an agent may put beside the chat is offered with the chats only
+    expect([assistantPrompt(PROJECT, [person('Hi')]), chatOnly].map((prompt) => prompt.includes('gets "sheets" in "chat"'))).toEqual([true, false])
     // a project that has judges and tables goes on with them
     const has = assistantPrompt({ ...PROJECT, on: new Set(), files: [...PROJECT.files, 'judges/polite.yaml', 'tables/targets.csv'] }, [person('Hi')])
     for (const words of ['  - questions: ', '  - judges: ', '# When agents shall answer questions out of a table']) expect([words, has.includes(words)]).toEqual([words, true])

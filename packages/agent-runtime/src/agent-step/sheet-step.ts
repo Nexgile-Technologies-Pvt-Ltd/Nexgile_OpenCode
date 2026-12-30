@@ -6,7 +6,7 @@
  */
 import { figuresNotIn } from '@nexgile/agent-spec/claims'
 import {
-  CHART_FORMS, type Chart, type ChartForm, type DataOrder, hasText, linesOf, PERIODS, SHEET_COLOURS, SHEET_LIMITS, type SheetColour, type SheetContent, type SheetData, type SheetKind, takeData, textOfSheet, together, type TypedTable, typedData, viewOf, WAYS_OF_COUNTING,
+  CHART_FORMS, type Chart, type ChartForm, coloursOf, type DataOrder, hasText, linesOf, PERIODS, SHEET_COLOURS, SHEET_LIMITS, type SheetColour, type SheetContent, type SheetData, type SheetKind, takeData, textOfSheet, together, type TypedTable, typedData, viewOf, WAYS_OF_COUNTING,
 } from '@nexgile/agent-spec/sheets'
 import { noteEvent, saysSomething } from '../content-checks/note.ts'
 import { type Actor, type AskedAsHelper, callersOf, type ContentAbout, type ContentChecks, type ContentRequest, type DurableContext, type Json, type JsonObject, NotNow, notNowPauseMs, type RunRecord, type RunScope, type Stops } from '../contracts/index.ts'
@@ -104,7 +104,7 @@ export function showTool(kinds: readonly SheetKind[]): { description: string; in
           show: { type: 'array', minItems: 1, maxItems: SHEET_LIMITS.lines, items: title, description: 'The columns that are drawn. Left out: all with numbers.' },
           stacked: { type: 'boolean' },
           numbers: { type: 'boolean', description: 'Whether each number is written at its place.' },
-          colours: { type: 'object', description: 'A colour for a column: {"Lamps": "blue"}.', additionalProperties: { type: 'string', enum: [...SHEET_COLOURS] } },
+          colours: { type: 'object', description: 'A colour for a column, or in a pie for a piece: {"Lamps": "blue"}. What was there before keeps its colour by itself.', additionalProperties: { type: 'string', enum: [...SHEET_COLOURS] } },
         },
         additionalProperties: false,
       },
@@ -341,7 +341,7 @@ async function contentOf(call: ShowCall, input: ShowInput, from: KeptVersion | n
   const data = await dataOf(call, input, old?.data ?? null)
   if ('why' in data) return data
   if (kind === 'table') return { content: { kind, data: data.data } }
-  const chart = chartOf(input.chart ?? {}, old?.kind === 'chart' ? old.chart : null, data.data)
+  const chart = chartOf(input.chart ?? {}, old?.kind === 'chart' ? old : null, data.data)
   return 'why' in chart ? chart : { content: { kind, data: data.data, chart } }
 }
 const isData = (kind: SheetKind): boolean => kind === 'chart' || kind === 'table'
@@ -413,18 +413,26 @@ function keptByHand(byHand: NonNullable<SheetData['byHand']>, next: SheetData): 
   })
 }
 
-function chartOf({ form, along, show, stacked, numbers, colours }: NonNullable<ShowInput['chart']>, before: Chart | null, { columns }: SheetData): Chart | { why: string } {
+function chartOf({ form, along, show, stacked, numbers, colours = {} }: NonNullable<ShowInput['chart']>, old: Extract<SheetContent, { kind: 'chart' }> | null, data: SheetData): Chart | { why: string } {
+  const { columns } = data
+  const before = old?.chart ?? null
   if (form === undefined && before === null) return { why: 'Say in "chart" which "form" it has.' }
   const has = (title: string): boolean => columns.some((column) => column.title === title)
   // with other numbers, what the version before said of its columns may mean nothing any more
-  const [oldAlong, oldShow, oldColours] = [before?.along, before?.show?.filter(has), Object.entries(before?.colours ?? {}).filter(([title]) => has(title))]
+  const [oldAlong, oldShow] = [before?.along, before?.show?.filter(has)]
   const [isStacked, withNumbers] = [stacked ?? before?.isStacked, numbers ?? before?.withNumbers]
-  const all = { ...Object.fromEntries(oldColours), ...colours }
   const axis = along ?? (oldAlong !== undefined && has(oldAlong) ? oldAlong : undefined)
   const shown = show ?? (oldShow?.length ? oldShow : undefined)
-  return {
-    form: form ?? before!.form, ...(axis !== undefined && { along: axis }), ...(shown && { show: shown }), ...(isStacked && { isStacked: true }), ...(withNumbers !== undefined && { withNumbers }), ...(Object.keys(all).length > 0 && { colours: all }),
-  }
+  const look: Chart = { form: form ?? before!.form, ...(axis !== undefined && { along: axis }), ...(shown && { show: shown }), ...(isStacked && { isStacked: true }), ...(withNumbers !== undefined && { withNumbers }) }
+  const withColours = (all: Record<string, SheetColour>): Chart => ({ ...look, ...(Object.keys(all).length > 0 && { colours: all }) })
+  if (!old) return withColours(colours)
+  // a colour that somebody has chosen stays as long as its column or its piece is there
+  const isThere = (name: string): boolean => has(name) || Object.hasOwn(coloursOf(data, look), name)
+  const chosen: Record<string, SheetColour> = { ...Object.fromEntries(Object.entries(before!.colours ?? {}).filter(([name]) => isThere(name))), ...colours }
+  // and nobody looks for the bulbs in another colour because the lamps are gone: what was there before keeps the one that it had
+  const [taken, now] = [new Set(Object.values(colours)), coloursOf(data, withColours(chosen))]
+  const same = Object.entries(coloursOf(old.data, old.chart)).filter(([name, colour]) => Object.hasOwn(now, name) && !Object.hasOwn(chosen, name) && !taken.has(colour))
+  return withColours(same.some(([name, colour]) => now[name] !== colour) ? { ...Object.fromEntries(same), ...chosen } : chosen)
 }
 
 export interface ReadSheetCall {

@@ -78,17 +78,26 @@ export function linesOfChart(data: SheetData, chart: Chart): Taken {
   const along = named >= 0 ? named : first >= 0 ? first : columns.length > 1 ? 0 : null
   const wanted = chart.show?.map((title) => columns.findIndex((column) => column.title === title)).filter((one) => one >= 0) ?? columns.flatMap((column, one) => (isAmountColumn(column) && one !== along ? [one] : []))
   const shown = wanted.filter((one) => isAmountColumn(columns[one]!)).slice(0, SHEET_LIMITS.lines)
-  const chosen = new Set(Object.values(chart.colours ?? {}))
+  const colours = paintsOf(shown.map((one) => columns[one]!.title), chart)
+  return { along, rows, lines: shown.map((one, at) => ({ title: columns[one]!.title, unit: columns[one]!.unit ?? null, colour: colours[at]!, cells: rows.map((row) => row[one] ?? null) })) }
+}
+
+/** The colour of each name: the one that was chosen for it, or the next one that was chosen for none. */
+function paintsOf(names: readonly string[], { colours }: Chart): SheetColour[] {
+  const chosen = new Set(Object.values(colours ?? {}))
   const free = [...SHEET_COLOURS.filter((colour) => !chosen.has(colour)), ...SHEET_COLOURS]
   let next = 0
-  return {
-    along, rows,
-    lines: shown.map((one) => {
-      const column = columns[one]!
-      return { title: column.title, unit: column.unit ?? null, colour: chart.colours?.[column.title] ?? free[next++ % free.length]!, cells: rows.map((row) => row[one] ?? null) }
-    }),
-  }
+  return names.map((name) => (colours && Object.hasOwn(colours, name) ? colours[name]! : free[next++ % free.length]!))
 }
+
+/** Which colour each line has, by the title of its column, and in a pie each piece, by what stands in the table. */
+export function coloursOf(data: SheetData, chart: Chart): Record<string, SheetColour> {
+  const { along, lines, rows } = linesOfChart(data, chart)
+  const names = chart.form === 'pie' ? piecesOf(lines[0]?.cells ?? [], (line) => keyOf(rows, along, line)).parts.map(({ key }) => key) : lines.map(({ title }) => title)
+  const paints = chart.form === 'pie' ? paintsOf(names, chart) : lines.map(({ colour }) => colour)
+  return Object.fromEntries(names.map((name, at) => [name, paints[at]!]))
+}
+const keyOf = (rows: readonly Cell[][], along: number | null, line: number): string => (along === null ? String(line + 1) : rows[line]![along] ?? '')
 
 const numberOf = (cell: Cell): number | null => (cell === null ? null : Number(cell))
 
@@ -102,7 +111,7 @@ export function drawChart(data: SheetData, chart: Chart, { width, height, words 
   const label = (line: number, isShort: boolean): string => (column === null ? String(line + 1) : words.cell(rows[line]![along!]!, column, isShort))
   const base = { width, height, lines, unit: units.size === 1 ? lines[0]!.unit : null }
   if (chart.form === 'points') return points(data, along, { base, lines, words, rows, label })
-  if (chart.form === 'pie') return pie(base, lines[0]!, rows.map((_, line) => label(line, false)), words)
+  if (chart.form === 'pie') return pie(base, lines[0]!, { names: rows.map((_, line) => label(line, false)), keys: rows.map((_, line) => keyOf(rows, along, line)), chart, words })
   const isStacked = (chart.isStacked ?? false) && lines.length > 1
   // what is put on top of each other has to be of one kind
   if (isStacked && units.size > 1) return { ok: false, why: 'other_units' }
@@ -251,14 +260,24 @@ function bars({ base, lines, values, isStacked, words, chart, low, high, label, 
   return { ...base, height, marks, way: 'down', places: names.map((name, place) => ({ label: name, from: at(TOP + slot * place - 5), to: at(TOP + slot * (place + 1) - 5), cells: lines.map(({ cells }) => cells[place]!) })) }
 }
 
+interface Piece { places: number[]; value: number; key: string }
+/** The pieces that are drawn by themselves, the largest first, and how much the small ones are together. */
+function piecesOf(cells: readonly Cell[], key: (line: number) => string): { parts: Piece[]; rest: Omit<Piece, 'key'> | null } {
+  const parts = cells.map(numberOf).flatMap((value, place) => (value === null || value === 0 ? [] : [{ places: [place], value, key: key(place) }])).sort((a, b) => b.value - a.value)
+  if (parts.length <= MOST_PIECES + 1) return { parts, rest: null }
+  const small = parts.slice(MOST_PIECES)
+  return { parts: parts.slice(0, MOST_PIECES), rest: { places: small.flatMap(({ places }) => places), value: small.reduce((sum, { value }) => sum + value, 0) } }
+}
+
 /** Parts of a whole. Small ones go together, and something below zero is no part. */
-function pie(base: Omit<Drawing, 'marks' | 'places' | 'way'>, line: ChartLine, names: readonly string[], words: ChartWords): Drawn {
+function pie(base: Omit<Drawing, 'marks' | 'places' | 'way'>, line: ChartLine, { names, keys, chart, words }: { names: readonly string[]; keys: readonly string[]; chart: Chart; words: ChartWords }): Drawn {
   const values = line.cells.map(numberOf)
   if (values.some((value) => value !== null && value < 0)) return { ok: false, why: 'below_zero' }
   const sum = values.reduce<number>((all, value) => all + (value ?? 0), 0)
   if (!(sum > 0) || !Number.isFinite(sum)) return { ok: false, why: 'nothing_there' }
-  const parts = values.flatMap((value, place) => (value === null || value === 0 ? [] : [{ places: [place], value, name: names[place]! }])).sort((a, b) => b.value - a.value)
-  const shown = parts.length > MOST_PIECES + 1 ? [...parts.slice(0, MOST_PIECES), parts.slice(MOST_PIECES).reduce((all, one) => ({ places: [...all.places, ...one.places], value: all.value + one.value, name: words.rest }))] : parts
+  const { parts, rest } = piecesOf(line.cells, (place) => keys[place]!)
+  const paints = paintsOf(parts.map(({ key }) => key), chart)
+  const shown: Array<{ places: number[]; value: number; name: string; paint: SheetColour }> = [...parts.map(({ value, places }, one) => ({ places, value, name: names[places[0]!]!, paint: paints[one]! })), ...(rest ? [{ ...rest, name: words.rest, paint: 'grey' as const }] : [])]
   const { width, height } = base
   const isNarrow = width < 440
   const radius = Math.min((isNarrow ? width : width * 0.5) / 2, 150, (height - 20) / 2) - 4
@@ -268,9 +287,8 @@ function pie(base: Omit<Drawing, 'marks' | 'places' | 'way'>, line: ChartLine, n
   const marks: Mark[] = []
   let turned = 0
   const point = (share: number): string => `${at(middle + radius * Math.sin(share * 2 * Math.PI))} ${at(centre - radius * Math.cos(share * 2 * Math.PI))}`
-  for (const [one, { value, name }] of shown.entries()) {
+  for (const [one, { value, name, paint }] of shown.entries()) {
     const share = value / sum
-    const paint = name === words.rest && one === shown.length - 1 && parts.length > MOST_PIECES + 1 ? 'grey' : SHEET_COLOURS[one % SHEET_COLOURS.length]!
     marks.push({ kind: 'path', d: share > 0.99999 ? `M${middle} ${at(centre - radius)}A${radius} ${radius} 0 1 1 ${at(middle - 0.01)} ${at(centre - radius)}Z` : `M${middle} ${centre}L${point(turned)}A${radius} ${radius} 0 ${share > 0.5 ? 1 : 0} 1 ${point(turned + share)}Z`, paint, as: 'fill', of: [shown[one]!.places[0]!, 0] })
     turned += share
     const y = rowsTop + one * 22
