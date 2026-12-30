@@ -79,6 +79,7 @@ import { keyOf } from '../../work-items/records.ts'
 import { createWorkItem } from '../../work-items/service.ts'
 import { agentChatEnvOf, configureAgentChat } from '../env.ts'
 import { agentSpendToday } from '../../agent-jobs/limits.ts'
+import { PROMPT_DOCUMENTS_SHORT } from '../prompt-documents.ts'
 import { AGENT_CHAT_WATCHDOG_JOB, finishTurn, type AgentChatEnv } from '../service.ts'
 import { agentChatTurns, agentChatTurnsIdle, heldAgentChatTurns, registerAgentChatTurnJobs, type AgentChatTurnsDeps } from '../turns.ts'
 import { recordLongTool } from '../workflow-caps.ts'
@@ -4154,7 +4155,7 @@ describe('QAL: a project with more documents than the prompt names', () => {
     await w.t.admin`delete from spec_documents where project_id = ${projectId} and name like ${`${NAMES}%`}`
   })
 
-  test('it names 200, some of each kind with the product document among them, and says how many of what are not there', async () => {
+  test('of more than 200 it names 60, some of each kind with the product document among them, and says how many of what are not there', async () => {
     const [all] = await w.t.admin`
       select count(*) filter (where kind = 'feature')::int as features, count(*) filter (where spec_id is null and kind in ('product', 'steering', 'system_design', 'contract'))::int as project, count(*) filter (where spec_id is not null)::int as specs
       from spec_documents d where project_id = ${projectId} and deleted_at is null and retired_at is null and kind not in ('knowledge', 'skill')
@@ -4165,13 +4166,13 @@ describe('QAL: a project with more documents than the prompt names', () => {
     await ended(s.messageId)
     const section = req!.prompt.slice(req!.prompt.indexOf("## The project's documents"))
     const kinds = [...section.matchAll(/<untrusted_document id="[^"]+" kind="([^"]+)" title="[^"]*"( spec=)?/g)].map((m) => (m[2] ? 'spec' : m[1]!))
-    expect(kinds).toHaveLength(200)
+    expect(kinds).toHaveLength(PROMPT_DOCUMENTS_SHORT)
     const n = (kind: string) => kinds.filter((k) => k === kind).length
     expect(section).toContain('title="Wide product 1"')
-    expect(n('feature')).toBeGreaterThan(60)
-    expect(n('system_design')).toBeGreaterThan(50)
+    expect(n('feature')).toBeGreaterThan(20)
+    expect(n('system_design')).toBeGreaterThan(10)
     expect(n('spec')).toBe(all!.specs as number)
-    const left = [`${(all!.features as number) - n('feature')} feature documents`, `${(all!.project as number) - (200 - n('feature') - n('spec'))} other documents of the project`]
+    const left = [`${(all!.features as number) - n('feature')} feature documents`, `${(all!.project as number) - (PROMPT_DOCUMENTS_SHORT - n('feature') - n('spec'))} other documents of the project`]
     expect(section).toContain(`This list is not whole. Not in it: ${left.join(' and ')}. list_spec_documents names them`)
     // without the tools it says so too
     expect(req!.promptWithoutTools).toContain('This list is not whole. Not in it: ')
