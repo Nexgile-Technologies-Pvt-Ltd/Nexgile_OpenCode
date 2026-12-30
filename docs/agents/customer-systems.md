@@ -211,7 +211,7 @@ With the policies that Salesforce asks for since Winter '27, an agreement ends w
 - **A dashboard** shows its last numbers, each part with the time when it was counted. It is seen with the eyes of the one whom the dashboard names, which the answer says.
 - **A deleted record** lies in the recycle bin for 15 days. What belongs to it goes with it.
 - **Starts** ask every five minutes, and see only what the account may see. `lead-became-customer` tells once of each lead, with the company, the contact and the deal that came of it. Salesforce keeps only the day of this, so a lead that became a customer earlier on the day on which the start begins to ask can be told of too, when it is changed once more.
-- **All programs of your company share the calls of a day.** How many there are goes by your edition and your licences, and stands in "Setup", "Company Information". When they are used up, the runs wait, and the operators hear it once. A start asks 288 times a day, and each action needs one to four calls.
+- **All programs of your company share the calls of a day.** How many there are goes by your edition and your licences, and stands in "Setup", "Company Information". When they are used up, the runs wait: the page of each run says until when it waits, and nothing of the step has been done by then. The operators hear it once. A start asks 288 times a day, and each action needs one to four calls.
 
 ## Dynamics 365
 
