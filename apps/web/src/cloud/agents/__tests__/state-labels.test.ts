@@ -6,7 +6,10 @@ import { describe, expect, test } from 'bun:test'
 import { WORKSPACE_FAILURE_REASONS, WORKSPACE_STATES } from '@nexgile/platform-client'
 import type { CloudRepositoryErrorCode, CloudRepositoryState } from '@nexgile/shared/protocol'
 import en from '@nexgile/shared/i18n/locales/en.json' with { type: 'json' }
+import { inLine, workspace } from './fixtures'
 import {
+  isInLine,
+  isPassing,
   isPassingState,
   PASSING_STATES,
   REPOSITORY_ERROR_KEYS,
@@ -15,6 +18,7 @@ import {
   repositoryErrorKey,
   shownState,
   SILENT_REASONS,
+  stateKeyOf,
   WORKSPACE_ERROR_KEYS,
   WORKSPACE_ERROR_UNKNOWN_KEY,
   WORKSPACE_REASON_KEYS,
@@ -45,6 +49,21 @@ describe('workspace states', () => {
   test('the passing states are pending, provisioning, starting, stopping and deleting', () => {
     expect([...PASSING_STATES].sort()).toEqual(['deleting', 'pending', 'provisioning', 'starting', 'stopping'])
     expect(WORKSPACE_STATES.filter(isPassingState).sort()).toEqual(['deleting', 'pending', 'provisioning', 'starting', 'stopping'])
+  })
+})
+
+describe('a workspace that waits in line (TIM-4)', () => {
+  test('says so whatever stopped it, and is read often until its turn has come', () => {
+    for (const ws of [inLine(), inLine({ stateReason: 'api_stop' }), inLine({ state: 'failed' }), inLine({ state: 'stopping' })]) {
+      expect([isInLine(ws), isPassing(ws), stateKeyOf(ws)]).toEqual([true, true, 'cloud.workspace.state.inLine'])
+    }
+    expectWords('cloud.workspace.state.inLine')
+  })
+
+  test('one that starts, is deleted or has no place is not in line', () => {
+    expect(stateKeyOf(inLine({ desiredState: 'running' }))).toBe('cloud.workspace.state.starting')
+    expect(stateKeyOf(inLine({ desiredState: 'deleted' }))).toBe('cloud.workspace.state.deleting')
+    expect([stateKeyOf(workspace()), isPassing(workspace())]).toEqual(['cloud.workspace.state.stopped', false])
   })
 })
 

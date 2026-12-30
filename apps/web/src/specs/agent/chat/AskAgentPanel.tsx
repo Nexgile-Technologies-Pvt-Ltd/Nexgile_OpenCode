@@ -88,6 +88,7 @@ import { NOT_READY_PROBLEMS, type AgentProblem } from '../model'
 import { needsSetup, readinessStoreFor, useAgentReadiness, useBecameReady, type ReadinessClient } from '../readiness'
 import { useWithoutPrice } from '../without-price'
 import { ConnectionTrouble } from './ConnectionTrouble'
+import { useLineInChat, type LineInChat } from './LineInChat'
 import { askAgain } from './ask-again'
 import { useAssigneesApart } from './assignees-apart'
 import { answerProblemKey, isEmptyAnswer, problemIsAt, problemPlace, questionToAskAgain, toolsNoteKey } from './model'
@@ -101,7 +102,7 @@ import { fileStatusKey, referenceKindKey, refOfMember, refOfTarget } from './ref
 import { filesBusy, filesFailed, memoryKey, steerable, streamingAnswer, waitingMessages, type ChatState, type ChatStore, type DraftFile, type SendOptions } from './store'
 import type { CodeReads } from '../../code/CodeReadState'
 import { useReads } from '../../code/use-code-reads'
-import { codeReadKey, isGettingCode, namesInSentence, openingLiveWords, useCodeRepositories, type CodeRepositoriesState } from './code-repositories'
+import { codeReadKey, isGettingCode, isInLine, namesInSentence, openingLiveWords, useCodeRepositories, type CodeRepositoriesState } from './code-repositories'
 import { AnswerCode, CodeRepositoriesLine } from './CodeRepositories'
 import { useDockSpace, useKeepPlace } from './keep-place'
 import { KnowledgeRead } from './KnowledgeRead'
@@ -112,6 +113,7 @@ import { QuestionBox, SuggestedSkills, type SkillOffer } from './SkillPicker'
 import { draftLines } from '../../feedback/case-model'
 import { skillsSourceFor, skillTitles, suggestedSkills, useSkills, type ChatSkill, type SkillsClient } from './skill-menu'
 import { SpecStarters } from './SpecStarters'
+import { begunAt } from './progress'
 import { cardsInOrder, createdTogether } from './structure'
 import { canShareChat } from './share'
 import { writtenOf } from './written-documents'
@@ -235,6 +237,8 @@ export interface AskAgentViewProps {
   progress?: ChatProgress | undefined
   /** LIV-6: how much of the chat the agent still knows, and going on in a new one. */
   memory?: ChatMemoryPart | undefined
+  /** TIM-4: the place in line of what waits for a workspace. */
+  line?: LineInChat | undefined
 }
 
 /** AGT-7: what the Model picker needs. */
@@ -931,6 +935,7 @@ function Message({ message, props }: { message: AgentChatMessage; props: AskAgen
   const again = props.onAskAgain && !props.setup && !isEarly ? questionToAskAgain(props.state.messages, message.id) : null
   const text = visibleAnswerText(message.text, streaming)
   const gettingCode = streaming && isGettingCode(message)
+  const lineCard = streaming && isInLine(message) ? props.line?.own : null
   // what the agent did already stays in sight, whatever it waits for now
   const hasProgress = !gettingCode || message.todo != null || (message.stepCount ?? 0) > 0 || (message.helpers?.length ?? 0) > 0
   const together = createdTogether(message)
@@ -950,7 +955,7 @@ function Message({ message, props }: { message: AgentChatMessage; props: AskAgen
     </div>
   )
   return (
-    <li className="flex flex-col gap-1.5 rounded-md border border-border px-2 py-1.5" data-chat-message="agent" data-answer-status={message.status} aria-busy={streaming || undefined}>
+    <li className={`flex flex-col gap-1.5 ${lineCard && !hasProgress ? '' : 'rounded-md border border-border px-2 py-1.5'}`} data-chat-message="agent" data-answer-status={message.status} aria-busy={streaming || undefined}>
       <span className="sr-only">{t('specs.agent.chat.agent')}</span>
       {props.progress && hasProgress && (
         <AnswerProgress message={message} messages={props.state.messages} hasText={text.trim() !== ''} progress={props.setup ? { ...props.progress, onGoOn: undefined } : props.progress} place={props.place} busy={props.state.busy} locale={props.locale} onFollow={props.onFollow} />
@@ -958,7 +963,7 @@ function Message({ message, props }: { message: AgentChatMessage; props: AskAgen
       {text.trim() ? (
         <AnswerMarkdown text={text} citations={streaming ? [] : message.citations} place={props.place} diagrams={!streaming} {...(props.onCiteHere ? { onCiteHere: props.onCiteHere } : {})} />
       ) : streaming && !gettingCode && !props.progress ? (
-        <AnswerWaiting since={message.createdAt} />
+        <AnswerWaiting since={begunAt(message)} />
       ) : null}
       {isEmptyAnswer(message) && !isEarly && <p className="text-label-sm text-foreground" data-answer-empty="">{t('specs.agent.chat.noAnswer')}</p>}
       {message.status === 'canceled' && !problem && !isEarly && <p className="text-label-sm text-foreground/65">{t('specs.agent.chat.canceled')}</p>}
@@ -990,7 +995,7 @@ function Message({ message, props }: { message: AgentChatMessage; props: AskAgen
           {t(note)}
         </p>
       )}
-      <AnswerCode message={message} locale={props.locale} />
+      {lineCard || <AnswerCode message={message} locale={props.locale} />}
       <QuotedCode message={message} />
       <KnowledgeRead message={message} place={props.place} />
       {(message.keptFiles ?? 0) > 0 && (
@@ -1310,7 +1315,9 @@ function ChatBody({ props, streaming, open, canSend, queue, chars, tooLong, wait
   const dockSpace = useDockSpace(isDocked)
   // there it says what is wrong and how much room is left, and what everybody read before the first question is for screen readers
   const isQuiet = isDocked && isUnderWay && !tooLong && !waiting && !failed && !gone && chars < AGENT_CHAT_LIMITS.messageChars * 0.8
-  const working = streaming && (
+  // TIM-4: the card of an answer that waits in line has the way to end it
+  const inLine = streaming !== null && isInLine(streaming) && !!props.line?.own
+  const working = streaming && !(inLine && !props.progress?.connectingAgain) && (
     <div className="flex items-center gap-2" data-chat-streaming="">
       <span className="text-label-sm text-foreground/70" role={props.progress ? 'status' : undefined} data-chat-connecting-again={props.progress?.connectingAgain || undefined}>
         {t(props.progress?.connectingAgain ? 'specs.agent.chat.progress.connectingAgain' : streaming.summary ? 'specs.agent.chat.summary.writing' : 'specs.agent.chat.answering')}
@@ -1429,8 +1436,10 @@ function ChatBody({ props, streaming, open, canSend, queue, chars, tooLong, wait
         {minutes}
       </p>
       <p className="sr-only" aria-live="polite" data-chat-code-live="">
-        {openingLiveWords(state.messages, t)}
+        {/* the place in line is read out from beside its card */}
+        {inLine ? '' : openingLiveWords(state.messages, t)}
       </p>
+      {props.line?.below}
       {!isDocked && working}
       {goOn && memory?.memory?.continuedIn && <WentOn chat={memory.memory.continuedIn} onOpen={props.onOpen} />}
       {goOn && !isFull && <GoOnOffer {...goOn} messageCount={state.messages.length} locale={props.locale} />}
@@ -1504,6 +1513,8 @@ function ChatBody({ props, streaming, open, canSend, queue, chars, tooLong, wait
                 ? t('specs.agent.chat.queue.full', { max: formatNumber(AGENT_CHAT_LIMITS.queuedPerChat, { locale: props.locale }) })
                 : streaming?.summary
                 ? t('specs.agent.chat.summary.queueHint')
+                : inLine
+                ? t('specs.agent.chat.line.queueHint')
                 : `${t('specs.agent.chat.queue.hint')}${!steerable(state) ? ` ${t('specs.agent.chat.queue.steerTextOnly')}` : ''}`}
             </p>
           )}
@@ -1513,7 +1524,7 @@ function ChatBody({ props, streaming, open, canSend, queue, chars, tooLong, wait
                 <PrimaryButton type="submit" className="h-7 px-2 text-label-sm" disabled={!canSend} aria-describedby={`${ids.hintId}-queue`} data-chat-queue="">
                   {t('specs.agent.chat.queue.queue')}
                 </PrimaryButton>
-                {!streaming?.summary && (
+                {!streaming?.summary && !inLine && (
                   <SecondaryButton className="h-7 px-2 text-label-sm" disabled={!queue.canSteer} aria-describedby={`${ids.hintId}-queue`} onClick={() => props.onSend('steer')} data-chat-steer="">
                     {t('specs.agent.chat.queue.steer')}
                   </SecondaryButton>
@@ -1890,6 +1901,7 @@ export function AskAgent({ store, place, onCiteHere, readiness, sendOptions, chi
     },
     [store, clearActionProblem],
   )
+  const line = useLineInChat(readiness ? { client: readiness.client, orgId: readiness.orgId, projectId: readiness.projectId } : null, store, state, () => question.current?.focus())
   const memory: ChatMemoryPart | undefined = {
       memory: state.memory,
       goingOnFrom: state.goingOnFrom ?? null,
@@ -2069,6 +2081,7 @@ export function AskAgent({ store, place, onCiteHere, readiness, sendOptions, chi
         onAnswer={(answers) => void store.answer(answers)}
         progress={progress}
         memory={memory}
+        line={line}
         onAskConfirm={(messageId, proposal) => setConfirming({ messageId, proposal })}
         {...(onCiteHere ? { onCiteHere } : {})}
         setup={setup}

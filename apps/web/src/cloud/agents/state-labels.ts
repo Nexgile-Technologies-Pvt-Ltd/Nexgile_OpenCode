@@ -26,11 +26,26 @@ export const WORKSPACE_STATE_KEYS: Readonly<Record<WorkspaceState, string>> = {
   deleted: 'cloud.workspace.state.deleted',
 }
 
+/** TIM-4: all workspaces are busy, and this one starts by itself when its turn has come. Until then nobody has to press Start. */
+export function isInLine(ws: Pick<Workspace, 'desiredState' | 'line'>): boolean {
+  return ws.line !== undefined && ws.desiredState === 'stopped'
+}
+
+/** The words for a workspace's badge: that it waits in line, or its state. */
+export function stateKeyOf(ws: Pick<Workspace, 'state' | 'desiredState' | 'line'>): string {
+  return isInLine(ws) ? 'cloud.workspace.state.inLine' : WORKSPACE_STATE_KEYS[shownState(ws)]
+}
+
 /** States a workspace passes through on its way to another: the lists poll every 2 s while one is shown. */
 export const PASSING_STATES: ReadonlySet<WorkspaceState> = new Set<WorkspaceState>(['pending', 'provisioning', 'starting', 'stopping', 'deleting'])
 
 export function isPassingState(state: WorkspaceState): boolean {
   return PASSING_STATES.has(state)
+}
+
+/** Whether the workspace will be in another state soon, without a press: the lists read it often until then. */
+export function isPassing(ws: Pick<Workspace, 'state' | 'desiredState' | 'line'>): boolean {
+  return isInLine(ws) || isPassingState(shownState(ws))
 }
 
 /**

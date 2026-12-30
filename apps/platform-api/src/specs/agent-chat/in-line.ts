@@ -81,6 +81,7 @@ export async function timeOfAnswer(tx: OrgTx, message: Pick<AgentChatMessageRow,
 /**
  * The person's other words for a question whose answer waits in line. The prompt is made when the turn starts, and the row of the line is locked here, so
  * the agent gets the new words or this is refused: 409 `not_queued`. The answers to a card of questions are what was chosen there, and stay as they are.
+ * So does a question that an earlier part of a longer answer (TIM-1) worked on.
  */
 export async function changeWaiting(env: AgentChatEnv, orgId: string, userId: string, chatId: string, messageId: string, change: { text: string; was: string }): Promise<{ projectId: string; message: AgentChatMessageRow }> {
   return env.db.withOrg(
@@ -92,7 +93,7 @@ export async function changeWaiting(env: AgentChatEnv, orgId: string, userId: st
       const answer = await streamingMessage(tx, chat.id, { lock: true })
       const row = answer && (await openRow(tx, chatSubject(answer.id)))
       const turn = row?.resume?.payload.turn as AgentChatTurnStart | undefined
-      if (!answer || row?.state !== 'waiting' || turn?.questionId !== message.id || message.answers) throw new ApiError('not_queued')
+      if (!answer || row?.state !== 'waiting' || turn?.questionId !== message.id || message.answers || (turn.work?.part ?? 1) > 1) throw new ApiError('not_queued')
       const newLines = (text: string) => text.replace(/\r\n?/g, '\n')
       if (newLines(change.was) !== newLines(message.text)) throw new ApiError('conflict', 'This question was changed meanwhile.', { details: { reason: 'changed' } })
       // DSI-6: as when it was sent

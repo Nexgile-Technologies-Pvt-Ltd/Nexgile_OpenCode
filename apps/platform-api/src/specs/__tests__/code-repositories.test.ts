@@ -138,6 +138,9 @@ describe('what an answer that begins now says', () => {
     expect(withoutWait({ main: 1, onDemand: 0, opened: [], wait, notWhole })).toEqual({ main: 1, onDemand: 0, opened: [], notWhole })
     expect(withoutWait({ main: 1, onDemand: 0, opened: [], wait })).toBeNull()
     expect(withoutWait({ main: 1, onDemand: 0, opened: [] })).toBeNull()
+    // TIM-4: the time of an answer that waited in line counts from when it began, also once it ended
+    expect(withoutWait({ main: 0, onDemand: 0, opened: [], wait: { ...wait, state: 'over', for: 'line', changed: wait.at } })).toEqual({ main: 0, onDemand: 0, opened: [], wait: { state: 'over', at: wait.at, for: 'line' } })
+    expect(withoutWait({ main: 0, onDemand: 0, opened: [], wait: { ...wait, state: 'getting', for: 'line' } })).toBeNull()
     expect(withoutWait({ main: 5, onDemand: 7, opened: [] })).toEqual({ main: 5, onDemand: 7, opened: [] })
   })
 })

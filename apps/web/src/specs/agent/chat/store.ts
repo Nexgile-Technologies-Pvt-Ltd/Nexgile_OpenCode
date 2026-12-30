@@ -88,7 +88,7 @@ import { helperKey, isHelperOver, withHelper, type HelperNote } from './helpers'
 import { browserTimeZone, chatFileName } from './history'
 import { keepWords, takeWords } from './kept-words'
 import { asWritten, NO_STEPS, withStep, withStepsRead, type AnswerSteps } from './progress'
-import { aboutChat, applyProblem, chatProblem, historyProblem, openProblem, sendProblem } from './model'
+import { aboutChat, applyProblem, chatProblem, draftToAskAgain, historyProblem, openProblem, sendProblem } from './model'
 import { mayApply } from './proposals'
 import type { CardAnswers } from './questions'
 import { addReference, ATTACHMENT_MAX_MB, attachmentNameOf, fileRefusal, fileRefusalKey, referenceRefusalKey, type DraftReference, type FileRefusal, type ReferenceRefusal } from './references'
@@ -279,6 +279,10 @@ export interface ChatStore {
   setPlanFirst(on: boolean): void
   /** AGT-9: takes back a message that waits for the answer, or one that could not start; false when refused. */
   removeQueued(messageId: string): Promise<boolean>
+  /** TIM-4: gives a question whose answer waits in line for a workspace other words. Null when it has them, otherwise why not; the chat then shows the words it has now. */
+  changeWaiting(messageId: string, text: string): Promise<AgentProblem | null>
+  /** TIM-4: words that somebody typed for such a question when its answer began: they go into the box, and nothing is lost. */
+  keepWords(text: string): void
   /** GRN-2: the answers to the open Questions card, or its skip. */
   answer(answers: CardAnswers): Promise<boolean>
   cancel(): Promise<void>
@@ -706,15 +710,19 @@ export function createChatStore(o: ChatStoreOptions): ChatStore {
         connect(chatId)
         return
       }
+      const codeRead = data.codeRead && Array.isArray(data.codeRead.opened) ? data.codeRead : undefined
+      // TIM-4: another tab gave the question that waits other words
+      const isChanged = codeRead?.wait?.changed !== undefined && codeRead.wait.changed !== m.codeRead?.wait?.changed
       replaceMessage({
         ...m,
         text,
         seq: data.seq,
-        ...(data.codeRead && Array.isArray(data.codeRead.opened) ? { codeRead: data.codeRead } : {}),
+        ...(codeRead ? { codeRead } : {}),
         // TIM-1: how far a request to write is, and what it made so far
         ...(data.work && Array.isArray(data.work.pages) ? { work: data.work } : {}),
         ...(Array.isArray(data.proposals) ? { proposals: data.proposals } : {}),
       })
+      if (isChanged) void open(chatId)
       return
     }
     if ((e.event === 'step' && isStep(data)) || (e.event === 'todo' && isTodo(data)) || (e.event === 'helper' && isHelper(data))) {
@@ -1456,6 +1464,31 @@ export function createChatStore(o: ChatStoreOptions): ChatStore {
         } else set({ problem: problemOf(error, sendProblem, 'question') })
         return false
       }
+    },
+
+    async changeWaiting(messageId, text) {
+      const chatId = state.chatId
+      const message = state.messages.find((m) => m.id === messageId)
+      if (!chatId || stopped || !message) return null
+      try {
+        const out = await o.client.call('specs.agentChats.changeWaiting', { params: { orgId: o.orgId, chatId, messageId }, body: { text, was: message.text } })
+        if (!stopped && state.chatId === chatId) replaceMessage(out.message)
+        tellTabs(chatId)
+        return null
+      } catch (error) {
+        const code = codeOf(error)
+        if (stopped || state.chatId !== chatId) return null
+        // it began meanwhile, or another tab gave it other words: the chat as it is now
+        if (code === 'conflict' || code === 'not_queued' || code === 'not_found') await open(chatId)
+        if (code === 'conflict') return { key: 'specs.agent.chat.line.changedElsewhere' }
+        if (code === 'not_queued') return { key: 'specs.agent.chat.line.begun' }
+        return sendProblem(error)
+      }
+    },
+
+    keepWords(text) {
+      if (stopped) return
+      set({ draft: draftToAskAgain(text, state.draft), notices: [...state.notices, { key: 'specs.agent.chat.line.wordsKept' }] })
     },
 
     async remove(chatId) {

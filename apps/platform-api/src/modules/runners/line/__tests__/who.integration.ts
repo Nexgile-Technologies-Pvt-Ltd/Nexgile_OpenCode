@@ -257,6 +257,11 @@ describe('other words for a question that waits', () => {
     await until('all are answered', async () => (await ask.message(after.messageId)).status === 'done')
     expect(ask.turns.map((t) => t.req.messageId)).toEqual([first.messageId, q.messageId, after.messageId])
     expect(JSON.stringify(ask.turns[1]!.req)).toContain('And who sets it?')
+    // the time of its answer counts from when it began, and is told as long as the answer is there
+    const { codeRead } = await ask.message(q.messageId)
+    expect(codeRead?.wait).toEqual({ state: 'over', at: expect.any(String), for: 'line' })
+    expect(Date.parse(codeRead!.wait!.at)).toBeLessThanOrEqual(l.w.clock.now)
+    expect((await ask.message(first.messageId)).codeRead?.wait).toBeUndefined()
     // it has begun: too late
     const late = await change(ben, q, { text: 'Never mind', was: await text(q.questionId) })
     expect([late.status, late.body.error.code]).toEqual([409, 'not_queued'])
@@ -270,6 +275,15 @@ describe('other words for a question that waits', () => {
     const lost = both.find((a) => a.status === 409)!
     expect([lost.body.error.code, lost.body.error.details]).toEqual(['conflict', { reason: 'changed' }])
     expect(await text(q.questionId)).toBe(both[0]!.status === 200 ? 'One' : 'Two')
+  })
+
+  test('a question that an earlier part of its answer worked on stays as it is', async () => {
+    await busy()
+    const q = await waiting(ben, projects[1]!, 'Write down every rule of a refund')
+    await l.w.t.admin`update workspace_line set resume = jsonb_set(resume, '{payload,turn,work}', '{"part": 2}'::jsonb) where subject = ${`chat:${q.messageId}`}`
+    const answer = await change(ben, q, { text: 'Never mind', was: 'Write down every rule of a refund' })
+    expect([answer.status, answer.body.error?.code]).toEqual([409, 'not_queued'])
+    expect(await text(q.questionId)).toBe('Write down every rule of a refund')
   })
 
   test('nobody else changes it, and nothing but a question that waits is changed', async () => {

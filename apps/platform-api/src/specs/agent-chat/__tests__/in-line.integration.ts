@@ -76,7 +76,8 @@ describe('a question while all workspaces are busy', () => {
     expect(ask.turns.map((t) => t.req.messageId)).toEqual([first.messageId, second.messageId, third.messageId])
     expect(l.provider.most).toBe(1)
     expect(await inLine()).toEqual(['ended:done', 'ended:done', 'ended:done'])
-    expect((await ask.message(second.messageId)).codeRead).toBeNull()
+    // only that it waited and until when stays, because the time of its answer counts from there
+    expect((await ask.message(second.messageId)).codeRead).toEqual({ main: 0, onDemand: 0, opened: [], wait: { state: 'over', at: expect.any(String), for: 'line' } })
   })
 
   test('a second question to a project that works needs no place', async () => {

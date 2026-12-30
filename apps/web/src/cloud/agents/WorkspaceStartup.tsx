@@ -22,7 +22,8 @@ import { nameProps } from '../../shell/display'
 import { navigateShell } from '../../shell/router'
 import { webCrashReporter } from '../../host/shell-host'
 import { platform as platformClient } from '../../shell/platform'
-import { agentsPath, managesWorkspace } from './agents-model'
+import { WorkInLine } from '../line/WorkInLine'
+import { agentsPath, managesWorkspace, workspaceActions } from './agents-model'
 import type { AgentsProblem } from './agents-errors'
 import { ProblemNotice } from './ProblemNotice'
 import { CopyLinkButton } from './CopyLinkButton'
@@ -384,6 +385,17 @@ export function WorkspaceStartup({ orgId, orgSlug, orgRole, workspaceId, runner 
       {actionProblem && <ProblemNotice problem={actionProblem} orgSlug={orgSlug} />}
 
       {snap.platform === 'loading' && !snap.platformProblem && <ProgressStatus label={t('cloud.workspace.startup.loading')} />}
+
+      {snap.platform === 'waits' && ws && (
+        <WorkInLine
+          place={{ client, orgId, projectId: null }}
+          of="workspace"
+          work={{ type: 'workspace', workspaceId: ws.id }}
+          at={ws.line!}
+          canStop={workspaceActions(ws, orgRole).includes('stop')}
+          onOut={() => model.leaveLine()}
+        />
+      )}
 
       {snap.platform === 'starting' && ws && (
         <ProgressStatus label={t(ws.desiredState === 'stopped' ? 'cloud.workspace.startup.stopping' : 'cloud.workspace.startup.starting')} detail={ws.desiredState === 'stopped' ? undefined : t(WORKSPACE_STATE_KEYS[shownState(ws)])}>

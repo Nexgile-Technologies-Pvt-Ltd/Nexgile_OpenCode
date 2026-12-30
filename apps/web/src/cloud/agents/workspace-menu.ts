@@ -17,7 +17,7 @@ import { orgBySlug } from '../../shell/session'
 import { spaceWording } from '../../shell/space-wording'
 import { agentsPath, canCreateWorkspace, groupWorkspaces, newWorkspacePath, openWorkspacePath, workspaceActions } from './agents-model'
 import { checkWorkspaceName, NAME_FAULT_KEYS } from './new-workspace'
-import { shownState, WORKSPACE_STATE_KEYS } from './state-labels'
+import { stateKeyOf } from './state-labels'
 import { updateProblem } from './workspace-settings'
 import { workspacesStoreFor, type AgentsClient, type WorkspacesStore } from './workspaces-store'
 
@@ -48,7 +48,7 @@ export function workspaceMenuItems(items: readonly Workspace[], options: Pick<Wo
     .map(ws => ({
       id: ws.id,
       name: ws.name,
-      state: translate(WORKSPACE_STATE_KEYS[shownState(ws)]),
+      state: translate(stateKeyOf(ws)),
       current: ws.id === options.currentId,
       href: openWorkspacePath(options.orgSlug, ws),
     }))

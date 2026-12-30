@@ -20,7 +20,7 @@ import type { ChatPlace } from './answer'
 import { AnswerWaiting, WAITING_TIME_AFTER_S } from './AnswerWaiting'
 import { HelperCards, type HelperActions } from './HelperCard'
 import { helperTitle } from './helpers'
-import { answerSeconds, answerTime, canGoOn, countLine, goOnRequest, NO_STEPS, presentStep, stepsMissing, sumLine, todoCount, type AnswerSteps } from './progress'
+import { answerSeconds, answerTime, begunAt, canGoOn, countLine, goOnRequest, NO_STEPS, presentStep, stepsMissing, sumLine, todoCount, type AnswerSteps } from './progress'
 import { FoldLine, StepList } from './StepsLine'
 import { TodoCard } from './TodoCard'
 import { WorkCard } from './WorkCard'
@@ -87,7 +87,7 @@ export function AnswerProgress({ message, messages, hasText, progress, place, bu
     if (wanted) onRead(message.id)
   }, [wanted, onRead, message.id])
 
-  if (!todo && count === 0 && helpers.length === 0 && !work) return streaming && !hasText ? <AnswerWaiting since={message.createdAt} /> : null
+  if (!todo && count === 0 && helpers.length === 0 && !work) return streaming && !hasText ? <AnswerWaiting since={begunAt(message)} /> : null
   const at = now ?? clock
   const list = <StepList message={message} steps={steps} place={place} onRead={onRead} onFollow={onFollow} />
   const cards = <HelperCards message={message} helpers={helpers} steps={steps} place={place} now={at} onRead={onRead} actions={progress.helpers} onFollow={onFollow} />
@@ -125,7 +125,7 @@ export function AnswerProgress({ message, messages, hasText, progress, place, bu
           {list}
         </FoldLine>
       ) : (
-        streaming && !hasText && !work && <AnswerWaiting since={message.createdAt} />
+        streaming && !hasText && !work && <AnswerWaiting since={begunAt(message)} />
       )}
       {cards}
       {/* of longer work the note that says why it ended has the button */}
