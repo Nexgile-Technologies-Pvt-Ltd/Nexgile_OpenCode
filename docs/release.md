@@ -1279,7 +1279,7 @@ Linux x64, Windows x64 and macOS arm64 apps.
 
 ## Supported systems
 
-What Electron 45.5.0 (Chromium 156.0.8078.109, Node 24.22.3) runs on, from Electron's README
+What Electron 45.8.2 (Chromium 156.0.8078.159, Node 24.24.0) runs on, from Electron's README
 ("Platform support") and the breaking changes of Electron 40 to 45 (DSK-17):
 
 | System | Oldest supported | Builds |

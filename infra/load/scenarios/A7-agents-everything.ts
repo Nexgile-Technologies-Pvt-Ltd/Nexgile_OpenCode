@@ -61,7 +61,7 @@ export const A7: Scenario = {
         giveCases(installation, { ratePerSecond: REFUNDS_PER_SECOND, count: refunds }),
       ])
       const used = watch.stop()
-      const [{ count: behind }] = (await installation.owner<Array<{ count: number }>>`select count(*)::int as count from runs where workflow = 'order' and ended_at is null`) as [{ count: number }]
+      const [{ count: behind }] = (await installation.owner<Array<{ count: number }>>`select count(*)::int as count from runs where workflow = 'order' and ended_at is null`) as unknown as [{ count: number }]
       log(`all given, ${behind} orders are still open`)
       const last = performance.now()
       // a conversation is a run that stays open, and waits for the next message
@@ -73,7 +73,7 @@ export const A7: Scenario = {
       const { reads, actions, gatewayP95 } = await speedBetween(installation, began, new Date())
       const states = await installation.owner<Array<{ workflow: string; state: string; count: number }>>`select workflow, state, count(*)::int as count from runs where workflow in ('order', 'sum', 'report') group by 1, 2 order by 1, 2`
       const of = (workflow: string, state?: string) => states.filter((one) => one.workflow === workflow && (state === undefined || one.state === state)).reduce((sum, { count }) => sum + count, 0)
-      const [{ count: wrongSums }] = (await installation.owner<Array<{ count: number }>>`select count(*)::int as count from runs where workflow = 'sum' and state = 'done' and output->>'total' is distinct from ${TOTAL}`) as [{ count: number }]
+      const [{ count: wrongSums }] = (await installation.owner<Array<{ count: number }>>`select count(*)::int as count from runs where workflow = 'sum' and state = 'done' and output->>'total' is distinct from ${TOTAL}`) as unknown as [{ count: number }]
       const payments = await compared(installation, given.accepted)
       const mine = [...payments.result.examples]
       const pages = [...looked.pagesMs].map(([page, times]) => `${page}: p95 ${percentiles(times).p95} ms of ${times.length}`)
