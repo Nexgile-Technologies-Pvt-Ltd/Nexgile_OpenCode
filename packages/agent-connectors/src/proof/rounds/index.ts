@@ -2,6 +2,7 @@
 import type { Round } from '../round.ts'
 
 export const ROUNDS: Readonly<Record<string, () => Promise<Round>>> = {
+  apollo: async () => (await import('./apollo.ts')).apollo,
   asana: async () => (await import('./asana.ts')).asana,
   box: async () => (await import('./box.ts')).box,
   calendly: async () => (await import('./calendly.ts')).calendly,

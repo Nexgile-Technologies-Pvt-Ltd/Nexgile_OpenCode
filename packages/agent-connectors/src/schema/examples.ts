@@ -44,6 +44,8 @@ const EXCHANGE = {
   prepares: z.literal(true).optional(),
   /** It goes again by itself when no answer comes (`mayRepeat`). */
   repeats: z.literal(true).optional(),
+  /** A GET for whose answer the system takes money, so it goes once (`costs`). */
+  costs: z.literal(true).optional(),
   /** Refusals that are an answer to it (`takes`). */
   takes: z.array(z.int().min(300).max(499)).min(1).optional(),
   /** It only tidies up after the work, such as the end of a session: whatever comes of it, the action is done. */

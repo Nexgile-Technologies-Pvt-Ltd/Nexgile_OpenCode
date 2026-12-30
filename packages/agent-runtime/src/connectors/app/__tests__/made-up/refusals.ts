@@ -263,6 +263,17 @@ export const REFUSALS: Readonly<Record<string, readonly Refusal[]>> = {
     { entry: 'codes.CONFLICT', status: 409, body: { status: 409, code: 'CONFLICT', message: 'A write conflict occurred. Retry the request.' }, means: 'too_many_calls' },
     { entry: 'throttle limit for calls', status: 429, body: { status: 429, code: 'TOO_MANY_REQUESTS', message: 'Resource level throttle limit for calls to this resource is reached.' }, means: 'day_used_up' },
   ],
+  // https://docs.apollo.io/reference/error-codes, /reference/status-codes, and the examples on the pages of contacts, deals and conversations for what has no code yet
+  apollo: [
+    { entry: 'codes.AUTHENTICATION', status: 401, body: { error_details: { code: 'AUTH.AUTHENTICATION.API_KEY_INVALID', message: 'This API key is not valid.', suggestions: [], context: {} } }, means: 'sign_in_needed' },
+    { entry: 'codes.AUTHORIZATION', status: 403, body: { error_details: { code: 'AUTH.AUTHORIZATION.API_KEY_SCOPE_DENIED', message: 'This API key does not have access to this endpoint.', suggestions: [], context: {} } }, means: 'not_allowed' },
+    { entry: 'codes.API_ACCESS_NOT_ENABLED', status: 403, body: { error_details: { code: 'AUTH.AUTHORIZATION.API_ACCESS_NOT_ENABLED', message: 'API access is not enabled for your team.', suggestions: [], context: {} } }, means: 'server_refused' },
+    { entry: 'codes.RATE_LIMIT', status: 429, body: { error_details: { code: 'USAGE.RATE_LIMIT.PLATFORM_RATE_LIMIT', message: 'Apollo is temporarily rejecting API requests because of unusually high load across the platform.', suggestions: [], context: {} } }, means: 'too_many_calls' },
+    { entry: 'codes.NOT_FOUND', status: 404, body: { error_details: { code: 'WEBHOOK_RESULT.NOT_FOUND.REQUEST_ID_UNKNOWN', message: 'No result with this request_id is known.', suggestions: [], context: {} } }, means: 'not_found' },
+    { entry: 'on paid plans', status: 403, body: { message: 'This endpoint is only available to Apollo users on paid plans.' }, means: 'server_refused' },
+    { entry: 'Insufficient credits', status: 422, body: { error: 'Insufficient credits. Please upgrade your plan.' }, means: 'server_refused' },
+    ...[['does not exist', 'Oops! This contact does not exist in Apollo.'], ['is not a valid ID', 'Parameters misconfigured. 2342432 is not a valid ID'], ['has been deleted', 'This contact has been deleted.'], ['as it is deleted', 'Cannot update contact as it is deleted.'], ['You are not authorized to view this page', 'You are not authorized to view this page.']].map(([entry, error]) => ({ entry: entry!, status: 422, body: { error: error! }, means: 'not_found' as const })),
+  ],
   // https://developer.calendly.com/api-docs/error-responses
   calendly: ['Event in the past', 'Event is already canceled'].map((message) => ({ entry: `codes.${message}`, status: 403, body: { title: 'Permission Denied', message }, means: 'server_refused' })),
   // https://help.sap.com/docs/SAP_NETWEAVER_AS_ABAP_FOR_SOH_740/68bf513362174d54b58cddec28794093/ (service that nobody may call), and RFC 6585 for 428: the change came without the version

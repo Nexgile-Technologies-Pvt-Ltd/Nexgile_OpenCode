@@ -3,6 +3,7 @@ import type { AppDescription } from '../../schema/index.ts'
 import type { ShownExamples } from '../example.ts'
 
 export const APP_FILES: Readonly<Record<string, () => Promise<{ default: AppDescription }>>> = {
+  "apollo": () => import('./apollo.ts'),
   "asana": () => import('./asana.ts'),
   "box": () => import('./box.ts'),
   "calendly": () => import('./calendly.ts'),
@@ -39,6 +40,7 @@ export const APP_FILES: Readonly<Record<string, () => Promise<{ default: AppDesc
 }
 
 export const EXAMPLE_FILES: Readonly<Record<string, () => Promise<{ default: ShownExamples }>>> = {
+  "apollo": () => import('./apollo.examples.ts'),
   "asana": () => import('./asana.examples.ts'),
   "box": () => import('./box.examples.ts'),
   "calendly": () => import('./calendly.examples.ts'),

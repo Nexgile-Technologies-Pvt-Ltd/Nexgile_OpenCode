@@ -55,7 +55,7 @@ export function appFileOf(files: ToolCall['files'], id: Json | undefined, signal
 
 /** What it writes down are numbers of what it has made, and no more. */
 const MOST_WRITTEN = 4_000
-/** Or what stood there before the change, which nobody could say afterwards. */
+/** Or what nobody could say afterwards: what stood there before the change, and what the system would take money for once more. */
 const MOST_BEFORE = 2_000_000
 
 /** A mistake in a function of the catalogue. */
@@ -71,13 +71,21 @@ export async function byFunction({ kind, what, named, action, limit, call: { fil
   /** Something is on its way, and nobody has seen its end. */
   let isOpen = false
   const notSent = (code: string) => (message: string) => new CallFailure(isChanged ? 'not_known' : kind === 'read' ? 'refused' : 'not_sent', code, message)
+  const ours = async <T>(asked: Promise<T | null>): Promise<T> => {
+    const got = await asked.catch(() => {
+      throw notSent('not_written')('Whether another change of the same thing is at work could not be seen, so nothing more was asked of the system.')
+    })
+    if (got === null) throw new CallFailure(isChanged ? 'not_known' : 'not_sent', TOO_MANY_CALLS, 'Another change of the same thing is still at work. Try it again in a moment.', true)
+    return got
+  }
   try {
     const value = await named({
       ...parts,
       limit,
       known: memory?.known ?? null,
       async ask(request, values = parts.input, how = {}) {
-        const isRead = request.method === 'GET' || request.method === 'HEAD'
+        const isRead = (request.method === 'GET' || request.method === 'HEAD') && how.costs !== true
+        if (kind === 'read' && how.costs) throw new WrongFunction(`The function "${action.code}" for ${what} costs money, and this is a read.`)
         if (kind === 'read' && !isRead && request.method !== 'POST') throw new WrongFunction(`The function "${action.code}" for ${what} changes something, and this is a read.`)
         const changes = kind === 'write' && !isRead && how.prepares !== true
         wasChanged = isChanged
@@ -98,7 +106,7 @@ export async function byFunction({ kind, what, named, action, limit, call: { fil
       async writeDown(noted, holds) {
         const size = JSON.stringify(noted).length
         if (kind !== 'read' && holds === 'before' && size > MOST_BEFORE) throw notSent('bad_input')('What stands there now is too long to be kept, and nobody could put it back. Change less of it at once.')
-        if (kind === 'read' || (holds === undefined && size > MOST_WRITTEN)) throw new WrongFunction(`The function "${action.code}" for ${what} writes down what nobody can keep.`)
+        if (kind === 'read' || size > (holds === undefined ? MOST_WRITTEN : MOST_BEFORE)) throw new WrongFunction(`The function "${action.code}" for ${what} writes down what nobody can keep.`)
         if (memory) await writtenDown(() => memory.write(noted), signal).catch((error: unknown) => {
           // our own database is away, and nothing was changed over there: the run waits for it, and then begins this once more
           throw notSent(!isChanged && isAway(error) ? SETTINGS_AWAY : 'not_written')('What the next try needs could not be written down, so nothing more was asked of the system.')
@@ -106,11 +114,13 @@ export async function byFunction({ kind, what, named, action, limit, call: { fil
       },
       async turn(name, isOfAccount = false) {
         if (kind === 'read' || memory?.turn === undefined) return
-        const turn = await memory.turn({ name: `${what} ${name}`, isOfAccount }, signal).catch(() => {
-          throw notSent('not_written')('Whether another change of the same thing is at work could not be seen, so nothing more was asked of the system.')
-        })
-        if (turn === null) throw new CallFailure(isChanged ? 'not_known' : 'not_sent', TOO_MANY_CALLS, 'Another change of the same thing is still at work. Try it again in a moment.', true)
+        turns.push(await ours(memory.turn({ name: `${what} ${name}`, isOfAccount }, signal)))
+      },
+      async inRun() {
+        if (kind === 'read' || memory?.inRun === undefined) return []
+        const { turn, written } = await ours(memory.inRun(signal))
         turns.push(turn)
+        return written
       },
       // when the time of the call ends meanwhile, a change is on its way whose end nobody has seen
       wait: (ms) => paused(ms, signal).catch((error: unknown) => { throw isChanged ? new NotYet('The time of the call was over before the system had done it.') : error }),

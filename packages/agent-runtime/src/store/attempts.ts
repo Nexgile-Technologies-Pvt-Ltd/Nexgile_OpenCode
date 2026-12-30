@@ -399,6 +399,16 @@ export async function keepAttemptMemory(tx: AreaTx, id: string, memory: JsonObje
   )
 }
 
+/** What connectors have written down for the attempts with these actions in one run, however they ended, but not for `besides`. The oldest first. */
+export async function memoriesOfRun(tx: AreaTx, runId: string, actions: readonly string[], besides: string): Promise<JsonObject[]> {
+  const rows = await sqlOf(tx)<{ memory: JsonObject }>`
+    select note -> 'memory' as memory from action_attempts
+    where area_id = ${tx.area} and run_id = ${runId} and id <> ${besides} and note ? 'memory' and jsonb_typeof(note -> 'memory') = 'object'
+      and action = any(array(select jsonb_array_elements_text(${JSON.stringify(actions)}::text::jsonb)))
+    order by claimed_at, id`
+  return rows.map(({ memory }) => memory)
+}
+
 /** Somebody took note of the loud entry. False: there is none, or somebody did already. */
 export async function noteAttempt(tx: AreaTx, id: string, by: string, at: Date): Promise<boolean> {
   return (

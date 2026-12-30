@@ -1602,7 +1602,7 @@ export interface ApiRoutes {
           records: number | null
           leftOut: Array<{
             name: string
-            why: "wants_none" | "no_address" | "bounced" | "not_there" | "twice" | "not_allowed" | "closed" | "is_so_already"
+            why: "wants_none" | "no_address" | "bounced" | "not_there" | "twice" | "not_allowed" | "closed" | "is_so_already" | "not_checked" | "in_another"
           }>
           facts: Array<{
             kind: "belongs_to" | "written_down_at" | "from_template" | "with_files" | "takes" | "makes" | "goes_to" | "stands_in" | "seen_by" | "at" | "costs" | "left"
@@ -20785,7 +20785,7 @@ export interface ApiRoutes {
         records: number | null
         leftOut: Array<{
           name: string
-          why: "wants_none" | "no_address" | "bounced" | "not_there" | "twice" | "not_allowed" | "closed" | "is_so_already"
+          why: "wants_none" | "no_address" | "bounced" | "not_there" | "twice" | "not_allowed" | "closed" | "is_so_already" | "not_checked" | "in_another"
         }>
         facts: Array<{
           kind: "belongs_to" | "written_down_at" | "from_template" | "with_files" | "takes" | "makes" | "goes_to" | "stands_in" | "seen_by" | "at" | "costs" | "left"
@@ -21232,7 +21232,7 @@ export interface ApiRoutes {
           records: number | null
           leftOut: Array<{
             name: string
-            why: "wants_none" | "no_address" | "bounced" | "not_there" | "twice" | "not_allowed" | "closed" | "is_so_already"
+            why: "wants_none" | "no_address" | "bounced" | "not_there" | "twice" | "not_allowed" | "closed" | "is_so_already" | "not_checked" | "in_another"
           }>
           facts: Array<{
             kind: "belongs_to" | "written_down_at" | "from_template" | "with_files" | "takes" | "makes" | "goes_to" | "stands_in" | "seen_by" | "at" | "costs" | "left"
@@ -21654,7 +21654,7 @@ export interface ApiRoutes {
           records: number | null
           leftOut: Array<{
             name: string
-            why: "wants_none" | "no_address" | "bounced" | "not_there" | "twice" | "not_allowed" | "closed" | "is_so_already"
+            why: "wants_none" | "no_address" | "bounced" | "not_there" | "twice" | "not_allowed" | "closed" | "is_so_already" | "not_checked" | "in_another"
           }>
           facts: Array<{
             kind: "belongs_to" | "written_down_at" | "from_template" | "with_files" | "takes" | "makes" | "goes_to" | "stands_in" | "seen_by" | "at" | "costs" | "left"
@@ -22074,7 +22074,7 @@ export interface ApiRoutes {
           records: number | null
           leftOut: Array<{
             name: string
-            why: "wants_none" | "no_address" | "bounced" | "not_there" | "twice" | "not_allowed" | "closed" | "is_so_already"
+            why: "wants_none" | "no_address" | "bounced" | "not_there" | "twice" | "not_allowed" | "closed" | "is_so_already" | "not_checked" | "in_another"
           }>
           facts: Array<{
             kind: "belongs_to" | "written_down_at" | "from_template" | "with_files" | "takes" | "makes" | "goes_to" | "stands_in" | "seen_by" | "at" | "costs" | "left"

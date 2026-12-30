@@ -13228,7 +13228,9 @@
                                               "twice",
                                               "not_allowed",
                                               "closed",
-                                              "is_so_already"
+                                              "is_so_already",
+                                              "not_checked",
+                                              "in_another"
                                             ]
                                           }
                                         },
@@ -168041,7 +168043,9 @@
                                       "twice",
                                       "not_allowed",
                                       "closed",
-                                      "is_so_already"
+                                      "is_so_already",
+                                      "not_checked",
+                                      "in_another"
                                     ]
                                   }
                                 },
@@ -171203,7 +171207,9 @@
                                           "twice",
                                           "not_allowed",
                                           "closed",
-                                          "is_so_already"
+                                          "is_so_already",
+                                          "not_checked",
+                                          "in_another"
                                         ]
                                       }
                                     },
@@ -174164,7 +174170,9 @@
                                           "twice",
                                           "not_allowed",
                                           "closed",
-                                          "is_so_already"
+                                          "is_so_already",
+                                          "not_checked",
+                                          "in_another"
                                         ]
                                       }
                                     },
@@ -177106,7 +177114,9 @@
                                           "twice",
                                           "not_allowed",
                                           "closed",
-                                          "is_so_already"
+                                          "is_so_already",
+                                          "not_checked",
+                                          "in_another"
                                         ]
                                       }
                                     },

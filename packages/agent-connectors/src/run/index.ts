@@ -10,6 +10,7 @@
 import type { Json, JsonObject } from '../json.ts'
 import type { AppRequest, RunName } from '../schema/index.ts'
 import type { KindName, RecordKind } from './fields.ts'
+import * as apollo from './apollo.ts'
 import * as asana from './asana.ts'
 import * as box from './box.ts'
 import * as calendly from './calendly.ts'
@@ -95,6 +96,8 @@ export interface AskHow {
    * many. `mayRepeat` beside it for what leaves nothing behind.
    */
   prepares?: true
+  /** The system takes money for the answer, and would take it again. So a GET goes once too, and when no answer comes, nobody knows. Not for a read. */
+  costs?: true
   /** For a system that does many parts with one request and says inside what became of each, whatever the status is: whether this answer has changed anything at all. */
   hasDone?(answer: Json | undefined): boolean
 }
@@ -147,9 +150,15 @@ export interface FunctionParts {
   known: JsonObject | null
   /**
    * For a change: stays until the action has its end. A later one takes the place of the one before. `before`: it holds what stood there before the
-   * change, because nobody could say it afterwards. Then it may be longer.
+   * change, because nobody could say it afterwards. `paid`: it holds what the system has taken money for, and would take it for once more. Then it
+   * may be longer.
    */
-  writeDown(value: JsonObject, holds?: 'before'): Promise<void>
+  writeDown(value: JsonObject, holds?: 'before' | 'paid'): Promise<void>
+  /**
+   * For a system that takes money for each answer: what the other changes of this connection have written down in the same run, however they ended, so
+   * that nobody pays twice for the same. Comes back when none of them is at work, and holds them off until the function is over.
+   */
+  inRun(): Promise<JsonObject[]>
   /**
    * For a change in a system that takes no condition with it, such as a workbook: comes back when nobody else of this Runtime works on the thing with
    * this name, and holds them off until the function is over. Read after it what the change rests on. `isOfAccount`: the name means another thing in
@@ -202,12 +211,12 @@ export type AppPrepares = Readonly<Record<string, Readonly<Record<string, Prepar
 /** By the id of the system, for those with `fields_of`. */
 export type FieldReaders = Readonly<Record<string, FieldReader>>
 
-export const FUNCTIONS: AppFunctions = { asana: asana.RUN, box: box.RUN, calendly: calendly.RUN, clickup: clickup.RUN, confluence: confluence.RUN, 'confluence-data-center': confluence.OWN_RUN, discord: discord.RUN, docusign: docusign.RUN, dropbox: dropbox.RUN, dynamics: dynamics.RUN, freshdesk: freshdesk.RUN, github: github.RUN, 'google-maps': googleMaps.RUN, 'google-workspace': google.RUN, hubspot: hubspot.RUN, intercom: intercom.RUN, jira: jira.RUN, 'jira-data-center': jira.OWN_RUN, linear: linear.RUN, linkedin: linkedin.RUN, 'microsoft-365': microsoft.RUN, notion: notion.RUN, salesforce: salesforce.RUN, 'sap-s4hana': sap.RUN, shopify: shopify.RUN, slack: slack.RUN, stripe: stripe.RUN, successfactors: successfactors.RUN, trello: trello.RUN, workday: workday.RUN }
+export const FUNCTIONS: AppFunctions = { apollo: apollo.RUN, asana: asana.RUN, box: box.RUN, calendly: calendly.RUN, clickup: clickup.RUN, confluence: confluence.RUN, 'confluence-data-center': confluence.OWN_RUN, discord: discord.RUN, docusign: docusign.RUN, dropbox: dropbox.RUN, dynamics: dynamics.RUN, freshdesk: freshdesk.RUN, github: github.RUN, 'google-maps': googleMaps.RUN, 'google-workspace': google.RUN, hubspot: hubspot.RUN, intercom: intercom.RUN, jira: jira.RUN, 'jira-data-center': jira.OWN_RUN, linear: linear.RUN, linkedin: linkedin.RUN, 'microsoft-365': microsoft.RUN, notion: notion.RUN, salesforce: salesforce.RUN, 'sap-s4hana': sap.RUN, shopify: shopify.RUN, slack: slack.RUN, stripe: stripe.RUN, successfactors: successfactors.RUN, trello: trello.RUN, workday: workday.RUN }
 export const PREPARES: AppPrepares = { calendly: calendly.PREPARE, confluence: confluence.PREPARE, 'confluence-data-center': confluence.OWN_PREPARE, discord: discord.PREPARE, dynamics: dynamics.PREPARE, freshdesk: freshdesk.PREPARE, 'google-maps': googleMaps.PREPARE, hubspot: hubspot.PREPARE, intercom: intercom.PREPARE, jira: jira.PREPARE, 'jira-data-center': jira.OWN_PREPARE, salesforce: salesforce.PREPARE, telegram: telegram.PREPARE, zendesk: zendesk.PREPARE }
 /** By the id of the system and the name in `shows`. */
-export const SHOWS: AppShows = { github: github.SHOW, linkedin: linkedin.SHOW, 'microsoft-365': microsoft.SHOW, salesforce: salesforce.SHOW }
+export const SHOWS: AppShows = { apollo: apollo.SHOW, github: github.SHOW, linkedin: linkedin.SHOW, 'microsoft-365': microsoft.SHOW, salesforce: salesforce.SHOW }
 /** By the id of the system and the name in `choices`. */
 export type ChoiceReaders = Readonly<Record<string, Readonly<Record<string, ChoiceReader>>>>
 
-export const CHOICE_READERS: ChoiceReaders = { asana: asana.CHOICES, clickup: clickup.CHOICES, confluence: confluence.CHOICES, 'confluence-data-center': confluence.OWN_CHOICES, docusign: docusign.CHOICES, github: github.CHOICES, jira: jira.CHOICES, 'jira-data-center': jira.OWN_CHOICES, linear: linear.CHOICES, notion: notion.CHOICES, shopify: shopify.CHOICES, successfactors: successfactors.CHOICES, trello: trello.CHOICES, workday: workday.CHOICES }
+export const CHOICE_READERS: ChoiceReaders = { apollo: apollo.CHOICES, asana: asana.CHOICES, clickup: clickup.CHOICES, confluence: confluence.CHOICES, 'confluence-data-center': confluence.OWN_CHOICES, docusign: docusign.CHOICES, github: github.CHOICES, jira: jira.CHOICES, 'jira-data-center': jira.OWN_CHOICES, linear: linear.CHOICES, notion: notion.CHOICES, shopify: shopify.CHOICES, successfactors: successfactors.CHOICES, trello: trello.CHOICES, workday: workday.CHOICES }
 export const FIELD_READERS: FieldReaders = { asana: asana.FIELDS, clickup: clickup.FIELDS, dynamics: dynamics.FIELDS, freshdesk: freshdesk.FIELDS, github: github.FIELDS, hubspot: hubspot.FIELDS, intercom: intercom.FIELDS, jira: jira.FIELDS, 'jira-data-center': jira.OWN_FIELDS, 'microsoft-365': microsoft.FIELDS, notion: notion.FIELDS, salesforce: salesforce.FIELDS, trello: trello.FIELDS, workday: workday.FIELDS, zendesk: zendesk.FIELDS }

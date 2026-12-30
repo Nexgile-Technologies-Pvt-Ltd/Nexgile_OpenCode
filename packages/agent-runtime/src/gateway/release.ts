@@ -172,6 +172,11 @@ export class PreparedRelease {
     return { ...holder, timeZone: workflow.time_zone }
   }
 
+  /** The actions that go over this connection. */
+  actionsOf(connection: string): string[] {
+    return Object.entries(this.pkg.actions).flatMap(([id, action]) => (action.connection === connection ? [id] : []))
+  }
+
   /** Null: the package has no such tool. */
   tool(ref: ToolRef): PreparedTool | null {
     const name = nameOf(ref.kind, ref.id)

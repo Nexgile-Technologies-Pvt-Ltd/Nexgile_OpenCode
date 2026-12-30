@@ -109,7 +109,7 @@ export const ASK_REASONS = ['public', 'many', 'deletes', 'rights', 'costs', 'sta
 export type AskReason = (typeof ASK_REASONS)[number]
 
 /** Why somebody whom an action names gets nothing of it, and what a person reads beside its text. As in the catalogue of ready connections. */
-export const LEFT_OUT_BECAUSE = ['wants_none', 'no_address', 'bounced', 'not_there', 'twice', 'not_allowed', 'closed', 'is_so_already'] as const
+export const LEFT_OUT_BECAUSE = ['wants_none', 'no_address', 'bounced', 'not_there', 'twice', 'not_allowed', 'closed', 'is_so_already', 'not_checked', 'in_another'] as const
 export const SHOWN_KINDS = ['belongs_to', 'written_down_at', 'from_template', 'with_files', 'takes', 'makes', 'goes_to', 'stands_in', 'seen_by', 'at', 'costs', 'left'] as const
 /**
  * What would come of an action, for the person who says yes to it: the finished text with its values, who gets it and who is left out, what it costs. The
@@ -187,6 +187,13 @@ export interface CallMemory {
    * - Cancel: rejects while it waits.
    */
   turn?(of: { name: string; isOfAccount: boolean }, signal: AbortSignal): Promise<Turn | null>
+  /**
+   * What the other attempts of the same run have written down for this connection, however they ended, and the turn that holds them off meanwhile.
+   * Null: it was not our turn in the time of the call.
+   *
+   * - Repeat, restart, cancel: as for `turn`.
+   */
+  inRun?(signal: AbortSignal): Promise<{ turn: Turn; written: JsonObject[] } | null>
 }
 
 /** The time in which nobody else of the Runtime changes the same thing. */

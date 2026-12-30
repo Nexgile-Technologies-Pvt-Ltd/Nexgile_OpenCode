@@ -2080,6 +2080,7 @@ const ATTEMPTS: Record<string, { call(tx: AreaTx, ids: Ids): Promise<unknown>; a
   attemptGoesOn: { call: (tx, ids) => store.attemptGoesOn(tx, ids.attemptId, 'talk.1', at), answer: undefined },
   takeTurn: { call: (tx) => store.takeTurn(tx, { name: 'a'.repeat(64), holder: 'b'.repeat(64) }, 1_000), answer: true },
   endTurn: { call: (tx) => store.endTurn(tx, { name: 'c'.repeat(64), holder: 'd'.repeat(64) }), answer: undefined },
+  memoriesOfRun: { call: (tx, ids) => store.memoriesOfRun(tx, ids.runId, ['another', 'book'], 'besides'), answer: [] },
   keepAttemptMemory: { call: (tx, ids) => store.keepAttemptMemory(tx, ids.attemptId, { page: 1 }), answer: false },
   markAttemptWaits: { call: (tx, ids) => store.markAttemptWaits(tx, ids.attemptId, { waitsFor: 'talk.1', until: at }), answer: null },
   markAttemptLooked: { call: (tx, ids) => store.markAttemptLooked(tx, ids.attemptId, { answerBy: at, keyIsSent: true, looks: 1, lookedAt: at, lookAt: null }), answer: null },

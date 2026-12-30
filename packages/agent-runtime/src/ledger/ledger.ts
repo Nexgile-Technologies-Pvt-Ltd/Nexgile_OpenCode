@@ -30,6 +30,7 @@ import {
   getAttempt,
   holdWorkingTalk,
   listAttempts,
+  memoriesOfRun,
   lockAttempt,
   markAttemptAnswered,
   markAttemptLooked,
@@ -305,6 +306,12 @@ export class PostgresLedger implements Ledger {
   /** The turn of an attempt with a thing that takes no condition with a change. `of`: what says which one it is. Null: others had it all the time. */
   turn(areaId: string, attemptId: string, of: Json, waiting: Waiting): Promise<Turn | null> {
     return turnOf(this.store, areaId, { name: inputDigest(of), holder: inputDigest(attemptId) }, waiting)
+  }
+
+  /** What connectors have written down in this run for the other attempts with these actions, and the turn that holds these off. Null: others had it all the time. */
+  async inRun(areaId: string, attempt: { attemptId: string; runId: string }, of: { connection: string; actions: readonly string[] }, waiting: Waiting): Promise<{ turn: Turn; written: JsonObject[] } | null> {
+    const turn = await this.turn(areaId, attempt.attemptId, ['in_run', attempt.runId, of.connection], waiting)
+    return turn && { turn, written: await this.store.inArea(areaId, (tx) => memoriesOfRun(tx, attempt.runId, of.actions, attempt.attemptId), 'ledger.in_run') }
   }
 
   async get(areaId: string, attemptId: string): Promise<LedgerAttempt | null> {

@@ -6,9 +6,10 @@ import { z } from 'zod'
 
 /**
  * Why somebody whom an action names gets nothing of it: they want no mail, they have no address, mail to them comes back, the system does not know
- * them, they stand there twice, the account may not, what they belong to is closed, or it is so already.
+ * them, they stand there twice, the account may not, what they belong to is closed, it is so already, nobody has checked their address, or they are
+ * in another one of the same kind, such as another sequence of mails.
  */
-export const LEFT_OUT = ['wants_none', 'no_address', 'bounced', 'not_there', 'twice', 'not_allowed', 'closed', 'is_so_already'] as const
+export const LEFT_OUT = ['wants_none', 'no_address', 'bounced', 'not_there', 'twice', 'not_allowed', 'closed', 'is_so_already', 'not_checked', 'in_another'] as const
 export type LeftOut = (typeof LEFT_OUT)[number]
 
 /**

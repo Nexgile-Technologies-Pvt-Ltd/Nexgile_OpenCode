@@ -252,7 +252,7 @@ export function createAppConnector({ apps = APPS, functions = FUNCTIONS, prepare
   function sent(system: System, request: HttpRequest, run: Run, answer: AppAnswer | undefined, { isRead, hasKey = false, how = {}, isStore = false, means, part, line }: Sending): Promise<Answered> {
     const { refusals } = system.settings.app
     const heard = (status: number, value: unknown) => void (line !== undefined && hears?.({ line, status, value }))
-    const isChange = !isRead && how.prepares !== true && request.method !== 'GET' && request.method !== 'HEAD'
+    const isChange = !isRead && how.prepares !== true && (how.costs === true || (request.method !== 'GET' && request.method !== 'HEAD'))
     const take = async (response: Response, at: Date, secrets: readonly string[]): Promise<Answered> => {
       const { status, headers } = response
       const said = { status, headers, at }

@@ -129,7 +129,7 @@ const exchangesOf = (example: ActionExample): ExchangeExample[] => [example, ...
 /** What a call says of itself for a meaning. */
 const codeOf = (meaning: Meaning): string => (meaning === 'not_possible' ? 'server_refused' : meaning)
 /** With GraphQL, a question goes with POST too, and its first word says what it is. */
-const isQuestion = ({ request: { method, body } }: ExchangeExample): boolean => ['GET', 'HEAD'].includes(method) || (typeof body === 'object' && body !== null && !Array.isArray(body) && typeof body.query === 'string' && /^\s*(\{|query\b)/.test(body.query))
+const isQuestion = ({ request: { method, body }, costs }: ExchangeExample): boolean => (['GET', 'HEAD'].includes(method) && costs !== true) || (typeof body === 'object' && body !== null && !Array.isArray(body) && typeof body.query === 'string' && /^\s*(\{|query\b)/.test(body.query))
 /** Where everything goes with POST, also whose account it is, the function says of a question that it changes nothing and can be asked twice. */
 const isLook = ({ account }: AppDescription, one: ExchangeExample): boolean => isQuestion(one) || (account?.request.method === 'POST' && one.prepares === true && one.repeats === true)
 /** Whether the way sends it again by itself when nobody answers. */

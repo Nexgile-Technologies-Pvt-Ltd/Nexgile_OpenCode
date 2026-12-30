@@ -57,7 +57,7 @@ const FACT_WORDS: Record<NonNullable<ShownBefore['facts']>[number]['kind'], stri
   belongs_to: 'Belongs to', written_down_at: 'Is written down at', from_template: 'From the template', with_files: 'With the files', takes: 'Takes what is there', makes: 'Makes', goes_to: 'Belongs afterwards to', stands_in: 'Stands in', seen_by: 'Seen by', at: 'Goes out at', costs: 'Costs', left: 'Left before this',
 }
 const LEFT_OUT_WORDS: Record<NonNullable<ShownBefore['leftOut']>[number]['why'], string> = {
-  wants_none: 'wants no mail', no_address: 'has no address', bounced: 'mail to them comes back', not_there: 'is not there', twice: 'stands there twice', not_allowed: 'the account may not', closed: 'is closed', is_so_already: 'is so already',
+  wants_none: 'wants no mail', no_address: 'has no address', bounced: 'mail to them comes back', not_there: 'is not there', twice: 'stands there twice', not_allowed: 'the account may not', closed: 'is closed', is_so_already: 'is so already', not_checked: 'nobody has checked the address', in_another: 'is or was in another one',
 }
 
 /**

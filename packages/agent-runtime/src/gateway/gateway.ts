@@ -1453,6 +1453,8 @@ export class Gateway implements ActionGateway {
         // half of the time is left for the work itself
         turn: ({ name, isOfAccount }: { name: string; isOfAccount: boolean }, signal: AbortSignal) =>
           this.parts.ledger.turn(scope.areaId, a.attemptId, [name, ...(isOfAccount ? [accounts[tool.connection.name] ?? tool.connection.name, personOf(tool, forPerson)] : [])], { signal, withinMs: writeWithinMs(tool) / 2 }),
+        inRun: (signal: AbortSignal) =>
+          this.parts.ledger.inRun(scope.areaId, { attemptId: a.attemptId, runId: scope.runId }, { connection: tool.connection.name, actions: release.actionsOf(tool.connection.name) }, { signal, withinMs: writeWithinMs(tool) / 2 }),
       },
     })
     const backFor = async (signal: AbortSignal): Promise<Back> => {
