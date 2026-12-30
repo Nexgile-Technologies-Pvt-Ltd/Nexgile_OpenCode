@@ -27,6 +27,7 @@ import { studioNewSkillPath, studioPath, studioSkillPath, studioSkillsPath } fro
 import { FIELD } from '../release/parts'
 import { useWhileOn } from '../while-on'
 import { fits } from './skill-words'
+import { SkillTabs } from './from/SkillTabs'
 import { SkillTable } from './SkillTable'
 import { SkillView } from './SkillView'
 
@@ -39,13 +40,26 @@ const REFRESH_MS = 30_000
 const FEW = 8
 const WIDE = '(min-width: 64rem)'
 
-const stampOf = ({ version, waiting, projects, older, title, audience, owner }: StudioSkillInfo): string => JSON.stringify([version, waiting, projects, older, title, audience, owner])
+const stampOf = ({ version, waiting, projects, older, title, audience, owner, follows }: StudioSkillInfo): string => JSON.stringify([version, waiting, projects, older, title, audience, owner, follows?.newer?.commit, follows?.problem?.code, follows?.lookedAt])
 const numberIn = (text: string | null): number | null => (text !== null && /^[1-9]\d{0,6}$/.test(text) ? Number(text) : null)
 
-function Tools({ list, search, waits, onChange }: { list: StudioSkillList; search: string; waits: boolean; onChange(next: { search?: string; waits?: boolean }): void }) {
+/** One kind of skills that somebody has to look at: how many, and only those. */
+function Chip({ isOn, onPress, children, ...props }: { isOn: boolean; onPress(): void; children: string } & Record<`data-${string}`, unknown>) {
+  return <button type="button" aria-pressed={isOn} onClick={onPress} className={`inline-flex min-h-8 items-center rounded-full border px-3 py-1 text-label-sm font-medium outline-none hover:bg-fill-hover focus-visible:ring-2 focus-visible:ring-accent max-sm:min-h-11 ${isOn ? 'border-accent bg-accent-tint text-accent' : 'border-border bg-raised'}`} {...props}>{children}</button>
+}
+
+interface Wanted {
+  search: string
+  /** Only those that wait for somebody to approve them. */
+  waits: boolean
+  /** Only those with a newer version where they come from (BLD-7). */
+  newer: boolean
+}
+function Tools({ list, search, waits, newer, onChange }: Wanted & { list: StudioSkillList; onChange(next: Partial<Wanted>): void }) {
   const { t } = useTranslation()
   const [words, setWords] = useTypedSearch(search, (next) => onChange({ search: next }))
   const waiting = list.skills.filter((one) => one.waiting !== null).length
+  const newerOnes = list.skills.filter(({ follows }) => follows?.newer).length
   return (
     <div role="search" aria-label={t('studio.skills.find')} className="flex min-w-0 flex-wrap items-center gap-2">
       {(list.skills.length > FEW || search !== '') && (
@@ -54,11 +68,8 @@ function Tools({ list, search, waits, onChange }: { list: StudioSkillList; searc
           <input type="search" dir="auto" aria-label={t('studio.skills.find')} placeholder={t('studio.skills.find')} maxLength={STUDIO_PROJECT_LIMITS.title} value={words} onChange={({ target }) => setWords(target.value)} className={`${FIELD} h-9 w-full ps-8 text-label-sm max-sm:h-11`} data-find-skill="" />
         </div>
       )}
-      {(waiting > 0 || waits) && (
-        <button type="button" aria-pressed={waits} onClick={() => onChange({ waits: !waits })} className={`inline-flex min-h-8 items-center rounded-full border px-3 py-1 text-label-sm font-medium outline-none hover:bg-fill-hover focus-visible:ring-2 focus-visible:ring-accent max-sm:min-h-11 ${waits ? 'border-accent bg-accent-tint text-accent' : 'border-border bg-raised'}`} data-skills-waiting={waiting}>
-          {t('studio.skills.waitingCount', { count: waiting, number: formatNumber(waiting) })}
-        </button>
-      )}
+      {(waiting > 0 || waits) && <Chip isOn={waits} onPress={() => onChange({ waits: !waits })} data-skills-waiting={waiting}>{t('studio.skills.waitingCount', { count: waiting, number: formatNumber(waiting) })}</Chip>}
+      {(newerOnes > 0 || newer) && <Chip isOn={newer} onPress={() => onChange({ newer: !newer })} data-skills-newer={newerOnes}>{t('studio.skills.from.newer.count', { count: newerOnes, number: formatNumber(newerOnes) })}</Chip>}
     </div>
   )
 }
@@ -70,7 +81,7 @@ function OpenSkills({ client, textId }: { client: StudioClient; textId: string |
   const heading = usePageHeadingFocus()
   useShellTitle('studio.skills.title')
   const query = new URLSearchParams(useShellSearch())
-  const [search, waits] = [query.get('search')?.slice(0, STUDIO_PROJECT_LIMITS.title) ?? '', query.get('waits') === '1']
+  const [search, waits, newer] = [query.get('search')?.slice(0, STUDIO_PROJECT_LIMITS.title) ?? '', query.get('waits') === '1', query.get('newer') === '1']
   const isWide = useMedia(WIDE)
   const read = useCallback((signal: AbortSignal) => client.call('studio.skills.list', { params: { orgId } }, { signal }), [client, orgId])
   const { value, error, reading, again } = useRead(read)
@@ -88,12 +99,13 @@ function OpenSkills({ client, textId }: { client: StudioClient; textId: string |
   const list = known.current
   const mayWrite = memberAllows(org, 'studio.package.edit')
   const isFull = list !== null && list.skills.length >= list.limit
-  const place = { search: search || null, waits: waits ? '1' : null }
-  const found = list?.skills.filter((skill) => (!waits || skill.waiting !== null) && (search.trim() === '' || fits(search, skill))) ?? []
+  const placeOf = (of: Wanted) => ({ search: of.search || null, waits: of.waits ? '1' : null, newer: of.newer ? '1' : null })
+  const place = placeOf({ search, waits, newer })
+  const found = list?.skills.filter((skill) => (!waits || skill.waiting !== null) && (!newer || skill.follows?.newer) && (search.trim() === '' || fits(search, skill))) ?? []
   const openId = textId ?? (isWide ? found[0]?.id ?? null : null)
   const info = list?.skills.find(({ id }) => id === openId)
-  const onChange = (next: { search?: string; waits?: boolean }) => {
-    const now = { search: (next.search ?? search) || null, waits: next.waits ?? waits ? '1' : null }
+  const onChange = (next: Partial<Wanted>) => {
+    const now = placeOf({ search, waits, newer, ...next })
     navigateShell(textId === null ? studioSkillsPath(slug, now) : studioSkillPath(slug, textId, now), { replace: true })
   }
   const close = (id: string | null) => {
@@ -120,6 +132,7 @@ function OpenSkills({ client, textId }: { client: StudioClient; textId: string |
           {!isAlone && list && list.skills.length > 0 && actions}
         </div>
       </header>
+      {!isAlone && <SkillTabs open="library" count={list?.skills.length ?? null} />}
       {error !== null && <Problem error={error} reading={reading} onRetry={again} />}
       {!list && error === null && <LoadingRows label={t('studio.skills.loading')} />}
       {isFull && !isAlone && <p className="text-label-sm" data-skills-full="">{t('studio.skills.refused.tooMany', { max: formatNumber(list.limit) })}</p>}
@@ -135,8 +148,8 @@ function OpenSkills({ client, textId }: { client: StudioClient; textId: string |
         <div className="grid min-w-0 grid-cols-1 items-start gap-4 lg:grid-cols-[minmax(20rem,7fr)_minmax(0,13fr)]">
           {!isAlone && (
             <section aria-label={t('studio.skills.title')} className={`${CARD} lg:sticky lg:top-4 lg:max-h-[calc(100dvh-6rem)] lg:overflow-y-auto`}>
-              <Tools list={list} search={search} waits={waits} onChange={onChange} />
-              <SaidHere>{(search !== '' || waits) && <p className="text-label-sm text-secondary" data-skills-found={found.length}>{t('studio.skills.found', { count: found.length, number: formatNumber(found.length), all: formatNumber(list.skills.length) })}</p>}</SaidHere>
+              <Tools list={list} search={search} waits={waits} newer={newer} onChange={onChange} />
+              <SaidHere>{(search !== '' || waits || newer) && <p className="text-label-sm text-secondary" data-skills-found={found.length}>{t('studio.skills.found', { count: found.length, number: formatNumber(found.length), all: formatNumber(list.skills.length) })}</p>}</SaidHere>
               {found.length > 0 && <SkillTable skills={found} projects={list.projects} shown={openId} pathOf={({ id }) => studioSkillPath(slug, id, place)} />}
             </section>
           )}

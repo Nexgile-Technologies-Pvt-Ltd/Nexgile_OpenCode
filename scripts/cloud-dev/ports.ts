@@ -29,6 +29,7 @@ export const STACK_PORTS: StackPort[] = [
   { env: 'NEXGILE_DEV_DOCUMENTS_PORT', default: 4140, label: 'fake Microsoft and Confluence (SRC-2)' },
   { env: 'NEXGILE_DEV_AZURE_DEVOPS_PORT', default: 4141, label: 'fake Azure DevOps (RPO-3)' },
   { env: 'NEXGILE_DEV_BITBUCKET_PORT', default: 4142, label: 'fake Bitbucket (RPO-4)' },
+  { env: 'NEXGILE_DEV_OPEN_GIT_PORT', default: 4143, label: 'fake open Git hosts (BLD-7)' },
   { env: 'NEXGILE_DEV_WEB_PORT', default: 5180, label: 'web app' },
   { env: 'NEXGILE_DEV_FRAMES_PORT', default: 5181, label: 'frames origin (WEB-13)' },
   { env: 'NEXGILE_DEV_PG_PORT', default: 5442, label: 'PostgreSQL', compose: 'postgres' },

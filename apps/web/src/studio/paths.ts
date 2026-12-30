@@ -26,6 +26,9 @@
  *   skills/:textId                 one of them, in its newest version or in `?version=`, with the file `?file=`
  *   skills/:textId/change          the form for its next version
  *   skills/:textId/compare         what is different between its versions `?from=` and `?to=`
+ *   skills/address                 skills from a Git address (BLD-7), with the link `?address=` in its field
+ *   skills/:textId/together        those that came in with this one and wait, to decide about all of them
+ *   skills/:textId/newer           what would be different in the newer version at its source, with the file `?file=`
  *   decision-tables                the library of decision tables (FLW-4), of which `?search=` and `?waits=` find some
  *   decision-tables/:tableId       one of them, in the version that waits or that projects can take, or in `?version=`
  *   programs                       what a program may do with a token, and examples for a build server (OPN-1), of which `?rights=` and `?example=` name what is chosen
@@ -44,7 +47,7 @@
 export const PROJECT_VIEWS = ['picture', 'code', 'map', 'documents', 'tables', 'assistant', 'try', 'tests', 'versions', 'releases', 'git', 'members'] as const
 export type ProjectView = (typeof PROJECT_VIEWS)[number]
 
-export type StudioRoute = { page: 'home' } | { page: 'start' } | { page: 'runtimes' } | { page: 'trial' } | { page: 'hosted' } | { page: 'allRuntimes' } | { page: 'programs' } | { page: 'contentRules' } | { page: 'contentRulesTry' } | { page: 'agents' } | { page: 'agent'; projectId: string; agent: string } | { page: 'newOutsideAgent' } | { page: 'outsideAgent'; outsideId: string } | { page: 'store' } | { page: 'ready'; readyId: string } | { page: 'given'; givenId: string } | { page: 'giving' } | { page: 'storeEntry'; entryId: string } | { page: 'texts' } | { page: 'newText' } | { page: 'text'; textId: string } | { page: 'skills'; textId: string | null } | { page: 'newSkill' } | { page: 'changeSkill'; textId: string } | { page: 'compareSkill'; textId: string } | { page: 'tableLibrary'; tableId: string | null } | { page: 'access' } | { page: 'group'; groupId: string } | { page: 'person'; userId: string } | { page: 'units'; unitId: string | null } | { page: 'project'; projectId: string; view: ProjectView } | { page: 'notFound' }
+export type StudioRoute = { page: 'home' } | { page: 'start' } | { page: 'runtimes' } | { page: 'trial' } | { page: 'hosted' } | { page: 'allRuntimes' } | { page: 'programs' } | { page: 'contentRules' } | { page: 'contentRulesTry' } | { page: 'agents' } | { page: 'agent'; projectId: string; agent: string } | { page: 'newOutsideAgent' } | { page: 'outsideAgent'; outsideId: string } | { page: 'store' } | { page: 'ready'; readyId: string } | { page: 'given'; givenId: string } | { page: 'giving' } | { page: 'storeEntry'; entryId: string } | { page: 'texts' } | { page: 'newText' } | { page: 'text'; textId: string } | { page: 'skills'; textId: string | null } | { page: 'newSkill' } | { page: 'changeSkill'; textId: string } | { page: 'compareSkill'; textId: string } | { page: 'skillsAddress' } | { page: 'skillsTogether'; textId: string } | { page: 'newerSkill'; textId: string } | { page: 'tableLibrary'; tableId: string | null } | { page: 'access' } | { page: 'group'; groupId: string } | { page: 'person'; userId: string } | { page: 'units'; unitId: string | null } | { page: 'project'; projectId: string; view: ProjectView } | { page: 'notFound' }
 
 const UUID = /^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i
 export const isId = (text: string): boolean => UUID.test(text)
@@ -90,9 +93,10 @@ export function matchStudioRoute(rest: string): StudioRoute {
     const [, first, view] = parts
     if (parts.length === 1) return { page: 'skills', textId: null }
     if (parts.length === 2 && first === 'new') return { page: 'newSkill' }
+    if (parts.length === 2 && first === 'address') return { page: 'skillsAddress' }
     if (parts.length > 3 || !isId(first!)) return { page: 'notFound' }
     const textId = first!.toLowerCase()
-    return view === undefined ? { page: 'skills', textId } : view === 'change' ? { page: 'changeSkill', textId } : view === 'compare' ? { page: 'compareSkill', textId } : { page: 'notFound' }
+    return view === undefined ? { page: 'skills', textId } : view === 'change' ? { page: 'changeSkill', textId } : view === 'compare' ? { page: 'compareSkill', textId } : view === 'together' ? { page: 'skillsTogether', textId } : view === 'newer' ? { page: 'newerSkill', textId } : { page: 'notFound' }
   }
   if (parts[0] === 'decision-tables') {
     if (parts.length === 1) return { page: 'tableLibrary', tableId: null }
@@ -157,8 +161,9 @@ export const studioNewTextPath = (orgSlug: string): string => `${studioTextsPath
 export const studioTextPath = (orgSlug: string, textId: string): string => `${studioTextsPath(orgSlug)}/${textId}`
 /** `place`: what is searched there, and for one of them its version and its open file. */
 export const studioSkillsPath = (orgSlug: string, place: Place = {}): string => `${studioPath(orgSlug)}/skills${queryOf(place)}`
+export const studioSkillsAddressPath = (orgSlug: string, place: Place = {}): string => `${studioPath(orgSlug)}/skills/address${queryOf(place)}`
 export const studioNewSkillPath = (orgSlug: string): string => `${studioPath(orgSlug)}/skills/new`
-export const studioSkillPath = (orgSlug: string, textId: string, place: Place = {}, view: '' | '/change' | '/compare' = ''): string => `${studioPath(orgSlug)}/skills/${textId}${view}${queryOf(place)}`
+export const studioSkillPath = (orgSlug: string, textId: string, place: Place = {}, view: '' | '/change' | '/compare' | '/together' | '/newer' = ''): string => `${studioPath(orgSlug)}/skills/${textId}${view}${queryOf(place)}`
 /** The library of decision tables, or one of its tables. `place`: what is searched there, and for one of them its version. */
 export const studioTableLibraryPath = (orgSlug: string, tableId: string | null = null, place: Place = {}): string => `${studioPath(orgSlug)}/decision-tables${tableId === null ? '' : `/${tableId}`}${queryOf(place)}`
 

@@ -87,6 +87,7 @@ describe('a look at an address', () => {
     const [magic, letters] = found.skills as [StudioSkillsFound['skills'][number], StudioSkillsFound['skills'][number]]
     expect([magic.folder, magic.licence?.kind, magic.changed?.at, letters.folder, letters.licence, letters.changed]).toEqual(['skills/price-magic', 'forbids', '2026-11-09T00:00:00.000Z', 'skills/refund-letters', { kind: 'free', name: 'MIT', file: 'LICENSE' }, { at: '2026-06-03T00:00:00.000Z', isOlder: false }])
     expect(new Set(magic.notices.map(({ code }) => code))).toEqual(new Set(['licence_forbids', 'wrong_order']))
+    expect(magic.notices.find(({ code }) => code === 'licence_forbids')!.file).toBe('LICENSE.txt')
     expect([letters.notices, letters.list.length]).toEqual([[], 4])
     expect(await s.list()).toEqual([])
     expect(await s.w.t.admin`select 1 from studio_skill_sources where org_id = ${s.A}`).toHaveLength(0)
@@ -174,7 +175,7 @@ describe('several with one press', () => {
     expect(await s.w.t.admin`select name, looked_at is not null as looked from studio_skill_sources where org_id = ${s.A}`).toEqual([{ name: 'acme/more/skills', looked: true }] as never)
     const page = await s.together(taken[2]!.id, s.c.members.A.admin)
     expect(page.from).toEqual({ repository: 'acme/more/skills', url: `https://gitlab.com/acme/more/skills/-/commit/${commit}`, commit })
-    expect(page.skills.map(({ name, version, before, files, licence, mayDecide }) => [name, version, before, files, licence?.name, mayDecide])).toEqual([['travel', 1, null, 1, 'MIT', 'yes'], ['letters', 1, null, 1, 'MIT', 'yes'], ['prices', 1, null, 1, 'MIT', 'yes']])
+    expect(page.skills.map(({ name, version, before, files, licence, mayDecide }) => [name, version, before, files, licence?.name, mayDecide])).toEqual([['letters', 1, null, 1, 'MIT', 'yes'], ['prices', 1, null, 1, 'MIT', 'yes'], ['travel', 1, null, 1, 'MIT', 'yes']])
     expect((await s.together(taken[2]!.id, s.c.members.A.editor)).skills.map(({ mayDecide }) => mayDecide)).toEqual(['no_right', 'no_right', 'no_right'])
     const rows = await auditRows(s.w.t.admin, s.A, 'studio.text.written')
     expect(rows.slice(-3).map(({ details }) => (details as { from: string }).from)).toEqual(['address', 'address', 'address'])
@@ -262,6 +263,20 @@ describe('deciding together', () => {
     // a second click finds it done
     expect((await decide(skills.map((one) => ({ ...one, seen: ['wrong_order'] })))).status).toBe(200)
     expect(await rows()).toHaveLength(3)
+  })
+
+  test('in the order of their titles, and after some of them were decided about, those that are left', async () => {
+    const skills = await three()
+    const shown = async (id: string) => (await s.together(id)).skills.map(({ name, mayDecide }) => [name, mayDecide])
+    for (const { id } of skills) expect((await shown(id)).map(([name]) => name)).toEqual(['letters', 'price-magic', 'travel'])
+    const magic = (await s.list()).find(({ name }) => name === 'price-magic')!.id
+    expect((await decide(skills.filter(({ id }) => id !== magic))).status).toBe(200)
+    const [done] = skills.filter(({ id }) => id !== magic)
+    const all = await s.together(done!.id)
+    expect(Object.fromEntries(all.skills.map(({ name, mayDecide }) => [name, mayDecide]))).toEqual({ [all.skills.find(({ id }) => id === done!.id)!.name]: 'decided', 'price-magic': 'no_right' })
+    expect(await shown(magic)).toEqual([['price-magic', 'no_right']])
+    expect((await decide([{ id: magic, version: 1 }], { decision: 'refuse', reason: 'It hides an order.' })).status).toBe(200)
+    expect(await shown(magic)).toEqual([['price-magic', 'decided']])
   })
 
   test('nobody approves their own, nor without the right; a refusal says why', async () => {

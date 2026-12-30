@@ -23,6 +23,7 @@ import { useStep } from '../release/parts'
 import { untilGone } from '../studio-errors'
 import { VersionMark } from '../texts/parts'
 import { Belongs } from '../units/Belongs'
+import { CameWith, Source } from './from/Source'
 import { LookedAt } from './LookedAt'
 import { Refused, VersionBadge } from './parts'
 import { ShareDialog } from './ShareDialog'
@@ -249,7 +250,8 @@ export function SkillView({ client, textId, stamp, version, file, line, pathOf, 
       <LookedAt
         key={shown.version} client={client} of={now} pathOf={(at, where) => pathOf({ version, file: at === SKILL_TEXT ? null : at, line: where ?? null })}
         onChanged={(next) => renew(next === null ? null : next.shown.state === 'open' ? t('studio.skills.decide.approved', { version: formatNumber(next.shown.version) }) : t('studio.skills.decide.refused', { version: formatNumber(next.shown.version) }), next)}
-      />
+      >{shown.state === 'waits' && shown.source.kind === 'git' && <CameWith client={client} textId={textId} version={shown.version} />}</LookedAt>
+      {skill.follows && <Source client={client} of={now} follows={skill.follows} onChanged={renew} />}
       <Uses client={client} now={now} mayTake={mayChange} onTaken={renew} />
       <Versions now={now} pathOf={pathOf} />
       {mayChange && <DangerButton onClick={() => setDialog('delete')} className="self-start" data-skill-delete="">{t('studio.skills.remove.open')}</DangerButton>}

@@ -34,8 +34,8 @@ bun run local:dev stop
 | Objects | The folder `infra/.data/local-objects/` | SeaweedFS (S3) |
 | Workspaces | No: `RUNNER_PROVIDER=none`, and creating a workspace answers 503. With `--workspaces`: on Fly.io ([Workspaces on Fly.io](#workspaces-on-flyio)) | Yes, in containers of the machine |
 | The fake model, the fake GitHub | No | Yes |
-| The fake Microsoft, Confluence and Jira ([Fake document systems](#fake-document-systems)), the fake Azure DevOps ([Fake Azure DevOps](#fake-azure-devops)) and the fake Bitbucket ([Fake Bitbucket](#fake-bitbucket)) | With `--local-db` only, so that nothing from them gets into staging's database | Yes |
-| Ports | The same: 5180 and 5181 (web), 4100 and 4101 (platform-api), 9400 (sign-in), 4140 (document systems), 4141 (Azure DevOps), 4142 (Bitbucket). Also 4102, only where port 5432 is closed, and 4103 with `--workspaces` | |
+| The fake Microsoft, Confluence and Jira ([Fake document systems](#fake-document-systems)), the fake Azure DevOps ([Fake Azure DevOps](#fake-azure-devops)), the fake Bitbucket ([Fake Bitbucket](#fake-bitbucket)) and the fake open Git hosts ([Fake open Git hosts](#fake-open-git-hosts)) | With `--local-db` only, so that nothing from them gets into staging's database | Yes |
+| Ports | The same: 5180 and 5181 (web), 4100 and 4101 (platform-api), 9400 (sign-in), 4140 (document systems), 4141 (Azure DevOps), 4142 (Bitbucket), 4143 (open Git hosts). Also 4102, only where port 5432 is closed, and 4103 with `--workspaces` | |
 
 With staging's database, what you change locally you change on staging, for everyone. So the local
 API runs no background jobs (`PLATFORM_ROLE=api`) and `local:dev` never runs a migration there: it
@@ -281,6 +281,7 @@ each one can be moved with its variable in `infra/.env.local` (or in the shell f
 | 4140 | fake Microsoft (SharePoint and Teams), Google, Notion, Slack, Confluence, Jira and Figma (SRC-2, SRC-12, SRC-13, JSY-1, DSI-5) | `NEXGILE_DEV_DOCUMENTS_PORT` |
 | 4141 | fake Azure DevOps (RPO-3) | `NEXGILE_DEV_AZURE_DEVOPS_PORT` |
 | 4142 | fake Bitbucket (RPO-4) | `NEXGILE_DEV_BITBUCKET_PORT` |
+| 4143 | fake open Git hosts (BLD-7) | `NEXGILE_DEV_OPEN_GIT_PORT` |
 | 5180 | web app | `NEXGILE_DEV_WEB_PORT` |
 | 5181 | frames origin (WEB-13) | `NEXGILE_DEV_FRAMES_PORT` |
 | 5442 | PostgreSQL | `NEXGILE_DEV_PG_PORT` |
@@ -425,6 +426,7 @@ host service and to `docker compose`. Rules:
 | `KNOWLEDGE_CONNECTIONS_FAKE_URL` | `http://127.0.0.1:4140`: Microsoft's, Google's, Notion's, Slack's, Atlassian's, GitHub's (`api.github.com`, for issues) and GitLab's (`gitlab.com`, for issues) hosts answer from the made-up document systems ([Fake document systems](#fake-document-systems)); empty for the real ones; refused outside development and test | SRC-2 |
 | `AZURE_DEVOPS_FAKE_URL` | `http://127.0.0.1:4141`: `dev.azure.com` and its Microsoft sign-in answer from the made-up organisation ([Fake Azure DevOps](#fake-azure-devops)); empty for the real one; refused outside development and test | RPO-3 |
 | `BITBUCKET_FAKE_URL` | `http://127.0.0.1:4142`: `bitbucket.org` and `api.bitbucket.org` answer from the made-up workspace, and `bitbucket.contoso.test` as a Data Center server ([Fake Bitbucket](#fake-bitbucket)); empty for the real ones; refused outside development and test | RPO-4 |
+| `OPEN_GIT_FAKE_URL` | `http://127.0.0.1:4143`: `github.com`, `gitlab.com` and `git.northwind.test` answer from made-up repositories where Studio takes in a skill by its address ([Fake open Git hosts](#fake-open-git-hosts)); empty for the real ones; refused outside development and test | BLD-7 |
 | `STUDIO_TRIALS_PROVIDER`, `STUDIO_TRIALS_ADDRESS`, `STUDIO_TRIALS_PLACE`, `STUDIO_TRIALS_DATABASE`, `STUDIO_TRIALS_OPERATORS`, `STUDIO_TRIALS_MODEL_ADDRESS`, `STUDIO_TRIALS_MODEL_KEY` | `made-up`, `http://trials.localhost:4100`, `This computer`, the stack's own `DATABASE_URL`, `operator@nexgile.test`, the fake model, generated: the Runtimes for trials of Studio as programs of this machine, each with a database of its own ([Runtimes for trials](#runtimes-for-trials)); offered to no organisation until `bun run admin flags set studio.gaps.hst --allow-org <slug>`; never with staging's database; refused outside development and test | HST-1 |
 | `STUDIO_HOSTED_REAL`, `STUDIO_HOSTED_REGIONS`, `STUDIO_HOSTED_HERE_NAME`, `STUDIO_HOSTED_HERE_PROVIDER`, `STUDIO_HOSTED_HERE_ADDRESS`, `STUDIO_HOSTED_HERE_DATABASE`, `STUDIO_HOSTED_HERE_REACHES` | `all`, `here`, `This computer`, `made-up`, `http://hosted.localhost:4100`, the stack's own `DATABASE_URL`, `localhost:5180,localhost:4153,business.test:4151`: the hosted Runtimes for real work, each a program of this machine with a database and a gateway of its own ([Hosted Runtimes for real work](#hosted-runtimes-for-real-work)); offered to no organisation until `bun run admin flags set studio.gaps.hst --allow-org <slug>`; never with staging's database; refused outside development and test | RDY-6 |
 | `STUDIO_GIVEN_CHECKERS` | `operator@nexgile.test`: who checks at Nexgile what organisations give to each other ([given-projects-operators.md](../agents/given-projects-operators.md)). Sign in with this address and open `/given-projects`; no organisation sees any of it until `bun run admin flags set studio.given_projects --allow-org <slug>` | LIB-4 |
@@ -462,6 +464,7 @@ them in dependency order and waits for each health check before the services tha
 | `fake-documents` | `bun --watch infra/dev/fake-documents.ts --port 4140`: a made-up Microsoft, a made-up Google, a made-up Notion, a made-up Slack, two made-up Confluences, two made-up Jiras, two made-up GitHubs, two made-up GitLabs with issues and two libraries of policies with an MCP server ([Fake document systems](#fake-document-systems)) | 4140 | `GET /healthz` | always on (SRC-2) |
 | `fake-azure-devops` | `bun --watch infra/dev/fake-azure-devops.ts --port 4141`: a made-up Azure DevOps organisation and the Microsoft tenant that signs in to it ([Fake Azure DevOps](#fake-azure-devops)) | 4141 | `GET /healthz` | always on (RPO-3) |
 | `fake-bitbucket` | `bun --watch infra/dev/fake-bitbucket.ts --port 4142`: a made-up workspace of Bitbucket Cloud and a made-up Data Center server ([Fake Bitbucket](#fake-bitbucket)) | 4142 | `GET /healthz` | always on (RPO-4) |
+| `fake-open-git` | `bun --watch infra/dev/fake-open-git.ts --port 4143`: made-up repositories that everybody can read ([Fake open Git hosts](#fake-open-git-hosts)) | 4143 | `GET /healthz` | always on (BLD-7) |
 | `dev-oidc` | `bun apps/platform-api/scripts/dev-oidc.ts --port 9400 --users infra/dev/seed/users.json` | 9400 | OIDC discovery | always on (PLT-03) |
 | `platform-api` | `bun run dev` in `apps/platform-api`, with `PLATFORM_PORT=4100`, `PLATFORM_INTERNAL_PORT=4101` | 4100, 4101 | `GET /healthz` | always on (PLT-01) |
 | `web` | `bun run dev` in `apps/web`, with `NEXGILE_WEB_PORT=5180` and `NEXGILE_WEB_HOST=127.0.0.1` (Vite's own `localhost` is ::1 only where that name resolves to ::1 first, as on GitHub's Linux runners, and the health check asks 127.0.0.1) | 5180, 5181 | `GET /` | skipped (added by WEB-01) |
@@ -1124,6 +1127,36 @@ curl http://127.0.0.1:4142/_dev/requests                           # what was as
 ```
 
 What is in it is gone when the server stops. An end-to-end test makes a workspace, or a project of the server, and tokens of its own.
+
+## Fake open Git hosts
+
+`infra/dev/fake-open-git.ts` (port 4143) answers for repositories that everybody can read, when Studio takes in a skill by its address
+([skills.md](../agents/skills.md#from-an-address)): at `github.com`, at `gitlab.com`, and at a server that nobody knows, `git.northwind.test`. As with
+the others it listens on 127.0.0.1, calls nothing, and a request names the real host in the header `x-fake-host`. The hosts themselves are
+`apps/platform-api/test/fakes/open-repositories.ts`, with real Git repositories behind them.
+
+| Address to enter | What is there |
+| --- | --- |
+| `https://github.com/northwind/skills` | `travel-costs` and `supplier-letter` with a free licence, and `price-magic` with a hidden order and a licence that forbids the use at work; the tag `v1.0.0` and the branch `next/2027` |
+| `https://git.northwind.test/office/twenty-skills` | 20 skills without a licence |
+| `https://gitlab.com/northwind/closed-skills` | a repository that is not open: the page says that nobody can read it without signing in |
+
+```sh
+curl http://127.0.0.1:4143/_dev                                    # the addresses, and every command
+# a newer version of a skill; Studio finds it at its next look (Look now on the skill's page)
+curl -d '{"address":"https://github.com/northwind/skills","files":{"skills/travel-costs/limits.md":"# Limits\n\nA night: 155 EUR.\n"}}' http://127.0.0.1:4143/_dev/commit
+# a repository of your own, a tag that moves, a new name, closed, gone
+curl -d '{"address":"https://github.com/me/skills","files":{"letters/SKILL.md":"---\nname: letters\ndescription: Writes letters.\n---\n\nWrite.\n"}}' http://127.0.0.1:4143/_dev/repository
+curl -d '{"address":"https://github.com/me/skills","tag":"v1"}' http://127.0.0.1:4143/_dev/tag
+curl -d '{"address":"https://github.com/me/skills","rename":"us/skills"}' http://127.0.0.1:4143/_dev/repository
+curl -d '{"address":"https://github.com/us/skills","private":true}' http://127.0.0.1:4143/_dev/repository
+curl -d '{"address":"https://github.com/us/skills","remove":true}' http://127.0.0.1:4143/_dev/repository
+# GitHub asks for a pause; then no more
+curl -d '{"match":{"host":"github.com"},"fault":{"kind":"status","status":429}}' http://127.0.0.1:4143/_dev/fail
+curl -d '{"clear":true}' http://127.0.0.1:4143/_dev/fail
+```
+
+What is in it is gone when the server stops. An end-to-end test makes repositories of its own.
 
 ## Test GitHub App (`--github=app`)
 

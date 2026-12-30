@@ -1629,10 +1629,11 @@ describe('private Git hosts (PLT-06)', () => {
     expect(redactedConfig(loadConfig({ PLATFORM_ALLOW_PRIVATE_GIT_HOSTS: '10.0.0.0/8' })).git_allow_private_addresses).toEqual(['10.0.0.0/8'])
   })
 
-  test('the made-up Azure DevOps (RPO-3) and Bitbucket (RPO-4) are for development and tests: refused in staging and production, and only an http address', () => {
+  test('the made-up Azure DevOps (RPO-3), Bitbucket (RPO-4) and open Git hosts (BLD-7) are for development and tests: refused in staging and production, and only an http address', () => {
     for (const [name, field, address] of [
       ['AZURE_DEVOPS_FAKE_URL', 'azureDevOpsFakeUrl', 'http://127.0.0.1:4141'],
       ['BITBUCKET_FAKE_URL', 'bitbucketFakeUrl', 'http://127.0.0.1:4142'],
+      ['OPEN_GIT_FAKE_URL', 'openGitFakeUrl', 'http://127.0.0.1:4143'],
     ] as const) {
       for (const env of ['development', 'test']) expect(loadConfig({ NEXGILE_ENV: env, [name]: ` ${address} ` }).gitHosts).toEqual({ allowPrivateAddresses: [], [field]: address })
       expect(loadConfig({ [name]: ' ' }).gitHosts).toEqual({ allowPrivateAddresses: [] })

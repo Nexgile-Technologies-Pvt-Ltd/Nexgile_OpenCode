@@ -21,7 +21,7 @@ import { isElsewhere, sourceOf, whereIs } from './where.ts'
 
 const ELSEWHERE: SkillNotice = { code: 'commit_elsewhere', file: 'SKILL.md' }
 /** What a person has to know of a place, beside what the look at the files finds. */
-export const noticesOf = (skill: Pick<SkillHere, 'licence'>, isApart: boolean): SkillNotice[] => [...(isApart ? [ELSEWHERE] : []), ...licenceNotices(skill.licence)]
+export const noticesOf = (skill: Pick<SkillHere, 'licence' | 'files' | 'folder'>, isApart: boolean): SkillNotice[] => [...(isApart ? [ELSEWHERE] : []), ...licenceNotices(skill)]
 
 /** A branch can have a name that reads as another one on a page. Nobody follows it, and the default branch is followed without its name. */
 function readableRef(ref: StudioSkillRef): StudioSkillRef {

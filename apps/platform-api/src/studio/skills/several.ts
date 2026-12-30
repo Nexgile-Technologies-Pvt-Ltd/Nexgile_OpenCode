@@ -30,11 +30,14 @@ export async function togetherWith(tx: OrgTx, by: Caller, id: string): Promise<S
   const row = await db.findSkill(tx, id)
   if (!row) throw noText()
   const versions = await db.versionsOf(tx, id)
-  const own = versions.find(({ version }) => version === (row.waiting ?? row.version))!
+  // the newest one, whatever became of it: those that came with it may still wait when it is decided about
+  const own = versions[0]!
   const source = own.source?.kind === 'git' ? own.source : null
-  const others = source === null || row.waiting === null ? [] : await db.waitingWith(tx, { id, version: own.version }, STUDIO_SKILL_SOURCE_LIMITS.atOnce - 1)
+  const others = source === null ? [] : await db.waitingWith(tx, { id, version: own.version }, STUDIO_SKILL_SOURCE_LIMITS.atOnce - 1)
   const skills = []
-  for (const one of [{ row, version: own }, ...others]) {
+  // in the order of their titles, wherever a person came from
+  const titleOf = ({ version }: (typeof others)[number]) => version.title.toLowerCase()
+  for (const one of [{ row, version: own }, ...others].sort((a, b) => (titleOf(a) < titleOf(b) ? -1 : 1))) {
     const text = (await db.textAt(tx, one.row.id, one.version.version))!
     const { title, description, version, files, sizeBytes } = one.version
     skills.push({

@@ -149,8 +149,11 @@ export const KEEPS_ORGANISATION_WORDING: Record<string, KeepReason> = {
   'web.notifications.email.studio.agents.nobody.body_other': 'team',
   // The library of skills: what somebody below admin or editor is told, and somebody who has left
   'studio.skills.decide.noRight': 'team',
+  'studio.skills.from.noRight': 'team',
+  'studio.skills.from.together.noRight': 'team',
   'studio.skills.noneTextView': 'team',
   'studio.skills.refused.noMember': 'team',
+  'studio.skills.rule.ask': 'team',
   // The tests of a project: what somebody below admin is told, and a set whose owner has left
   'studio.tableLibrary.decide.noRight': 'team',
   'studio.tableLibrary.noneTextView': 'team',

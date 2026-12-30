@@ -60,7 +60,7 @@ No right opens these routes, not even for the token of an Owner. They answer 401
 | Connect a Runtime or a repository, and choose a side when both were changed. Order, change and end a Runtime [hosted by Nexgile](hosted-runtime.md) | It opens a way to another system |
 | Talk with the assistant, and take what it proposes | It proposes, and a person decides |
 | Take over or refuse a change that a Runtime wrote after [what went wrong](improve.md). A program can let one be tried | The same |
-| Say what holds for all agents of the organisation, such as its content rules, [from which addresses](skills.md) skills may come, how bad a finding of a [judge](judges.md) is and which [new parts](new-parts.md) are on, and take the file with the rules | It holds for everybody |
+| Say what holds for all agents of the organisation, such as its content rules, [from which addresses](skills.md#which-addresses-are-allowed) skills may come, how bad a finding of a [judge](judges.md) is and which [new parts](new-parts.md) are on, and take the file with the rules | It holds for everybody |
 
 ## Files that are no text
 

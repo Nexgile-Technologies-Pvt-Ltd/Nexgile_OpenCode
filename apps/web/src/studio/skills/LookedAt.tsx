@@ -51,6 +51,8 @@ function Places({ places, pathOf }: { places: NoticeGroup['places']; pathOf: ((f
 
 export interface FoundLinesProps {
   list: ReadonlyArray<Pick<StudioSkillFile, 'path' | 'isProgram' | 'runsIn'>>
+  /** How many files there are, where their list is not at hand (BLD-7). Null: another place says it. */
+  count?: number | null
   sizeBytes: number
   notices: readonly StudioSkillNotice[]
   pathOf?: (file: string, line: number | undefined) => string
@@ -59,17 +61,17 @@ export interface FoundLinesProps {
 }
 
 /** The lines of the look: how much it is, what is fine, what stands out, and what its programs do. */
-export function FoundLines({ list, sizeBytes, notices, pathOf, seen }: FoundLinesProps) {
+export function FoundLines({ list, count = list.length, sizeBytes, notices, pathOf, seen }: FoundLinesProps) {
   const { t } = useTranslation()
   const groups = noticeGroups(notices)
   const codes = new Set(notices.map(({ code }) => code))
   const programs = list.filter(({ runsIn }) => runsIn !== null)
-  const size = t('studio.skills.look.size', { count: list.length, number: formatNumber(list.length), size: formatBytes(sizeBytes) })
+  const size = count === null ? null : t('studio.skills.look.size', { count, number: formatNumber(count), size: formatBytes(sizeBytes) })
   // The kinds that name a name can stand in several lines, and are confirmed once
   const asked = new Set<NoticeCode>()
   return (
     <ul role="list" className="flex min-w-0 flex-col gap-2.5" data-skill-look={groups.length}>
-      <Line icon={Check} look={GOOD}>{codes.has('program_elsewhere') ? size : t('studio.skills.look.noneElsewhere', { size })}</Line>
+      {size !== null && <Line icon={Check} look={GOOD}>{codes.has('program_elsewhere') ? size : t('studio.skills.look.noneElsewhere', { size })}</Line>}
       {![...HIDES].some((code) => codes.has(code)) && <Line icon={Check} look={GOOD} data-look-clean="">{t('studio.skills.look.clean')}</Line>}
       {groups.map((group, index) => {
         const { code, isMarked, places } = group
@@ -95,7 +97,7 @@ export function FoundLines({ list, sizeBytes, notices, pathOf, seen }: FoundLine
   )
 }
 
-export function LookedAt({ client, of: { skill, shown }, pathOf, onChanged }: { client: StudioClient; of: StudioSkill; pathOf(file: string, line: number | undefined): string; onChanged(next: StudioSkill | null): void }) {
+export function LookedAt({ client, of: { skill, shown }, pathOf, onChanged, children }: { client: StudioClient; of: StudioSkill; pathOf(file: string, line: number | undefined): string; onChanged(next: StudioSkill | null): void; children?: ReactNode }) {
   const { t } = useTranslation()
   const { orgId } = useCurrentOrg()
   const id = useId()
@@ -122,6 +124,7 @@ export function LookedAt({ client, of: { skill, shown }, pathOf, onChanged }: { 
       <SaidHere>{words !== null && <p className="text-label-sm text-secondary" data-skill-decided="">{words}</p>}</SaidHere>
       {reason !== '' && <blockquote dir="auto" className="border-s-2 border-border ps-3 text-label-sm whitespace-pre-line wrap-anywhere" data-skill-reason="">{written(reason)}</blockquote>}
       <Refused error={error} />
+      {children}
       {mayDecide === 'yes' && (
         <div className="flex min-w-0 flex-wrap items-center gap-x-3 gap-y-2">
           <PrimaryButton onClick={approve} disabled={busy !== null || missing.length > 0} aria-describedby={`${id}-who`} data-skill-approve="">{t('studio.skills.decide.approve', { version: formatNumber(version) })}</PrimaryButton>

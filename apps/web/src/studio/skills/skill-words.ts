@@ -109,6 +109,13 @@ const REASONS: Readonly<Record<string, string>> = {
   newer_version: 'studio.skills.refused.newerVersion', decided: 'studio.skills.refused.decided', own_work: 'studio.skills.refused.ownWork', not_seen: 'studio.skills.refused.notSeen',
   no_ref: 'studio.skills.refused.noRef', no_skill: 'studio.skills.refused.noSkill', repository_removed: 'studio.skills.refused.repositoryRemoved', provider_not_supported: 'studio.skills.refused.otherHost', no_member: 'studio.skills.refused.noMember',
   not_approved: 'studio.skills.refused.notApproved', not_shared: 'studio.skills.refused.notShared',
+  // from an address (BLD-7)
+  no_address: 'studio.skills.refused.noAddress', password: 'studio.skills.refused.password', no_repository: 'studio.skills.refused.noRepository', other_page: 'studio.skills.refused.otherPage',
+  own_network: 'studio.skills.refused.ownNetwork', not_open: 'studio.skills.refused.notOpen', address_busy: 'studio.skills.refused.addressBusy', address_away: 'studio.skills.refused.addressAway',
+  repository_too_large: 'studio.skills.refused.repositoryTooLarge', no_git: 'studio.skills.refused.noGit', no_branch: 'studio.skills.refused.noBranch', other_commit: 'studio.skills.refused.otherCommit',
+  too_much_at_once: 'studio.skills.refused.tooMuchAtOnce', addresses_off: 'studio.skills.refused.addressesOff', address_not_allowed: 'studio.skills.refused.addressNotAllowed',
+  one_skill_twice: 'studio.skills.refused.oneSkillTwice', no_source: 'studio.skills.refused.noSource', no_newer: 'studio.skills.refused.noNewer', newer_source: 'studio.skills.refused.newerSource',
+  own_changes: 'studio.skills.refused.ownChanges', not_moved: 'studio.skills.refused.notMoved',
 }
 const LIMITS: Readonly<Record<string, string>> = { studio_texts: 'studio.skills.refused.tooMany', studio_text_versions: 'studio.skills.refused.tooManyVersions', studio_proposed_texts: 'studio.skills.refused.tooManyProposed' }
 
@@ -123,6 +130,7 @@ export function skillProblem(t: TFunction | null, error: unknown): SkillProblem 
   const mistakes = mistakesIn(error)
   if (reason === 'skill') return refused('studio.skills.refused.mistakes', { mistakes, more: Math.max(0, (detailNumber(error, 'total') ?? mistakes.length) - mistakes.length) })
   if (reason === 'name_taken') return refused('studio.skills.refused.nameTaken', { values: { name: detailString(error, 'name') ?? '' } })
+  if (reason === 'name_twice') return refused('studio.skills.refused.nameTwice', { values: { name: detailString(error, 'name') ?? '' } })
   if (REASONS[reason]) return refused(REASONS[reason])
   const limit = detailString(error, 'limit') ?? ''
   if (codeOf(error) === 'limit_reached' && limit === 'studio_skill_bytes') return refused('studio.skills.refused.noRoom', { values: { size: `${(detailNumber(error, 'max') ?? 0) / 1024 ** 3} GB` } })

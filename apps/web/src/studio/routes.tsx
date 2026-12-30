@@ -54,6 +54,9 @@ const NewTextPage = lazy(() => import('./texts/TextPage').then(({ NewTextPage: p
 const SkillsPage = lazy(() => import('./skills/SkillsPage'))
 const SkillFormPage = lazy(() => import('./skills/SkillFormPage'))
 const CompareSkillPage = lazy(() => import('./skills/ComparePage'))
+const SkillsAddressPage = lazy(() => import('./skills/from/AddressPage'))
+const SkillsTogetherPage = lazy(() => import('./skills/from/TogetherPage'))
+const NewerSkillPage = lazy(() => import('./skills/from/NewerPage'))
 const TableLibraryPage = lazy(() => import('./table-library/LibraryPage'))
 const StudioTours = lazy(() => import('./tours/StudioTours'))
 const TextPage = lazy(() => import('./texts/TextPage').then(({ TextPage: page }) => ({ default: page })))
@@ -160,6 +163,12 @@ function StudioPage({ route }: { route: StudioRoute }) {
       return <WithGap group="lib" loading={t('studio.skills.loadingOne')}><SkillFormPage textId={route.textId} /></WithGap>
     case 'compareSkill':
       return <WithGap group="lib" loading={t('studio.skills.loadingOne')}><CompareSkillPage textId={route.textId} /></WithGap>
+    case 'skillsAddress':
+      return <WithGap group="lib" loading={t('studio.skills.loading')}><SkillsAddressPage /></WithGap>
+    case 'skillsTogether':
+      return <WithGap group="lib" loading={t('studio.skills.from.together.loading')}><SkillsTogetherPage textId={route.textId} /></WithGap>
+    case 'newerSkill':
+      return <WithGap group="lib" loading={t('studio.skills.from.next.loading')}><NewerSkillPage textId={route.textId} /></WithGap>
     case 'tableLibrary':
       return <WithGap group="flw" loading={t('studio.tableLibrary.loading')}><TableLibraryPage tableId={route.tableId} /></WithGap>
     case 'project':

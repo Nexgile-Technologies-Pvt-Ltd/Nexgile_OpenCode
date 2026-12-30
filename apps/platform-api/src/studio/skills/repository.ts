@@ -206,11 +206,13 @@ function licenceInHead({ name, files }: Pick<FoundSkill, 'name' | 'files'>): str
   }
 }
 
-/** What a person has to know of the licence of a skill that somebody outside wrote. */
-export function licenceNotices(licence: StudioSkillLicence | null): StudioSkillNotice[] {
+/** What a person has to know of the licence of a skill that somebody outside wrote, at the file that says so when the skill has it. */
+export function licenceNotices({ licence, files, folder }: Pick<SkillHere, 'licence' | 'files' | 'folder'>): StudioSkillNotice[] {
   if (licence === null || licence.kind === 'free' || licence.kind === 'conditions') return []
   if (licence.kind === 'none') return [{ code: 'no_licence', file: SKILL_TEXT }]
-  return [{ code: licence.kind === 'forbids' ? 'licence_forbids' : 'licence_unknown', file: SKILL_TEXT, ...(licence.name !== '' && { what: licence.name }) }]
+  const before = folder === '' ? '' : `${folder}/`
+  const own = licence.file?.startsWith(before) ? licence.file.slice(before.length) : ''
+  return [{ code: licence.kind === 'forbids' ? 'licence_forbids' : 'licence_unknown', file: files.has(own) ? own : SKILL_TEXT, ...(licence.name !== '' && { what: licence.name }) }]
 }
 
 /** What stands in Git in place of a large file. */

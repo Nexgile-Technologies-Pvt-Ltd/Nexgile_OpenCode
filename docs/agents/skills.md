@@ -94,10 +94,51 @@ skill without any. An owner, an admin or an editor puts one in and takes it into
 | **New skill** | Its title, the sentence that says when to read it, and the text |
 | **Take in a zip** | A zip with one skill or several, or a file `SKILL.md`. Your browser opens it |
 | **From Git** | A folder of a connected repository, with a branch, a tag or a commit. Studio shows every skill below it. What comes in is the commit that you looked at, whatever is pushed meanwhile |
+| **From an address** | The link to a repository of somebody else that everybody can read ([below](#from-an-address)) |
 
 Before anything comes in you see each skill with its files, its size and its programs, and what Studio does not take over: a field in the head that the format does
 not know, a link, what a system keeps for itself. A skill with a mistake, such as a file of more than 1 MB, two `SKILL.md`, or a file that Git LFS keeps
 elsewhere, does not come in, and the page says which file it is.
+
+### From an address
+
+A colleague sends you the link to a skill. Paste it as it stands in your browser: a repository, or a folder, a branch, a tag, a commit or a file of it, on GitHub, GitLab, Bitbucket, Azure
+DevOps or a server of your own that speaks Git over HTTPS. Studio reads it as everybody can, without a sign-in. A private repository has to be [connected](git.md) first, and the link to a
+connected one is read with its connection.
+
+You see all skills that stand there, up to 100, each with its sentence, its files and programs, its licence, when it was changed last, and what [the look](#somebody-else-looks-at-it) found.
+Choose the ones you want: they come in with one press, from the commit that you saw, and wait together. A second person decides about all of them on one page. Each mark is confirmed for
+its own skill.
+
+Two more things are marked for a skill from an address:
+
+| What it marks | Why |
+| --- | --- |
+| No licence, or one that does not let a company use it | A public repository is not free to use because everybody can read it. What Studio says about a licence is a help, and no advice of a lawyer |
+| A commit that is in no branch of the repository | A Git host shows the commits of every copy under the address of the original, so the name of a known company can stand above a stranger's text |
+
+#### Which addresses are allowed
+
+**None**, until an owner or an admin says something else on the same page: **Only those on a list**, such as `github.com/acme` or `git.acme.example` with all that stands below it, or **All**. They
+say why, and the [audit log](../cloud/audit-log.md) keeps it (`studio.skill.addresses`). With **None** Studio asks no address outside, also not for skills that came in before. An address of your own network or of the cloud
+machine is refused whatever the rule says.
+
+#### When there is a newer version
+
+Once a day Studio looks at the places that your skills come from, one time for each repository, however many skills came from it. It never takes anything over by itself. When the files of a skill are different there, the skill
+says so: since when, how many lines differ, and whether you changed the same places. You compare them file by file and take the newer version, and then it waits for a second person like every other. Until that
+person approves it, projects get the version that was approved.
+
+What you changed yourself stays. Where the newer version changed the same place, you say for each file whose words count. **Not this version** leaves one out, and the next one is said again.
+
+| Where the skill came from | What Studio follows |
+| --- | --- |
+| A branch, or the repository itself | The newest commit of that branch |
+| A tag such as `v1.2.0` | A higher tag of the same kind, and whether the tag itself was moved. For a connected repository only the second |
+| A commit | The default branch |
+
+The page of the skill also says when the place is not what it was: the host does not answer or asks us to wait, the repository, the branch, the tag or the folder is gone, it has another name or belongs to somebody else, its history
+was written anew, or the address is not allowed any more. In each case the version that you have stays as it is. When a repository was only renamed, one press follows the new address for all of its skills. **Look there no more** ends it.
 
 ### Somebody else looks at it
 
@@ -136,7 +177,7 @@ of its unit and of units below it can take it. **Share with…** offers no other
 ## Limits
 
 1,000 skills in an organisation. A skill has up to 200 files beside its text, 1 MB each and 10 MB together, and Studio keeps the newest 30 versions and those that a project has
-([Limits](../cloud/limits.md)).
+([Limits](../cloud/limits.md)). From an address Studio reads up to 600 files and 40 MB at once, and takes in or decides about up to 100 skills with one press.
 
 ## For developers
 
@@ -145,6 +186,7 @@ of its unit and of units below it can take it. **Share with…** offers no other
 | The folder, how it comes in, and what the look finds | `packages/agent-spec/src/skills` |
 | The routes `studio.skills.*` | `packages/platform-client/src/schemas/studio-skills.ts`, [Studio for programs](studio-for-programs.md) |
 | The library | `apps/platform-api/src/studio/skills`, on top of the shared texts in `apps/platform-api/src/studio/texts` and `packages/db/migrations/0512_studio_skills.sql` |
+| Skills from an address, and the look once a day | `apps/platform-api/src/studio/skills/from`, `packages/platform-client/src/schemas/studio-skill-source-routes.ts` and `packages/db/migrations/0575_studio_skill_sources.sql`. The job is `studio.skills.follow` |
 | The two tools of an agent | `packages/agent-runtime/src/agent-step/skills.ts` |
 
 The library, with files, approval and sharing, is behind the [switch](new-parts.md) `studio.gaps.lib`. Without it, the shared texts are as they were.
