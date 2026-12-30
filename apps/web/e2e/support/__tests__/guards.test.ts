@@ -448,6 +448,17 @@ describe('CspGuard (WEB-10)', () => {
     expect(() => guard.check()).not.toThrow()
   })
 
+  it("leaves out the second request of Playwright's trace for a picture of the page, and nothing of the app's own", async () => {
+    const context = fakeContext()
+    const guard = await new CspGuard('http://localhost:5180').attach(context.source)
+    const page = 'http://localhost:5180/o/acme/studio/skills/1?file=assets%2Fhead.png'
+    context.report(at(page, 'connect-src', 'blob'))
+    expect(guard.problems()).toEqual([])
+    const own = [{ ...at(page, 'connect-src', 'blob'), source: 'http://localhost:5180/assets/index.js' }, at(page, 'img-src', 'blob'), at(page, 'connect-src', 'data')]
+    for (const violation of own) context.report(violation)
+    expect(guard.problems()).toEqual(own)
+  })
+
   it('lets through what a test allows, matched on directive and address', async () => {
     const context = fakeContext()
     const guard = await new CspGuard('http://localhost:5180').attach(context.source)

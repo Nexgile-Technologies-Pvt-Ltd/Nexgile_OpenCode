@@ -362,7 +362,8 @@ test('somebody else changes the workflow while a step is held: a new place count
   await page.mouse.up()
   expect(await steps(page)).toEqual(ORDER.slice(1))
   expect((await flowOf(page, org, project)).version).toBe(3)
-  // The next one can be pulled as always
+  // The next one can be pulled as always. The check says a moment later what is missing now, in a line above the picture that moves the steps down
+  await expect(page.locator('[data-package-findings]')).toBeVisible()
   await take(page, 'invoice')
   await page.keyboard.press('Escape')
   await page.mouse.up()
