@@ -292,6 +292,19 @@ describe('loadUntilShown', () => {
     expect(state.reloads).toBe(1)
   })
 
+  it('after a cut load, a reload that the browser\'s own load ends is not the end: the page shows, or loads once more', async () => {
+    const ended = () => { throw new Error('page.reload: net::ERR_ABORTED; maybe frame was detached?') }
+    const cut = async () => { throw new Error(`page.goto: ${NETWORK_CHANGED} at http://localhost:5180/w`) }
+    const shown = page([(_, s) => { s.shown = true; ended() }])
+    await loadUntilShown(shown.page, cut, shown.ready, fast)
+    expect(shown.state.reloads).toBe(1)
+    const blank = page([ended, (_, s) => { s.shown = true }])
+    await loadUntilShown(blank.page, cut, blank.ready, fast)
+    expect(blank.state.reloads).toBe(2)
+    // the first load has no such excuse
+    await expect(loadUntilShown(page().page, async () => ended(), page().ready, fast)).rejects.toThrow('net::ERR_ABORTED')
+  })
+
   it('gives up after four reloads, naming the page, the check and the last cut', async () => {
     const again = (p: EventEmitter) => { p.emit('requestfailed', cutModule('http://localhost:5180/src/main.tsx')) }
     const { page: p, emitter, state, ready } = page([again, again, again, again, again])
