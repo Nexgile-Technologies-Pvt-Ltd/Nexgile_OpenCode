@@ -3,8 +3,8 @@ import type { Clock } from '../../contracts/index.ts'
 import { takeSettingAway } from '../../area-settings/taken.ts'
 import { addAreaEvent } from '../../record/index.ts'
 import {
-  type AreaActor, type AreaTx, beginMemoryService, type CarriedCounts, clearMemoryOutside, countLeftOutside, countMemoryOutside, countOpenMemory, deleteMemoryEntry, deleteTrouble, endMemoryService, getMemory, getMemoryService, getMemoryServices, getNewestSetting, leaveMemoryService, listMemoryDifferences, replacedMemoryService,
-  type MemoryEntryKey, type MemoryServiceRow, sendMemoryAgain, setMemoryService, type Store,
+  type AreaActor, type AreaTx, beginMemoryService, beginTalksOutside, type CarriedCounts, clearMemoryOutside, clearTalksOutside, countLeftOutside, countMemoryOutside, countOpenMemory, countTalksOutside, deleteMemoryEntry, deleteTrouble, endMemoryService, getMemory, getMemoryService, getMemoryServices, getNewestSetting, leaveMemoryService, leaveTalksOutside, listMemoryDifferences, replacedMemoryService,
+  type MemoryEntryKey, type MemoryServiceRow, sendMemoryAgain, type TalksCounts, setMemoryService, type Store,
 } from '../../store/index.ts'
 import { type ShownMemory, shownMemory } from '../desk.ts'
 import { MEMORY_SERVICE_TROUBLES } from './carrier.ts'
@@ -19,6 +19,8 @@ export interface ServiceStands {
   counts: CarriedCounts
   /** How many entries stand in the service, or can stand there. */
   left: number
+  /** The conversations of the area. Null: they are not kept there. */
+  talks: TalksCounts | null
   keyGivenAt: Date | null
 }
 
@@ -53,6 +55,8 @@ export async function beginService(tx: AreaTx, { kind, setting, at }: { kind: st
 export const leaveService = leaveMemoryService
 /** In the transaction of a change that says where its key lies now. */
 export const setService = setMemoryService
+/** In the transaction of a change that says whether the conversations of the area are kept there too. */
+export const setTalks = (tx: AreaTx, kind: string, { talks }: Pick<MemoryServiceSettings, 'talks'>, at: Date): Promise<void> => (talks === true ? beginTalksOutside(tx, kind, at) : leaveTalksOutside(tx, kind))
 /** Why nobody can set this up now. Null: nothing speaks against it. `before`: what the setting said until now. */
 export async function whyNotService(tx: AreaTx, kind: string, before: MemoryServiceSettings | undefined, after: MemoryServiceSettings): Promise<string | null> {
   const open = await getMemoryServices(tx)
@@ -90,7 +94,7 @@ export class MemoryServiceDesk {
     const { store, clock } = this.parts
     return store.inArea(areaId, async (tx) => {
       const all: ServiceStands[] = []
-      for (const row of await getMemoryServices(tx)) all.push({ row, counts: await countMemoryOutside(tx, row.id), left: await countLeftOutside(tx, row.id), keyGivenAt: await serviceKeyGivenAt(tx, row.kind) })
+      for (const row of await getMemoryServices(tx)) all.push({ row, counts: await countMemoryOutside(tx, row.id), left: await countLeftOutside(tx, row.id), talks: row.talks === null ? null : await countTalksOutside(tx, row.id), keyGivenAt: await serviceKeyGivenAt(tx, row.kind) })
       const [now = null, ...others] = all
       return { row: now ? now.row : await getMemoryService(tx), here: await countOpenMemory(tx, clock.now()), now, others }
     }, 'memory_service.state')
@@ -143,20 +147,21 @@ export class MemoryServiceDesk {
   }
 
   /** Nobody asks a service any more to delete what stands there still. `kind`: null for the only one. Null: nothing is being deleted there. */
-  async giveUp(areaId: string, kind: string | null, reason: string, actor: AreaActor & { id: string }): Promise<{ left: number } | null> {
+  async giveUp(areaId: string, kind: string | null, reason: string, actor: AreaActor & { id: string }): Promise<{ left: number; conversations: number } | null> {
     const { store, clock } = this.parts
     const over = await store.inArea(areaId, async (tx) => {
       const [row, ...more] = (await getMemoryServices(tx)).filter((one) => one.state === 'leaving' && (kind === null || one.kind === kind))
       if (!row || more.length > 0) return null
       const left = await countLeftOutside(tx, row.id)
+      const conversations = await clearTalksOutside(tx, row.id)
       if (!(await endMemoryService(tx, row.id, { at: clock.now(), deleted: 0, givenUp: left }))) return null
       await dropServiceKey(tx, clock, row.kind, actor)
-      await addAreaEvent(tx, clock, { type: 'memory.service_given_up', v: 1, actor, details: { service: row.kind, left, reason } })
-      for (const code of Object.values(MEMORY_SERVICE_TROUBLES)) await deleteTrouble(tx, { code, about: { service: row.kind } })
-      return { left, id: row.id }
+      await addAreaEvent(tx, clock, { type: 'memory.service_given_up', v: 1, actor, details: { service: row.kind, left, ...(conversations > 0 && { conversations }), reason } })
+      for (const code of Object.values(MEMORY_SERVICE_TROUBLES)) for (const about of [{ service: row.kind }, { service: row.kind, of: 'conversations' }] as Array<Record<string, string>>) await deleteTrouble(tx, { code, about })
+      return { left, conversations, id: row.id }
     }, 'memory_service.give_up')
     if (!over) return null
     while ((await store.inArea(areaId, (tx) => clearMemoryOutside(tx, over.id, CLEAR_AT_ONCE), 'memory_service.clear')) > 0);
-    return { left: over.left }
+    return { left: over.left, conversations: over.conversations }
   }
 }

@@ -6,6 +6,7 @@ import { all, one, sqlOf, type AreaTx } from './internal.ts'
 import type { MemoryRow } from './agent-memory.ts'
 import type { MemoryOfAgent } from './memory-search.ts'
 import type { MemoryEntryKey } from './memory-seen.ts'
+import { leaveTalksOutside, type TalksState } from './talks-outside.ts'
 
 /** `moving`: the entries go there, and agents read from this database. `used`: they read from the service. `leaving`: from this database again, and the service deletes. */
 export type MemoryServiceState = 'moving' | 'used' | 'leaving' | 'over'
@@ -30,19 +31,31 @@ export interface MemoryServiceRow {
   givenUp: number | null
   awaySince: Date | null
   awayWhy: string | null
+  /** Whether the conversations of the area are kept there too (`talks-outside.ts`). Null: none is. */
+  talks: TalksState | null
+  talksSince: Date | null
+  /** Those of before were looked for. */
+  talksFound: boolean
+  /** This database came back from a backup, and nobody has looked yet whether the service has some that no row names. */
+  talksLost: boolean
+  /** It takes no conversations at this moment. Its entries can go there nevertheless. */
+  talksAwaySince: Date | null
+  talksAwayWhy: string | null
 }
 
 /** The service that the area uses. When it uses none, the one that it moves to, or one that it leaves, or else the last one that it has left. */
 export async function getMemoryService(tx: AreaTx): Promise<MemoryServiceRow | null> {
   return one(await sqlOf(tx)<MemoryServiceRow>`
-    select id, kind, setting, space, state, began_at as "beganAt", used_at as "usedAt", leaving_at as "leavingAt", over_at as "overAt", entries, deleted, given_up as "givenUp", away_since as "awaySince", away_why as "awayWhy"
+    select id, kind, setting, space, state, began_at as "beganAt", used_at as "usedAt", leaving_at as "leavingAt", over_at as "overAt", entries, deleted, given_up as "givenUp", away_since as "awaySince", away_why as "awayWhy",
+      talks, talks_since as "talksSince", talks_found as "talksFound", talks_lost as "talksLost", talks_away_since as "talksAwaySince", talks_away_why as "talksAwayWhy"
     from memory_services where area_id = ${tx.area} order by case state when 'used' then 0 when 'moving' then 1 when 'leaving' then 2 else 3 end, over_at desc, began_at desc limit 1`)
 }
 
 /** All of them that are not over: the one that agents read from, then the one that the entries go to, then those that delete what stood there. */
 export async function getMemoryServices(tx: AreaTx): Promise<MemoryServiceRow[]> {
   return all(await sqlOf(tx)<MemoryServiceRow>`
-    select id, kind, setting, space, state, began_at as "beganAt", used_at as "usedAt", leaving_at as "leavingAt", over_at as "overAt", entries, deleted, given_up as "givenUp", away_since as "awaySince", away_why as "awayWhy"
+    select id, kind, setting, space, state, began_at as "beganAt", used_at as "usedAt", leaving_at as "leavingAt", over_at as "overAt", entries, deleted, given_up as "givenUp", away_since as "awaySince", away_why as "awayWhy",
+      talks, talks_since as "talksSince", talks_found as "talksFound", talks_lost as "talksLost", talks_away_since as "talksAwaySince", talks_away_why as "talksAwayWhy"
     from memory_services where area_id = ${tx.area} and state <> 'over' order by case state when 'used' then 0 when 'moving' then 1 when 'leaving' then 2 else 3 end, began_at`)
 }
 
@@ -62,6 +75,7 @@ export async function setMemoryService(tx: AreaTx, kind: string, setting: number
 /** Agents read from this database again, from this moment on. A service that is away stays so until it answers. */
 export async function leaveMemoryService(tx: AreaTx, kind: string, at: Date): Promise<void> {
   await holdMemoryWriters(tx)
+  await leaveTalksOutside(tx, kind)
   await sqlOf(tx)`update memory_services set state = 'leaving', leaving_at = ${at} where area_id = ${tx.area} and kind = ${kind} and state in ('moving', 'used')`
 }
 

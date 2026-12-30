@@ -138,7 +138,7 @@ describe.each(WAYS)('from %s to %s', (from, to) => {
     expect((await w.t.store.inArea('finance', (tx) => listTroubles(tx))).map(({ code, about }) => [code, about])).toEqual([['memory.service_away', { service: from }]])
     expect(await recall('Fact 03')).toMatchObject({ all: 5, how: { without: null } })
     expect(await one.serviceDesk.giveUp('finance', to, 'The wrong one.', OLGA)).toBeNull()
-    expect(await one.serviceDesk.giveUp('finance', from, 'The contract has ended.', OLGA)).toEqual({ left: 5 })
+    expect(await one.serviceDesk.giveUp('finance', from, 'The contract has ended.', OLGA)).toEqual({ left: 5, conversations: 0 })
     expect([await states(), await w.t.store.inArea('finance', (tx) => listTroubles(tx))]).toEqual([[`${to} used`], []])
     expect((await recall('Fact 03')).entries[0]!.text).toBe('Fact 03.')
   })

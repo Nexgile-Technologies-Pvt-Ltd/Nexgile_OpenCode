@@ -604,6 +604,14 @@ What the plan #1959 has opened. [The table above](#the-ways-in) says for each wa
 - **Left:** Words that describe a person without a name are not found, and some names in a hundred are missed. Nobody of ours looks at who is on the finished picture. Whoever has the file can take the mark out, or take a photo of the screen.
 - **Owner:** SHP-3
 
+#### S12. Somebody reads conversations at a service outside, or writes into them there
+
+- **Who:** A4, A1, A6
+- **Holds it back:** No conversation goes to a service of another company until an administrator has said yes to exactly that, with a reason, and after a trial with a made-up one. What our own checks hide is hidden there too, a text that may not leave stays here with a line in its place, and no file goes there. The person stands there as a digest. What somebody else adds to a conversation there comes to an agent as data, in a frame that no text can leave, and it changes no right, no limit and no approval. Only the person of the conversation reads it, and an answer for everybody in a thread does not use it. When a conversation is deleted here, the service deletes its copy, and it counts as deleted only when the service was asked again and shows nothing.
+- **Tested by:** [sessions](../../packages/agent-runtime/src/conversations/__tests__/sessions.integration.ts) "a value that the rules hide is hidden there too, and a text that may not leave stays here with a line in its place"; [sessions](../../packages/agent-runtime/src/conversations/__tests__/sessions.integration.ts) "what somebody wrote there is data: it cannot leave its frame, and nobody else reads it"; [sessions](../../packages/agent-runtime/src/conversations/__tests__/sessions.integration.ts) "a message for everybody in a thread does not take it along"; [sessions](../../packages/agent-runtime/src/conversations/__tests__/sessions.integration.ts) "it keeps what it was told to delete: it is asked again, and after some time the operators hear of it"; [program](../../apps/agent-runtime/src/__tests__/memory-talks.integration.ts) "it is offered where people talk with agents, and an administrator switches it on with a reason after a trial"
+- **Left:** The company behind the service can read what is there, and keep a copy that it does not show. An agent can believe a wrong sentence that somebody wrote there, as it can believe a wrong document.
+- **Owner:** GTW-1, SHP-3
+
 ### The Console and the sign-in
 
 #### W1. Another site lets the browser of a signed-in person do something

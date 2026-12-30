@@ -9,7 +9,10 @@ import type { ServiceIdentities, SignInWay } from './identities.ts'
 import { mem0 } from './mem0.ts'
 import type { MemoryService } from './service.ts'
 import type { MemoryServiceSettings } from './settings.ts'
+import type { TalkService } from './talks.ts'
+import type { VertexOptions } from './vertex-api.ts'
 import { vertexMemoryBank } from './vertex-memory-bank.ts'
+import { vertexSessions } from './vertex-sessions.ts'
 
 /** What an administrator says about the place in the service, beside its address. */
 export interface ServiceField {
@@ -63,12 +66,26 @@ export interface MemoryServiceKind {
   promises: ServicePromises
   /** The address of these settings. */
   addressOf(settings: MemoryServiceSettings): string
-  open(options: { settings: MemoryServiceSettings; key(): Promise<string>; fetch: Fetch; identities: ServiceIdentities }): MemoryService
+  open(options: OpenOptions): MemoryService
+  /** It can keep the conversations of an area too, where an administrator wants that. */
+  talks?: { title: string; open(options: OpenOptions): TalkService }
+}
+interface OpenOptions {
+  settings: MemoryServiceSettings
+  key(): Promise<string>
+  fetch: Fetch
+  identities: ServiceIdentities
 }
 
 const ofMem0 = ({ address }: MemoryServiceSettings): string => address ?? 'https://api.mem0.ai'
 const ofAgentCore = ({ address, place = {} }: MemoryServiceSettings): string => address ?? `https://bedrock-agentcore.${place.region}.amazonaws.com${place.region?.startsWith('cn-') ? '.cn' : ''}`
 const ofVertex = ({ address, place = {} }: MemoryServiceSettings): string => address ?? `https://${place.region}-aiplatform.googleapis.com`
+
+/** Memory Bank and Sessions belong to the same instance of Agent Engine. */
+const engineIn = ({ settings, key, fetch, identities }: OpenOptions): VertexOptions => ({
+  address: ofVertex(settings), project: settings.place!.project!, region: settings.place!.region!, engine: settings.place!.engine!, fetch,
+  signIn: identities.ofGoogle({ key: settings.signIn === 'key' ? key : null }),
+})
 
 export const MEMORY_SERVICES = {
   mem0: {
@@ -117,10 +134,8 @@ export const MEMORY_SERVICES = {
     signIn: ['machine', 'key'], keyAt: 'https://console.cloud.google.com/iam-admin/serviceaccounts', keyForm: 'service_account',
     promises: { owner: 'there', ends: 'there', area: 'there', foundAfter: null, ownFacts: 'memories:generate' },
     addressOf: ofVertex,
-    open: ({ settings, key, fetch, identities }) => vertexMemoryBank({
-      address: ofVertex(settings), project: settings.place!.project!, region: settings.place!.region!, engine: settings.place!.engine!, fetch,
-      signIn: identities.ofGoogle({ key: settings.signIn === 'key' ? key : null }),
-    }),
+    open: (options) => vertexMemoryBank(engineIn(options)),
+    talks: { title: 'Vertex AI Sessions', open: (options) => vertexSessions(engineIn(options)) },
   },
 } as const satisfies Record<string, MemoryServiceKind>
 export type MemoryServiceName = keyof typeof MEMORY_SERVICES

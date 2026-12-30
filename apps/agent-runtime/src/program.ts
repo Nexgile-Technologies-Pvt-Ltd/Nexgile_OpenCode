@@ -577,7 +577,7 @@ export async function startProgram(given: Settings, options: ProgramOptions = {}
     })
     const signs = new SignsOfLife({ store, clock, models, stops, content, releasesOf: (area) => releases.activeReleases(area), log })
     const { quality, part: qualityPart } = createQuality({ settings, areaSettings, store, record, releases, stops, content, models, files, programId, clock, log }, options.qualityTimes)
-    const { conversations, part: conversationsPart } = createConversations({ settings, areaSettings, connectionsNow, store, releases, content, harm, engine, workflows, line, clock, files, live, budgets, log, runtime: () => runtime })
+    const { conversations, part: conversationsPart } = createConversations({ settings, areaSettings, connectionsNow, store, releases, content, harm, engine, workflows, line, clock, files, live, budgets, outside: memoryServices.talks, log, runtime: () => runtime })
     const { part: channelsPart, channels, setAsking } = createChannels({ settings, areaSettings, newParts, store, secrets, network, talks: talksIn(settings, conversations, files), asks: (there) => asksIn(() => runtime, there), clock, machineClock, log }, options.channels)
     const callsOver = options.callsWith ? { ...network, fetch: options.callsWith, isOverProxy: () => true } : network
     const { part: programsPart, programs } = createPrograms({ settings, areaSettings, newParts, store, record, secrets, network: callsOver, clock, log, runtime: () => runtime })

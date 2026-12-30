@@ -3,21 +3,21 @@ import { describe, expect, test } from 'bun:test'
 import { draftFor, everyMs, fieldsOf, isServiceUsed, type Kept, keyOf, mayGiveUp, missingIn, needsAddress, type Offer, promisesOf, servicesOf, type SignInWay, usedOf, whereOf } from '../service.ts'
 
 const PROMISES: Offer['promises'] = { owner: 'there', ends: 'there', area: 'there', foundAfter: null, ownFacts: 'infer' }
-const OFFER: Offer = { id: 'mem0', title: 'Mem0', vendor: 'Mem0', address: 'https://api.mem0.ai', addressExample: 'https://api.mem0.ai', needsAddress: false, fields: [], signIn: ['key'], keyAt: 'https://app.mem0.ai', keyForm: null, promises: PROMISES, change: null, whyNot: null, forbiddenBy: null }
+const OFFER: Offer = { id: 'mem0', title: 'Mem0', vendor: 'Mem0', address: 'https://api.mem0.ai', addressExample: 'https://api.mem0.ai', needsAddress: false, fields: [], signIn: ['key'], keyAt: 'https://app.mem0.ai', keyForm: null, promises: PROMISES, talks: null, change: null, whyNot: null, forbiddenBy: null }
 const field = (name: Offer['fields'][number]['name'], more: Partial<Offer['fields'][number]> = {}): Offer['fields'][number] => ({ name, example: 'x', choices: [], onlyWith: null, optionalWith: [], ...more })
 /** One that signs in with a role, and with a key asks for more. */
 const CLOUD: Offer = { ...OFFER, id: 'cloud', address: null, needsAddress: true, fields: [field('store'), field('tenant', { onlyWith: ['key'] }), field('client', { optionalWith: ['machine', 'workload'] })], signIn: ['machine', 'workload', 'key'] }
 /** Its address comes out of the region. */
 const REGIONAL: Offer = { ...OFFER, id: 'regional', address: null, fields: [field('region')], signIn: ['machine', 'key'] }
 const kept = (more: Partial<Kept> = {}): Kept => ({
-  id: 'mem0', title: 'Mem0', address: 'https://api.mem0.ai', place: {}, signIn: 'key', promises: PROMISES, state: 'used', since: '2026-12-28T10:00:00.000Z', counts: { there: 1, waiting: 0, kept: 0, changed: 0, deleting: 0 }, key: 'kept', keyGivenAt: null, away: null, change: null, isBroken: false, ...more,
+  id: 'mem0', title: 'Mem0', address: 'https://api.mem0.ai', place: {}, signIn: 'key', promises: PROMISES, state: 'used', since: '2026-12-28T10:00:00.000Z', counts: { there: 1, waiting: 0, kept: 0, changed: 0, deleting: 0 }, key: 'kept', keyGivenAt: null, away: null, change: null, isBroken: false, talks: null, ...more,
 })
 const now = (service: Kept | null, ...others: Kept[]) => ({ service, others })
 const AWAY = { since: '2026-12-28T10:00:00.000Z', why: 'It answers 503.' }
 
 describe('the form that connects a service', () => {
   test('begins with the public address, without a key, and without the yes', () => {
-    expect(draftFor(OFFER)).toEqual({ service: 'mem0', address: 'https://api.mem0.ai', place: {}, signIn: 'key', way: 'value', keys: { value: '', vault: '', aws: '', azure: '' }, isAgreed: false })
+    expect(draftFor(OFFER)).toEqual({ service: 'mem0', address: 'https://api.mem0.ai', place: {}, signIn: 'key', way: 'value', keys: { value: '', vault: '', aws: '', azure: '' }, talks: false, isAgreed: false })
     expect([...missingIn(OFFER, draftFor(OFFER))]).toEqual([['key', 'memoryService.key.missing'], ['agreed', 'memoryService.yes.missing']])
   })
 
@@ -33,6 +33,13 @@ describe('the form that connects a service', () => {
     expect(keyOf({ ...draft, way: 'vault' })).toEqual({ vault: 'agents/memory#key' })
     // a service with one way to sign in and nothing else to say gets neither
     expect(whereOf(OFFER, draft)).toEqual({ address: 'https://api.mem0.ai', key: { value: 'm0-key' } })
+  })
+
+  test('says about the conversations only what the service can do', () => {
+    const chosen = { ...draftFor(OFFER), keys: { value: 'm0-key', vault: '', aws: '', azure: '' }, talks: true }
+    expect(whereOf(OFFER, chosen)).not.toHaveProperty('talks')
+    const both: Offer = { ...OFFER, talks: { title: 'Sessions' } }
+    expect([whereOf(both, chosen).talks, whereOf(both, { ...chosen, talks: false }).talks]).toEqual([true, false])
   })
 
   test('asks for what the way of signing in needs, and sends nothing that belongs to another one', () => {
@@ -67,6 +74,12 @@ describe('the card', () => {
     expect([{ away: AWAY }, { key: 'missing' as const }, { isBroken: true }].map((more) => everyMs(now(kept({ state: 'moving', ...more })), 2, 30))).toEqual([30, 30, 30])
     // the first one is used, and the next one fills
     expect(everyMs(now(kept(), kept({ id: 'cloud', state: 'moving' })), 2, 30)).toBe(2)
+  })
+
+  test('counts along while conversations are on their way', () => {
+    const talks = (more: object = {}, counts: object = {}): Kept['talks'] => ({ state: 'on', since: AWAY.since, counts: { there: 3, waiting: 0, deleting: 0, ...counts }, away: null, ...more })
+    const every = (of: Kept['talks']) => everyMs(now(kept({ talks: of })), 2, 30)
+    expect([talks(), talks({}, { waiting: 1 }), talks({}, { deleting: 1 }), talks({ state: 'leaving' }), talks({ away: AWAY }, { waiting: 1 })].map(every)).toEqual([30, 2, 2, 2, 30])
   })
 
   test('says that agents read from the service only when they do', () => {

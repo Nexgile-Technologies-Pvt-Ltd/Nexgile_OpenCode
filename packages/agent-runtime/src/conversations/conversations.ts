@@ -23,8 +23,8 @@ import { sizeOfPrivate } from '../record/private-part.ts'
 import { unwrapUnlessLost } from '../record/run-record.ts'
 import {
   addConversation, addRun, addStart, addTurn, type AreaActor, type AreaTx, type ConversationFilter, type ConversationRow, countTurns, emptyConversation, endConversation, findBegun, findTurnTool, foldTurn, forgetHiddenValues, getConversation, getTurn,
-  giveFilesToRun, holdConversation, holdRelease, holdTurnOfRun, isAnswering, isCaseHeld, isNothingLeft, keepsAllAfterRestore, lacksPerson, listCaseKeys, listChatAgents, listConversations, listConversationsToDelete, listMadeFiles, type ListedConversation, listOpenRunsOfCase, listSaid, listTalkEvents, listTalkWords, listTurns, listTurnsToCancel, listTurnsToFold, listTurnTools, type ReadyChatAgent, releaseForNewRun,
-  renameConversation, setCaseKey, sha256, standingsOfTalks, stopTurns, takeCase, type TalkEventRow, type TalkWords, type TurnRow,
+  giveFilesToRun, holdConversation, holdRelease, holdTurnOfRun, isAnswering, isCaseHeld, isNothingLeft, keepsAllAfterRestore, lacksPerson, listCaseKeys, listChatAgents, listConversations, listConversationsToDelete, listHeard, listMadeFiles, type ListedConversation, listOpenRunsOfCase, listSaid, listTalkEvents, listTalkWords, listTurns, listTurnsToCancel, listTurnsToFold, listTurnTools, type ReadyChatAgent, releaseForNewRun,
+  renameConversation, setCaseKey, sha256, standingsOfTalks, stopTurns, takeCase, takeHeard, type TalkEventRow, type TalkWords, type TurnRow,
 } from '../store/index.ts'
 import { checkedStart } from '../triggers/checked-start.ts'
 import { headersOfStart, hiddenHeader, isEmpty, type PassedOn } from '../triggers/passed-on.ts'
@@ -34,6 +34,7 @@ import { approvalPart, askedOfTurns, questionPart } from './asked.ts'
 import { Eyes, wordsOf } from './eyes.ts'
 import { FIND_AT_ONCE, FIND_FOR_MS, foundIn, wordsOfSearch } from './find.ts'
 import { type CheckedMessage, checkMessage, type HeldMessage, saidOf, tooMany, wrongText } from './message.ts'
+import { fitHeard, type Heard, NOTHING_HEARD } from './heard.ts'
 import { heldPart } from './held.ts'
 import { problemOfAnswer, STOPPED } from './sentences.ts'
 import { shownOf } from './shown.ts'
@@ -50,6 +51,8 @@ import {
 } from './types.ts'
 
 const DAY_MS = 86_400_000
+/** Whoever opens a conversation again within this time does not ask another service again what was said there. */
+const LOOKED_AT_MS = 15_000
 /** A release may become active in the middle, or two of these come at the same moment. Then it begins anew. */
 const MOST_TRIES = 5
 const PAGE = 50
@@ -188,7 +191,7 @@ export class Conversations {
 
   private async trySend(request: SendRequest, names: readonly string[]): Promise<MessageTaken | TalkRefused> {
     const { store, clock, keys } = this.options
-    const { areaId, person, conversation, text, before } = request
+    const { areaId, person, conversation, text } = request
     const handed = await handedIn(this.options.files, request)
     const found = await store.inArea(areaId, async (tx) => {
       const row = await getConversation(tx, conversation)
@@ -200,7 +203,7 @@ export class Conversations {
     if (same) return this.sameAgain(conversation, same, text, handed)
     if (row.state === 'ended') return ENDED
     if (!active || !isOpenTo(active, person)) return NO_MORE_TALKS
-    const wrong = handed.refusal ?? wrongText(text, handed.ids.length + (before?.length ?? 0))
+    const wrong = handed.refusal ?? wrongText(text, handed.ids.length + (request.before?.length ?? 0))
     if (wrong) return wrong
     const brought = headersOfStart(this.options.passesOn?.(areaId) ?? [], request.headers)
     if ('wrong' in brought) return refused('header_wrong', brought.wrong.message)
@@ -214,6 +217,10 @@ export class Conversations {
     if (row.turns >= most) return tooMany(most)
 
     const { caseId } = row
+    // others read this answer too, and what came from elsewhere may be for the person alone: it waits for a message that is
+    if (request.seenBy !== 'everyone') await this.options.outside?.look(areaId, conversation)
+    const heard = request.seenBy === 'everyone' ? NOTHING_HEARD : fitHeard(await this.heardIn(areaId, row, caseKey))
+    const before = [...heard.before, ...(request.before ?? [])]
     const checked = await this.check(areaId, caseId, text, { release: answering.digest, files: saidFiles(handed), before, by: { person: person.id, agent: row.agent }, passOn })
     if ('refusal' in checked) return checked.refusal
     const runId = Bun.randomUUIDv7()
@@ -234,6 +241,7 @@ export class Conversations {
       await this.addRunOf(tx, { runId, caseId, answering, workflow, person: person.id, forPerson, input: await store.keep(areaId, `runs/${runId}`, input), passOn, note: checked.note, at, isInLine })
       if (!(await giveFilesToRun(tx, placesOf(handed), { runId, caseId }))) throw new Again()
       await addTurn(tx, { conversationId: conversation, number: turn, runId, key: names[0]!, body: this.bodyOf(text, handed), said, at, isNewer, channel: request.channel }, isNewer ? { id: answering.releaseId, keepMs: answering.keepMs } : undefined)
+      if (!(await takeHeard(tx, conversation, heard.ids, turn))) throw new Again()
       await request.alsoWrite?.(tx, { conversation, turn, runId })
       return { turn, input, begins: await this.mayBegin(tx, { runId, answering, workflow, person: person.id, at }, isInLine) }
     }, 'conversations.send').catch(async (error: unknown) => {
@@ -247,6 +255,13 @@ export class Conversations {
     if (!begins) this.options.onWaits()
     else this.options.onReady(runStart({ areaId, runId, caseId, workflow, releaseDigest: answering.digest, startedBy: { kind: 'person', id: person.id }, forPerson, input, content: checked.note, createdAt: at, passOn }))
     return { kind: 'taken', conversation, turn, runId, isNew: true }
+  }
+
+  /** What came to it elsewhere, and no message has taken along. */
+  private async heardIn(areaId: string, { id, firstRunId }: Pick<ConversationRow, 'id' | 'firstRunId'>, key: Uint8Array | null): Promise<Heard[]> {
+    if (!this.options.outside) return []
+    const rows = await this.options.store.inArea(areaId, (tx) => listHeard(tx, id), 'conversations.heard')
+    return Promise.all(rows.map(async (row) => ({ id: row.id, said: await this.texts.openHeard({ areaId, runId: firstRunId }, key, row.body) })))
   }
 
   private async addRunOf(
@@ -452,7 +467,8 @@ export class Conversations {
   }
 
   async get(areaId: string, personId: string, id: string): Promise<ConversationView | null> {
-    return (await this.viewsOf(areaId, await this.options.store.inArea(areaId, (tx) => listConversations(tx, { personId, id }), 'conversations.get'), true))[0] ?? null
+    const [view] = await this.viewsOf(areaId, await this.options.store.inArea(areaId, (tx) => listConversations(tx, { personId, id }), 'conversations.get'), true)
+    return view ? { ...view, outside: (await this.options.outside?.whereIs(areaId, id)) ?? null } : null
   }
 
   /** Those of everybody, for who looks after the area: that there is one, what it costs and in which state it is, and nothing of what was said. */
@@ -463,7 +479,11 @@ export class Conversations {
   /** What was said in a conversation of this person, with the true values in the place of their signs. Null: there is no such one. */
   async messages(areaId: string, personId: string, id: string, page: MessagesPage = {}): Promise<MessagesView | null> {
     const row = await this.options.store.inArea(areaId, (tx) => getConversation(tx, id), 'conversations.get')
-    return row && isOf(row, personId) ? this.read(areaId, row, page, true) : null
+    if (!row || !isOf(row, personId)) return null
+    // whoever has its end before them sees what was said elsewhere since then
+    const isToEnd = 'after' in page ? page.after + (page.limit ?? PAGE) >= row.turns : page.before === undefined
+    if (isToEnd) await this.options.outside?.look(areaId, id, LOOKED_AT_MS)
+    return this.read(areaId, row, page, true)
   }
 
   /**
@@ -551,13 +571,14 @@ export class Conversations {
     const conversation = await this.get(areaId, personId, id)
     if (!conversation) return null
     const messages: MessageView[] = []
-    let deleted: number | undefined
+    let [deleted, heard]: [number | undefined, MessagesView['heard']] = [undefined, []]
     for (let after = 0; ; ) {
       const page = await this.messages(areaId, personId, id, { after, limit: PAGE })
       if (!page) return null
       messages.push(...page.messages)
       deleted ??= page.deleted
-      if (!page.hasLater) return { conversation, deleted, messages, summary: await this.summary(areaId, personId, id) }
+      heard = page.heard
+      if (!page.hasLater) return { conversation, deleted, messages, heard, summary: await this.summary(areaId, personId, id) }
       after = messages.at(-1)!.turn
     }
   }
@@ -598,7 +619,7 @@ export class Conversations {
       const shown = async (text: string): Promise<string> => (isOwn ? this.revealed(areaId, caseId, text) : text)
       const textOf = async (text: string): Promise<MessagePart> => ({ kind: 'text', text: await shown(text) })
       const partsOf = async ({ text, files = [], before = [] }: SaidText): Promise<MessagePart[]> => [
-        ...(before.length === 0 ? [] : [{ kind: 'before' as const, messages: await Promise.all(before.map(async ({ by, at, text }) => ({ by: await shown(by), at, text: await shown(text) }))) }]),
+        ...(await Promise.all((['elsewhere', 'thread'] as const).map(async (from) => ({ kind: 'before' as const, from, messages: await Promise.all(before.filter(({ id }) => (id !== undefined) === (from === 'elsewhere')).map(async ({ by, at, text }) => ({ by: await shown(by), at, text: await shown(text) }))) })))).filter((part) => part.messages.length > 0),
         ...(text === '' && files.length + before.length > 0 ? [] : [await textOf(text)]), ...(await Promise.all(files.map(async (file): Promise<MessagePart> => ({ kind: 'file', ...file, name: await shown(file.name), isDrawn: false })))),
       ]
       messages.push({ number: turn.number * 2 - 1, turn: turn.number, role: 'person', at: turn.saidAt, isReadable: said !== null, parts: said ? await partsOf(said) : [] })
@@ -631,7 +652,9 @@ export class Conversations {
       })
     }
     const [first, last] = [turns[0]?.number, turns.at(-1)?.number]
-    return { messages, summary, deleted: there.first === null ? row.turns : there.first - 1, hasEarlier: first !== undefined && first > there.first!, hasLater: last !== undefined && last < row.turns, events }
+    const hasLater = last !== undefined && last < row.turns
+    const heard = isOwn && !hasLater ? await Promise.all((await this.heardIn(areaId, row, key)).flatMap(({ said }) => (said ? [said] : [])).map(async ({ by, at, text }) => ({ by, at, text: await eyes.read(text) }))) : []
+    return { messages, summary, heard, deleted: there.first === null ? row.turns : there.first - 1, hasEarlier: first !== undefined && first > there.first!, hasLater, events }
   }
 
   private eyesOf({ id, caseId }: Pick<ConversationRow, 'id' | 'caseId'>, key: Uint8Array | null, areaId: string): Eyes {

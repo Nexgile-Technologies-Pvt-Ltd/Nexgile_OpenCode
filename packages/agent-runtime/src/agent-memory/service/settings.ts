@@ -25,12 +25,14 @@ export interface MemoryServiceSettings {
   key?: KeyLies
   /** Whoever sets it says yes to that, on whatever way. It stands in the record with their reason. */
   textsLeaveTheNetwork: true
+  /** The conversations of the area are kept there too. Left out: they are not. Only for a kind that can do it (`MemoryServiceKind.talks`). */
+  talks?: true
 }
 
 const TextsLeave = z.literal(true, { error: 'has to be true: what agents remember goes to another company, and an administrator says yes to that' })
 const isAsked = ({ onlyWith }: ServiceField, way: SignInWay): boolean => onlyWith === undefined || onlyWith.includes(way)
 
-export function memoryServiceSchema({ address, addressExample, needsAddress = false, fields, signIn }: Pick<MemoryServiceKind, 'address' | 'addressExample' | 'needsAddress' | 'fields' | 'signIn'>): z.ZodType<MemoryServiceSettings> {
+export function memoryServiceSchema({ address, addressExample, needsAddress = false, fields, signIn, talks }: Pick<MemoryServiceKind, 'address' | 'addressExample' | 'needsAddress' | 'fields' | 'signIn' | 'talks'>): z.ZodType<MemoryServiceSettings> {
   const Address = secretAddress(addressExample)
   if (address !== null) return z.strictObject({ address: Address.default(address), key: KeyLies.default('stored'), textsLeaveTheNetwork: TextsLeave })
   const [usual] = signIn
@@ -43,6 +45,7 @@ export function memoryServiceSchema({ address, addressExample, needsAddress = fa
       signInAddress: secretAddress('https://login.microsoftonline.com').optional(),
       key: KeyLies.optional(),
       textsLeaveTheNetwork: TextsLeave,
+      ...(talks && { talks: z.literal(true, { error: 'is true, or left out' }).optional() }),
     })
     .superRefine((value, ctx) => {
       const given = value.place as Record<string, string | undefined>

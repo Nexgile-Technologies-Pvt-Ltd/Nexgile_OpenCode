@@ -109,6 +109,7 @@ const OVER_ALL_AREAS: Record<string, string> = {
   endActionsOfWorkers: 'as holdInstallation',
   endChannelWork: 'as holdInstallation',
   askForSentMemory: 'as holdInstallation',
+  askForSentTalks: 'as holdInstallation',
   fillOwnIndexesAgain: 'as holdInstallation',
   closeOutsidePages: 'as holdInstallation',
   areasToTellOfRecovery: 'as areasWithStarts',
@@ -244,6 +245,8 @@ const EVERY_AGENT = { package: null, agent: null }
 /** What a model has found for `memory-of-sales`, and waits for a yes. */
 /** The memory service of sales, and an entry that stands there. */
 const [SERVICE, CARRIED] = ['service-of-sales', { memory: 'memory-of-sales', number: 1 }]
+/** The copy of a conversation in this service. */
+const COPY = { conversation: 'talk-of-sales', part: 1 }
 const PROPOSAL = { id: 'proposal-of-sales', requestKey: 'propose/1', caseId: 'c', kind: 'wishes', text: 'Wants mails.', sentence: 'Please write mails.', place: 'letter', said: 'd', keepMs: 1_000, overAt: null, against: null, at, expiresAt: new Date('2030-01-01') }
 const VECTOR = Array.from({ length: 384 }, () => 1 / Math.sqrt(384))
 const WORK = { document: NEWS, model: 'm', startsAfter: 0, shelf: SHELF, title: 'Handbook', digest: 'same parts' }
@@ -617,6 +620,29 @@ const ATTEMPTS: Record<string, { call(tx: AreaTx, ids: Ids): Promise<unknown>; a
   getMemoryProposal: { call: (tx) => store.getMemoryProposal(tx, PROPOSAL.id), answer: null },
   decideMemoryProposal: { call: (tx) => store.decideMemoryProposal(tx, PROPOSAL.id, { decision: 'refused', person: 'p', at }), answer: undefined },
   deleteMemoryProposals: { call: (tx) => store.deleteMemoryProposals(tx, ['memory-of-sales']), answer: 0 },
+  // talks-outside.ts
+  beginTalksOutside: { call: (tx) => store.beginTalksOutside(tx, 'mem0', at), answer: undefined },
+  leaveTalksOutside: { call: (tx) => store.leaveTalksOutside(tx, 'mem0'), answer: undefined },
+  fillTalksOutside: { call: (tx) => store.fillTalksOutside(tx, SERVICE, 10), answer: 0 },
+  takeTalkOutside: { call: (tx) => store.takeTalkOutside(tx, SERVICE, 'waits', { holder: 'mine', now: new Date('2031-01-01'), until: new Date('2031-01-02') }), answer: null },
+  noteTalkOutside: { call: (tx) => store.noteTalkOutside(tx, SERVICE, { ...COPY, news: 1 }, 'p', { isThere: true }), answer: false },
+  renewTalkOutside: { call: (tx) => store.renewTalkOutside(tx, SERVICE, { ...COPY, personId: PERSON }, 'p', { isGone: true }), answer: undefined },
+  dropTalkOutside: { call: (tx) => store.dropTalkOutside(tx, SERVICE, COPY, 'p'), answer: false },
+  endTalksOutside: { call: (tx) => store.endTalksOutside(tx, SERVICE), answer: false },
+  hasTalksOutside: { call: (tx) => store.hasTalksOutside(tx, SERVICE), answer: false },
+  clearTalksOutside: { call: (tx) => store.clearTalksOutside(tx, SERVICE), answer: 0 },
+  lostTalksOutside: { call: (tx) => store.lostTalksOutside(tx, SERVICE, [{ conversation: TALK.id, part: 1 }]), answer: { lost: [0], isLater: false } },
+  noteNoLostTalks: { call: (tx) => store.noteNoLostTalks(tx, SERVICE), answer: undefined },
+  countTalksOutside: { call: (tx) => store.countTalksOutside(tx, SERVICE), answer: { there: 0, waits: 0, goes: 0 } },
+  countKeptTalksOutside: { call: (tx) => store.countKeptTalksOutside(tx, SERVICE, 0), answer: 0 },
+  noteTalksAway: { call: (tx) => store.noteTalksAway(tx, SERVICE, { since: at, why: 'It answers 503.' }), answer: false },
+  getTalkToCarry: { call: (tx) => store.getTalkToCarry(tx, TALK.id, { said: [], answers: [] }), answer: null },
+  findTalkOutside: { call: (tx) => store.findTalkOutside(tx, TALK.id), answer: null },
+  noteTalkLookedAt: { call: (tx) => store.noteTalkLookedAt(tx, { ...COPY, service: SERVICE }, at), answer: undefined },
+  listHeardNames: { call: (tx) => store.listHeardNames(tx, TALK.id), answer: new Set() },
+  addHeard: { call: (tx) => store.addHeard(tx, TALK.id, [{ id: 'mine', at, body: new Uint8Array([1]) }]), answer: 0 },
+  listHeard: { call: (tx) => store.listHeard(tx, TALK.id), answer: [] },
+  takeHeard: { call: (tx) => store.takeHeard(tx, TALK.id, ['heard-of-sales'], 2), answer: false },
   // memory-service.ts
   getMemoryService: { call: (tx) => store.getMemoryService(tx), answer: null },
   getMemoryServices: { call: (tx) => store.getMemoryServices(tx), answer: [] },
@@ -2397,6 +2423,9 @@ beforeAll(async () => {
   const goneId = await addTestRun(t.store, 'sales', { releaseId, at })
   await owner`update runs set record_deleted_by = 7, cleanup_due = 'values', state = 'done', ended_at = ${at} where id = ${goneId}`
   await owner`update trigger_events set run_id = ${runId} where id = 'event-of-sales'`
+  await owner`update memory_services set talks = 'on', talks_since = ${at} where id = ${SERVICE}`
+  await owner`insert into talks_outside (area_id, service, conversation_id, part, person_id, state, begun_at, said_there, holder, held_until) values ('sales', ${SERVICE}, ${TALK.id}, 1, ${PERSON}, 'waits', ${at}, '{1}', 'p', '2030-01-01')`
+  await owner`insert into conversation_heard (area_id, conversation_id, id, at, body) values ('sales', ${TALK.id}, 'heard-of-sales', ${at}, ${new Uint8Array([1])})`
   await owner`insert into run_facts_left (area_id, before_at, before_id) values ('sales', 'infinity', '')`
   await owner`update action_attempts set receipt = 'receipt-of-sales' where id = 'attempt'`
   await owner`update outside_mails set id = ${OUTSIDE_MAIL}`
@@ -2677,6 +2706,8 @@ describe('no function reaches a row of another area', () => {
       expect(await store.getMemoryService(tx)).toMatchObject({ id: SERVICE, kind: 'mem0', setting: 1, space: 'space-of-sales', state: 'used', entries: 1, awaySince: null })
       expect([await store.outsideOfMemory(tx, SERVICE, CARRIED.memory), await store.knownMemoryOutside(tx, SERVICE), await store.memoryByOutside(tx, SERVICE, ['there-of-sales'], { now: at })]).toEqual([[{ number: 1, state: 'there', there: 'there-of-sales', version: 1, seenAt: at }], 'there-of-sales', [{ ...CARRIED, there: 'there-of-sales' }]])
       expect([await store.livingOutside(tx, SERVICE, [CARRIED]), await store.aboutOfMemory(tx, CARRIED.memory), await store.countLeftOutside(tx, SERVICE)]).toEqual([[CARRIED], 'customer:C-1', 1])
+      expect([await store.findTalkOutside(tx, TALK.id), await store.countTalksOutside(tx, SERVICE), await store.hasTalksOutside(tx, SERVICE), await store.lostTalksOutside(tx, SERVICE, [{ conversation: TALK.id, part: 1 }])]).toMatchObject([{ ...COPY, service: SERVICE, state: 'waits' }, { there: 0, waits: 1, goes: 0 }, true, { lost: [], isLater: false }])
+      expect([[...(await store.listHeardNames(tx, TALK.id))], (await store.listHeard(tx, TALK.id)).length, (await store.getTalkToCarry(tx, TALK.id, { said: [], answers: [] }))?.agent]).toEqual([['heard-of-sales'], 1, 'refund-agent'])
       const ofSales = { ...EVERY_AGENT, memories: ['memory-of-sales'] }
       expect([(await store.getMemoryProposal(tx, PROPOSAL.id))?.text, (await store.listMemoryProposals(tx, ofSales, { now: at, limit: 10 })).length, await store.countMemoryProposals(tx, ofSales, at), await store.listProposingAgents(tx, at), [...(await store.memoryProposalsOf(tx, ids.runId, ['propose/1'])).values()], (await store.readMemoryProposals(tx, 'memory-of-sales', at)).waiting.length])
         .toEqual([PROPOSAL.text, 1, 1, [{ package: 'refunds', agent: 'reader' }], [PROPOSAL.id], 1])

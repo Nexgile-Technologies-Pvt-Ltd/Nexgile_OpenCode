@@ -242,7 +242,7 @@ describe('as long as it is used', () => {
     await until(() => at(), ({ service }) => service?.away !== null)
     expect((await at()).service.away).toEqual({ since: expect.any(String), why: 'It does not take the key (401).' })
     expect((await giveUp(ann)).status).toBe(403)
-    expect((await giveUp()).body).toEqual({ left: 2 })
+    expect((await giveUp()).body).toEqual({ left: 2, conversations: 0 })
     expect((await at()).last).toMatchObject({ deleted: 0, left: 2 })
     made.memories.clear()
   }, 40_000)

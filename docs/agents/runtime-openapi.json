@@ -89512,6 +89512,82 @@
                             },
                             "isBroken": {
                               "type": "boolean"
+                            },
+                            "talks": {
+                              "anyOf": [
+                                {
+                                  "type": "object",
+                                  "properties": {
+                                    "state": {
+                                      "type": "string",
+                                      "enum": [
+                                        "on",
+                                        "leaving"
+                                      ]
+                                    },
+                                    "since": {
+                                      "type": "string",
+                                      "format": "date-time",
+                                      "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$"
+                                    },
+                                    "counts": {
+                                      "type": "object",
+                                      "properties": {
+                                        "there": {
+                                          "type": "number"
+                                        },
+                                        "waiting": {
+                                          "type": "number"
+                                        },
+                                        "deleting": {
+                                          "type": "number"
+                                        }
+                                      },
+                                      "required": [
+                                        "there",
+                                        "waiting",
+                                        "deleting"
+                                      ],
+                                      "additionalProperties": false
+                                    },
+                                    "away": {
+                                      "anyOf": [
+                                        {
+                                          "type": "object",
+                                          "properties": {
+                                            "since": {
+                                              "type": "string",
+                                              "format": "date-time",
+                                              "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$"
+                                            },
+                                            "why": {
+                                              "type": "string"
+                                            }
+                                          },
+                                          "required": [
+                                            "since",
+                                            "why"
+                                          ],
+                                          "additionalProperties": false
+                                        },
+                                        {
+                                          "type": "null"
+                                        }
+                                      ]
+                                    }
+                                  },
+                                  "required": [
+                                    "state",
+                                    "since",
+                                    "counts",
+                                    "away"
+                                  ],
+                                  "additionalProperties": false
+                                },
+                                {
+                                  "type": "null"
+                                }
+                              ]
                             }
                           },
                           "required": [
@@ -89528,7 +89604,8 @@
                             "keyGivenAt",
                             "away",
                             "change",
-                            "isBroken"
+                            "isBroken",
+                            "talks"
                           ],
                           "additionalProperties": false
                         },
@@ -89811,6 +89888,82 @@
                           },
                           "isBroken": {
                             "type": "boolean"
+                          },
+                          "talks": {
+                            "anyOf": [
+                              {
+                                "type": "object",
+                                "properties": {
+                                  "state": {
+                                    "type": "string",
+                                    "enum": [
+                                      "on",
+                                      "leaving"
+                                    ]
+                                  },
+                                  "since": {
+                                    "type": "string",
+                                    "format": "date-time",
+                                    "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$"
+                                  },
+                                  "counts": {
+                                    "type": "object",
+                                    "properties": {
+                                      "there": {
+                                        "type": "number"
+                                      },
+                                      "waiting": {
+                                        "type": "number"
+                                      },
+                                      "deleting": {
+                                        "type": "number"
+                                      }
+                                    },
+                                    "required": [
+                                      "there",
+                                      "waiting",
+                                      "deleting"
+                                    ],
+                                    "additionalProperties": false
+                                  },
+                                  "away": {
+                                    "anyOf": [
+                                      {
+                                        "type": "object",
+                                        "properties": {
+                                          "since": {
+                                            "type": "string",
+                                            "format": "date-time",
+                                            "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$"
+                                          },
+                                          "why": {
+                                            "type": "string"
+                                          }
+                                        },
+                                        "required": [
+                                          "since",
+                                          "why"
+                                        ],
+                                        "additionalProperties": false
+                                      },
+                                      {
+                                        "type": "null"
+                                      }
+                                    ]
+                                  }
+                                },
+                                "required": [
+                                  "state",
+                                  "since",
+                                  "counts",
+                                  "away"
+                                ],
+                                "additionalProperties": false
+                              },
+                              {
+                                "type": "null"
+                              }
+                            ]
                           }
                         },
                         "required": [
@@ -89827,7 +89980,8 @@
                           "keyGivenAt",
                           "away",
                           "change",
-                          "isBroken"
+                          "isBroken",
+                          "talks"
                         ],
                         "additionalProperties": false
                       }
@@ -90031,6 +90185,25 @@
                             ],
                             "additionalProperties": false
                           },
+                          "talks": {
+                            "anyOf": [
+                              {
+                                "type": "object",
+                                "properties": {
+                                  "title": {
+                                    "type": "string"
+                                  }
+                                },
+                                "required": [
+                                  "title"
+                                ],
+                                "additionalProperties": false
+                              },
+                              {
+                                "type": "null"
+                              }
+                            ]
+                          },
                           "change": {
                             "type": [
                               "number",
@@ -90070,6 +90243,7 @@
                           "keyAt",
                           "keyForm",
                           "promises",
+                          "talks",
                           "change",
                           "whyNot",
                           "forbiddenBy"
@@ -90339,6 +90513,9 @@
                       }
                     ]
                   },
+                  "talks": {
+                    "type": "boolean"
+                  },
                   "reason": {
                     "type": "string",
                     "minLength": 1,
@@ -90380,6 +90557,194 @@
                   "required": [
                     "state",
                     "foundAfterMs"
+                  ],
+                  "additionalProperties": false
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "bad_request",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "not_signed_in",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "forbidden",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "not_found",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "conflict",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "413": {
+            "description": "too_large",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "415": {
+            "description": "wrong_type",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "internal",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "unavailable",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "session": []
+          }
+        ],
+        "x-roles": [
+          "administrator"
+        ],
+        "x-feature": "memory"
+      }
+    },
+    "/api/v1/areas/{area}/memory-service/{service}/talks": {
+      "put": {
+        "operationId": "memory.service_talks",
+        "summary": "Says whether the conversations of the area are kept in this memory service too. Before the first one goes there, the Runtime tries it with a made-up conversation. When they are not to be kept there any more, the service deletes them, and here nothing changes. It is a change of the setting `memoryServices.<service>`, with its reason in the record.",
+        "description": "Needs the role administrator in the area. Not with an access key. Only where the area has the part \"memory\" switched on; else there is nothing at this address (404).",
+        "parameters": [
+          {
+            "name": "area",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "service",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "pattern": "^[a-z0-9]{1,40}$"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "isOn": {
+                    "type": "boolean"
+                  },
+                  "replaces": {
+                    "anyOf": [
+                      {
+                        "type": "integer",
+                        "minimum": 1,
+                        "maximum": 2147483647
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ]
+                  },
+                  "reason": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 2000
+                  }
+                },
+                "required": [
+                  "isOn",
+                  "replaces",
+                  "reason"
+                ],
+                "additionalProperties": false
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Done",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "state": {
+                      "type": "string",
+                      "enum": [
+                        "changed",
+                        "waits"
+                      ]
+                    }
+                  },
+                  "required": [
+                    "state"
                   ],
                   "additionalProperties": false
                 }
@@ -91070,10 +91435,14 @@
                   "properties": {
                     "left": {
                       "type": "number"
+                    },
+                    "conversations": {
+                      "type": "number"
                     }
                   },
                   "required": [
-                    "left"
+                    "left",
+                    "conversations"
                   ],
                   "additionalProperties": false
                 }
@@ -120132,6 +120501,33 @@
                         "program",
                         "person"
                       ]
+                    },
+                    "outside": {
+                      "anyOf": [
+                        {
+                          "type": "object",
+                          "properties": {
+                            "service": {
+                              "type": "string"
+                            },
+                            "address": {
+                              "type": "string"
+                            },
+                            "person": {
+                              "type": "string"
+                            }
+                          },
+                          "required": [
+                            "service",
+                            "address",
+                            "person"
+                          ],
+                          "additionalProperties": false
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
                     }
                   },
                   "required": [
@@ -120151,7 +120547,8 @@
                     "endedAt",
                     "until",
                     "title",
-                    "titleBy"
+                    "titleBy",
+                    "outside"
                   ],
                   "additionalProperties": false
                 },
@@ -120176,7 +120573,8 @@
                   "createdAt": "2027-01-04T08:00:00.000Z",
                   "lastAt": "2027-01-04T08:02:10.000Z",
                   "endedAt": null,
-                  "until": "2027-02-03T08:02:10.000Z"
+                  "until": "2027-02-03T08:02:10.000Z",
+                  "outside": null
                 }
               }
             }
@@ -121350,6 +121748,13 @@
                                           "type": "string",
                                           "const": "before"
                                         },
+                                        "from": {
+                                          "type": "string",
+                                          "enum": [
+                                            "thread",
+                                            "elsewhere"
+                                          ]
+                                        },
                                         "messages": {
                                           "type": "array",
                                           "items": {
@@ -121378,6 +121783,7 @@
                                       },
                                       "required": [
                                         "kind",
+                                        "from",
                                         "messages"
                                       ],
                                       "additionalProperties": false
@@ -122261,6 +122667,13 @@
                                           "type": "string",
                                           "const": "before"
                                         },
+                                        "from": {
+                                          "type": "string",
+                                          "enum": [
+                                            "thread",
+                                            "elsewhere"
+                                          ]
+                                        },
                                         "messages": {
                                           "type": "array",
                                           "items": {
@@ -122289,6 +122702,7 @@
                                       },
                                       "required": [
                                         "kind",
+                                        "from",
                                         "messages"
                                       ],
                                       "additionalProperties": false
@@ -123375,6 +123789,31 @@
                         }
                       ]
                     },
+                    "heard": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "properties": {
+                          "by": {
+                            "type": "string"
+                          },
+                          "at": {
+                            "type": "string",
+                            "format": "date-time",
+                            "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$"
+                          },
+                          "text": {
+                            "type": "string"
+                          }
+                        },
+                        "required": [
+                          "by",
+                          "at",
+                          "text"
+                        ],
+                        "additionalProperties": false
+                      }
+                    },
                     "deleted": {
                       "type": "integer",
                       "minimum": -9007199254740991,
@@ -123395,6 +123834,7 @@
                   "required": [
                     "messages",
                     "summary",
+                    "heard",
                     "deleted",
                     "hasEarlier",
                     "hasLater",
@@ -123467,6 +123907,7 @@
                     }
                   ],
                   "summary": null,
+                  "heard": [],
                   "deleted": 0,
                   "hasEarlier": false,
                   "hasLater": false,
@@ -125743,6 +126184,13 @@
                                           "type": "string",
                                           "const": "before"
                                         },
+                                        "from": {
+                                          "type": "string",
+                                          "enum": [
+                                            "thread",
+                                            "elsewhere"
+                                          ]
+                                        },
                                         "messages": {
                                           "type": "array",
                                           "items": {
@@ -125771,6 +126219,7 @@
                                       },
                                       "required": [
                                         "kind",
+                                        "from",
                                         "messages"
                                       ],
                                       "additionalProperties": false
@@ -126654,6 +127103,13 @@
                                           "type": "string",
                                           "const": "before"
                                         },
+                                        "from": {
+                                          "type": "string",
+                                          "enum": [
+                                            "thread",
+                                            "elsewhere"
+                                          ]
+                                        },
                                         "messages": {
                                           "type": "array",
                                           "items": {
@@ -126682,6 +127138,7 @@
                                       },
                                       "required": [
                                         "kind",
+                                        "from",
                                         "messages"
                                       ],
                                       "additionalProperties": false
@@ -127717,6 +128174,31 @@
                         ]
                       }
                     },
+                    "heard": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "properties": {
+                          "by": {
+                            "type": "string"
+                          },
+                          "at": {
+                            "type": "string",
+                            "format": "date-time",
+                            "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$"
+                          },
+                          "text": {
+                            "type": "string"
+                          }
+                        },
+                        "required": [
+                          "by",
+                          "at",
+                          "text"
+                        ],
+                        "additionalProperties": false
+                      }
+                    },
                     "summary": {
                       "type": "object",
                       "properties": {
@@ -128527,6 +129009,13 @@
                                           "type": "string",
                                           "const": "before"
                                         },
+                                        "from": {
+                                          "type": "string",
+                                          "enum": [
+                                            "thread",
+                                            "elsewhere"
+                                          ]
+                                        },
                                         "messages": {
                                           "type": "array",
                                           "items": {
@@ -128555,6 +129044,7 @@
                                       },
                                       "required": [
                                         "kind",
+                                        "from",
                                         "messages"
                                       ],
                                       "additionalProperties": false
@@ -129438,6 +129928,13 @@
                                           "type": "string",
                                           "const": "before"
                                         },
+                                        "from": {
+                                          "type": "string",
+                                          "enum": [
+                                            "thread",
+                                            "elsewhere"
+                                          ]
+                                        },
                                         "messages": {
                                           "type": "array",
                                           "items": {
@@ -129466,6 +129963,7 @@
                                       },
                                       "required": [
                                         "kind",
+                                        "from",
                                         "messages"
                                       ],
                                       "additionalProperties": false
@@ -130552,6 +131050,31 @@
                         }
                       ]
                     },
+                    "heard": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "properties": {
+                          "by": {
+                            "type": "string"
+                          },
+                          "at": {
+                            "type": "string",
+                            "format": "date-time",
+                            "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$"
+                          },
+                          "text": {
+                            "type": "string"
+                          }
+                        },
+                        "required": [
+                          "by",
+                          "at",
+                          "text"
+                        ],
+                        "additionalProperties": false
+                      }
+                    },
                     "deleted": {
                       "type": "integer",
                       "minimum": -9007199254740991,
@@ -130572,6 +131095,7 @@
                   "required": [
                     "messages",
                     "summary",
+                    "heard",
                     "deleted",
                     "hasEarlier",
                     "hasLater",
@@ -130644,6 +131168,7 @@
                     }
                   ],
                   "summary": null,
+                  "heard": [],
                   "deleted": 0,
                   "hasEarlier": false,
                   "hasLater": false,
@@ -131067,7 +131592,7 @@
     "/api/v1/areas/{area}/work": {
       "get": {
         "operationId": "work.get",
-        "summary": "How the pages for employees look in the area: the name of the company, its colour and its sign, the text about the data, and who may read conversations.",
+        "summary": "How the pages for employees look in the area: the name of the company, its colour and its sign, the text about the data, who may read conversations, and where these stand too.",
         "description": "Needs a role in the area, also one that only a package names. Not with an access key. Only where the area has the part \"chat\" switched on; else there is nothing at this address (404).",
         "parameters": [
           {
@@ -131139,6 +131664,12 @@
                           "administrator"
                         ]
                       }
+                    },
+                    "alsoAt": {
+                      "type": [
+                        "string",
+                        "null"
+                      ]
                     }
                   },
                   "required": [
@@ -131147,7 +131678,8 @@
                     "sign",
                     "about",
                     "contact",
-                    "textsFor"
+                    "textsFor",
+                    "alsoAt"
                   ],
                   "additionalProperties": false
                 },
@@ -131157,7 +131689,8 @@
                   "sign": "A",
                   "about": null,
                   "contact": "it-help@acme.test",
-                  "textsFor": []
+                  "textsFor": [],
+                  "alsoAt": null
                 }
               }
             }

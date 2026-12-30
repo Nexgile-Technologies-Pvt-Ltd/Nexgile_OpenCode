@@ -1,12 +1,14 @@
 /** A conversation: what was said, the cards for what somebody has to decide, the sources beside it, and the field to go on. */
-import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react'
+import { useCallback, useEffect, useId, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react'
 import type { Answer } from '../../api/client.ts'
 import { withLateTexts } from '../../i18n/index.ts'
 import { useTimes } from '../../runs/pages/useTimes.ts'
+import type { Times } from '../../runs/times.ts'
 import { OpenPage } from '../../shell/OpenPage.tsx'
 import { deedOf, titleOfQuestion } from '../../inbox/own-question.ts'
 import { EVERY_MS, useAnswer, useConsole, useTexts } from '../../state/console.tsx'
 import { Button } from '../../ui/Button.tsx'
+import { CopyText } from '../../ui/CopyText.tsx'
 import { Notice } from '../../ui/Notice.tsx'
 import { visible } from '../../ui/outside.ts'
 import { useIsWide } from '../../ui/use-is-wide.ts'
@@ -19,7 +21,7 @@ import { problemWords, standingOf } from '../words.ts'
 import { inWords, spoken } from './AnswerText.tsx'
 import type { TalkPlace } from './Card.tsx'
 import { Composer } from './Composer.tsx'
-import { Stop, TalkEntry } from './TalkEntry.tsx'
+import { OfOthers, Stop, TalkEntry } from './TalkEntry.tsx'
 
 type Conversation = Answer<'conversations.get'>
 /** Loaded with the first one that somebody opens. */
@@ -47,13 +49,13 @@ export interface TalkViewProps {
   isFirst?: boolean
 }
 
-export function TalkView({ place: given, about, onChange, talk, state: { messages, summary, hasEarlier, deleted, cutAfter, at }, isFirst = false }: TalkViewProps) {
+export function TalkView({ place: given, about, onChange, talk, state: { messages, summary, heard, hasEarlier, deleted, cutAfter, at }, isFirst = false }: TalkViewProps) {
   const texts = useTexts()
   const { t } = texts
   const { client } = useConsole()
   // asked again from time to time, with the same answer
   const place = useMemo(() => given, [JSON.stringify(given)])
-  const times = useTimes(messages[0]?.at, messages.at(-1)?.at)
+  const times = useTimes(messages[0]?.at, heard.at(-1)?.at ?? messages.at(-1)?.at)
   const entries = useMemo(() => entriesOf(messages), [messages])
   const params = { area: place.area.id, conversation: about.id }
   const { data: agents } = useAnswer('conversations.agents', { params: { area: place.area.id } }, { every: 10 * EVERY_MS })
@@ -62,6 +64,7 @@ export function TalkView({ place: given, about, onChange, talk, state: { message
   const newest = messages.findLast((one): one is PersonMessage => one.role === 'person')
   const { list, end, keepPlace, toEnd } = useScrolling(messages)
   useNewsHeard(messages, about.agentTitle, place)
+  useOthersHeard(at === null ? null : heard.length)
   const agent = visible(about.agentTitle)
   const stop = isAtWork && <Stop place={place} conversation={about.id} talk={talk} text="chat.stop" />
   const [isSummaryOpen, setSummaryOpen] = useState(false)
@@ -84,6 +87,7 @@ export function TalkView({ place: given, about, onChange, talk, state: { message
   return (
     <div className={`grow ${source && isBeside ? 'grid grid-cols-[minmax(0,1fr)_minmax(22rem,26rem)] gap-6' : 'flex flex-col'}`}>
       <div className="flex min-w-0 grow flex-col gap-6">
+        {about.outside && <AlsoAt outside={about.outside} />}
         {deleted > 0 && !hasEarlier && <p className="text-label text-secondary">{t('chat.deleted', { count: deleted })}</p>}
         {hasEarlier && (
           <div>
@@ -97,6 +101,7 @@ export function TalkView({ place: given, about, onChange, talk, state: { message
             </li>
           ))}
         </ol>
+        {heard.length > 0 && <HeardElsewhere heard={heard} service={about.outside?.service ?? null} isOpen={about.state !== 'ended'} times={times} />}
         <Said className="max-w-4xl empty:hidden">{cutAfter !== null && cutAfter === messages.at(-1)?.number && <Notice>{t('chat.cut')}</Notice>}</Said>
         <div ref={bar} data-kept-bar className="sticky bottom-0 z-10 max-w-4xl space-y-2 border-t border-subtle bg-paper pt-3 pb-3 print:hidden">
           {summary && (
@@ -138,6 +143,36 @@ export function TalkView({ place: given, about, onChange, talk, state: { message
       {source && <OpenPage page={SOURCE} place={place} conversation={about.id} source={source} times={times} isBeside={isBeside} onOpen={setSource} onClose={closeSource} />}
       {isSummaryOpen && <OpenPage page={SUMMARY} area={place.area.id} conversation={about.id} mayCorrect={about.state !== 'ended'} times={times} onClose={() => setSummaryOpen(false)} onChange={() => void talk.refresh()} />}
     </div>
+  )
+}
+
+/** Where else the conversation stands, so that an agent of the company can go on with it there: its address and the name that the person has in it. */
+function AlsoAt({ outside: { service, address, person } }: { outside: NonNullable<Conversation['outside']> }) {
+  const { t } = useTexts()
+  const name = visible(service)
+  return (
+    <details className="max-w-4xl text-label print:hidden">
+      <summary className="min-h-6 text-secondary pointer-coarse:min-h-11">{t('chat.alsoAt', { service: name })}</summary>
+      <div className="mt-2 space-y-3 rounded-lg border border-subtle bg-paper p-4">
+        <p className="max-w-prose">{t('chat.alsoAt.what')}</p>
+        <CopyText text={address} name={t('chat.alsoAt.address', { service: name })} label={t('chat.alsoAt.copy')} copied="chat.alsoAt.copied" notCopied="chat.notCopied" />
+        <p className="wrap-anywhere text-secondary">{t('chat.alsoAt.person', { person: visible(person) })}</p>
+      </div>
+    </details>
+  )
+}
+
+/** What somebody has added to the conversation there since the last message here. */
+function HeardElsewhere({ heard, service, isOpen, times }: { heard: TalkState['heard']; /** Null: it does not stand there any more. */ service: string | null; isOpen: boolean; times: Times }) {
+  const { t } = useTexts()
+  const id = useId()
+  const title = service === null ? t('chat.heard.before') : t('chat.heard', { service: visible(service) })
+  return (
+    <section aria-labelledby={id} className="max-w-4xl space-y-2 rounded-2xl border border-subtle bg-paper px-4 py-3">
+      <h2 id={id} className="text-label font-semibold wrap-anywhere">{title}</h2>
+      <OfOthers messages={heard} isOwn label={title} times={times} className="text-label" />
+      {isOpen && <p className="text-label text-secondary">{t('chat.heard.next')}</p>}
+    </section>
   )
 }
 
@@ -184,6 +219,17 @@ function useScrolling(messages: TalkState['messages']) {
       isAtEnd.current = true
     },
   }
+}
+
+/** Reads out that somebody has added something at the other place. Null: nobody knows yet what is there. */
+function useOthersHeard(count: number | null): void {
+  const { t } = useTexts()
+  const { voice } = useConsole()
+  const known = useRef<number | null>(null)
+  useEffect(() => {
+    if (count !== null && known.current !== null && count > known.current) voice.say(t('chat.heard.said', { count: count - known.current }), { from: 'heard' })
+    known.current = count
+  }, [count])
 }
 
 const failedAt = ({ state, at }: AnswerMessage): string | null => (state === 'failed' ? at : null)

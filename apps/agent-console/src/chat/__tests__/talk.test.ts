@@ -6,7 +6,7 @@ import { type AnswerMessage, type Message, type Part, partsOf, Talk, textOf, wit
 import { answer, approval, person, tool } from './made-up.ts'
 
 type Told = Parameters<typeof withPiece>[1]
-type Page = { messages: Message[]; events: number; hasEarlier?: boolean; hasLater?: boolean; deleted?: number }
+type Page = { messages: Message[]; events: number; hasEarlier?: boolean; hasLater?: boolean; deleted?: number; heard?: Array<{ by: string; at: string; text: string }> }
 
 const READ = { kind: 'read' as const, id: 'get-invoice' }
 
@@ -55,7 +55,7 @@ function made(...pages: Array<Page | Error>) {
     const page = pages.length > 1 ? pages.shift()! : pages[0]!
     await Bun.sleep(1)
     if (page instanceof Error) throw page
-    return { summary: null, deleted: 0, hasEarlier: false, hasLater: false, ...page }
+    return { summary: null, heard: [], deleted: 0, hasEarlier: false, hasLater: false, ...page }
   }
   const openStream = async (_route: string, _of: object, { signal }: { signal: AbortSignal }) => {
     streams++
@@ -123,6 +123,20 @@ describe('a conversation on a page', () => {
     // one of two people has said yes
     await page.tells({ ...state, asks: [{ ...state.asks[0], said: 1 }] })
     await until(() => page.asked.length === 2)
+  })
+
+  test('shows what was added at another place, until a message has taken it along', async () => {
+    const heard = [{ by: 'shop_agent', at: '2026-12-28T10:00:00.000Z', text: 'The receipt is R-7.' }]
+    const page = made({ messages: turn(1), events: 1 }, { messages: turn(1), events: 1, heard }, { messages: turn(1), events: 1, hasLater: true }, { messages: turn(2), events: 2 })
+    await until(() => page.talk.get().at !== null)
+    expect(page.talk.get().heard).toEqual([])
+    await page.talk.refresh()
+    expect(page.talk.get().heard).toEqual(heard)
+    // a page in the middle says nothing about it, and the last one does
+    const seen: unknown[] = []
+    page.talk.subscribe(() => seen.push(page.talk.get().heard.length))
+    await page.talk.refresh()
+    expect([page.talk.get().heard, seen.indexOf(0) > 0, page.asked.length]).toEqual([[], true, 4])
   })
 
   test('keeps the words that came while it was read again', async () => {

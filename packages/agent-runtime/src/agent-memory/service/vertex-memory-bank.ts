@@ -11,55 +11,21 @@
  * - Changes are answered with an operation, which is over only when the change is done.
  */
 import { createHash } from 'node:crypto'
-import type { Fetch } from '../../http/index.ts'
-import { askCloud, isObject, type Json, notAsDescribed, objectsIn, problemOf, type ServiceAnswer, wordIn } from './http.ts'
-import type { SignIn } from './identities.ts'
+import { isObject, type Json, notAsDescribed, objectsIn } from './http.ts'
 import { nameOfOwner } from './owners.ts'
 import { entryOfKey, type MemoryService, type OutsideEntry, ServiceProblem, type StandingEntry, type Within } from './service.ts'
+import { engineOf, noEngine, vertexApi, type VertexOptions } from './vertex-api.ts'
 
 const PAGE = 100
 /** The service forgets an entry by itself only when this Runtime had two days to do it. */
 const GRACE_MS = 2 * 86_400_000
-/** So long one question about an operation waits for its end there. */
-const WAITS = '10s'
 const FORBIDDEN = 'It does not let the Runtime in: its account needs the role that the guide names, in this project'
 
-export interface VertexOptions {
-  address: string
-  project: string
-  region: string
-  /** The id of the instance of Agent Engine. */
-  engine: string
-  signIn: SignIn
-  fetch: Fetch
-}
-
 export function vertexMemoryBank({ address, project, region, engine, signIn, fetch }: VertexOptions): MemoryService {
-  const parent = `projects/${project}/locations/${region}/reasoningEngines/${engine}`
+  const parent = engineOf({ project, region, engine })
   const nameOf = (id: string): string => `${parent}/memories/${id}`
 
-  const send = (method: string, path: string, body: Json | null, signal: AbortSignal): Promise<ServiceAnswer> => askCloud(fetch, signIn, { method, url: `${address}/v1/${path}`, body }, signal)
-  const wordOf = ({ json }: ServiceAnswer): string => (isObject(json?.error) ? wordIn(json.error.status) : '')
-  /** Null: 404. */
-  async function ask(method: string, path: string, body: Json | null, signal: AbortSignal): Promise<Json | null> {
-    const answer = await send(method, path, body, signal)
-    if (answer.status === 404) return null
-    if (answer.status < 200 || answer.status > 299) throw problemOf(answer, wordOf(answer), FORBIDDEN)
-    return answer.json ?? {}
-  }
-  const noEngine = (): ServiceProblem => new ServiceProblem('refused', 'There is no instance of Agent Engine with this id in this project and region (404).')
-
-  /** Waits until the change is done. */
-  async function done(operation: Json, signal: AbortSignal): Promise<void> {
-    for (let now = operation; ; ) {
-      if (isObject(now.error)) throw problemOf({ status: STATUS_OF[Number(now.error.code)] ?? 500, headers: new Headers() }, '', FORBIDDEN)
-      if (now.done === true || typeof now.name !== 'string') return
-      const next = await ask('POST', `${now.name}:wait?timeout=${WAITS}`, {}, signal)
-      // it is not kept for ever, and whoever does not find it any more is not late
-      if (next === null) return
-      now = next
-    }
-  }
+  const { send, ask, done, problem } = vertexApi({ address, signIn, fetch, forbidden: FORBIDDEN })
 
   const metadataOf = (space: string, { key, version, about, memory, package: name, agent }: OutsideEntry): Json =>
     Object.fromEntries(Object.entries({ entry: key, version: String(version), owner: nameOfOwner(space, about), memory, package: name, agent, from: 'nexgile-runtime' }).map(([field, stringValue]) => [field, { stringValue }]))
@@ -83,7 +49,7 @@ export function vertexMemoryBank({ address, project, region, engine, signIn, fet
         return id
       }
       if (answer.status === 404) throw noEngine()
-      if (answer.status < 200 || answer.status > 299) throw problemOf(answer, wordOf(answer), FORBIDDEN)
+      if (answer.status < 200 || answer.status > 299) throw problem(answer)
       await done(answer.json ?? {}, signal)
       return id
     },
@@ -151,6 +117,3 @@ function standing({ name, fact, metadata }: Json): StandingEntry {
   if (!id || typeof fact !== 'string') throw new ServiceProblem('away', 'An entry of its answer has no id or no text.')
   return { id, key: typeof own === 'string' ? own : null, text: fact }
 }
-
-/** What the codes of an operation mean as a status. https://github.com/googleapis/googleapis/blob/master/google/rpc/code.proto */
-const STATUS_OF: Readonly<Record<number, number>> = { 3: 400, 5: 404, 7: 403, 8: 429, 9: 400, 11: 400, 13: 500, 14: 503, 16: 401 }

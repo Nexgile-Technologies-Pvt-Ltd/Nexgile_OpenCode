@@ -66,7 +66,9 @@ export async function checkMessage(
     return { hides, harms, refusal: { ...refusal, ...(refusedBy?.forPeople && { say: refusedBy.reason }) } }
   }
   const { text, files: names, before: read } = typeof value === 'string' ? { text: value, files: [], before: [] } : (value as typeof whole)
-  return { text, files: files.map((file, index) => ({ ...file, name: names[index]! })), before: read, hides, note: saysSomething(note) ? note : null }
+  // where a message comes from is no word of anybody
+  const known = read.map((one, index) => { const id = before[index]?.id; return id === undefined || read.length !== before.length ? one : { ...one, id } })
+  return { text, files: files.map((file, index) => ({ ...file, name: names[index]! })), before: known, hides, note: saysSomething(note) ? note : null }
 }
 
 /** As it goes into the conversation. */

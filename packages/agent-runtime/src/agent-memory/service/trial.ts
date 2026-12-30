@@ -5,6 +5,7 @@
 import { pause } from '../../clock/index.ts'
 import type { Clock } from '../../contracts/index.ts'
 import { type MemoryService, type OutsideEntry, ServiceProblem } from './service.ts'
+import { talkId, type TalkService, USER } from './talks.ts'
 
 /** So long the service has time to show what it was told. One that needs longer until something is found says so (`foundAfter` of its kind). */
 const SHOWS_WITHIN_MS = 15_000
@@ -30,6 +31,45 @@ export async function hasOurEntries(service: MemoryService, space: string, known
   }
 }
 
+/** Waits until it holds. False: it did not in time. */
+async function holdsSoon(clock: Clock, signal: AbortSignal, is: () => Promise<boolean>): Promise<boolean> {
+  for (const until = clock.now().getTime() + SHOWS_WITHIN_MS; ; await pause(clock, LOOK_EVERY_MS, signal)) {
+    if (await is()) return true
+    if (clock.now().getTime() >= until) return false
+  }
+}
+const bad = (problem: TrialProblem, message: string): Trial => ({ ok: false, problem, message })
+
+/** The same for its part that keeps conversations: it takes one, shows its messages as they are, and deletes it. */
+export async function tryTalks(talks: TalkService, clock: Clock, signal: AbortSignal): Promise<Trial> {
+  const space = `nexgile-trial-${Bun.randomUUIDv7()}`
+  const now = clock.now()
+  const id = talkId(Bun.randomUUIDv7(), 1)
+  const messages = [{ author: USER, mark: 'trial', text: FIRST, at: now }, { author: 'trial', mark: 'trial', text: SECOND, at: new Date(now.getTime() + 1) }]
+  const late = (what: string): Trial => bad('late', `It does not show ${what} within ${SHOWS_WITHIN_MS / 1000} seconds.`)
+  let isThere = false
+  try {
+    await talks.check(signal)
+    isThere = true
+    await talks.begin(space, { id, person: 'made-up', package: 'trial', agent: 'trial', until: new Date(now.getTime() + 86_400_000) }, signal)
+    for (const message of messages) if (!(await talks.add(space, id, message, signal))) return bad('refused', 'It does not know the conversation that it has just taken.')
+    let shown: string[] = []
+    if (!(await holdsSoon(clock, signal, async () => (shown = ((await talks.messages(space, id, null, signal))?.messages ?? []).map(({ text }) => text)).length === messages.length))) return late('the messages of a conversation')
+    if (shown.join() !== [SECOND, FIRST].join()) return bad('changes', 'It makes another text out of a message than it is given, or another order.')
+    if (!(await holdsSoon(clock, signal, async () => (await talks.list(space, null, signal)).ids.includes(id)))) return late('a new conversation in its list')
+    await talks.delete(space, id, signal)
+    if (!(await holdsSoon(clock, signal, async () => !(await talks.isThere(space, id, signal)) && (await talks.list(space, null, signal)).ids.length === 0))) return bad('keeps', `It still shows a conversation ${SHOWS_WITHIN_MS / 1000} seconds after it was told to delete it.`)
+    isThere = false
+    return { ok: true }
+  } catch (error) {
+    if (signal.aborted) return bad('away', 'It did not answer in time.')
+    if (!(error instanceof ServiceProblem)) throw error
+    return bad(error.code, error.message)
+  } finally {
+    if (isThere) await talks.delete(space, id, signal).catch(() => {})
+  }
+}
+
 export async function tryService(service: MemoryService, clock: Clock, signal: AbortSignal, { foundAfter = null }: { foundAfter?: number | null } = {}): Promise<Trial> {
   const space = `nexgile-trial-${Bun.randomUUIDv7()}`
   const now = clock.now()
@@ -37,15 +77,8 @@ export async function tryService(service: MemoryService, clock: Clock, signal: A
   const entry: OutsideEntry = { key: `${memory}/1`, version: 1, text: FIRST, about: 'customer:made-up', memory, package: 'trial', agent: 'trial', at: now, until: new Date(now.getTime() + 86_400_000) }
   let id: string | null = null
 
-  /** Waits until it holds. False: it did not in time. */
-  const holds = async (is: () => Promise<boolean>): Promise<boolean> => {
-    for (const until = clock.now().getTime() + SHOWS_WITHIN_MS; ; await pause(clock, LOOK_EVERY_MS, signal)) {
-      if (await is()) return true
-      if (clock.now().getTime() >= until) return false
-    }
-  }
+  const holds = (is: () => Promise<boolean>): Promise<boolean> => holdsSoon(clock, signal, is)
   const within = { space, about: entry.about, memory }
-  const bad = (problem: TrialProblem, message: string): Trial => ({ ok: false, problem, message })
   const isListed = async (): Promise<boolean> => (await service.list(within, null, signal)).entries.some((one) => one.id === id && one.key === entry.key)
   const isFound = async (): Promise<boolean> => (await service.find(within, 'In which language does the customer want letters?', 5, signal)).some((one) => one.id === id)
   const late = (what: string): Trial => bad('late', `It does not show ${what} within ${SHOWS_WITHIN_MS / 1000} seconds.`)

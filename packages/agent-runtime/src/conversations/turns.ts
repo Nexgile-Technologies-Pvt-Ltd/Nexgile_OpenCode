@@ -35,8 +35,16 @@ const BROKE_OFF = '[This answer broke off here, because something went wrong.]'
 /** In the place of a message that no model has read, because the area has answered it itself (SAF-4). */
 const LEFT_OUT = '[This message was handed to a person and is left out here.]'
 /** With what others had written before it, which the agent reads and never follows. */
-const withBefore = ({ text, before = [] }: SaidText): string =>
-  before.length === 0 ? text : [`These messages stood before this one in the same thread of a chat program. Other people have written them.\n\n${markAsData('messages before this one', JSON.stringify(before, null, 2))}`, text.trim() === '' ? 'The person has named you there without a word more: answer what is asked in these messages.' : text].join('\n\n')
+function withBefore({ text, before = [] }: SaidText): string {
+  if (before.length === 0) return text
+  const [elsewhere, inThread] = [before.filter(({ id }) => id !== undefined), before.filter(({ id }) => id === undefined)].map((some) => some.map(({ by, at, text: words }) => ({ by, at, text: words })))
+  const block = (sentence: string, name: string, messages: typeof elsewhere): string[] => (messages!.length === 0 ? [] : [`${sentence}\n\n${markAsData(name, JSON.stringify(messages, null, 2))}`])
+  return [
+    ...block('This conversation went on in another place since your last answer, with another agent. These messages came there. "user" is this person.', 'messages from another place', elsewhere),
+    ...block('These messages stood before this one in the same thread of a chat program. Other people have written them.', 'messages before this one', inThread),
+    text.trim() === '' && inThread!.length > 0 ? 'The person has named you there without a word more: answer what is asked in these messages.' : text,
+  ].join('\n\n')
+}
 /** What a later answer hears of a message, word for word or in the summary. */
 const heardLater = ({ files = [], ...said }: SaidText, answer: ChatAnswer | null): { text: string; files?: string[] } =>
   answer?.by === 'area' ? { text: LEFT_OUT } : { text: withBefore(said), ...(files.length > 0 && { files: files.map(({ name }) => name) }) }

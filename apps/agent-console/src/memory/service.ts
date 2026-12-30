@@ -41,10 +41,12 @@ export interface ServiceDraft {
   way: KeyWay
   /** The key itself, or its place, by where it lies. */
   keys: Readonly<Record<KeyWay, string>>
+  /** The conversations of the area go there too, where the service can keep some. */
+  talks: boolean
   /** An administrator says yes to texts that leave the network. */
   isAgreed: boolean
 }
-export const draftFor = ({ id, address, signIn }: Offer): ServiceDraft => ({ service: id, address: address ?? '', place: {}, signIn: signIn[0]!, way: 'value', keys: { value: '', vault: '', aws: '', azure: '' }, isAgreed: false })
+export const draftFor = ({ id, address, signIn }: Offer): ServiceDraft => ({ service: id, address: address ?? '', place: {}, signIn: signIn[0]!, way: 'value', keys: { value: '', vault: '', aws: '', azure: '' }, talks: false, isAgreed: false })
 
 /** What the service asks for with this way of signing in. */
 export const fieldsOf = ({ fields }: Offer, signIn: SignInWay): OfferField[] => fields.filter(({ onlyWith }) => onlyWith === null || onlyWith.includes(signIn))
@@ -64,11 +66,11 @@ export function missingIn(offer: Offer, { address, place, signIn, way, keys, isA
 }
 
 /** Where the service is and how the Runtime signs in, as its setting says it. What belongs to another way of signing in is not sent. */
-export function whereOf(offer: Offer, draft: ServiceDraft): { address?: string; place?: Record<string, string>; signIn?: SignInWay; key?: KeyGiven } {
+export function whereOf(offer: Offer, draft: ServiceDraft): { address?: string; place?: Record<string, string>; signIn?: SignInWay; key?: KeyGiven; talks?: boolean } {
   const { signIn } = draft
   const address = draft.address.trim()
   const place = Object.fromEntries(fieldsOf(offer, signIn).flatMap(({ name }) => (draft.place[name]?.trim() ? [[name, draft.place[name].trim()]] : [])))
-  return { ...(address && { address }), ...(offer.fields.length > 0 && { place }), ...(offer.signIn.length > 1 && { signIn }), ...(signIn === 'key' && { key: keyOf(draft) }) }
+  return { ...(address && { address }), ...(offer.fields.length > 0 && { place }), ...(offer.signIn.length > 1 && { signIn }), ...(signIn === 'key' && { key: keyOf(draft) }), ...(offer.talks !== null && { talks: draft.talks }) }
 }
 
 export type KeyGiven = { value: string } | { vault: string } | { aws: string } | { azure: string }
@@ -80,6 +82,9 @@ export const isServiceUsed = ({ state, isBroken }: Kept): boolean => state === '
 /** Whether an administrator may say that nobody waits any more for the service to delete: it does not answer, or it takes long. */
 export const mayGiveUp = ({ state, away, since }: Kept, now: number): boolean => state === 'leaving' && (away !== null || now - Date.parse(since) > PATIENCE_MS)
 
+/** Conversations are on their way there, or are being deleted there. */
+const doTalksMove = ({ talks }: Kept): boolean => talks !== null && talks.away === null && (talks.state === 'leaving' || talks.counts.waiting + talks.counts.deleting > 0)
+
 /** Every service that has something of the area: the one that agents read from first. */
 export const servicesOf = ({ service, others }: Pick<WhereKept, 'service' | 'others'>): Kept[] => [...(service ? [service] : []), ...others]
 /** The one that agents read from. Null: they read from the database of the Runtime. */
@@ -87,7 +92,7 @@ export const usedOf = (now: Pick<WhereKept, 'service' | 'others'>): Kept | null 
 
 /** How often the card asks: it counts along while entries are on their way and a service answers. */
 export const everyMs = (now: Pick<WhereKept, 'service' | 'others'> | undefined, soon: number, later: number): number =>
-  now && servicesOf(now).some((service) => service.state !== 'used' && service.away === null && service.key !== 'missing' && !service.isBroken) ? soon : later
+  now && servicesOf(now).some((service) => (service.state !== 'used' || doTalksMove(service)) && service.away === null && service.key !== 'missing' && !service.isBroken) ? soon : later
 
 /** One line of what the page Memory promises: whether the service does it, and what the Runtime does. `after`: so many seconds until a new entry is found. */
 export interface Promised {

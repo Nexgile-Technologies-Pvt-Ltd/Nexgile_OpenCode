@@ -834,6 +834,7 @@ export const ROUTE_FIXTURES: Record<string, RouteFixture> = {
   'my_tours.keep': { who: 'any_role', keys: false, status: 204, request: async () => ({ path: '/api/v1/areas/finance/my-tours/chat', body: { step: 'files', address: 'work/finance/chat' } }) },
   'memory.service': { who: ['operator', 'auditor'], status: 200, request: at('/api/v1/areas/finance/memory-service') },
   'memory.connect_service': { who: ['administrator'], keys: false, status: 409, request: async () => ({ path: '/api/v1/areas/finance/memory-service/mem0', body: { address: 'https://127.0.0.1:1', key: { value: 'made-up' }, textsLeaveTheNetwork: true, replaces: 999_999, reason: WHY } }) },
+  'memory.service_talks': { who: ['administrator'], keys: false, status: 404, request: async () => ({ path: '/api/v1/areas/finance/memory-service/vertex/talks', body: { isOn: true, replaces: null, reason: WHY } }) },
   'memory.give_service_key': { who: ['administrator'], keys: false, status: 400, request: async () => ({ path: '/api/v1/areas/finance/memory-service-key', body: { value: ' ' } }) },
   'memory.service_differences': { who: ['operator', 'auditor'], status: 200, request: at('/api/v1/areas/finance/memory-service-differences') },
   'memory.settle_differences': { who: ['administrator'], keys: false, status: 200, request: async () => ({ path: '/api/v1/areas/finance/memory-service-differences/settle', body: { entries: [{ memory: 'memory-1', number: 1 }], how: 'write', reason: WHY } }) },

@@ -516,7 +516,9 @@ const MOVING_AREAS = ['orangery', 'dovecote', 'icehouse', 'sacristy', 'refectory
 const [TWO_AGREE, WITHOUT_SETTING_PAGES] = ['undercroft', 'gatehouse']
 // and those whose memory goes to a cloud, from one to another and back (REM-1): one for each test, and one that may use Mem0 alone
 const [CLOUD_AREAS, ONLY_MEM0] = [['oriel', 'moorgate', 'lychgate', 'brickyard', 'weirside'], 'millrace']
-MOVING_AREAS.push(...CLOUD_AREAS, ONLY_MEM0)
+// and those whose conversations stand there too: one for each test
+const SESSION_AREAS = ['sessions-one', 'sessions-two', 'sessions-pressed']
+MOVING_AREAS.push(...CLOUD_AREAS, ONLY_MEM0, ...SESSION_AREAS)
 MEMORY_AREAS.push(...MOVING_AREAS)
 BOOKING_AREAS.push(...MEMORY_AREAS)
 const memoryService = madeUpMem0({ keys: { 'm0-first': 'first', 'm0-again': 'first', 'm0-other': 'other' } })
@@ -591,7 +593,7 @@ const everyKindIn = (area: string): string => {
 // and those of the conversations (#1985), with a help desk whose model does what the message says
 const desk = new TalkDesk()
 BOOKING_AREAS.push(...TALK_AREAS, ...WORK_AREAS)
-const WITH_DESK = [...TALK_AREAS, ...WORK_AREAS, ...TOUR_AREAS, ...TURNED_AREAS.filter((area) => area !== NO_MODEL)]
+const WITH_DESK = [...TALK_AREAS, ...SESSION_AREAS, ...WORK_AREAS, ...TOUR_AREAS, ...TURNED_AREAS.filter((area) => area !== NO_MODEL)]
 // and those where the agent is asked about tables (#2007)
 const figures = await FiguresDesk.open()
 const askedRuns = await AskedRunsDesk.open()
@@ -1499,6 +1501,18 @@ const DEEDS: Record<string, (input: any) => Promise<unknown>> = {
       else for (const [from, to] of Object.entries(change)) if (one.text.startsWith(from)) one.text = one.text.replace(from, () => to)
     }
     return { ...cloud.setting({ isMachine: kind === 'vertex', isDirect: true }), key: cloud.key, texts: cloud.shown().map(({ text }) => text).filter((text) => text.includes(about)) }
+  },
+  /**
+   * The conversations at the made-up Vertex AI Sessions. `does`: what goes wrong there. `say`: another agent, or the person at another place, goes on with this
+   * one. Gives what stands in those of the area, each message as `author: text`.
+   */
+  async sessions({ area, does = {}, say }: { area: string; does?: object; say?: { conversation: string; author: string; text: string } }) {
+    const { talks } = memoryClouds.vertex
+    Object.assign(talks.does, does)
+    const own = new Set((await installation.owner<Array<{ id: string }>>`select id from conversations where area_id = ${area}`).map(({ id }) => id.toLowerCase()))
+    const standing = talks.shown().map(({ id, userId }) => ({ id, conversation: id.replace(/^talk-/, '').replace(/-\d+$/, ''), userId })).filter(({ conversation }) => own.has(conversation))
+    if (say) talks.say(standing.find(({ conversation }) => conversation === say.conversation.toLowerCase())!.id, say)
+    return { sessions: standing.map((one) => ({ ...one, says: talks.read(one.id) })) }
   },
   /** The Runtime looks at every entry of the area in the memory service now, and not only when a week is over. And it waits no more for one that the service was given and has not shown. */
   async lookAtMemoryService({ area }: { area: string }) {

@@ -18,6 +18,7 @@ import { ServiceIdentities } from './identities.ts'
 import { type MemoryServiceKind, memoryServiceKind } from './kinds.ts'
 import { type MemoryService, ServiceProblem, type StandingEntry, type Within } from './service.ts'
 import { memoryServiceSchema, type MemoryServiceSettings } from './settings.ts'
+import type { TalkService } from './talks.ts'
 
 /** The most that a slow service costs a step, a search or a page, where the area says nothing else. */
 export const SERVICE_WITHIN_MS = 2_000
@@ -60,6 +61,8 @@ export interface OpenService {
   title: string
   settings: MemoryServiceSettings
   service: MemoryService
+  /** Its part for conversations. Null: it has none. Whether the area uses it says `row.talks`. */
+  talks: TalkService | null
 }
 
 /** What the service has said about one memory. `question`: null when it was not asked one, or did not answer it. */
@@ -108,7 +111,8 @@ export class MemoryServices {
     if (!setting || setting.name !== settingOfService(row.kind) || checkSeal(this.parts.keys, areaId, setting) !== 'right') return null
     const read = memoryServiceSchema(kind).safeParse(setting.value)
     if (!read.success || this.parts.mayUse?.(areaId, row, read.data) === false) return null
-    return { row, kind, title: kind.title, settings: read.data, service: kind.open({ settings: read.data, key: () => this.parts.key(areaId, row.kind, read.data), fetch: this.parts.fetch, identities: this.identities }) }
+    const options = { settings: read.data, key: () => this.parts.key(areaId, row.kind, read.data), fetch: this.parts.fetch, identities: this.identities }
+    return { row, kind, title: kind.title, settings: read.data, service: kind.open(options), talks: kind.talks?.open(options) ?? null }
   }
 
   /** The same, only when agents read from it. */
@@ -190,6 +194,18 @@ export class MemoryServices {
       return one ? [{ memory: one.memory, number: one.number, likeness }] : []
     })
     return near.filter(({ likeness }) => likeness > 0 && likeness >= near[0]!.likeness / 2)
+  }
+
+  /** The service that has the conversations of the area too. Null: none has them. */
+  async withTalks(areaId: string): Promise<(OpenService & { talks: TalkService }) | null> {
+    if (!this.parts.isOn(areaId)) return null
+    const found = await this.parts.store.inArea(areaId, (tx) => this.all(tx, areaId), 'memory_service.talks')
+    return (found.find(({ row, talks }) => row.talks === 'on' && talks !== null) as (OpenService & { talks: TalkService }) | undefined) ?? null
+  }
+
+  /** Asks a service about something else than the memory. It costs whoever waits no more than a question about that. */
+  ask<T>(areaId: string, ask: (over: AbortSignal) => Promise<T>): Promise<T | 'service_away'> {
+    return this.within(areaId, undefined, ask)
   }
 
   /** The service answers again: whoever waits may ask it. */

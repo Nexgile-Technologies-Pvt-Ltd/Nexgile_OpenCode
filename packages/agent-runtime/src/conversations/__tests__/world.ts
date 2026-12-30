@@ -14,7 +14,7 @@ import { addTestRelease } from '../../store/testing/index.ts'
 import { MadeUpHarms, MemoryGateway, type Reply, type ScriptedAnswer, ScriptedModel } from '../../testing/index.ts'
 import { StartKeeper } from '../../triggers/index.ts'
 import { followRelease } from '../../triggers/rows.ts'
-import { Conversations, type ConversationsOptions, type MessageTaken, type MessageView, type TalkRefused } from '../index.ts'
+import { Conversations, type ConversationsOptions, type MessageTaken, type MessageView, type TalkRefused, type TalksElsewhere } from '../index.ts'
 import type { SaidBefore } from '../texts.ts'
 
 const HELPDESK = resolve(import.meta.dir, '../../../../agent-spec/fixtures/v1/helpdesk')
@@ -58,6 +58,8 @@ export class TalkWorld {
   fileRules: FileRules | null = USUAL_FILE_RULES
   /** Null: the area has the part not at all. */
   budgets: Budgets | null = null
+  /** Where the conversations of the area are kept too. Null: nowhere. */
+  elsewhere: TalksElsewhere | null = null
   readonly files: Files
   /** What the agent may read and change. */
   gateway = new MemoryGateway({})
@@ -101,6 +103,7 @@ export class TalkWorld {
       store, budgets, releases: w.packageSource, content: { check: (...args) => w.outside.content(...args), reveal: (...args) => w.outside.reveal(...args), knownIn: () => Promise.resolve([]) }, harm: w.harm, keys: KEYS, clock, settingsOf: () => ({ releaseDays: this.releaseDays, recordDays: this.recordDays, messageDays: this.messageDays, summaryDays: this.summaryDays, shownToPeople: this.policy.shownToPeople }), passesOn: () => this.passesOn,
       files: { isOn: () => this.fileRules !== null, whenAllLookedAt: (...args) => this.files.whenAllLookedAt(...args) },
       engine: { forget: (runId) => w.engine.forget(runId) },
+      outside: { look: async (...args) => this.elsewhere?.look(...args), whereIs: async (...args) => (await this.elsewhere?.whereIs(...args)) ?? null, serviceOf: async (area) => (await this.elsewhere?.serviceOf(area)) ?? null },
       onReady: (start) => keeper.give(start), onWaits: () => keeper.wake(), cancel: (run) => cancelRun({ ...w.services, engine: w.engine }, run),
       goOn: async (_area, runId, { person, reason }) => {
         const ended = await w.engine.result(runId)

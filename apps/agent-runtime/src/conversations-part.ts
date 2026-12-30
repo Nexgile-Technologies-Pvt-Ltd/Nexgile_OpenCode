@@ -4,7 +4,7 @@ import { pause } from '@nexgile/agent-runtime/clock'
 import type { Talks } from '@nexgile/agent-runtime/channels'
 import type { HarmDesk } from '@nexgile/agent-runtime/content-checks'
 import type { Clock, ContentChecks } from '@nexgile/agent-runtime/contracts'
-import { Conversations, type ConversationsOptions, LiveTalks, talksOf } from '@nexgile/agent-runtime/conversations'
+import { Conversations, type ConversationsOptions, LiveTalks, type TalksElsewhere, talksOf } from '@nexgile/agent-runtime/conversations'
 import type { PostgresEngine } from '@nexgile/agent-runtime/engine'
 import type { Store } from '@nexgile/agent-runtime/store'
 import { type ConnectionsNow, headersPassedOn } from './connectors-part.ts'
@@ -48,14 +48,15 @@ export interface ConversationsBase {
   live: LiveTalks
   log: Log
   budgets: BudgetDesk
+  outside: TalksElsewhere
   /** There as soon as somebody asks for an answer once more. */
   runtime(): Runtime
 }
 
-export function createConversations({ settings, areaSettings, connectionsNow, store, releases, content, harm, engine, workflows, line, clock, files, live, budgets, log, runtime }: ConversationsBase): { conversations: Conversations; part: Part } {
+export function createConversations({ settings, areaSettings, connectionsNow, store, releases, content, harm, engine, workflows, line, clock, files, live, budgets, outside, log, runtime }: ConversationsBase): { conversations: Conversations; part: Part } {
   const areas = new Map(settings.areas.map((area) => [area.id, area]))
   const conversations = new Conversations({
-    store, releases, content, harm, keys: settings.encryptionKeys, clock, engine, files, budgets, ...line,
+    store, releases, content, harm, keys: settings.encryptionKeys, clock, engine, files, budgets, outside, ...line,
     passesOn: headersPassedOn(connectionsNow),
     // an area that was closed keeps what it has until its time is over
     settingsOf: (id) => ({ ...(areas.get(id)?.conversations ?? { releaseDays: CONVERSATION_DAYS, messageDays: null, summaryDays: null }), recordDays: areas.get(id)?.recordDays ?? null, shownToPeople: areaSettings.of(id, 'content').shownToPeople }),

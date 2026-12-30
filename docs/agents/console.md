@@ -355,6 +355,7 @@ When a system did not say whether an action happened, and the Runtime cannot ask
 | A source | Opens beside the text, at the place that the agent has read |
 | Below an answer | Copy it, a thumb up or down ([quality.md](quality.md#what-people-think)), one line why, and of an answer out of tables [what was wrong](questions.md#was-that-right) |
 | At the top | How long it is kept, **Rename**, **Export** and **Delete**. Above a long conversation, its summary, which the person can correct |
+| Another agent has gone on with it [at Vertex AI Sessions](conversations.md#kept-at-vertex-ai-sessions-too) | What it added stands below the last answer, with its name, until the next message takes it along. **Also at Vertex AI Sessions** at the top has the address of the copy |
 
 - **It is one approval, in two places.** An answer in the conversation is in the inbox within two seconds, and the other way round, also when an entry is open there.
 - **Before a yes goes out**, the page asks the business system once more. When something is different from what the card shows, the yes is not sent, and the card shows what is different. The Runtime asks a system at most every 10 seconds; if something changes in between, the gateway sees it right before the action, does nothing, and the agent asks anew.

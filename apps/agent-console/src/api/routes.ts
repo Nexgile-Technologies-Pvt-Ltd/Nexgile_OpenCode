@@ -11272,6 +11272,19 @@ export interface ApiRoutes {
           reason: string
         } | null
         isBroken: boolean
+        talks: {
+          state: "on" | "leaving"
+          since: string
+          counts: {
+            there: number
+            waiting: number
+            deleting: number
+          }
+          away: {
+            since: string
+            why: string
+          } | null
+        } | null
       } | null
       others: Array<{
         id: string
@@ -11323,6 +11336,19 @@ export interface ApiRoutes {
           reason: string
         } | null
         isBroken: boolean
+        talks: {
+          state: "on" | "leaving"
+          since: string
+          counts: {
+            there: number
+            waiting: number
+            deleting: number
+          }
+          away: {
+            since: string
+            why: string
+          } | null
+        } | null
       }>
       last: {
         title: string
@@ -11354,6 +11380,9 @@ export interface ApiRoutes {
           foundAfter: number | null
           ownFacts: string
         }
+        talks: {
+          title: string
+        } | null
         change: number | null
         whyNot: string | null
         forbiddenBy: "organization" | "settings_file" | null
@@ -11392,11 +11421,28 @@ export interface ApiRoutes {
       }
       textsLeaveTheNetwork: true
       replaces: number | null
+      talks?: boolean
       reason: string
     }
     answer: {
       state: "connected" | "waits"
       foundAfterMs: number | null
+    }
+  }
+  /** Says whether the conversations of the area are kept in this memory service too. Before the first one goes there, the Runtime tries it with a made-up conversation. When they are not to be kept there any more, the service deletes them, and here nothing changes. It is a change of the setting `memoryServices.<service>`, with its reason in the record. */
+  'memory.service_talks': {
+    params: {
+      area: string
+      service: string
+    }
+    query: undefined
+    body: {
+      isOn: boolean
+      replaces: number | null
+      reason: string
+    }
+    answer: {
+      state: "changed" | "waits"
     }
   }
   /** Gives another key for the memory service of the area. It has to open the same account: a key with which the entries of the area cannot be seen is refused (`other_account`). No route gives a key out again. */
@@ -11468,6 +11514,7 @@ export interface ApiRoutes {
     }
     answer: {
       left: number
+      conversations: number
     }
   }
   /** What workflows keep between their runs, the value that changed last first, 50 at a time. Without those of tries. */
@@ -15080,6 +15127,11 @@ export interface ApiRoutes {
       until: string
       title: string | null
       titleBy: "program" | "person"
+      outside: {
+        service: string
+        address: string
+        person: string
+      } | null
     }
   }
   /** Gives a conversation another title. The first one comes from the first message. */
@@ -15233,6 +15285,7 @@ export interface ApiRoutes {
           isDrawn: boolean
         } | {
           kind: "before"
+          from: "thread" | "elsewhere"
           messages: Array<{
             by: string
             at: string
@@ -15369,6 +15422,7 @@ export interface ApiRoutes {
           isDrawn: boolean
         } | {
           kind: "before"
+          from: "thread" | "elsewhere"
           messages: Array<{
             by: string
             at: string
@@ -15536,6 +15590,11 @@ export interface ApiRoutes {
         isCorrected: boolean
         at: string
       } | null
+      heard: Array<{
+        by: string
+        at: string
+        text: string
+      }>
       deleted: number
       hasEarlier: boolean
       hasLater: boolean
@@ -15822,6 +15881,7 @@ export interface ApiRoutes {
           isDrawn: boolean
         } | {
           kind: "before"
+          from: "thread" | "elsewhere"
           messages: Array<{
             by: string
             at: string
@@ -15958,6 +16018,7 @@ export interface ApiRoutes {
           isDrawn: boolean
         } | {
           kind: "before"
+          from: "thread" | "elsewhere"
           messages: Array<{
             by: string
             at: string
@@ -16117,6 +16178,11 @@ export interface ApiRoutes {
           after: number
         }>
       }>
+      heard?: Array<{
+        by: string
+        at: string
+        text: string
+      }>
       summary?: {
         number: number
         messages: number
@@ -16215,6 +16281,7 @@ export interface ApiRoutes {
           isDrawn: boolean
         } | {
           kind: "before"
+          from: "thread" | "elsewhere"
           messages: Array<{
             by: string
             at: string
@@ -16351,6 +16418,7 @@ export interface ApiRoutes {
           isDrawn: boolean
         } | {
           kind: "before"
+          from: "thread" | "elsewhere"
           messages: Array<{
             by: string
             at: string
@@ -16518,6 +16586,11 @@ export interface ApiRoutes {
         isCorrected: boolean
         at: string
       } | null
+      heard: Array<{
+        by: string
+        at: string
+        text: string
+      }>
       deleted: number
       hasEarlier: boolean
       hasLater: boolean
@@ -16566,7 +16639,7 @@ export interface ApiRoutes {
       }>
     }
   }
-  /** How the pages for employees look in the area: the name of the company, its colour and its sign, the text about the data, and who may read conversations. */
+  /** How the pages for employees look in the area: the name of the company, its colour and its sign, the text about the data, who may read conversations, and where these stand too. */
   'work.get': {
     params: {
       area: string
@@ -16580,6 +16653,7 @@ export interface ApiRoutes {
       about: Record<string, string> | null
       contact: string | null
       textsFor: Array<"builder" | "approver" | "operator" | "auditor" | "administrator">
+      alsoAt: string | null
     }
   }
   /** The short tours of the Console that were offered to you in any area, and the step at which you left each one. */
@@ -21229,6 +21303,7 @@ memory.answer_proposal POST ~/memory-proposals/{proposal} operator
 my_memory.refuse_proposal POST ~/my-memory/proposals/{proposal}/refuse -
 memory.service GET ~/memory-service operator,auditor
 memory.connect_service PUT ~/memory-service/{service} administrator
+memory.service_talks PUT ~/memory-service/{service}/talks administrator
 memory.give_service_key PUT ~/memory-service-key administrator
 memory.service_differences GET ~/memory-service-differences operator,auditor
 memory.settle_differences POST ~/memory-service-differences/settle administrator

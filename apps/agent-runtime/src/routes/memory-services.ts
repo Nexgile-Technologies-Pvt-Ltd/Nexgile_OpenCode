@@ -24,6 +24,9 @@ const Key = z.union([z.strictObject({ value: z.string().max(20_000) }), z.strict
 })
 const Entry = z.strictObject({ memory: Id, number: z.int().min(1).max(1_000_000_000) })
 
+/** The number of the newest change of the setting. Null: there was none, or the service was taken away. */
+const Replaces = z.int().min(1).max(2_147_483_647).nullable()
+
 const SignIn = z.enum(['machine', 'workload', 'key'])
 /** What a service asks for beside its address, such as the region. */
 const PlaceFields = z.object({ region: z.string(), memory: z.string(), store: z.string(), project: z.string(), engine: z.string(), tenant: z.string(), client: z.string() }).partial()
@@ -35,6 +38,16 @@ const Promises = z.object({
   /** What the service calls the part that would write facts of its own out of a talk. The Runtime leaves it off. */
   ownFacts: z.string(),
 })
+const Talks = z.object({
+  /** `on`: they go there, and what others add to them there comes back. `leaving`: the service deletes those that stood there. */
+  state: z.enum(['on', 'leaving']),
+  since: Time,
+  /** `there`: every message of so many is there. `waiting`: something of them is on its way. `deleting`: the service is to delete them. */
+  counts: z.object({ there: z.number(), waiting: z.number(), deleting: z.number() }),
+  /** Since when it takes none, and what it says. Null: it takes them. */
+  away: z.object({ since: Time, why: z.string() }).nullable(),
+})
+
 const Service = z.object({
   id: z.string(),
   title: z.string(),
@@ -57,9 +70,11 @@ const Service = z.object({
   change: z.object({ number: z.number(), by: ChangedBy, /** The second administrator, where the settings file asks for one. */ approvedBy: ChangedBy.nullable(), at: Time, reason: z.string() }).nullable(),
   /** The setting does not hold: nobody has saved it here, pages may set nothing any more, or the settings file or the rules of the organisation do not allow the service any more. Then no text leaves, and agents read from the database. */
   isBroken: z.boolean(),
+  /** The conversations of the area, where they are kept there too. Null: they are not. */
+  talks: Talks.nullable(),
 })
 type Shown = z.input<typeof Service>
-function serviceOf({ row, service: id, counts, left, change, ...one }: PlaceNow, names: ReadonlyMap<string, string>): Shown {
+function serviceOf({ row, service: id, counts, left, change, talks, ...one }: PlaceNow, names: ReadonlyMap<string, string>): Shown {
   const person = (who: string) => ({ id: who, name: names.get(who) ?? null })
   const { title, address, place, signIn, promises, key, keyGivenAt, isBroken } = one
   return {
@@ -68,10 +83,17 @@ function serviceOf({ row, service: id, counts, left, change, ...one }: PlaceNow,
     since: row.leavingAt ?? row.usedAt ?? row.beganAt,
     counts: { there: counts.there + counts.doubt, waiting: counts.waits, kept: counts.stays, changed: counts.differs + counts.missing, deleting: row.state === 'leaving' ? left : counts.goes },
     away: row.awaySince && { since: row.awaySince, why: row.awayWhy ?? '' },
+    talks: talks && row.talks && {
+      state: row.talks,
+      since: row.talksSince!,
+      counts: { there: talks.there, waiting: talks.waits, deleting: talks.goes },
+      away: row.talksAwaySince && { since: row.talksAwaySince, why: row.talksAwayWhy ?? '' },
+    },
     change: change && { number: change.number, by: person(change.by), approvedBy: change.approvedBy === null ? null : person(change.approvedBy), at: change.at, reason: change.reason },
   }
 }
 
+const onlyInFile = (): HttpError => new HttpError('conflict', 'In this area nobody changes settings on a page: the part "settings" is off.', { reason: 'only_in_file' })
 const notGood = ({ field, problem, message }: Extract<ServiceConnected, { kind: 'not_good' }>): HttpError => new HttpError('bad_request', `The memory service cannot be used so. ${message}`, { reason: problem, fields: [{ field, message }] })
 const NO_SERVICE = 'This area has no memory service of another company.'
 
@@ -113,6 +135,8 @@ export const memoryServiceRoutes = [
         keyAt: z.string(),
         keyForm: z.enum(['aws', 'service_account']).nullable(),
         promises: Promises,
+        /** What of it can keep the conversations of the area too, and give back what others add to them there. Null: nothing, or nobody talks with an agent in this area. */
+        talks: z.object({ title: z.string() }).nullable(),
         /** The number of the newest change of the setting, which the next one names. */
         change: z.number().nullable(),
         /** Why this area may not use it. Null: it may. */
@@ -166,15 +190,16 @@ export const memoryServiceRoutes = [
       key: Key.optional(),
       /** An administrator says yes to it. */
       textsLeaveTheNetwork: z.literal(true, { error: 'has to be true: what agents remember goes to another company, and an administrator says yes to that' }),
-      /** The number of the newest change of the setting. Null: there was none, or the service was taken away. */
-      replaces: z.int().min(1).max(2_147_483_647).nullable(),
+      replaces: Replaces,
+      /** The conversations of the area are kept there too (`offers.talks`). Left out: as before, and not at the first time. */
+      talks: z.boolean().optional(),
       reason: Reason,
     }),
     errors: ['conflict', 'unavailable'],
     /** `waits`: another administrator has to agree first, and then somebody gives the key. `foundAfterMs`: so long it took until a question found the made-up entry. Null: longer than the trial, or nobody has looked. */
     answer: z.object({ state: z.enum(['connected', 'waits']), foundAfterMs: z.number().nullable() }),
     async handle({ runtime, area, caller, params: { service }, body: { key, replaces, reason: why, textsLeaveTheNetwork: _yes, ...where } }) {
-      if (!hasFeature(runtime.settings, area, 'settings')) throw new HttpError('conflict', 'In this area nobody changes settings on a page: the part "settings" is off.', { reason: 'only_in_file' })
+      if (!hasFeature(runtime.settings, area, 'settings')) throw onlyInFile()
       const by = personOf(caller).id
       const answer = await runtime.memoryServicePages.connect(area, { ...where, service, key: (key as KeyGiven | undefined) ?? null, replaces, reason: why, by })
       if (answer === null) throw new HttpError('not_found', 'The Runtime knows no such memory service.')
@@ -182,6 +207,29 @@ export const memoryServiceRoutes = [
       if (answer.kind === 'refused') throw settingRefusal(answer)
       runtime.log.info('memory_service_connected', { area, service, by, waits: answer.kind === 'waits' })
       return { state: answer.kind, foundAfterMs: answer.kind === 'connected' ? answer.foundAfterMs : null }
+    },
+  }),
+  route({
+    id: 'memory.service_talks',
+    method: 'PUT',
+    path: '/api/v1/areas/:area/memory-service/:service/talks',
+    who: CHANGES,
+    feature: FEATURE,
+    summary: 'Says whether the conversations of the area are kept in this memory service too. Before the first one goes there, the Runtime tries it with a made-up conversation. When they are not to be kept there any more, the service deletes them, and here nothing changes. It is a change of the setting `memoryServices.<service>`, with its reason in the record.',
+    params,
+    body: z.strictObject({ isOn: z.boolean(), replaces: Replaces, reason: Reason }),
+    errors: ['conflict', 'unavailable'],
+    /** `waits`: another administrator has to agree first. */
+    answer: z.object({ state: z.enum(['changed', 'waits']) }),
+    async handle({ runtime, area, caller, params: { service }, body: { isOn, replaces, reason: why } }) {
+      if (!hasFeature(runtime.settings, area, 'settings')) throw onlyInFile()
+      const by = personOf(caller).id
+      const answer = await runtime.memoryServicePages.keepTalks(area, service, { isOn, replaces, reason: why, by })
+      if (answer === null) throw new HttpError('not_found', 'This area does not use this memory service.')
+      if (answer.kind === 'not_good') throw notGood(answer)
+      if (answer.kind === 'refused') throw settingRefusal(answer)
+      runtime.log.info('memory_service_talks', { area, service, isOn, by, waits: answer.kind === 'waits' })
+      return { state: answer.kind }
     },
   }),
   route({
@@ -244,7 +292,7 @@ export const memoryServiceRoutes = [
     summary: 'Ends the way back out of a memory service that does not delete, for example because its contract has ended. What stands there still is not asked for any more, and how much that is stays in the record.',
     body: z.strictObject({ reason: Reason, /** Which one. Left out: the only one that is left. */ service: ServiceName.optional() }),
     errors: ['conflict'],
-    answer: z.object({ /** So many entries may stand there still. */ left: z.number() }),
+    answer: z.object({ /** So many entries may stand there still. */ left: z.number(), /** And so many conversations. */ conversations: z.number() }),
     async handle({ runtime, area, caller, body }) {
       const actor = personOf(caller)
       const answer = await runtime.memoryServices.desk.giveUp(area, body.service ?? null, body.reason, actor)

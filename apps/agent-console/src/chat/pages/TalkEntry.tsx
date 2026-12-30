@@ -55,7 +55,6 @@ function Said({ message, place, times }: Pick<TalkEntryProps, 'place' | 'times'>
   const { address } = useConsole()
   const text = textOf(message)
   const files = partsOf(message, 'file')
-  const before = partsOf(message, 'before')[0]?.messages ?? []
   return (
     <article aria-label={t('chat.you.at', { at: times.moment(message.at) })} className="ms-auto w-fit max-w-[85%] min-w-0 rounded-2xl bg-accent-tint px-4 py-2.5">
       {message.isReadable ? <p dir="auto" className="break-words whitespace-pre-wrap">{visible(text)}</p> : <p className="text-secondary">{t('chat.notReadable')}</p>}
@@ -68,25 +67,39 @@ function Said({ message, place, times }: Pick<TalkEntryProps, 'place' | 'times'>
           ))}
         </ul>
       )}
-      {before.length > 0 && (
-        <details className="mt-2 text-label">
-          <summary className="min-h-6 text-secondary pointer-coarse:min-h-11">{t('chat.before', { count: before.length })}</summary>
-          <ul className="mt-1 max-h-64 space-y-2 overflow-y-auto" tabIndex={0} aria-label={t('chat.before', { count: before.length })}>
-            {before.map(({ by, at, text: words }, index) => (
-              <li key={index} className="min-w-0">
-                <p className="text-secondary">
-                  <bdi>{visible(by)}</bdi> · {times.moment(at)}
-                </p>
-                <p dir="auto" className="break-words whitespace-pre-wrap">
-                  {visible(words)}
-                </p>
-              </li>
-            ))}
-          </ul>
-        </details>
-      )}
+      {partsOf(message, 'before').map(({ from, messages }) => {
+        const words = t(from === 'elsewhere' ? 'chat.before.elsewhere' : 'chat.before', { count: messages.length })
+        return (
+          <details key={from} className="mt-2 text-label">
+            <summary className="min-h-6 text-secondary pointer-coarse:min-h-11">{words}</summary>
+            <OfOthers messages={messages} isOwn={from === 'elsewhere'} label={words} times={times} className="mt-1 max-h-64 overflow-y-auto" />
+          </details>
+        )
+      })}
       <p className="mt-1 text-end text-label text-secondary">{times.time(message.at)}</p>
     </article>
+  )
+}
+
+/** In a conversation at a memory service, the messages of the person themselves have this name. */
+const PERSON = 'user'
+
+/** What others have said, and what the person has said at another place (`isOwn`). */
+export function OfOthers({ messages, isOwn, label, times, className }: { messages: Part<'before'>['messages']; isOwn: boolean; label: string; times: Times; className: string }) {
+  const { t } = useTexts()
+  return (
+    <ul className={`space-y-2 ${className}`} tabIndex={0} aria-label={label}>
+      {messages.map(({ by, at, text }, index) => (
+        <li key={index} className="min-w-0">
+          <p className="text-secondary">
+            <bdi>{isOwn && by === PERSON ? t('chat.you') : visible(by)}</bdi> · {times.moment(at)}
+          </p>
+          <p dir="auto" className="break-words whitespace-pre-wrap">
+            {visible(text)}
+          </p>
+        </li>
+      ))}
+    </ul>
   )
 }
 

@@ -858,6 +858,16 @@ export async function askForSentMemory(tx: AdminTx, at: Date): Promise<number> {
 }
 
 /**
+ * The same for the copies of conversations: each one is compared with what stands in the service, before anything goes there. What came to them since the
+ * backup comes back out of the service, and a copy that no row names any more is deleted there.
+ */
+export async function askForSentTalks(tx: AdminTx, at: Date): Promise<number> {
+  const sql = sqlOf(tx)
+  await sql`update memory_services set talks_lost = true where talks = 'on'`
+  return (await sql`update talks_outside set state = 'waits', news = news + 1, unsure_at = ${at}, again_at = null, tries = 0, after = null, holder = null, held_until = null where state <> 'goes' and begun_at is not null returning 1 as ok`).length
+}
+
+/**
  * The database came back from a backup, and the stores did not: what was written or deleted since is over there, and stands otherwise here. So everything is
  * written once more, and until then the database answers. A part that only the store knows finds nothing: its text is looked for here.
  */

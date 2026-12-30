@@ -38,7 +38,7 @@ export interface TalkState extends Omit<Messages, 'events' | 'hasLater'> {
 const PAGE = 50
 const MOST = 100
 const AGAIN_MS = 3000
-const NOTHING: TalkState = { messages: [], summary: null, deleted: 0, hasEarlier: false, at: null, cutAfter: null, error: null }
+const NOTHING: TalkState = { messages: [], summary: null, heard: [], deleted: 0, hasEarlier: false, at: null, cutAfter: null, error: null }
 
 /** An event that changes an answer without a question to the Runtime. */
 type Piece = Extract<TalkEvent, { type: 'text' | 'source' | 'tool.began' | 'tool.ended' }>
@@ -175,9 +175,9 @@ export class Talk {
       const open = before.find((one): one is AnswerMessage => one.role === 'agent' && !isSettled(one))
       let after = (open?.turn ?? before.at(-1)?.turn ?? 0) - 1
       for (let isMore = true; isMore; ) {
-        const { messages, events, hasLater, summary, deleted } = await this.#ask({ after: Math.max(0, after), limit: MOST })
+        const { messages, events, hasLater, summary, heard, deleted } = await this.#ask({ after: Math.max(0, after), limit: MOST })
         this.#take(messages, events)
-        this.#show({ summary, deleted, at, error: null })
+        this.#show({ summary, deleted, at, error: null, ...(!hasLater && { heard }) })
         this.#follow(events)
         isThere ||= messages.some(({ number, at }) => number === newest!.number && at === newest!.at)
         after = messages.at(-1)?.turn ?? after

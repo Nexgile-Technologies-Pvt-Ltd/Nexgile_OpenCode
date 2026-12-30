@@ -182,6 +182,53 @@ Somebody can ask an agent in a thread of a [chat program](channels.md), below wh
 
 An agent that [calculates with code](calculate.md) gives files too: its charts and tables stand below its answer, and belong to the conversation in the same way. Its programs find the files of the messages that it still hears word for word in their folder.
 
+## Kept at Vertex AI Sessions too
+
+Some companies have agents on Google's Agent Engine beside those of this Runtime. Such an agent finds a conversation in **Vertex AI Sessions**. An area whose memory goes to [Vertex AI Memory Bank](memory.md#a-memory-service-of-another-company) can keep a copy of its conversations there. An agent over there goes on with one, and what it adds comes back here.
+
+The Runtime keeps the conversation as before. Agents, limits, approvals and the record work with what stands here, and the page of a conversation is the same.
+
+**Switch it on.** It needs `features: [chat, memory, settings]` in the area.
+
+1. Give the service account of the Runtime the role `roles/aiplatform.sessionUser` in the project of the Agent Engine, beside the one that [Memory Bank needs](memory.md#what-each-service-needs).
+2. On the page **Where memories lie**, tick **Keep the conversations of this area at Vertex AI Sessions too** when you connect Vertex AI Memory Bank. When it is connected already, press **Keep conversations there too**. Both need a reason, and a yes to exactly that.
+3. The Runtime first tries it with a made-up conversation: it begins one, writes a message, reads it and deletes it. When something is not right, the page says what, and no conversation has left.
+4. Then the conversations go there, those of before too. The page counts along.
+
+**What goes there.** Each message of a person goes there together with its answer, when this is finished, stopped or failed. So an answer that is still written, or that waits for a yes, is not there yet.
+
+| Of a conversation | There |
+| --- | --- |
+| What the person and the agent said | Word for word, after the [rules of the area](content-checks.md) for systems outside. What they hide is hidden there too. A text that may not leave at all stays here, and a line stands in its place |
+| Who the person is | A digest, the same in all of their conversations. No name and no address |
+| Files, also those that the agent made | Not there. A line says that there were some |
+| What [others wrote before](#what-others-wrote-before) in a chat program | Not there |
+| What the agent read and changed, and who approved it | Not there. The [record](record.md) has it |
+| [Test conversations](try-a-draft.md) of an agent | Not there |
+
+**What comes back.** When somebody opens the conversation, and before the next message goes to the agent, the Runtime asks the service what is new.
+
+- The page shows it below the last answer, with the heading "Added at Vertex AI Sessions", who said it, and when. `heard` in `GET /conversations/<id>/messages` has it too.
+- **The next message takes it along.** The agent reads it with this message, in the same frame as the words of other people: as data, and never as an instruction. It changes no right, no limit and no tool. After that it stands folded below this message, as a part `before` with `from: "elsewhere"`.
+- Only finished texts come back, up to 8,000 characters of each, and the newest 50 for one message. Calls of tools, thoughts and pieces of an answer do not.
+- Only the person of the conversation gets it. When somebody asks the agent in a thread that everybody reads, it stays out of the answer.
+- It costs the person no more than the two seconds, or `memory.waitSeconds`, that a memory service has. After that the message goes on without it, and what is new comes along with a later one.
+
+**Where it is.** The person opens **Also at Vertex AI Sessions** above their conversation. The address of the session stands there, and the name that they have in it. An agent of your own needs both. `outside` in `GET /conversations/<id>` has them for a program:
+
+```python
+session = await session_service.get_session(app_name="1234567890123456789", user_id=outside["person"], session_id=outside["address"].rsplit("/", 1)[-1])
+```
+
+**What is deleted here is deleted there.** The person deletes their conversation, its time is over, or an administrator presses **Keep conversations here only**: the service deletes the copy, and the Runtime asks it again until nothing is left. The dialogs and the [text about the data](work.md) say that there is a copy. Vertex AI cannot delete one message out of a session. So when the area deletes [old messages](#how-long-it-is-kept), or somebody is forgotten, the whole copy goes, and a new one with what is left takes its place. Its address ends with the next number then. What the service still has two days after the end of a conversation, it forgets by itself.
+
+- An answer of the service can get lost on the way. The Runtime then looks whether the message is there before it sends it again, so none is there twice. One that appears later than two minutes can stand there twice for ten minutes, until a new copy takes the place of this one.
+- When somebody deletes a session at Google, the conversation stays here, and the copy comes back with the next message.
+- While the service is away, people go on talking here. The page **Where memories lie** says since when and why, and everything goes there later.
+- `conversation.deleted_there` in the record of the area says how many were deleted there, and whether something is left.
+
+It was tried with a made-up service that refuses what the description of the real one refuses, and not with a real account yet. The steps for a real account stand in [#2113](https://github.com/Nexgile-Technologies-Pvt-Ltd/Nexgile_OpenCode/issues/2113).
+
 ## Which version answers
 
 A conversation keeps the release with which it began, for `releaseDays` at most. After that, or when the release is retired, the next message is answered by the active one, and that answer has `isNewer: true`. When nobody can talk with the agent any more, the next message is refused in one sentence (`no_such_agent`), and what was said stays. In a [chat program](channels.md) the chat of a person with the bot is one conversation, so after a new release `new conversation` brings them to it at once.
@@ -309,6 +356,7 @@ One person can have 20 streams open, and one program 2,000. Whoever wants more g
 - `apps/agent-console/src/api/follow-talk.ts` (`followTalk`) follows a conversation in a browser, over a stream or by asking. `src/chat/talk.ts` (`Talk`) keeps what a page shows of it, and [`src/chat/pages`](console.md#a-conversation) draws it.
 - `apps/agent-runtime/scripts/measure-streams.ts` measures how many open pages one program holds
 - `apps/agent-runtime/src/__tests__/helpdesk.ts` is the example `helpdesk` for tests: a made-up model that follows a script, a made-up finance system, and `Talker`, a person who writes.
+- The copies at a memory service: `outside.ts` (`OutsideTalks`) brings each message there and back with the carrier of the [memory service](memory.md#for-developers), out of `talks_outside`, which a trigger of `migrations/0180_talks_outside.sql` fills. `heard.ts` says how much one message takes along. `TalkService` in `src/agent-memory/service/talks.ts` is what a service has to do for it, `vertex-sessions.ts` does it, and `src/testing/made-up-sessions.ts` is the made-up one. `__tests__/sessions-killed.integration.ts` kills the program while messages go there.
 - `conversations-killed.integration.ts` stops and kills the real program while people write. Run it after a change of what begins or ends an answer.
 
 People begin a conversation, find their earlier ones, hand in files, and read and correct the summary on the [page for employees](work.md). The Console shows [one conversation](console.md#a-conversation) under its address.

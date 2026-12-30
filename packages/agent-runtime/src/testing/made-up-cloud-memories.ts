@@ -12,19 +12,12 @@ import { createVerify, generateKeyPairSync } from 'node:crypto'
 import { signedForAws } from '../http/aws.ts'
 import type { Fetch } from '../http/index.ts'
 import { type Asked, MadeUpService } from './key-services.ts'
+import { madeUpSessions, type MadeUpSessions, Refused, refuseUnless } from './made-up-sessions.ts'
 import { madeUpMeaning } from './made-up-vectors.ts'
 
 type Json = Record<string, unknown>
 const isObject = (value: unknown): value is Json => typeof value === 'object' && value !== null && !Array.isArray(value)
 
-class Refused extends Error {
-  constructor(readonly status: number, readonly word: string, message: string) {
-    super(message)
-  }
-}
-const refuseUnless = (is: boolean, status: number, word: string, message: string): void => {
-  if (!is) throw new Refused(status, word, message)
-}
 
 /** What a service does otherwise than somebody would wish. */
 export interface MadeUpFaults {
@@ -46,10 +39,12 @@ export interface MadeUpFaults {
   findsNothing: boolean
   /** Its quota is used up: it takes no new entry. */
   isFull: boolean
+  /** What a text means to it, as numbers. */
+  meaning: (text: string) => Float32Array
   /** The next so many requests are answered with this. */
   next: Array<{ status: number; headers?: Record<string, string> }>
 }
-export const noFaults = (): MadeUpFaults => ({ showsLateMs: 0, listsLateMs: 0, changesLateMs: 0, deletesLateMs: 0, listsDeletedMs: 0, changes: null, joins: false, findsNothing: false, isFull: false, next: [] })
+export const noFaults = (): MadeUpFaults => ({ showsLateMs: 0, listsLateMs: 0, changesLateMs: 0, deletesLateMs: 0, listsDeletedMs: 0, changes: null, joins: false, findsNothing: false, isFull: false, meaning: madeUpMeaning, next: [] })
 
 export interface KeptThere {
   id: string
@@ -102,8 +97,9 @@ class Kept {
   /** With how much each one says the same as the question, up to 1. */
   near(is: (one: KeptThere) => boolean, question: string): Array<{ one: KeptThere; likeness: number }> {
     if (this.does.findsNothing) return []
-    const asked = madeUpMeaning(question)
-    return this.listed(is).map((one) => ({ one, likeness: madeUpMeaning(this.textOf(one)).reduce((sum, value, index) => sum + value * asked[index]!, 0) })).toSorted((one, other) => other.likeness - one.likeness)
+    const { meaning } = this.does
+    const asked = meaning(question)
+    return this.listed(is).map((one) => ({ one, likeness: meaning(this.textOf(one)).reduce((sum, value, index) => sum + value * asked[index]!, 0) })).toSorted((one, other) => other.likeness - one.likeness)
   }
   textOf = ({ text, before }: KeptThere): string => (before && before.until > this.now() ? before.text : text)
   isShown = ({ at, goneAt, endsAt }: KeptThere): boolean => at + this.does.showsLateMs <= this.now() && (goneAt === null || goneAt > this.now()) && (endsAt === null || endsAt > this.now())
@@ -125,6 +121,8 @@ export interface MadeUpCloudMemory {
   env: Record<string, string>
   /** The tokens of now are taken back, so everybody has to sign in again. */
   takeBack(): void
+  /** Its part for conversations. Not each one has it. */
+  talks?: MadeUpSessions
 }
 
 const page = <T>(all: readonly T[], from: number, size: number): { some: T[]; next: number | null } => ({ some: all.slice(from, from + size), next: from + size < all.length ? from + size : null })
@@ -437,7 +435,7 @@ export { AZURE_CLIENT as MADE_UP_FOUNDRY_CLIENT }
 
 const GOOGLE = { project: 'made-up-agents', region: 'europe-west4', engine: '1234567890123456789' }
 
-export function madeUpMemoryBank({ now = () => Date.now() }: { now?: () => number } = {}): MadeUpCloudMemory {
+export function madeUpMemoryBank({ now = () => Date.now() }: { now?: () => number } = {}): MadeUpCloudMemory & { talks: MadeUpSessions } {
   const does = noFaults()
   const kept = new Kept(does, now)
   const tokens = new Set<string>()
@@ -453,7 +451,8 @@ export function madeUpMemoryBank({ now = () => Date.now() }: { now?: () => numbe
   }
   const memoryOf = (one: KeptThere): Json => ({ name: `${parent}/memories/${one.id}`, fact: kept.textOf(one), scope: { area: one.place }, metadata: one.metadata, createTime: new Date(one.at).toISOString(), updateTime: new Date(one.at).toISOString(), ...(one.endsAt !== null && { expireTime: new Date(one.endsAt).toISOString() }) })
   /** Every second one is not done at once. */
-  const operation = (id: string, response: Json): Json => ({ name: `${parent}/memories/${id}/operations/${++last}`, metadata: {}, ...(last % 2 === 0 ? { done: true, response } : {}) })
+  const operation = (id: string, response: Json, of = 'memories'): Json => ({ name: `${parent}/${of}/${id}/operations/${++last}`, metadata: {}, ...(last % 2 === 0 ? { done: true, response } : {}) })
+  const talks = madeUpSessions({ parent, now, operation: (id, response) => operation(id, response, 'sessions') })
 
   function bodyIn(body: Json): { fact: string; metadata: Json; endsAt: number | null } {
     onlyWith(body, 'name', 'fact', 'scope', 'metadata', 'expireTime', 'ttl', 'disableMemoryRevisions', 'displayName', 'description', 'topics')
@@ -496,6 +495,7 @@ export function madeUpMemoryBank({ now = () => Date.now() }: { now?: () => numbe
     const operationName = /^(.*\/operations\/\d+)(:wait)?$/.exec(path)
     if (operationName) return { name: operationName[1], done: true, response: {} }
     refuseUnless(path.startsWith(`${parent}/`), path.startsWith(`projects/${GOOGLE.project}/`) ? 404 : 403, path.startsWith(`projects/${GOOGLE.project}/`) ? 'NOT_FOUND' : 'PERMISSION_DENIED', 'The ReasoningEngine does not exist.')
+    if (path.startsWith(`${parent}/sessions`)) return talks.answer(method, path.slice(parent.length), url.searchParams, body)
     const at = `${method} ${path.slice(parent.length)}`
     if (at === 'GET /memories') return { memories: kept.listed(() => true).slice(0, Number(url.searchParams.get('pageSize') ?? 100)).map(memoryOf) }
     if (at === 'POST /memories') {
@@ -540,7 +540,7 @@ export function madeUpMemoryBank({ now = () => Date.now() }: { now?: () => numbe
   }, ({ status, word, message }) => ({ body: word === 'invalid_grant' ? { error: word, error_description: message } : { error: { code: status, message, status: word } } }))
 
   return {
-    service, does, kept: kept.all, fetch: leadsTo(service),
+    service, does, talks, kept: kept.all, fetch: leadsTo(service),
     key: JSON.stringify({ type: 'service_account', project_id: GOOGLE.project, private_key_id: 'made-up', private_key: pair.privateKey, client_email: email, token_uri: 'https://oauth2.googleapis.com/token' }),
     shown: (space) => [...kept.all.values()].filter((one) => kept.isShown(one) && (space === undefined || one.place === space)).map((one) => ({ ...one, text: kept.textOf(one) })),
     setting: ({ isMachine = false, isDirect = false } = {}) => ({ ...(isDirect && { address: service.url }), place: { ...GOOGLE }, signIn: isMachine ? 'machine' : 'key', textsLeaveTheNetwork: true }),

@@ -2655,6 +2655,26 @@ export const BUTTONS: Record<string, PressedButton> = {
       return { page, ...form, shows: () => expect(card).toContainText('leaves your network and goes to Mem0.'), count: async () => Number((await now()).service !== null) }
     },
   },
+  'conversations that are kept at a memory service too': {
+    route: 'memory.service_talks',
+    hears: /^The conversations are on their way there\.$/,
+    async open(bench, context) {
+      const { key: _key, texts: _texts, ...where } = await bench.tell('memoryCloud', { kind: 'vertex', fault: 'none' })
+      const opened = await at(bench, context, 'sessions-pressed', 'memory/where?service=vertex', ['administrator', 'operator'], {
+        first: async (send, get) => {
+          const reason = 'For a test.'
+          const vertex = async () => (await get('memory-service')).offers.find(({ id }: { id: string }) => id === 'vertex')
+          if ((await get('memory-service')).service === null) await send('PUT', 'memory-service/vertex', { ...where, textsLeaveTheNetwork: true, replaces: null, reason })
+          else await send('PUT', 'memory-service/vertex/talks', { isOn: false, replaces: (await vertex()).change, reason })
+          await expect.poll(async () => { const { service } = await get('memory-service'); return [service.state, service.talks] }, { timeout: 60_000 }).toEqual(['used', null])
+        },
+      })
+      const card = main(opened.page).getByRole('region', { name: 'How it is now' })
+      const form = await inDialog(opened.page, card.getByRole('button', { name: 'Keep conversations there too' }), 'Reason, for the record', 'Try it and switch it on')
+      await dialog(opened.page).getByRole('checkbox', { name: /^I agree/ }).check()
+      return { page: opened.page, ...form, shows: () => expect(card).toContainText('0 conversations stand at Vertex AI Sessions too.'), count: async () => Number((await opened.get('memory-service')).service.talks !== null) }
+    },
+  },
   'the key of a memory service': {
     route: 'memory.give_service_key',
     hears: /^The key is saved\.$/,

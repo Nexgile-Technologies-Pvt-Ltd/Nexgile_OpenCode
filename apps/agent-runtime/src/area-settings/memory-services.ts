@@ -9,7 +9,7 @@
  * which can name the memory services that any area may use, or say that there are none (docs/agents/content-rules.md).
  */
 import { type KeyedKind, keyedKind, type SettingProblem } from '@nexgile/agent-runtime/area-settings'
-import { beginService, dropServiceKey, isMachineSignIn, leaveService, MEMORY_SERVICE_NAMES, memoryServiceKind, memoryServiceSchema, type MemoryServiceKind, type MemoryServiceSettings, movedMeanwhile, setService, whyNotService } from '@nexgile/agent-runtime/agent-memory'
+import { beginService, dropServiceKey, isMachineSignIn, leaveService, MEMORY_SERVICE_NAMES, memoryServiceKind, memoryServiceSchema, type MemoryServiceKind, type MemoryServiceSettings, movedMeanwhile, setService, setTalks, whyNotService } from '@nexgile/agent-runtime/agent-memory'
 import type { Clock, JsonObject } from '@nexgile/agent-runtime/contracts'
 import { type AreaSettings, readValue, type Settings } from '../settings.ts'
 import type { ServerRules } from './connections.ts'
@@ -91,8 +91,12 @@ export function memoryServicesKind({ areas, development }: Pick<Settings, 'areas
     }),
     async apply(tx, { key: kind, before, after, number, by, at }) {
       if (after === undefined) return leaveService(tx, kind, at)
-      if (before === undefined) return beginService(tx, { kind, setting: number, at })
+      if (before === undefined) {
+        await beginService(tx, { kind, setting: number, at })
+        return setTalks(tx, kind, after, at)
+      }
       await setService(tx, kind, number)
+      if (before.talks !== after.talks) await setTalks(tx, kind, after, at)
       // the one that was given on the page is not needed where the key service of the company has it
       if (after.key !== 'stored') await dropServiceKey(tx, clock, kind, { kind: 'person', id: by })
     },

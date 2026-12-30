@@ -39,7 +39,7 @@ afterAll(async () => {
 })
 
 describe('how the area looks', () => {
-  const NOTHING = { name: null, colour: null, sign: null, about: null, contact: null, textsFor: [] }
+  const NOTHING = { name: null, colour: null, sign: null, about: null, contact: null, textsFor: [], alsoAt: null }
   const FILE = { ...NOTHING, name: 'Acme agents', colour: '#123abc', about: { any: 'The IT team runs this.' }, textsFor: ['auditor'] }
 
   test('is what the settings file says, or what a page of the Console said last', async () => {

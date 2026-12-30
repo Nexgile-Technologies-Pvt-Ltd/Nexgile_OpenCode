@@ -42,6 +42,7 @@ function NotTaken({ failure, isTrial = false }: { failure: Failure; isTrial?: bo
           {visible(message)}
         </p>
       ))}
+      {error.fields.some(({ field }) => field === 'talks') && <p className="mt-1">{t('memoryService.talks.problem')}</p>}
       {isTrial && <p className="mt-1">{t('memoryService.problem.nothing')}</p>}
     </Notice>
   )
@@ -165,7 +166,8 @@ export function ConnectService({ area, known, toCard, now, offer }: OfNow & { of
             {(shared) => <input {...shared} {...plain} value={draft.address} maxLength={2000} inputMode="url" onChange={(event) => set({ address: event.target.value }, 'address')} />}
           </Field>
         )}
-        <Tick field="agreed" label={t('memoryService.yes', { service: title })} error={say('agreed')} isOn={draft.isAgreed} set={(isAgreed) => set({ isAgreed }, 'agreed')} />
+        {offer.talks && <Tick field="talks" label={t('memoryService.talks.connect', { service: visible(offer.talks.title) })} hint={t('memoryService.talks.what')} error={null} isOn={draft.talks} set={(talks) => set({ talks, isAgreed: false }, 'agreed')} />}
+        <Tick field="agreed" label={t(draft.talks && offer.talks ? 'memoryService.yes.talks' : 'memoryService.yes', { service: title })} error={say('agreed')} isOn={draft.isAgreed} set={(isAgreed) => set({ isAgreed }, 'agreed')} />
       </div>
     </ReasonDialog>
   )
@@ -239,6 +241,66 @@ export function GiveKey({ area, known, now: { offers }, service }: OfNow & OfSer
           error={isMissing ? t('memoryService.key.missing') : null}
           offer={offers.find(({ id }) => id === service.id)}
         />
+      </div>
+    </ReasonDialog>
+  )
+}
+
+/** The conversations of the area begin to stand there too, or stand in the Runtime alone again. */
+export function KeepTalks({ area, known, toCard, service, offer, isOn }: OfService & { offer: Offer; isOn: boolean }) {
+  const { t } = useTexts()
+  const { client } = useConsole()
+  const waits = useRef(false)
+  const [isAgreed, setAgreed] = useState(false)
+  const [isMissing, setMissing] = useState(false)
+  const box = useRef<HTMLDivElement>(null)
+  const focusOn = useFocusAfterDrawing()
+  const name = visible(offer.talks?.title ?? service.title)
+  const words = isOn ? 'memoryService.talks.on' : 'memoryService.talks.off'
+  return (
+    <ReasonDialog
+      label={t(words)}
+      confirmLook="main"
+      title={t(`${words}.title`, { service: name })}
+      confirm={t(isOn ? 'memoryService.talks.on.now' : 'memoryService.talks.off')}
+      reasonLabel={t('changes.reason')}
+      onOpen={() => {
+        waits.current = false
+        setAgreed(false)
+        setMissing(false)
+      }}
+      isReady={() => {
+        const lacks = isOn && !isAgreed
+        setMissing(lacks)
+        if (lacks) focusOn(() => box.current?.querySelector<HTMLElement>(WRONG))
+        return !lacks
+      }}
+      send={async (reason) => {
+        const { state } = await client('memory.service_talks', { params: { area, service: service.id }, body: { isOn, replaces: offer.change, reason } }, { timeoutMs: TRY_TAKES })
+        waits.current = state === 'waits'
+      }}
+      failed={(failure) => <NotTaken failure={failure} />}
+      refresh={() => void known.refresh()}
+      at={known.at}
+      said={() => (waits.current ? t('changes.said.waits') : t(`${words}.said`))}
+      onDone={() => void known.refresh()}
+      goesAway={toCard}
+    >
+      <div ref={box} className="space-y-4">
+        <p className="text-label">{t(isOn ? 'memoryService.talks.what' : 'memoryService.talks.off.what', { service: name })}</p>
+        {isOn && <p className="text-label text-secondary">{t('memoryService.talks.on.tried')}</p>}
+        {isOn && (
+          <Tick
+            field="agreed"
+            label={t('memoryService.talks.yes', { service: name })}
+            error={isMissing ? t('memoryService.yes.missing') : null}
+            isOn={isAgreed}
+            set={(agreed) => {
+              setAgreed(agreed)
+              setMissing(false)
+            }}
+          />
+        )}
       </div>
     </ReasonDialog>
   )
@@ -320,6 +382,7 @@ export function GiveUp({ area, known, toCard, service }: OfService): ReactNode {
       goesAway={toCard}
     >
       <p className="text-label">{t('memoryService.giveUp.what')}</p>
+      {service.talks && <p className="text-label">{t('memoryService.giveUp.talks')}</p>}
     </ReasonDialog>
   )
 }

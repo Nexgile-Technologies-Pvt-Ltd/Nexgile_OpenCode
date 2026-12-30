@@ -228,6 +228,8 @@ areas:
 
 **Vertex AI Memory Bank.** An instance of Agent Engine, its project, its region and its id, such as `1234567890123456789`. The service account of the Runtime needs the role `roles/aiplatform.memoryUser` in this project. For a key, paste the whole JSON file of the service account.
 
+It can also [keep the conversations of the area](conversations.md#kept-at-vertex-ai-sessions-too), when an administrator says yes to that too. The service account then needs `roles/aiplatform.sessionUser` as well.
+
 The region is where the texts lie: choose it as your company wants it. The Runtime asks only the address of this region.
 
 ### What holds then
@@ -255,7 +257,7 @@ The Runtime looks at each entry again when an agent asks for it, and at least on
 
 ### Bring it back
 
-**Bring it back** on the card needs a reason. From that moment agents read from the database, with every entry in it. The service then deletes everything of this area, and the Runtime asks again whether anything is left. The card shows how much there still is, and at the end that it is over. When the service will never answer again, an administrator can say **Stop asking**. The record keeps how many entries may still be there.
+**Bring it back** on the card needs a reason. From that moment agents read from the database, with every entry in it. The service then deletes everything of this area, and the Runtime asks again whether anything is left. The card shows how much there still is, and at the end that it is over. When the service will never answer again, an administrator can say **Stop asking**. The record keeps how many entries, and how many conversations, may still be there.
 
 ### From one service to another
 
@@ -315,7 +317,7 @@ What was [found after the answer](#what-is-worth-keeping-proposed-after-a-case) 
 
 What people do is in the record of the area: `memory.proposal_kept` and `memory.proposal_refused` for an answer, `memory.corrected`, `memory.entry_deleted`, `memory.deleted` for one memory, `memory.deleted_together` for many entries (`what` is `unused`, `subject` or `own`, with their number), `hold.put` and `hold.ended`. Each names the person and the reason, and none has a text of an entry. What somebody does with the entries about themselves needs no reason.
 
-Of a [memory service of another company](#a-memory-service-of-another-company) the record of the area has the change of the setting `memoryServices.<service>` with its reason, and `memory.service_key_stored`, `memory.service_key_removed`, `memory.moved` (all entries are there, with their number, and `from` when they stood in another service before), `memory.sent_again`, `memory.deleted_there`, `memory.moved_back` (nothing is left there) and `memory.service_given_up`. None has the key or a text.
+Of a [memory service of another company](#a-memory-service-of-another-company) the record of the area has the change of the setting `memoryServices.<service>` with its reason, and `memory.service_key_stored`, `memory.service_key_removed`, `memory.moved` (all entries are there, with their number, and `from` when they stood in another service before), `memory.sent_again`, `memory.deleted_there`, `memory.moved_back` (nothing is left there) `conversation.deleted_there` (copies of conversations, with their number) and `memory.service_given_up`. None has the key or a text.
 
 ## For developers
 

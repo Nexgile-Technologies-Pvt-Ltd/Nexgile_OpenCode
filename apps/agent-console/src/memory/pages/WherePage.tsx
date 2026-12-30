@@ -138,7 +138,7 @@ function OneService({ area, known, now, offer, toNow }: { area: AreaOfMe; known:
         {isWell ? <Pill tone="good">{t('memoryService.works')}</Pill> : service ? null : <Pill>{t('memoryService.notConnected')}</Pill>}
       </div>
       {service && !service.isBroken && <Facts service={service} timeZone={now.timeZone} />}
-      <Promises offer={offer} />
+      <Promises offer={offer} hasTalks={service?.talks?.state === 'on'} />
       {!service && offer.forbiddenBy !== null && <Notice>{t(`memoryService.notAllowed.${offer.forbiddenBy}`)}</Notice>}
       {!service && offer.whyNot === null && isAdministrator && now.canChange && now.waits === null && (
         <>
@@ -172,7 +172,7 @@ function Facts({ service, timeZone }: { service: Kept; timeZone: string }) {
   )
 }
 
-function Promises({ offer }: { offer: Offer }) {
+function Promises({ offer, hasTalks }: { offer: Offer; hasTalks: boolean }) {
   const { t } = useTexts()
   const there = ({ there: does }: Promised) => {
     if (typeof does === 'object') return <Pill tone="info">{t('memoryService.promise.after', { count: Math.max(1, Math.round(does.after / 60)) })}</Pill>
@@ -198,6 +198,7 @@ function Promises({ offer }: { offer: Offer }) {
         ))}
       </Table>
       <p className="mt-2 text-label text-secondary">{t('memoryService.ownFacts', { name: offer.promises.ownFacts })}</p>
+      {offer.talks && !hasTalks && <p className="mt-2 text-label text-secondary">{t('memoryService.talks.can', { service: visible(offer.talks.title) })}</p>}
     </div>
   )
 }
