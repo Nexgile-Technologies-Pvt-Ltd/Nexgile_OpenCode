@@ -66063,6 +66063,7 @@
                               "milvus",
                               "pinecone",
                               "mongodb-atlas",
+                              "arangodb",
                               "neptune",
                               "neptune-analytics",
                               "vertex-ai-search",

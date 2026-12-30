@@ -1,4 +1,5 @@
 /** The kinds of index that a company can have already. Each has a file of its own; whoever adds one adds it here and to the list of tests in `__tests__`. */
+export { arangodb } from './arangodb.ts'
 export { azureAiSearch, AZURE_SEARCH_AUDIENCE } from './azure-ai-search.ts'
 export { elasticsearch } from './elasticsearch.ts'
 export { milvus } from './milvus.ts'

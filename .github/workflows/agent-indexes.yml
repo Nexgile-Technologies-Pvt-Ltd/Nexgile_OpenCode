@@ -41,6 +41,8 @@ jobs:
           - yugabytedb
           - yugabytedb@2026.1
           - yugabytedb@2025.1
+          - arangodb
+          - arangodb@3.12.10
           - qdrant
           - opensearch
           - elasticsearch
@@ -84,6 +86,7 @@ jobs:
       matrix:
         program:
           - yugabytedb
+          - arangodb
 
     steps:
       - name: Checkout

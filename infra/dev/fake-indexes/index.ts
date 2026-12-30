@@ -1,4 +1,5 @@
 /** Made-up stores of vectors, one for each that a company can have (KBS-7, docs/agents/company-index.md). Development and tests only: each listens on 127.0.0.1 and calls nobody. */
+export { startArango } from './arangodb.ts'
 export { startAzure } from './azure.ts'
 export { type GoogleFake, PROJECT } from './google.ts'
 export type { IndexFake } from './http.ts'

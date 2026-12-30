@@ -191,7 +191,29 @@ async function vertexAiSearch(owner: Owner, { name, parts, size, isNested }: Fil
   return { index: name, fields: isNested ? NESTED : USUAL }
 }
 
-export const OWNERS: Partial<Record<StoreName, (owner: Owner, fill: Fill) => Filled>> = { 'vertex-ai-search': vertexAiSearch, qdrant, opensearch, elasticsearch, weaviate, milvus, pinecone, 'azure-ai-search': azure, neptune, 'neptune-analytics': neptune }
+export const HANDBOOKS = '/_db/handbooks/_api'
+async function arangodb(owner: Owner, { name, parts, size, isNested }: Fill): Filled {
+  const send = sender(owner)
+  await send('POST', '/_db/_system/_api/database', { name: 'handbooks' }, [409])
+  await send('DELETE', `${HANDBOOKS}/view/${name}_words`, undefined, [404])
+  await send('DELETE', `${HANDBOOKS}/collection/${name}`, undefined, [404])
+  await send('POST', `${HANDBOOKS}/collection`, { name })
+  for (const some of inPieces(parts, atOnce(size))) {
+    const wrong = await send('POST', `${HANDBOOKS}/document/${name}?silent=true`, some.map((part) => ({ _key: part.id, ...written(part, isNested), vector: part.vector })))
+    if (Array.isArray(wrong) && wrong.length > 0) throw new Error(JSON.stringify(wrong[0]))
+  }
+  await send('POST', `${HANDBOOKS}/index?collection=${name}`, { type: 'vector', name: 'near', fields: ['vector'], params: { metric: 'cosine', dimension: size, nLists: Math.max(1, Math.ceil(Math.sqrt(parts.length) / 2)) } })
+  const word = { analyzers: ['text_en'] }
+  await send('POST', `${HANDBOOKS}/view`, { name: `${name}_words`, type: 'arangosearch', links: { [name]: { fields: { text: word, ...(isNested ? { metadata: { fields: { title: word } } } : { title: word }) } } } })
+  await until(async () => {
+    const { indexes } = await send('GET', `${HANDBOOKS}/index?collection=${name}&withHidden=true`)
+    const { result } = await send('POST', `${HANDBOOKS}/cursor`, { query: 'FOR p IN @@words COLLECT WITH COUNT INTO n RETURN n', bindVars: { '@words': `${name}_words` } })
+    return result[0] === parts.length && indexes.find((one: any) => one.name === 'near').trainingState === 'ready'
+  }, 'the index and the view of the handbook')
+  return { index: name, fields: isNested ? NESTED : USUAL }
+}
+
+export const OWNERS: Partial<Record<StoreName, (owner: Owner, fill: Fill) => Filled>> = { 'vertex-ai-search': vertexAiSearch, qdrant, opensearch, elasticsearch, weaviate, milvus, pinecone, arangodb, 'azure-ai-search': azure, neptune, 'neptune-analytics': neptune }
 
 /** YugabyteDB makes an index over vectors, or over words, in its own way. */
 export async function pgvector(url: string, { name, parts, size, element, isNested }: Fill, isYugabyte = false): Filled {

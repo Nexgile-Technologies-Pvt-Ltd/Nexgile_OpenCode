@@ -40,7 +40,7 @@ describe.skipIf(!hasVector)('YugabyteDB', () => {
     await ask(admin.href, `drop database if exists ${database} with (force)`, `drop role if exists ${database}`)
   }, 60_000)
 
-  everyStore({ store: 'yugabytedb', what: 'made of a PostgreSQL', open: async () => ({ settings: { ...settingsOf(fake.port), use: 'read' }, secret: word, fill: (fill) => pgvector(fake.url, fill, true) }) })
+  everyStore({ store: 'yugabytedb', language: 'sql', what: 'made of a PostgreSQL', open: async () => ({ settings: { ...settingsOf(fake.port), use: 'read' }, secret: word, fill: (fill) => pgvector(fake.url, fill, true) }) })
 
   describe('what is different from PostgreSQL', () => {
     const around = { areaId: 'support', connection: connectionOfBase('handbook'), timeoutMs: 20_000, mayWrite: true as const }

@@ -2,7 +2,7 @@
 import { afterAll, afterEach, describe, expect, test } from 'bun:test'
 import { createServer } from 'node:http'
 import type { AddressInfo } from 'node:net'
-import { type IndexFake, PROJECT, startAzure, startLucene, startMilvus, startMongo, startNeptune, startPinecone, startQdrant, startRagEngine, startVertexAiSearch, startWeaviate } from '../../../../../../infra/dev/fake-indexes/index.ts'
+import { type IndexFake, PROJECT, startArango, startAzure, startLucene, startMilvus, startMongo, startNeptune, startPinecone, startQdrant, startRagEngine, startVertexAiSearch, startWeaviate } from '../../../../../../infra/dev/fake-indexes/index.ts'
 import { type IndexPlace, StoreProblem } from '../../../search/stores/index.ts'
 import { type Around, CompanyIndexLines, type CompanyIndexSettings, IndexAway, type StoreName } from '../index.ts'
 import { handbook, question } from './handbook.ts'
@@ -28,6 +28,7 @@ const HTTP: Array<{ store: StoreName; start(): Promise<Fake & { /** Takes this f
   { store: 'weaviate', start: () => startWeaviate({ key: KEY }), settings: { sign_in: 'key' }, secret: KEY, headers: { authorization: `Bearer ${KEY}` } },
   { store: 'milvus', start: () => startMilvus({ password: KEY }), settings: { sign_in: 'password', user: 'reader' }, secret: KEY, headers: { authorization: `Bearer reader:${KEY}` } },
   { store: 'pinecone', start: () => startPinecone({ key: KEY, size: SIZE }), settings: { sign_in: 'key' }, secret: KEY, headers: { 'api-key': KEY } },
+  { store: 'arangodb', start: () => startArango({ authorization: `Basic ${btoa(`reader:${KEY}`)}` }), settings: { sign_in: 'password', user: 'reader', database: 'handbooks' }, secret: KEY, headers: { authorization: `Basic ${btoa(`reader:${KEY}`)}` } },
   {
     store: 'vertex-ai-search', settings: { sign_in: 'key', project: PROJECT, region: 'eu' }, secret: '', headers: {},
     async start() {

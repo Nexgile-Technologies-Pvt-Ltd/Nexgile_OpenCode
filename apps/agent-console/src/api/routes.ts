@@ -8207,7 +8207,7 @@ export interface ApiRoutes {
       whyNot: "has_documents" | "only_in_file" | null
       documents: number
       stores: Array<{
-        store: "pgvector" | "yugabytedb" | "azure-ai-search" | "opensearch" | "elasticsearch" | "qdrant" | "weaviate" | "milvus" | "pinecone" | "mongodb-atlas" | "neptune" | "neptune-analytics" | "vertex-ai-search" | "rag-engine"
+        store: "pgvector" | "yugabytedb" | "azure-ai-search" | "opensearch" | "elasticsearch" | "qdrant" | "weaviate" | "milvus" | "pinecone" | "mongodb-atlas" | "arangodb" | "neptune" | "neptune-analytics" | "vertex-ai-search" | "rag-engine"
         title: string
         example: string
         signsAs: string | null

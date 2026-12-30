@@ -34,7 +34,7 @@ const inPlace = (address: string) => {
 }
 
 const HEADERS: Partial<Record<StoreName, Record<string, string>>> = {
-  qdrant: { 'api-key': 'local-key' }, elasticsearch: { authorization: `Basic ${btoa('elastic:local-word')}` }, weaviate: { authorization: 'Bearer local-key' }, milvus: { authorization: 'Bearer root:Milvus' },
+  qdrant: { 'api-key': 'local-key' }, elasticsearch: { authorization: `Basic ${btoa('elastic:local-word')}` }, weaviate: { authorization: 'Bearer local-key' }, milvus: { authorization: 'Bearer root:Milvus' }, arangodb: { authorization: `Basic ${btoa('root:local-word')}` },
 }
 const ABOUT: Array<Omit<AboutTests, 'what'>> = [
   { store: 'qdrant', without: { begins: true }, open: overHttp('qdrant', { store: 'qdrant', sign_in: 'key' }, 'local-key', HEADERS.qdrant!) },
@@ -42,16 +42,17 @@ const ABOUT: Array<Omit<AboutTests, 'what'>> = [
   { store: 'elasticsearch', about: 0.02, open: overHttp('elasticsearch', { store: 'elasticsearch', sign_in: 'password', user: 'elastic' }, 'local-word', HEADERS.elasticsearch!) },
   { store: 'weaviate', without: { begins: true, nestedFilters: true }, open: overHttp('weaviate', { store: 'weaviate', sign_in: 'key' }, 'local-key', HEADERS.weaviate!) },
   { store: 'milvus', open: overHttp('milvus', { store: 'milvus', sign_in: 'password', user: 'root' }, 'Milvus', HEADERS.milvus!) },
+  { store: 'arangodb', language: 'aql', open: overHttp('arangodb', { store: 'arangodb', sign_in: 'password', user: 'root', database: 'handbooks' }, 'local-word', HEADERS.arangodb!) },
   { store: 'pinecone', without: { words: true, order: 'days', begins: true, refusal: true, make: true, nested: true }, open: aPinecone },
   {
-    store: 'pgvector',
+    store: 'pgvector', language: 'sql',
     async open() {
       const { password, ...place } = inPlace(PLACES.pgvector!)
       return { settings: { store: 'pgvector', sign_in: 'password', ...place, tls: 'off' }, secret: password, fill: (fill) => pgvector(PLACES.pgvector!, fill) }
     },
   },
   {
-    store: 'yugabytedb',
+    store: 'yugabytedb', language: 'sql',
     async open() {
       const { password, ...place } = inPlace(PLACES.yugabytedb!)
       return { settings: { store: 'yugabytedb', sign_in: 'password', ...place, tls: 'off' }, secret: password, fill: (fill) => pgvector(PLACES.yugabytedb!, fill, true) }

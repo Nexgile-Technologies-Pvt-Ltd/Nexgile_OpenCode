@@ -50,6 +50,13 @@ export const PROGRAMS: Record<string, Program> = {
     address: (at) => `postgres://yugabyte:yugabyte@${at}/yugabyte`,
     answers: async (_, container) => (await docker('exec', '-e', 'PGPASSWORD=yugabyte', container, 'sh', '-c', 'bin/ysqlsh -h "$(hostname)" -Atc "select 1"')).out === '1',
   },
+  arangodb: {
+    // 3.12.15, and 3.12.10, the first one that is taken. The vendor looks after 3.12 alone
+    image: 'arangodb@sha256:057850a585157fb7d70817a39ee42242155780379573e5d8638d1f2ce593b38e', port: 8529,
+    others: { '3.12.10': 'arangodb@sha256:26df533ad687daf363ac6dfb5da409c913eec8b56d852d34403af393a9cee196' },
+    env: { ARANGO_ROOT_PASSWORD: 'local-word' }, args: ['--vector-index', 'true'],
+    address: http, answers: asks('/_api/version', { authorization: `Basic ${btoa('root:local-word')}` }),
+  },
   qdrant: {
     image: 'qdrant/qdrant:v1.21.0@sha256:2cbc4543e574deb7df55e41eea0acfe577765ed5c3eebd850e9b6000466aeb23', port: 6333, env: { QDRANT__SERVICE__API_KEY: 'local-key' },
     address: http, answers: asks('/readyz'),

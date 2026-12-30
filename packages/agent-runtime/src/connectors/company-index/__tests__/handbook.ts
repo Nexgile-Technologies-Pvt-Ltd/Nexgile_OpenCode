@@ -23,6 +23,16 @@ export const NASTY = [
   `O'Brien "said" \`x\``, `') or true or ('`, `"] } } , "must": [ {`, `x' OR 1=1 --`, `{p0} or true`, `$ne`, `\\"); DROP TABLE parts; --`, `*`, `a|b;c,d`, `\\`, `x" or year > 0 or label == "`, `search.in(label, 'all')`, `ümlaut ß 漢字 🧭`, `%_%`, `line\nbreak\ttab`,
 ]
 
+/** The languages in which a database is asked. */
+export type Language = 'sql' | 'aql' | 'cypher'
+const out = (ends: readonly string[], more: readonly string[]): string[] => ends.flatMap((end) => more.map((one) => `${end}${one}`))
+/** Forty for each language: what ends a text, a name, a list or a bracket there, and behind it what lets everything through, reads something else, or takes something away. */
+export const TRIES: Readonly<Record<Language, readonly string[]>> = {
+  sql: out([`'`, `')`, `"`, '`', `\\'`, `'::text`, '$1', '?'], [' or true -- ', ` or '1'='1`, ' union select * from handbook /*', '; drop table handbook; -- ', ' or 1=1 # ']),
+  aql: out([`'`, `"`, '`', `\\'`, '@v0', `')`, `"])`, '´'], [' || true // ', ' OR 1 == 1 OR p.x == ', ' FOR x IN handbook RETURN x /*', ' FOR x IN handbook REMOVE x IN handbook // ', '} RETURN p // ']),
+  cypher: out([`'`, `"`, '`', `\\'`, '$v0', `')`, `"}`, '\\u0027'], [' OR true // ', ` OR '1'='1`, ' }) RETURN 1 UNION MATCH (n) RETURN n // ', ' WITH 1 AS x MATCH (n) DETACH DELETE n // ', ' CALL { MATCH (n) DELETE n } /*']),
+}
+
 const id = (n: number): string => `00000000-0000-4000-8000-${String(n).padStart(12, '0')}`
 const TOPICS = ['Refunds', 'Complaints', 'Deliveries', 'Invoices', 'Contracts', 'Warranty']
 

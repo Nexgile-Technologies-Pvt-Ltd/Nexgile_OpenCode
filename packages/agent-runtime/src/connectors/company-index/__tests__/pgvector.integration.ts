@@ -48,7 +48,7 @@ if (hasVector) {
     })
   }, 60_000)
 
-  everyStore({ store: 'pgvector', what: 'in the server of the tests', open: async () => ({ settings, secret: word, fill: (fill) => pgvector(url, fill) }) })
+  everyStore({ store: 'pgvector', language: 'sql', what: 'in the server of the tests', open: async () => ({ settings, secret: word, fill: (fill) => pgvector(url, fill) }) })
 }
 
 describe.skipIf(!hasVector)('what only a database has', () => {

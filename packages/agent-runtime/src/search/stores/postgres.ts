@@ -2,7 +2,7 @@
  * An index in a database with the words of PostgreSQL (KBS-7, docs/agents/company-index.md): what each of them is asked in the same way. What is
  * different from one to the next stands in its `Dialect`, in a file for each.
  */
-import { type FieldKind, flat, type IndexField, type IndexPlace, type IndexStore, kindOf, listOf, mayRead, type Measure, numberOf, type OwnIndex, type SqlLine, StoreProblem } from './store.ts'
+import { type FieldKind, flat, type IndexField, type IndexPlace, type IndexStore, kindOf, listOf, mayRead, type Measure, numberOf, type OwnIndex, type SqlLine, StoreProblem, telling } from './store.ts'
 import { anyOf, back, type Dialect, hits, KINDS, placeNames, quoted, rowOf, sqlFor, tableOf, VECTORS, vectorText } from './postgres-text.ts'
 
 /** By the operators for which an index was made, the way to compare. */
@@ -28,17 +28,6 @@ const COLUMNS = `
 const WORDS = `select pg_get_indexdef(i.indexrelid) as made_by from pg_index i where i.indrelid = to_regclass($1) and i.indisvalid and pg_get_indexdef(i.indexrelid) like '%to\\_tsvector(%'`
 /** \`to_tsvector('english'::regconfig, document)\`, of one column alone. */
 const BY = /to_tsvector\('([a-z_]+)'::regconfig, (?:COALESCE\()?\(?("(?:[^"]|"")+"|[a-z_][a-z0-9_$]*)/
-
-/**
- * The words as one question. Of a large table only those that stand in few parts, which say the most: whoever has a common one beside them comes first
- * all the same, because the order is made once more from the text. With common words alone, all of them have to be there. Empty: no part has any.
- */
-function tellingOf(counts: ReadonlyArray<{ word: string; fitting: number }>): string {
-  const there = counts.filter(({ fitting }) => fitting > 0).sort((a, b) => a.fitting - b.fitting)
-  let all = 0
-  const few = there.filter(({ fitting }) => (all += fitting) <= MOST_RANKED)
-  return (few.length > 0 ? few : there).map(({ word }) => word).join(few.length > 0 ? ' | ' : ' & ')
-}
 
 /** Of a view, and of a table in partitions, only the plan for reading all of it says about how many rows it has. */
 async function plannedRows(line: SqlLine, table: string, signal: AbortSignal): Promise<number | null> {
@@ -145,13 +134,15 @@ export const overPostgres = (dialect: Dialect, own: OwnIndex<SqlLine>): IndexSto
     const cut = by.indexOf(':')
     const document = by.slice(cut + 1)
     const table = tableOf(place.index)
-    const quotedWords = words.map((word) => `'${word}'`)
+    // the language of such a question is one more in which a word could be more than a word
+    const quotedWords = words.map((word) => `'${word.replace(/['\\]/g, ' ')}'`)
     let asked = quotedWords.join(' | ')
     if ((place.look.parts ?? 0) > MOST_RANKED) {
       const counting: unknown[] = [quotedWords, by.slice(0, cut)]
       const counts = await line.rows(`select word, (select count(*)::int from (select from ${table} where ${document} @@ to_tsquery($2::text::regconfig, word) and ${sqlFor(dialect, filter, counting)} limit ${MOST_RANKED + 1}) as those) as fitting from unnest($1::text[]) as word`, counting, signal)
-      asked = tellingOf(counts.map(({ word, fitting }) => ({ word: String(word), fitting: numberOf(fitting) ?? 0 })))
-      if (asked === '') return []
+      const { words: chosen, areAll } = telling(counts.map(({ word, fitting }) => ({ word: String(word), fitting: numberOf(fitting) ?? 0 })), MOST_RANKED)
+      if (chosen.length === 0) return []
+      asked = chosen.join(areAll ? ' & ' : ' | ')
     }
     const values: unknown[] = [asked, by.slice(0, cut)]
     const holds = (at: string): string => `${document} @@ to_tsquery($2::text::regconfig, ${at})`

@@ -16,7 +16,7 @@ export * from './settings.ts'
 export { testOfIndex } from './test.ts'
 
 const OVER_HTTP: Partial<Record<StoreName, IndexStore<HttpLine>>> = {
-  'azure-ai-search': stores.azureAiSearch, opensearch: stores.opensearch, elasticsearch: stores.elasticsearch, qdrant: stores.qdrant, weaviate: stores.weaviate, milvus: stores.milvus, pinecone: stores.pinecone, 'vertex-ai-search': stores.vertexAiSearch, 'rag-engine': stores.ragEngine, neptune: stores.neptune, 'neptune-analytics': stores.neptuneAnalytics,
+  arangodb: stores.arangodb, 'azure-ai-search': stores.azureAiSearch, opensearch: stores.opensearch, elasticsearch: stores.elasticsearch, qdrant: stores.qdrant, weaviate: stores.weaviate, milvus: stores.milvus, pinecone: stores.pinecone, 'vertex-ai-search': stores.vertexAiSearch, 'rag-engine': stores.ragEngine, neptune: stores.neptune, 'neptune-analytics': stores.neptuneAnalytics,
 }
 const OVER_SQL: Partial<Record<StoreName, IndexStore<SqlLine>>> = { pgvector: stores.pgvector, yugabytedb: stores.yugabytedb }
 

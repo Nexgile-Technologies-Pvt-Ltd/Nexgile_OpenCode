@@ -96,8 +96,8 @@ export function manyParts(about: Omit<AboutTests, 'what'>, count: number): void 
         there += right.size
         found += numbers.filter((n) => right.has(n)).length
       }
-      const p95 = times.sort((a, b) => a - b)[Math.floor(times.length * 0.95)]!
-      console.log(`${store}, ${who}: ${found} of the ${there} nearest found, p95 ${Math.round(p95)} ms`)
+      const [p50, p95] = [0.5, 0.95].map((part) => times.sort((a, b) => a - b)[Math.floor(times.length * part)]!) as [number, number]
+      console.log(`${store}, ${who}: ${found} of the ${there} nearest found, half of them in ${Math.round(p50)} ms, p95 ${Math.round(p95)} ms`)
       expect(found / there).toBeGreaterThanOrEqual(1 - LESS)
       expect(p95).toBeLessThan(P95_MS)
     }, 300_000)

@@ -1,5 +1,5 @@
 /** The common list of tests against the made-up stores. They run in each pull request; the programs themselves: `programs.integration.ts`. */
-import { PROJECT, startAzure, startLucene, startMilvus, startMongo, startNeptune, startPinecone, startQdrant, startRagEngine, startVertexAiSearch, startWeaviate } from '../../../../../../infra/dev/fake-indexes/index.ts'
+import { PROJECT, startArango, startAzure, startLucene, startMilvus, startMongo, startNeptune, startPinecone, startQdrant, startRagEngine, startVertexAiSearch, startWeaviate } from '../../../../../../infra/dev/fake-indexes/index.ts'
 import type { StoreName } from '../index.ts'
 import { type AboutTests, everyStore, type OpenedStore } from './every-store.ts'
 import { mongodb as itsOwnIds, otherWay, WAYS } from './other-ways.ts'
@@ -12,6 +12,7 @@ const overHttp = (store: StoreName, start: (size: number) => Promise<Fake>, sett
 }
 
 const ABOUT: Array<Omit<AboutTests, 'what'> & { also?: string }> = [
+  { store: 'arangodb', language: 'aql', open: overHttp('arangodb', () => startArango(), { sign_in: 'password', user: 'reader', database: 'handbooks' }, 'made-up-word', { authorization: `Basic ${btoa('reader:made-up-word')}` }) },
   { store: 'azure-ai-search', without: { begins: true }, open: overHttp('azure-ai-search', () => startAzure(), { sign_in: 'key' }, 'made-up-search-key', { 'api-key': 'made-up-search-key' }) },
   { store: 'qdrant', without: { begins: true }, open: overHttp('qdrant', () => startQdrant(), { sign_in: 'key' }, 'made-up-qdrant-key', { 'api-key': 'made-up-qdrant-key' }) },
   { store: 'opensearch', open: overHttp('opensearch', () => startLucene('opensearch'), { sign_in: 'password', user: 'reader' }, 'made-up-word', { authorization: `Basic ${btoa('reader:made-up-word')}` }) },
