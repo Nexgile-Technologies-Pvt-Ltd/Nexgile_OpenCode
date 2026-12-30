@@ -1,0 +1,23 @@
+id: company
+title: Read a saved company
+object: company
+connection: apollo
+call: { action: read-company, version: "1" }
+input:
+  type: object
+  properties:
+    account: { type: string, title: "Number of the saved company, as finding saved companies gives it", minLength: 1, maxLength: 60 }
+  required: [account]
+output:
+  type: object
+  properties:
+    name: { type: string, title: Name }
+    domain: { type: string, title: Domain, nullable: true }
+    about: { type: string, title: What it does, nullable: true }
+    industry: { type: string, title: Industry, nullable: true }
+    employees: { type: integer, title: How many people work there, nullable: true }
+  required: [name]
+state: approved
+source: { kind: service, ref: apollo, place: read-company }
+owner: role:sales-lead
+valid: { from: 2026-01-01, until: null }

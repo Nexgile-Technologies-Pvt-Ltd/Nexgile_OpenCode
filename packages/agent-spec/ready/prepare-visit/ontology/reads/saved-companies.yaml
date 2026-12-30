@@ -1,0 +1,24 @@
+id: saved-companies
+title: Find a company that is saved
+description: By a part of its name. It costs no credits.
+object: company
+connection: apollo
+call: { action: find-saved-companies, version: "1", limit: 20 }
+input:
+  type: object
+  properties:
+    name: { type: string, title: A part of the name, maxLength: 300 }
+output:
+  type: array
+  items:
+    type: object
+    properties:
+      account: { type: string, title: Number of the saved company }
+      name: { type: string, title: Name }
+      domain: { type: string, title: Domain, nullable: true }
+    required: [account, name]
+  maxItems: 20
+state: approved
+source: { kind: service, ref: apollo, place: find-saved-companies }
+owner: role:sales-lead
+valid: { from: 2026-01-01, until: null }

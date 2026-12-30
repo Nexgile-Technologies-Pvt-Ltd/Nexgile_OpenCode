@@ -1,0 +1,14 @@
+id: nobody-says-which-town
+title: Nobody says which town is meant, so nobody is sent to the wrong one
+workflow: visit
+input:
+  visitId: v-3
+  company: Northwind Lamps
+  domain: northwind.test
+  address: Hauptstraße 5
+  begins: 2030-04-04T09:00:00+02:00
+  from: Hafenstraße 4, 50676 Köln
+  by: car
+answers:
+  - { step: which, answer: none }
+expect: { result: open, output: ["is_missing(${output.page})"] }

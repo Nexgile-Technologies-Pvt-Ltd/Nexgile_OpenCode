@@ -1,0 +1,14 @@
+id: company
+title: Company
+description: Whom somebody goes to see.
+key: [domain]
+fields:
+  domain: { type: string, title: Domain }
+  name: { type: string, title: Name }
+  about: { type: string, title: What it does }
+  industry: { type: string, title: Industry }
+  employees: { type: integer, title: How many people work there }
+state: approved
+source: { kind: service, ref: apollo, place: read-company }
+owner: role:sales-lead
+valid: { from: 2026-01-01, until: null }

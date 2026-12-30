@@ -1,0 +1,3 @@
+models:
+  main:
+    description: Reads what is known about a company, and writes three short points to talk about.

@@ -1,0 +1,14 @@
+id: only-the-town
+title: Google Maps finds only the town, and that is no address
+workflow: visit
+input:
+  visitId: v-4
+  company: Northwind Lamps
+  domain: northwind.test
+  address: Lampenweg 99, 53721 Siegburg
+  begins: 2030-04-04T09:00:00+02:00
+  from: Hafenstraße 4, 50676 Köln
+  by: car
+answers:
+  - { step: which, by: role:sales-team, value: { address: "Industriestraße 12, 53721 Siegburg" }, after: 5m }
+expect: { result: ready, output: ["not is_missing(${output.address}) and ${output.address} == 'Industriestraße 12, 53721 Siegburg'"] }

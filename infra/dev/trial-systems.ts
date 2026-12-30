@@ -6,9 +6,11 @@ import type { SystemsBeside } from '../../apps/agent-runtime/src/trial/machine.t
 import type { WantedSystem } from '../../apps/agent-runtime/src/trial/releases.ts'
 import type { TrialApp } from '../../packages/agent-spec/src/trial/index.ts'
 import { DEV_BOX, DEV_ENTRA, DEV_SHOPIFY, DEV_STRIPE, type FakeApps, shopifyToken, startFakeApps, stripeKey } from './fake-apps.ts'
+import { apolloKey } from './fake-apps/apollo.ts'
 import { deskToken } from './fake-apps/desk.ts'
 import { DEV_DOCUSIGN, docusignUser } from './fake-apps/docusign.ts'
 import { DEV_DYNAMICS } from './fake-apps/dynamics.ts'
+import { DEV_GOOGLE_MAPS, googleMapsKey } from './fake-apps/google-maps.ts'
 import { DEV_SALESFORCE } from './fake-apps/salesforce.ts'
 import { DEV_SAP } from './fake-apps/sap.ts'
 import { DEV_SUCCESSFACTORS } from './fake-apps/successfactors.ts'
@@ -18,7 +20,7 @@ import { DEV_LEDGERLY, DEV_SERVICELY, startFakeBusiness } from './fake-business.
 type World = ReturnType<FakeApps['openWorld']>
 interface MadeUpApp {
   /** Its name in fake-apps.ts, where that is another one than in the catalogue. */
-  service?: 'sap'
+  service?: 'google_maps' | 'sap'
   settings: object
   /** Or the key whose other half an administrator registers over there, in each world anew. */
   secret: string | ((world: World) => Promise<string>)
@@ -28,6 +30,8 @@ const saidBy = async (world: World, service: 'docusign' | 'successfactors' | 'wo
 
 /** How somebody signs in at each of them, as the settings of a ready connection say it. */
 const APPS: Record<TrialApp, MadeUpApp> = {
+  apollo: { settings: { sign_in: 'key' }, secret: apolloKey('fabrikam') },
+  'google-maps': { service: 'google_maps', settings: { sign_in: 'key', fields: { project: DEV_GOOGLE_MAPS.project } }, secret: googleMapsKey() },
   zendesk: { settings: { sign_in: 'key', fields: { site: 'acme' } }, secret: deskToken('zendesk', 'mia') },
   freshdesk: { settings: { sign_in: 'key', fields: { site: 'acme' } }, secret: deskToken('freshdesk', 'mia') },
   hubspot: { settings: { sign_in: 'key' }, secret: deskToken('hubspot', 'mia') },

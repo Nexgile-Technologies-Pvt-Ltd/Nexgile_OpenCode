@@ -1,0 +1,24 @@
+id: address
+title: Find where an address is
+description: A street that five towns have comes five times.
+object: place
+connection: google-maps
+call: { action: find-address, version: "1", limit: 10, values: { language: en } }
+input:
+  type: object
+  properties:
+    address: { type: string, title: "Address, best with town and country", minLength: 1, maxLength: 1000 }
+  required: [address]
+output:
+  type: array
+  items:
+    type: object
+    properties:
+      address: { type: string, title: Address }
+      exactness: { type: string, title: How exact the spot is, enum: [building, between_two_buildings, middle_of_it, about_there] }
+    required: [address]
+  maxItems: 10
+state: approved
+source: { kind: service, ref: google-maps, place: find-address }
+owner: role:sales-lead
+valid: { from: 2026-01-01, until: null }

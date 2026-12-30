@@ -1,0 +1,17 @@
+id: a-new-company
+title: Nobody has saved the company, and one credit is spent after a yes
+workflow: visit
+input:
+  visitId: v-5
+  company: Muster Fairs
+  domain: muster.test
+  address: Hauptstraße 5, 10827 Berlin
+  begins: 2030-04-04T09:00:00+02:00
+  from: Hafenstraße 4, 50676 Köln
+  by: car
+answers:
+  - { step: learn, by: role:sales-lead, answer: "yes", after: 10m }
+expect:
+  result: ready
+  output: ["not is_missing(${output.page})"]
+  actions: [{ action: learn-about-company, times: 1, with: { domain: muster.test } }]

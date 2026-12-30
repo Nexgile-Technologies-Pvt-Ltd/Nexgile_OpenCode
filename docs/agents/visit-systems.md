@@ -231,3 +231,32 @@ There is no sign-in as a person: Apollo opens that only to [its partners](https:
 - **No links to records**: Apollo does not document the addresses of its pages, so a number is all that an answer can give.
 
 You ask Apollo about real people. Your company needs a reason for it that the law of its country knows, and has to tell these people when it keeps their data. The answers are marked as [data of a person](record.md), and are deleted with the values of their run.
+
+## One page before a visit
+
+The ready project **Prepare a visit** in the [app store](app-store.md) uses all three. Somebody types the company, its domain, the address, when the visit begins and where they come from. After some seconds there is one page as a Word document, and a picture of the map:
+
+- **What to talk about**: up to three points that an agent writes. It hears what the company does, which deals are open and which jobs the people there have, and no name of a person and no amount.
+- **The company**: what it does, how many people work there, the open deals, and its page at LinkedIn.
+- **Who works there**: up to five people. Those that your team has saved in Apollo come with their phone number, the others with the part of the name that Apollo shows without a credit.
+- **How to get there**: when to leave to be there ten minutes early by car, or five by train, with the traffic of that day, and a link that opens the way at Google Maps.
+
+What it does by itself, and what a person decides:
+
+| When | What happens |
+| --- | --- |
+| The street is in several towns, or only the town was typed | A colleague of the sales team is asked which address is meant, with everything that Google Maps has found. Nobody is sent to the wrong one |
+| Your team has not saved the company in Apollo | The head of sales sees what the question costs, such as "1 credit at most", and how many credits are left. Without the yes the page is made without it. The same company is asked once in a case, also when the run is tried again |
+| Two companies have the same name | The domain says which one it is, and nothing of the other one is on the page |
+| The train goes in more than 100 days, or there is no way | The page says so, and has everything else |
+| LinkedIn is not connected, or gives no answer | The page has no line about LinkedIn |
+
+LinkedIn gives posts only of the pages that your own company looks after, so the page has the link to the customer's page and not its posts. After the run the answers of Google Maps and LinkedIn [leave the record](#what-stays-and-what-leaves). The page stays for a day, long enough to print it or to save it where it belongs.
+
+To take it into use:
+
+1. Switch on `connections`, `files` and `flows` for the area, and connect the three systems as above. Give them the names `apollo`, `google-maps` and `linkedin`, or change the names in `connections.yaml`.
+2. Press "Use it" in the app store, and put the roles of your company in the place of `role:sales-team` and `role:sales-lead`.
+3. Say in `ontology/rules/be-there.yaml` how early your people want to be there, and in `policies/visit.cedar` who may use credits.
+
+A trial of Studio has a made-up Apollo and a made-up Google Maps. LinkedIn needs a person who agrees in a browser, so it is left out there.
