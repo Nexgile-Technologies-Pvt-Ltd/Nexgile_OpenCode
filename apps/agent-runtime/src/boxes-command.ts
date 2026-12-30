@@ -5,7 +5,7 @@
 import { mkdirSync, readFileSync, writeFileSync } from 'node:fs'
 import { basename, dirname, extname, join } from 'node:path'
 import { parseArgs } from 'node:util'
-import { type BenchImage, BenchKeeper, type BoxEnd, BoxKeeper, type BoxLanguage, type BoxLimit, type BoxMaker, type BoxState, BROWSER, type BoxUse, COMPUTER, ComputerKeeper, DockerBoxes, KubernetesBoxes, READER, READER_SECONDS, ReaderKeeper, type SourceFetch, RemoteBoxes, serveBoxes, WORKBENCH } from '@nexgile/agent-runtime/box'
+import { type BenchImage, BenchKeeper, type BoxEnd, BoxKeeper, type BoxLanguage, type BoxLimit, type BoxMaker, type BoxState, BROWSER, type BoxUse, COMPUTER, ComputerKeeper, DockerBoxes, KubernetesBoxes, NotGiven, READER, READER_SECONDS, ReaderKeeper, type SourceFetch, RemoteBoxes, serveBoxes, WORKBENCH } from '@nexgile/agent-runtime/box'
 import { systemClock } from '@nexgile/agent-runtime/clock'
 import { byWay, type OpenNetwork, wayTo } from '@nexgile/agent-runtime/http'
 import { type BoxesSettings, BOXES_SETTINGS, readBoxesSettings } from './boxes-settings.ts'
@@ -72,7 +72,13 @@ type Its = Pick<BoxesSettings, 'image' | 'limits' | 'processors'> & { images?: P
 /** The service itself asks a mirror for packages and the server of a repository, by the one rule for addresses. */
 const sourcesOver = (network: Partial<Pick<OpenNetwork, 'fetch' | 'isOverProxy'>>, insideHosts: readonly string[]): SourceFetch => async (address, { ca, ...init }) => {
   const way = await wayTo(new URL(address), { insideHosts, ...(network.isOverProxy && { isOverProxy: network.isOverProxy }) })
-  if (way.kind !== 'open') throw new Error('This address may not be called.')
+  if (way.kind !== 'open') {
+    const { hostname } = new URL(address)
+    throw new NotGiven(502, {
+      inside: `The service of the boxes may not call "${hostname}", because it is inside the network of the company. An operator writes it into "sitesInside" of the settings of that service.`,
+      never: `Nobody may call "${hostname}" from here.`, unknown: `The service of the boxes finds no address for "${hostname}".`,
+    }[way.why])
+  }
   return (network.fetch ?? fetch)(way.url, byWay(way, { ...init, redirect: 'manual', ...(ca !== undefined && { tls: { ca } }) } as RequestInit & { headers: Record<string, string> }))
 }
 

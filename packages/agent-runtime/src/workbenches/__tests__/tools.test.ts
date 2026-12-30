@@ -16,8 +16,8 @@ function rig(says: DidOnBench[], { kept = nothingKept(), until = null, stop = nu
   const told: string[] = []
   const ctx = new TestContext(kept, stop)
   const tools = workbenchTools({
-    ctx, scope: SCOPE, step: 'deliver', actor: { kind: 'agent', id: 'clerk' } as never, of: OF, begins: {} as never, until,
-    desk: { act: (call) => (calls.push(call), Promise.resolve(says[Math.min(calls.length - 1, says.length - 1)]!)) },
+    ctx, scope: SCOPE, step: 'deliver', actor: { kind: 'agent', id: 'clerk' } as never, of: OF, git: null, begins: {} as never, until,
+    desk: { act: (call) => (calls.push(call), Promise.resolve(says[Math.min(calls.length - 1, says.length - 1)]!)), sent: () => Promise.resolve({ text: '' }) },
     waits: () => (told.push('waits'), Promise.resolve()), works: () => (told.push('works'), Promise.resolve()),
   })
   const use = (name: string, given: JsonObject) => tools.find((one) => one.name === name)!.call('deliver/call-1', given)

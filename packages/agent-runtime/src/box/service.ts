@@ -10,7 +10,7 @@ import { type BoxKeeper, MOST_PROGRAM } from './keeper.ts'
 import type { BenchKeeper } from './benches.ts'
 import type { ComputerKeeper } from './computers.ts'
 import type { ReaderKeeper } from './readers.ts'
-import { BENCH_IMAGES, type BenchAnswer, type BenchAsk, type BenchOpened, BOX_LANGUAGES, type BoxCall, type BoxEnd, BROWSER, COMPUTER_KEYS, PACKAGE_KINDS, type ComputerAsk, type ComputerOpened, type ReaderOpened, type ServiceState } from '../contracts/index.ts'
+import { BENCH_IMAGES, type BenchAnswer, type BenchAsk, type BenchOpened, BOX_LANGUAGES, type BoxCall, type BoxEnd, BROWSER, COMPUTER_KEYS, MOST_OF_GIT, PACKAGE_KINDS, type ComputerAsk, type ComputerOpened, type ReaderOpened, type ServiceState } from '../contracts/index.ts'
 
 /** The type of what goes to the service and comes back: frames (`frames.ts`). */
 export const FRAMES = 'application/x-nexgile-box'
@@ -109,7 +109,7 @@ const BenchAskBody = z.discriminatedUnion('do', [
   z.object({ do: z.literal('put'), path: FilePath, mode: Whole.optional(), time: z.number().optional(), first: z.boolean(), last: z.boolean() }),
   z.object({ do: z.literal('changes'), all: z.boolean().optional() }), z.object({ do: z.literal('changed_bytes'), number: Whole, at: Whole, most: Whole }),
   z.object({ do: z.literal('kept'), number: Whole.optional(), asItIs: z.boolean().optional() }), z.object({ do: z.literal('begin_in'), folder: FilePath }),
-  z.object({ do: z.literal('git'), id: Id, args: z.array(z.string().max(5_000)).min(1).max(1_000), folder: FilePath, seconds: z.number().positive().max(3_600), most: Whole.max(64 * 1024 * 1024) }),
+  z.object({ do: z.literal('git'), id: Id, args: z.array(z.string().max(5_000)).min(1).max(1_000), folder: FilePath, seconds: z.number().positive().max(3_600), most: Whole.max(MOST_OF_GIT) }),
 ])
 const BenchAskHead = z.object({ do: z.literal('ask'), id: Id, key: Id, ask: BenchAskBody })
 /** Of what is asked: a command, or a piece of a file. The keeper says no to more than 1 MB, in words for whoever wrote it. */

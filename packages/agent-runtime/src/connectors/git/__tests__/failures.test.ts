@@ -19,10 +19,22 @@ describe('a server that fails', () => {
     expect(codeOf(await world.write(OPEN, world.opening(world.bench.commit('agent/lamp', GOOD))))).toBe('not_sent not_reachable')
   })
 
-  test('takes the push and its answer is lost: nobody knows, and the branch says it', async () => {
+  test('takes the push and its answer is lost: the branch says it, and the pull request is opened all the same', async () => {
+    const world = worldOf('github')
+    world.before.on = (request) => (request.method === 'POST' ? 'lose' : null)
+    expect(done<JsonObject>(await world.write(OPEN, world.opening(world.bench.commit('agent/lamp', GOOD))))).toMatchObject({ number: '215' })
+    expect(done<JsonObject>(await world.write(PUSH, { branch: 'agent/lamp', commit: world.bench.commit('agent/lamp', { 'README.md': 'more' }) }))).toMatchObject({ branch: 'agent/lamp' })
+    expect([world.shop.pushes.length, world.shop.pulls.length]).toEqual([2, 1])
+  })
+
+  test('takes the push and then says nothing more: nobody knows, and the same call goes on from there', async () => {
     const world = worldOf('github')
     const commit = world.bench.commit('agent/lamp', GOOD)
-    world.before.on = (request) => (request.url.endsWith('git-receive-pack') && request.method === 'POST' ? 'lose' : null)
+    let isGone = false
+    world.before.on = (request) => {
+      isGone ||= request.url.endsWith('git-receive-pack') && request.method === 'POST'
+      return isGone ? 'lose' : null
+    }
     expect(codeOf(await world.write(OPEN, world.opening(commit)))).toBe('not_known connection_lost')
     world.before.on = null
     expect(world.shop.tipOf('agent/lamp')).toBe(commit)
@@ -32,10 +44,14 @@ describe('a server that fails', () => {
     expect(world.shop.pushes).toHaveLength(1)
   })
 
-  test('opens the pull request and its answer is lost: it is found, and the same call opens no second one', async () => {
+  test('opens the pull request and then says nothing more: it is found later, and the same call opens no second one', async () => {
     const world = worldOf('gitlab')
     const commit = world.bench.commit('agent/lamp', GOOD)
-    world.before.on = (request) => (request.method === 'POST' && request.url.endsWith('/merge_requests') ? 'lose' : null)
+    let isGone = false
+    world.before.on = (request) => {
+      isGone ||= request.method === 'POST' && request.url.endsWith('/merge_requests')
+      return isGone ? 'lose' : null
+    }
     expect(codeOf(await world.write(OPEN, world.opening(commit)))).toBe('not_known connection_lost')
     world.before.on = null
     expect(await world.connector.findWrite(world.callOf(OPEN, world.opening(commit)))).toMatchObject({ kind: 'found', output: { number: '215' } })

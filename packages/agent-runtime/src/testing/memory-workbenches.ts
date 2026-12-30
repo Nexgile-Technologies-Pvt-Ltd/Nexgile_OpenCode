@@ -2,7 +2,7 @@
  * The workbenches of agents in memory, for the tests of the interpreter (TOL-4). Nothing runs on them: each command answers with a line. They keep what a
  * run rests on: an act with the same name is done once, whoever asks again hears the same, and on a workbench that was ended nothing is done any more.
  */
-import type { RunScope } from '../contracts/index.ts'
+import type { Json, RunScope } from '../contracts/index.ts'
 import type { WorkbenchesOfRun } from '../interpreter/workbenches.ts'
 import type { BenchCallOf, DidOnBench } from '../workbenches/desk.ts'
 import type { WantedOnBench } from '../workbenches/words.ts'
@@ -43,6 +43,13 @@ export class MemoryWorkbenches implements WorkbenchesOfRun {
     this.done.push(wanted)
     this.answers.set(name, said)
     return Promise.resolve(said)
+  }
+
+  sent(): Promise<{ text: string }> {
+    return Promise.resolve({ text: '' })
+  }
+  repositoriesOf(): Promise<Json> {
+    return Promise.resolve([])
   }
 
   end({ runId }: RunScope, step: string): Promise<void> {

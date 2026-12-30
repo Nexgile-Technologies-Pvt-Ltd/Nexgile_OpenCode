@@ -19,10 +19,12 @@ RUN set -eu; \
     apt-get update; \
     DEBIAN_FRONTEND=noninteractive apt-get upgrade -y --no-install-recommends; \
     DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends \
-      python3 ca-certificates bash curl git jq file less patch make tree ripgrep procps \
+      python3 ca-certificates bash curl git git-lfs jq file less patch make tree ripgrep procps \
       tar gzip bzip2 xz-utils zip unzip zstd sqlite3 libxml2-utils; \
     rm -rf /var/lib/apt/lists/* /var/cache/apt/archives/*.deb /var/log/apt /var/log/dpkg.log; \
-    ln -s /usr/bin/python3 /usr/local/bin/python3
+    ln -s /usr/bin/python3 /usr/local/bin/python3; \
+    # large files come only when somebody asks for one, so a copy of a repository stays small
+    git lfs install --system --skip-smudge --skip-repo
 
 ARG TOOLS=general
 RUN --mount=type=bind,from=from-node,source=/usr/local,target=/from/node --mount=type=bind,from=from-python,source=/usr/local,target=/from/python \
