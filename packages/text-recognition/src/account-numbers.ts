@@ -1,6 +1,7 @@
 /**
  * An IBAN proves itself: two of its digits are worked out from all the others (ISO 7064, mod 97-10), so one wrong sign never fits. The engine often is not
- * sure of the "02" in "DE02", because a zero looks like the letter O. When the whole number fits its check digits, every word of it is sure.
+ * sure of the "02" in "DE02", because a zero looks like the letter O, and sometimes it writes both for the one that is there: "DE0O2". When the whole number
+ * fits its check digits, every word of it is sure.
  */
 import type { PageWord } from './words.ts'
 
@@ -29,26 +30,48 @@ function fits(iban: string): boolean {
   return rest === 1
 }
 
+/** The words with a digit for each letter that can only be one there. `spare`: this sign of them is left out. */
+function asRead(words: readonly PageWord[], length: number, onlyDigits: boolean, spare = -1): PageWord[] {
+  let [seen, place] = [0, 0]
+  return words.map((word) => ({
+    ...word,
+    text: [...word.text].map((sign) => {
+      if (seen++ === spare) return ''
+      const at = place++
+      return at > 1 && at < length && (at < 4 || onlyDigits) ? (DIGIT_OF[sign] ?? sign) : sign
+    }).join(''),
+  }))
+}
+
+const digitOf = (sign: string | undefined): string | undefined => (sign === undefined ? undefined : (DIGIT_OF[sign] ?? sign))
+/** Where a letter stands beside another sign for the same digit: one zero of the paper has become "0O". */
+const readTwice = (text: string): number[] => [...text].flatMap((sign, at) => (at > 1 && Object.hasOwn(DIGIT_OF, sign) && [text[at + 1], at > 2 ? text[at - 1] : undefined].some((next) => digitOf(next) === digitOf(sign)) ? [at] : []))
+
 /** The same words, and sure where they are an IBAN that fits its check digits. A letter that can only be a digit there is written as one. */
 export function provenAccounts(cell: readonly PageWord[]): PageWord[] {
   const words = [...cell]
   for (let from = 0; from < words.length; from++) {
     const country = /^\p{Lu}{2}/u.exec(words[from]!.text)?.[0] ?? ''
     const length = Object.hasOwn(LENGTHS, country) ? LENGTHS[country]! : 0
-    let to = from
-    let size = 0
-    while (to < words.length && size < length) size += words[to++]!.text.length
-    // a full stop or a comma after it is no part of it
-    const extra = size === length + 1 && /[.,;]$/.test(words[to - 1]!.text) ? 1 : 0
-    if (length === 0 || size - extra !== length) continue
-    let at = 0
-    const read = words.slice(from, to).map((word) => ({
-      ...word,
-      text: [...word.text].map((sign) => { const place = at++; return place > 1 && place < length && (place < 4 || ONLY_DIGITS.has(country)) ? (DIGIT_OF[sign] ?? sign) : sign }).join(''),
-    }))
-    if (!fits(read.map(({ text }) => text).join('').slice(0, length)) || read.every(({ isSure }) => isSure)) continue
-    words.splice(from, read.length, ...read.map((word) => ({ ...word, isSure: true })))
-    from = to - 1
+    if (length === 0) continue
+    const onlyDigits = ONLY_DIGITS.has(country)
+    // the last word can be one short sign, so the words are tried to their end and to one sign more
+    const found = [length, length + 1].flatMap((wanted) => {
+      let to = from
+      let size = 0
+      while (to < words.length && size < wanted) size += words[to++]!.text.length
+      const said = words.slice(from, to)
+      const text = said.map((word) => word.text).join('')
+      // a full stop or a comma after it is no part of it
+      const spare = size - (/[.,;]$/.test(text) ? 1 : 0) - length
+      const ways = spare === 0 ? [-1] : spare === 1 ? readTwice(text).filter((at) => at < 4 || onlyDigits) : []
+      const read = ways.map((at) => asRead(said, length, onlyDigits, at)).find((one) => fits(one.map((word) => word.text).join('').slice(0, length)))
+      return read ? [read] : []
+    })[0]
+    if (!found || found.every(({ isSure }) => isSure)) continue
+    const proven = found.filter(({ text }) => text !== '').map((word) => ({ ...word, isSure: true }))
+    words.splice(from, found.length, ...proven)
+    from += proven.length - 1
   }
   return words
 }
