@@ -37,4 +37,5 @@ export const ROUNDS: Readonly<Record<string, () => Promise<Round>>> = {
   workday: async () => (await import('./workday.ts')).workday,
   zendesk: async () => (await import('./zendesk.ts')).zendesk,
   x: async () => (await import('./x.ts')).x,
+  youtube: async () => (await import('./youtube.ts')).youtube,
 }

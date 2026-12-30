@@ -32,8 +32,9 @@ export function mailOf({ to, cc, bcc, subject, text, head = [], files }: NewMail
 }
 
 /** A description in JSON and what it describes, in one body (https://developers.google.com/workspace/gmail/api/guides/uploads#multipart). */
-export const describedMail = (about: string, mail: Uint8Array, line: string): Uint8Array =>
-  joined([encoder.encode(`--${line}\r\nContent-Type: application/json; charset=UTF-8\r\n\r\n${about}\r\n--${line}\r\nContent-Type: message/rfc822\r\n\r\n`), mail, encoder.encode(`\r\n--${line}--\r\n`)])
+export const describedBytes = (about: string, type: string, bytes: Uint8Array, line: string): Uint8Array =>
+  joined([encoder.encode(`--${line}\r\nContent-Type: application/json; charset=UTF-8\r\n\r\n${about}\r\n--${line}\r\nContent-Type: ${type}\r\n\r\n`), bytes, encoder.encode(`\r\n--${line}--\r\n`)])
+export const describedMail = (about: string, mail: Uint8Array, line: string): Uint8Array => describedBytes(about, 'message/rfc822', mail, line)
 
 /** Whoever writes a line break into a subject wants another line in the head of the mail. */
 const oneLine = (text: string): string => text.replace(/[\r\n\0]+\s*/g, ' ').trim()

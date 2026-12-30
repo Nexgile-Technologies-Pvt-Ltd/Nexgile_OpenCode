@@ -9,7 +9,7 @@ It works in an area that has the [switch](new-parts.md) `connections`. In Studio
 ## The systems
 
 <!-- systems: written by `bun run catalogue` in packages/agent-connectors -->
-35 systems with 846 actions, of which 377 only read and 469 change something, and 96 starts.
+36 systems with 863 actions, of which 385 only read and 478 change something, and 97 starts.
 
 | System | Actions that only read | Actions that change something | Starts | Tried with |
 | --- | --- | --- | --- | --- |
@@ -47,6 +47,7 @@ It works in an area that has the [switch](new-parts.md) `connections`. In Studio
 | [Trello](work-systems.md#trello) | 6 | 15 | 4 | A made-up service |
 | [Workday](people-systems.md#workday) | 10 | 2 | 2 | A made-up service |
 | [X](social-systems.md#x) | 8 | 5 | 1 | A made-up service |
+| [YouTube](social-systems.md#youtube) | 8 | 9 | 1 | A made-up service |
 | [Zendesk](customer-systems.md#zendesk) | 9 | 7 | 2 | A made-up service |
 <!-- /systems -->
 

@@ -306,6 +306,18 @@ export const REFUSALS: Readonly<Record<string, readonly Refusal[]>> = {
     { entry: 'codes.S21', ...workday(404, 'S21', 'resource not found'), means: 'not_found' },
     { entry: 'codes.S22', ...workday(403, 'S22', 'permission denied'), means: 'not_allowed' },
   ],
+  // https://developers.google.com/youtube/v3/docs/errors, and the errors below each method
+  youtube: ([
+    ['userRateLimitExceeded', 'too_many_calls', 403, 'User Rate Limit Exceeded'], ['rateLimitExceeded', 'too_many_calls', 403, 'Rate Limit Exceeded'], ['uploadRateLimitExceeded', 'too_many_calls', 429, 'The channel has uploaded too many thumbnails recently. Please try the request again later.'],
+    ['quotaExceeded', 'day_used_up', 403, 'The request cannot be completed because you have exceeded your quota.'], ['dailyLimitExceeded', 'day_used_up', 403, 'Daily Limit Exceeded'], ['uploadLimitExceeded', 'day_used_up', 400, 'The user has exceeded the number of videos they may upload.'],
+    ['conflict', 'version_changed', 409, 'The API request cannot be completed because the requested operation would conflict with an existing item.'], ['insufficientPermissions', 'not_allowed', 403, 'Request had insufficient authentication scopes.'],
+    ['youtubeSignupRequired', 'server_refused', 401, 'Unauthorized'], ['ineligibleAccount', 'server_refused', 403, 'The YouTube account used to authorize the API request must be merged with the user\'s Google account.'],
+    ['authenticatedUserAccountClosed', 'server_refused', 403, 'The YouTube account of the authenticated user is closed.'], ['authenticatedUserAccountSuspended', 'server_refused', 403, 'The YouTube account of the authenticated user is suspended.'],
+    ['authenticatedUserNotChannel', 'server_refused', 403, 'The API server failed to associate the request with a YouTube channel.'], ['unsupportedSupervisedAccount', 'server_refused', 403, 'The authenticated user is a supervised account.'],
+    ['channelClosed', 'server_refused', 403, 'The channel has been closed.'], ['channelSuspended', 'server_refused', 403, 'The channel has been suspended.'], ['commentsDisabled', 'server_refused', 403, 'The video has disabled comments.'],
+    ['mfkWrite', 'server_refused', 400, 'The API does not support the ability to insert or update a video that has been designated as "made for kids."'], ['operationNotSupported', 'server_refused', 400, 'The API user is not able to insert a comment in reply to the top-level comment.'],
+    ['forbiddenPrivacySetting', 'server_refused', 403, 'The request attempts to set an invalid privacy setting for the video.'], ['UPDATE_TITLE_NOT_ALLOWED_DURING_TEST_AND_COMPARE', 'server_refused', 400, 'The title cannot be changed while a test runs.'],
+  ] as const).map(([code, means, status, message]) => ({ entry: `codes.${code}`, status, body: { error: { code: status, message, errors: [{ domain: 'youtube.quota', reason: code, message }] } }, means })),
   box: BOX.map(([code, means, status, message = '']) => ({ entry: `codes.${code}`, status, body: { type: 'error', status, code, message, request_id: '0' }, means })),
   dropbox: DROPBOX.map(([code, means, status, error_summary]) => ({ entry: `codes.${code}`, status, body: { error_summary, error: { '.tag': error_summary.split('/')[0]! } }, means })),
   docusign: [

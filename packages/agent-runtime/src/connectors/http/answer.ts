@@ -40,9 +40,14 @@ export type Means = (answer: Json | undefined, status: number, headers: Headers,
 
 /** So long a system is left alone whose calls of a day are used up, by everybody here. */
 const DAY_PAUSE_MS = 10 * 60_000
+const DAY_OVER = 'takes no more calls today: the company has used all calls that it has for a day over there.'
 /** The limit of a day is reached. Nothing was looked at, and it works again when the next day begins over there. */
 export const usedUp = (system: string, words: string): CallFailure =>
-  new CallFailure('refused', DAY_USED_UP, `${system} takes no more calls today: the company has used all calls that it has for a day over there. It goes on by itself when there are some again.${words}`, false, DAY_PAUSE_MS)
+  new CallFailure('refused', DAY_USED_UP, `${system} ${DAY_OVER} It goes on by itself when there are some again.${words}`, false, DAY_PAUSE_MS)
+
+/** The system counts these calls for themselves, so nobody has to give up on the others. */
+export const ofItsKind = ({ kind, code, message, mayPass, waitMs }: CallFailure): CallFailure =>
+  new CallFailure(kind, code, message.replace(DAY_OVER, 'takes no more calls of this kind today: the company has used all that it has of them for a day over there. Its other calls go on.'), mayPass, waitMs)
 
 /** What stands in the way of using this answer, or null when the system says that it did it. */
 export async function failureIn(response: Response, system: string, now: Date, secrets: readonly string[], means?: Means): Promise<CallFailure | null> {

@@ -132,6 +132,22 @@ describe('the gate of a system', () => {
     expect(await missed()).toMatchObject({ code: 'too_many_calls' })
   })
 
+  test('when only the day of one part is used up, that part rests, also for whoever waits there, and the calls to the others go on', async () => {
+    const gate = new Gate('the system "videos"')
+    const one = { atOnce: 1, perSecond: null }
+    const leave = await gate.enter(one, never, Infinity, {}, 'searches')
+    const waits = gate.enter(one, never, Infinity, {}, 'searches').catch((error: unknown) => error)
+    gate.pause(10 * 60_000, 'day_used_up', 'searches')
+    const missed = { kind: 'not_sent', code: 'day_used_up', message: 'The system "videos" takes no more calls of this kind today, so it was not called. It is asked again in 10 minutes. Its other calls go on.' }
+    expect(await waits).toMatchObject(missed)
+    leave()
+    expect(await gate.enter(one, never, Infinity, {}, 'searches').catch((error: unknown) => error)).toMatchObject(missed)
+    for (let count = 0; count < 3; count++) (await gate.enter(one, never, 30, {}, 'comments'))()
+    // a pause for everybody still holds for everybody
+    gate.pause(60_000)
+    await expect(gate.enter(one, never, 30, {}, 'comments')).rejects.toThrow('a pause that lasts 60 more seconds')
+  })
+
   test('whoever does not come to the turn in time is told so, and takes no place', async () => {
     const gate = new Gate('the system "ledger"')
     const two = { atOnce: 2, perSecond: null }

@@ -76,7 +76,7 @@ import { refuseOutsideDevelopment } from './guard.ts'
 
 export { BadCommand, BadOrder, FAULT_KINDS, FAULTS, madeUpAddress, PEOPLE, SERVICE_NAMES, type Entry, type FaultKind, type FaultOrder, type ServiceName } from './fake-apps/core.ts'
 export { ELSEWHERE_HOST, FREIGHT_HOST, FREIGHT_KEYS, KEY_HEADER as FREIGHT_KEY_HEADER } from './fake-apps/a2a/card.ts'
-export { DEV_GOOGLE } from './fake-apps/google.ts'
+export { DEV_GOOGLE, youtubeChannel } from './fake-apps/google.ts'
 export { DEV_ENTRA, entraId } from './fake-apps/microsoft.ts'
 export { DEV_SIGN_IN, SIGN_IN_HOST } from './fake-apps/oauth.ts'
 export { DEV_SLACK_APP, slackSignature, slackUser } from './fake-apps/slack.ts'

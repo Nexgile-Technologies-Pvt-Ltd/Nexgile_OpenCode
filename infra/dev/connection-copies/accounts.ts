@@ -126,6 +126,10 @@ export const COPIES: Readonly<Record<string, CopySignIn>> = {
   apollo: { secret: apolloKey('fabrikam'), before: (apps) => apps.do('apollo', 'phones_after', { seconds: 30 }), given: { domain: 'northwind.test', phone: 'yes', sequence: 'After the fair in Bonn', mailbox: personOf('mia').email } },
   linkedin: { secret: linkedInToken('mia'), sign_in: { area: { client_id: DEV_LINKEDIN.clientId } }, given: { page: linkedInPage('fabrikam') }, person: (apps, does) => apps.do('linkedin', 'say', { post: /urn:li:\w+:\d+/.exec(does.link!)![0], text: markOf(does), as: 'kim' }) },
   x: { secret: xToken('mia'), sign_in: { area: { client_id: DEV_X.clientId } }, given: { other: '@kim_kunde', list: 'Press' }, person: (apps, does) => apps.do('x', 'post', { text: `@fabrikam ${markOf(does)}`, as: 'una' }) },
+  youtube: {
+    service: 'google', secret: '', sign_in: { area: { client_id: 'nexgile' } }, token: (apps) => googleOf(() => apps).asPerson('mia', ...Object.keys(APPS.youtube!.rights)),
+    person: (apps, does) => apps.do('google', 'comment', { video: new URL(does.link!).searchParams.get('v'), text: markOf(does), as: 'una' }),
+  },
   'google-workspace': { service: 'google', secret: '', sign_in: { area: { client_id: 'nexgile' } }, given: { colleague: 'editor@acme.test' }, token: (apps) => googleOf(() => apps).asPerson('mia', 'openid', 'userinfo.email', ...Object.keys(APPS['google-workspace']!.rights)) },
   'google-workspace-program': {
     system: 'google-workspace', service: 'google', secret: '', sign_in: { service_account: { acts_for: ['member@acme.test'] } }, given: { colleague: 'editor@acme.test', mailbox: 'member@acme.test' },

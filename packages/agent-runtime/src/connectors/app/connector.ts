@@ -22,7 +22,7 @@ import { filePlaces } from '../../files/in-input.ts'
 import { lengthOf } from '../../interpreter/index.ts'
 import { SecretUnreadable } from '../../secrets/index.ts'
 import { CallFailure } from '../failure.ts'
-import { failureIn, type Meant, type Means, valueIn, xmlValueIn } from '../http/answer.ts'
+import { failureIn, ofItsKind, type Meant, type Means, valueIn, xmlValueIn } from '../http/answer.ts'
 import { nameIn } from '../http/file.ts'
 import { checked, type HttpRequest } from '../http/request.ts'
 import { envelopeOf, soapHeaders, type SoapMessage } from '../http/soap.ts'
@@ -180,17 +180,21 @@ export function createAppConnector({ apps = APPS, functions = FUNCTIONS, prepare
   const accounts = new Map<string, { id: string; until: number }>()
 
   /** One call from its settings to its outcome. Whoever minds the limits of a day hears of one that is used up, and of the first call that works again. */
+  /** The calls in which only one kind of calls was used up for the day. The operators are told of the whole system, and whoever needs this kind hears it from the call. */
+  const ofItsKindOnly = new WeakSet<System>()
   async function through(kind: 'read' | 'write', call: Parameters<typeof way.run>[1], work: (system: System) => Promise<ToolOutcome>, signal?: AbortSignal): Promise<ToolOutcome> {
     let app: AppDescription | null = null
+    const opened: { system?: System } = {}
     const outcome = await way.run(kind, call, (system) => {
       app = system.settings.app
+      opened.system = system
       return work(system)
     }, signal)
     const { name } = (app ?? {}) as Partial<AppDescription>
     if (name === undefined || !dayLimits) return outcome
     if (outcome.kind === 'done') await dayLimits.works(call.areaId, call.connection)
     // one that was not sent is told already
-    else if (outcome.kind === 'refused' && outcome.code === DAY_USED_UP) await dayLimits.usedUp(call.areaId, call.connection, name)
+    else if (outcome.kind === 'refused' && outcome.code === DAY_USED_UP && !ofItsKindOnly.has(opened.system!)) await dayLimits.usedUp(call.areaId, call.connection, name)
     return outcome
   }
 
@@ -285,13 +289,18 @@ export function createAppConnector({ apps = APPS, functions = FUNCTIONS, prepare
       if (refused) throw refused
       return { ...said, value, notes: status === 202 && isChange ? ['The system has taken the order and does the work later.', ...notes] : notes, file: null }
     }
+    const hasOwnDay = part !== undefined && system.settings.app.pace?.own_day?.includes(part) === true
     return system.ask(request, take, {
-      ...(part !== undefined && { part }), hasKey, ...(isRead && { isRead }), ...(how.spaced && { spaced: how.spaced }), ...(how.mayRepeat && { mayRepeat: true }), ...(how.prepares && { prepares: true }), ...(how.takes && { takesStatus: how.takes }),
+      ...(part !== undefined && { part }), ...(hasOwnDay && { hasOwnDay }), hasKey, ...(isRead && { isRead }), ...(how.spaced && { spaced: how.spaced }), ...(how.mayRepeat && { mayRepeat: true }), ...(how.prepares && { prepares: true }), ...(how.takes && { takesStatus: how.takes }),
       ...(isStore && { withoutSignIn: true }), ...(how.takes?.some(isMoved) && { takesRedirects: true as const }),
       means: (body, status, headers, now) => {
         heard(status, body)
         return means ? means(body, status, headers, now) : meantBy(request.soap ? asRefusal(body, refusals) : body, status, refusals, { isChange, headers, now })
       },
+    }).catch((error: unknown) => {
+      if (!hasOwnDay || !(error instanceof CallFailure) || error.code !== DAY_USED_UP) throw error
+      ofItsKindOnly.add(system)
+      throw ofItsKind(error)
     })
   }
 

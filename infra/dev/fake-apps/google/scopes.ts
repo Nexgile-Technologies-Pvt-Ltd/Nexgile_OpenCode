@@ -15,7 +15,8 @@ calendar.events.owned.readonly calendar.events.public.readonly calendar.events.r
 drive drive.appdata drive.apps.readonly drive.file drive.meet.readonly drive.metadata drive.metadata.readonly drive.photos.readonly drive.readonly drive.scripts
 spreadsheets spreadsheets.readonly documents documents.readonly presentations presentations.readonly
 contacts contacts.other.readonly contacts.readonly directory.readonly user.addresses.read user.birthday.read user.emails.read user.gender.read user.organization.read user.phonenumbers.read userinfo.email userinfo.profile
-pubsub cloud-platform`.trim().split(/\s+/)
+pubsub cloud-platform
+youtube youtube.channel-memberships.creator youtube.force-ssl youtube.readonly youtube.upload youtubepartner youtubepartner-channel-audit yt-analytics.readonly yt-analytics-monetary.readonly`.trim().split(/\s+/)
 
 /** `gmail.send` or the whole address of the scope: the whole address, or null when Google does not know it. */
 export function scopeNamed(text: string): string | null {
