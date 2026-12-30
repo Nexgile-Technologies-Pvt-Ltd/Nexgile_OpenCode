@@ -261,6 +261,63 @@ describe('what holds a part back', () => {
   })
 })
 
+describe('turning a part off is no way around a rule', () => {
+  const settingAt = (name: string) => `/api/v1/areas/finance/settings/${name}`
+  const put = (w: World, name: string, value: unknown) => call(w.program, w.ada, 'PUT', settingAt(name), { value, replaces: null, reason: WHY })
+  const holds = (w: World, name: 'content' | 'budgets'): any => w.program.runtime.areaSettings.of('finance', name)
+  /** Off, by somebody who has read what stands still. */
+  async function turnOff(w: World, part: string) {
+    const { stops } = (await call(w.program, w.ada, 'GET', `${PAGE}/${part}/stops`)).body as { stops: Array<{ what: string; code: string; names: string[] }> }
+    return { stops, answer: await turn(w.program, w.ada, { [part]: false }, { knows: stops.map(({ code }) => code) }) }
+  }
+
+  test('rules that are stricter in the Console than in the file: a second administrator agrees before the part "settings" goes off, and they hold again with it', async () => {
+    const w = await worldOf()
+    expect((await turn(w.program, w.ada, { settings: true })).status).toBe(200)
+    const before = holds(w, 'content')
+    expect((await put(w, 'content', { places: { to_model: { email: 'refuse' } } })).body).toMatchObject({ state: 'changed' })
+    expect(holds(w, 'content').places.to_model.email).toBe('refuse')
+
+    const { stops, answer } = await turnOff(w, 'settings')
+    expect(stops).toMatchObject([{ what: 'looserRules', count: 1, names: ['content'] }, { what: 'settings', count: 1, names: ['content'] }])
+    expect(answer.body).toMatchObject({ parts: [{ part: 'settings', state: 'waits', number: null }] })
+    expect([await isOn(w.program, w.ada, 'settings'), holds(w, 'content').places.to_model.email]).toEqual([true, 'refuse'])
+
+    const [waits] = (await list(w.program, w.max)).waiting
+    const agree = (knows?: string[]) => call(w.program, w.max, 'POST', `${PAGE}/waiting/${waits.id}/approve`, { digest: waits.digest, ...(knows && { knows }) })
+    // whoever agrees has read it too
+    expect(refusal(await agree())).toMatchObject({ status: 409, reason: 'to_confirm' })
+    expect((await agree(stops.map(({ code }) => code))).body).toMatchObject({ state: 'changed' })
+    expect([await isOn(w.program, w.ada, 'settings'), holds(w, 'content').places.to_model.email]).toEqual([false, before.places.to_model.email])
+
+    expect((await turn(w.program, w.ada, { settings: true })).body).toMatchObject({ parts: [{ state: 'changed' }] })
+    expect(holds(w, 'content').places.to_model.email).toBe('refuse')
+  })
+
+  test('the rule that each sentence needs a source goes off with its part only when two want it, and a part without a rule needs one person', async () => {
+    const w = await worldOf()
+    expect((await turn(w.program, w.ada, { settings: true, answer_sources: true })).status).toBe(200)
+    expect((await turnOff(w, 'answer_sources')).answer.body).toMatchObject({ parts: [{ state: 'changed' }] })
+    await turn(w.program, w.ada, { answer_sources: true })
+    expect((await put(w, 'content', { sources: { least: '0.9' } })).body).toMatchObject({ state: 'changed' })
+    const { stops, answer } = await turnOff(w, 'answer_sources')
+    expect(stops).toMatchObject([{ what: 'looserRules', names: ['content'] }])
+    expect(answer.body).toMatchObject({ parts: [{ state: 'waits' }] })
+    expect(await isOn(w.program, w.ada, 'answer_sources')).toBe(true)
+  })
+
+  test('a limit that tells somebody goes on holding when the alerts are turned off, and a new one cannot tell anybody then', async () => {
+    const w = await worldOf()
+    expect((await turn(w.program, w.ada, { settings: true, budgets: true, alerts: true })).status).toBe(200)
+    const limit = { for: 'area', per: 'day', money: '20.00', atEnd: 'refuse', tell: { roles: ['operator'] } }
+    expect((await put(w, 'budgets.day', limit)).body).toMatchObject({ state: 'changed' })
+    expect((await turnOff(w, 'alerts')).answer.body).toMatchObject({ parts: [{ state: 'changed' }] })
+    expect(Object.keys(holds(w, 'budgets'))).toEqual(['day'])
+    const other = await put(w, 'budgets.week', { ...limit, per: 'week' })
+    expect([other.status, other.body.error.fields[0].field, other.body.error.fields[0].message]).toEqual([400, 'value.tell', expect.stringContaining('presses "Turn on" beside "Alerts"')])
+  })
+})
+
 test('the database goes away in the middle: nothing is half on and the page says so, and both copies have what was turned when it is back', async () => {
   const { program, ada, t } = await worldOf()
   const real = new URL(t.env.DB_URL!)

@@ -8677,6 +8677,8 @@
   "newParts.stops.conversations_other": "{{count}} conversations are open",
   "newParts.stops.eventAddresses_one": "{{count}} address for events is set up",
   "newParts.stops.eventAddresses_other": "{{count}} addresses for events are set up",
+  "newParts.stops.looserRules_one": "{{count}} rule becomes looser without it, so a second administrator has to agree",
+  "newParts.stops.looserRules_other": "{{count}} rules become looser without it, so a second administrator has to agree",
   "newParts.stops.memoryServices_one": "{{count}} memory service is set up",
   "newParts.stops.memoryServices_other": "{{count}} memory services are set up",
   "newParts.stops.modelConnections_one": "{{count}} connection to a model is set up",

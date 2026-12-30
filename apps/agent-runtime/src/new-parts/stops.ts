@@ -23,8 +23,8 @@ const WORK: Readonly<Partial<Record<AreaFeature, readonly WorkOfParts[]>>> = {
   programs: ['webhooks'],
 }
 
-/** `parts`: others that stand on it. `releases`: packages that use it, by name. `runs`: of these packages, not over yet. A setting of the Console has its own name, and all of them together are `settings`. */
-export type StopKind = WorkOfParts | 'parts' | 'releases' | 'runs' | 'settings' | SettingOfPages
+/** `looserRules`: settings of the Console that are stricter than what holds without the part. `parts`: others that stand on it. `releases`: packages that use it, by name. `runs`: of these packages, not over yet. A setting of the Console has its own name, and all of them together are `settings`. */
+export type StopKind = WorkOfParts | 'looserRules' | 'parts' | 'releases' | 'runs' | 'settings' | SettingOfPages
 
 export interface Stopping {
   what: StopKind
@@ -43,16 +43,26 @@ export interface AroundStops {
   stored(areaId: string): ReadonlyMap<string, StoredSetting>
   /** The names of the settings that still hold when the area has only these parts. */
   stillHold(areaId: string, parts: readonly AreaFeature[], stored: ReadonlyMap<string, StoredSetting>): ReadonlySet<string>
+  /** Of those that do not hold then: the names where what holds in their place allows more, so that no administrator loosens them alone in this way. */
+  looser(areaId: string, parts: readonly AreaFeature[], stored: ReadonlyMap<string, StoredSetting>): readonly string[]
   inUse(areaId: string): Promise<ReadonlyArray<{ digest: string; pkg: AgentPackage; isActive: boolean }>>
 }
 
+const goingOff = (now: readonly AreaFeature[], part: AreaFeature): readonly AreaFeature[] => [part, ...partsOver(part).filter((name) => now.includes(name))]
+
+/** The rules that become looser when this part goes off: a second administrator agrees to that, as to every other way to loosen them. */
+export const rulesOver = ({ on, stored, looser }: Pick<AroundStops, 'on' | 'stored' | 'looser'>) => (areaId: string, part: AreaFeature): readonly string[] => {
+  const off = goingOff(on(areaId), part)
+  return looser(areaId, on(areaId).filter((name) => !off.includes(name)), stored(areaId))
+}
+
 /** Asked in two steps: the packages are opened before the transaction, because whoever holds a connection to the database never waits for a second one. */
-export function whatStops({ on, stored, stillHold, inUse }: AroundStops) {
+export function whatStops({ on, stored, stillHold, looser, inUse }: AroundStops) {
+  const rules = rulesOver({ on, stored, looser })
   return async (areaId: string): Promise<(tx: AreaTx, part: AreaFeature, now: Date) => Promise<Stopping[]>> => {
     const releases = await inUse(areaId)
     return async (tx, part, now) => {
-      const over = partsOver(part).filter((name) => on(areaId).includes(name))
-      const off: readonly AreaFeature[] = [part, ...over]
+      const off = goingOff(on(areaId), part)
       const using = releases.filter(({ pkg }) => featuresOf(pkg).some((name) => (off as readonly string[]).includes(name)))
       const work = off.flatMap((name) => WORK[name] ?? [])
       const counts = await countWorkOfParts(tx, work, now)
@@ -61,7 +71,8 @@ export function whatStops({ on, stored, stillHold, inUse }: AroundStops) {
       const still = stillHold(areaId, on(areaId).filter((name) => !off.includes(name)), all)
       const gone = [...all].flatMap(([name, { kind, not, row }]) => (kind && kind.id !== 'parts' && not === null && row.value !== null && !still.has(name) ? [{ id: kind.id as SettingOfPages, key: kind.key ?? name }] : []))
       return [
-        ...stopping('parts', over),
+        ...stopping('looserRules', rules(areaId, part)),
+        ...stopping('parts', off.slice(1)),
         ...work.flatMap((what) => (counts[what] > 0 ? [{ what, count: counts[what], names: [] }] : [])),
         ...(runs > 0 ? [{ what: 'runs' as const, count: runs, names: [] }] : []),
         ...stopping('releases', [...new Set(using.filter(({ isActive }) => isActive).map(({ pkg }) => pkg.manifest.name))].sort()),
@@ -86,6 +97,7 @@ const WORDS: Partial<Record<StopKind, [one: string, more: string]>> = {
   connections: ['connection is set up', 'connections are set up'],
   conversations: ['conversation is open', 'conversations are open'],
   eventAddresses: ['address for events is set up', 'addresses for events are set up'],
+  looserRules: ['rule becomes looser without it, so a second administrator has to agree', 'rules become looser without it, so a second administrator has to agree'],
   memoryServices: ['memory service is set up', 'memory services are set up'],
   modelConnections: ['connection to a model is set up', 'connections to models are set up'],
   parts: ['other part stands on it', 'other parts stand on it'],

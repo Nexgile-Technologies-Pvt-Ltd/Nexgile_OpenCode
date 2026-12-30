@@ -8677,6 +8677,8 @@
   "newParts.stops.conversations_other": "{{count}} Gespräche sind offen",
   "newParts.stops.eventAddresses_one": "{{count}} Adresse für Ereignisse ist eingerichtet",
   "newParts.stops.eventAddresses_other": "{{count}} Adressen für Ereignisse sind eingerichtet",
+  "newParts.stops.looserRules_one": "{{count}} Regel wird ohne ihn lockerer, darum muss noch jemand mit der Rolle „Verwaltung“ zustimmen",
+  "newParts.stops.looserRules_other": "{{count}} Regeln werden ohne ihn lockerer, darum muss noch jemand mit der Rolle „Verwaltung“ zustimmen",
   "newParts.stops.memoryServices_one": "{{count}} Gedächtnisdienst ist eingerichtet",
   "newParts.stops.memoryServices_other": "{{count}} Gedächtnisdienste sind eingerichtet",
   "newParts.stops.modelConnections_one": "{{count}} Verbindung zu einem Modell ist eingerichtet",

@@ -5,6 +5,7 @@
  * - what the settings file names under `features` stays with the file
  * - a part goes on only when the parts under it are on, and what it cannot work without is there
  * - whoever turns one off says first that they know what stands still
+ * - a second administrator agrees where a rule becomes looser without the part, as wherever else somebody loosens it
  */
 import { type KeyedKind, keyedKind, type SettingProblem } from '@nexgile/agent-runtime/area-settings'
 import type { Clock } from '@nexgile/agent-runtime/contracts'
@@ -17,6 +18,8 @@ import { sayStopping, stopCode, type Stopping } from './stops.ts'
 
 export interface AroundParts {
   needs(areaId: string, parts: readonly AreaFeature[]): Promise<ReadonlyMap<AreaFeature, readonly NeedNow[]>>
+  /** The rules that become looser without this part. */
+  rulesOver(areaId: string, part: AreaFeature): readonly string[]
   stops(areaId: string): Promise<(tx: AreaTx, part: AreaFeature, now: Date) => Promise<Stopping[]>>
 }
 
@@ -68,6 +71,7 @@ export function partsKind(parts: PartsNow, clock: Pick<Clock, 'now'>, around?: A
             if (before !== true || after === true) return []
             return (await stops(tx, key as AreaFeature, clock.now())).map((one) => ({ code: stopCode(one), message: sayStopping(one) }))
           },
+          asksTwo: ({ key, before, after }) => before === true && after !== true && around.rulesOver(areaId, key as AreaFeature).length > 0,
         }
       },
     }),

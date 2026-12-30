@@ -1,5 +1,6 @@
 /** The settings that administrators change in the Console: the reader that every part of the program asks, and the desk where a change is made (BAS-2, #1981). */
-import { kindOf, LiveSettings, SettingsDesk } from '@nexgile/agent-runtime/area-settings'
+import { isDeepStrictEqual } from 'node:util'
+import { kindOf, LiveSettings, type NamedKind, SettingsDesk, withChange, withoutChange } from '@nexgile/agent-runtime/area-settings'
 import type { Clock, ServiceState } from '@nexgile/agent-runtime/contracts'
 import type { Store } from '@nexgile/agent-runtime/store'
 import type { StudioRules } from '@nexgile/agent-runtime/studio-link'
@@ -14,7 +15,7 @@ import type { Log } from './log.ts'
 import type { AroundParts } from './new-parts/kind.ts'
 import { needsNow } from './new-parts/needs.ts'
 import { partsNow, type PartsNow } from './new-parts/now.ts'
-import { type AroundStops, whatStops } from './new-parts/stops.ts'
+import { type AroundStops, rulesOver, whatStops } from './new-parts/stops.ts'
 import { lookingPart, type Part } from './parts.ts'
 import type { Settings } from './settings.ts'
 
@@ -44,23 +45,49 @@ export async function createAreaSettings({ settings, store, clock, log, serverRu
   const parts = partsNow(settings)
   const kindsFor = (of: Settings, now: PartsNow, around?: AroundParts) => areaSettingKinds(of, clock, serverRules, studioRules, connections, schedules, eventAddresses, memoryAbove, { now, ...(around && { around }) })
   const byId = new Map(settings.areas.map((area) => [area.id, area]))
+  const needsTwo = (area: string, name: string): boolean => hasName(byId.get(area)?.twoPeople ?? [], name)
+  /** The kinds of an area that has only these parts, and whether anything works with a value of one of them then. */
+  const kindsWith = (areaId: string, then: readonly AreaFeature[]) => {
+    const kindsThen = kindsFor({ ...settings, areas: settings.areas.map((area) => (area.id === areaId ? { ...area, features: [...then] } : area)) }, parts)
+    return (name: string): NamedKind | null => {
+      const named = kindOf(kindsThen, name)
+      if (!named || named.kind.isThere?.(areaId) === false) return null
+      const part = USED_BY[named.id as SettingOfPages]
+      return part === undefined || then.includes(part) ? named : null
+    }
+  }
+  const aroundStops: AroundStops = {
+    on: (area) => byId.get(area)?.features ?? [],
+    stored: (area) => areaSettings.stored(area),
+    stillHold(areaId, then, stored) {
+      if (!then.includes('settings')) return new Set()
+      const usedThen = kindsWith(areaId, then)
+      return new Set([...stored].flatMap(([name, { row }]) => {
+        const named = row.value === null ? null : usedThen(name)
+        return named?.kind.read(areaId, row.value!, named.key).ok ? [name] : []
+      }))
+    },
+    looser(areaId, then, stored) {
+      const usedThen = kindsWith(areaId, then)
+      const still = aroundStops.stillHold(areaId, then, stored)
+      const fall = [...stored].flatMap(([name, { kind: named, not, row }]) => {
+        if (!named || not !== null || row.value === null || still.has(name)) return []
+        const [reading, inItsPlace] = [named.kind.read(areaId, row.value, named.key), usedThen(name) && withoutChange(named, areaId)]
+        if (!reading.ok || !inItsPlace) return []
+        const now = withChange(named, areaId, reading.value)
+        const isForTwo = named.kind.second === 'always' || needsTwo(areaId, name) ? !isDeepStrictEqual(now, inItsPlace.value) : named.kind.second === 'looser' && (named.kind.looser?.(now, inItsPlace.value).length ?? 0) > 0
+        return isForTwo ? [name] : []
+      })
+      // the rule stays where it is, of the area, of its units or of the organisation, and nobody holds the sentences against it any more
+      const isUnheld = hasFeature(settings, areaId, 'answer_sources') && !then.includes('answer_sources') && areaSettings.of(areaId, 'content').sources !== null
+      return [...new Set([...fall, ...(isUnheld ? ['content'] : [])])].sort()
+    },
+    inUse: aroundParts?.inUse ?? (async () => []),
+  }
   const partsAround: AroundParts = {
     needs: needsNow({ settings, areaSettings: () => areaSettings, boxes: aroundParts?.boxes ?? (async () => null) }),
-    stops: whatStops({
-      on: (area) => byId.get(area)?.features ?? [],
-      stored: (area) => areaSettings.stored(area),
-      stillHold(areaId, then, stored) {
-        const isOn = (part: AreaFeature): boolean => then.includes(part)
-        const kindsThen = isOn('settings') ? kindsFor({ ...settings, areas: settings.areas.map((area) => (area.id === areaId ? { ...area, features: [...then] } : area)) }, parts) : {}
-        return new Set([...stored].flatMap(([name, { row }]) => {
-          const named = kindOf(kindsThen, name)
-          if (!named || named.kind.isThere?.(areaId) === false || !named.kind.read(areaId, row.value!, named.key).ok) return []
-          const part = USED_BY[named.id as SettingOfPages]
-          return part === undefined || isOn(part) ? [name] : []
-        }))
-      },
-      inUse: aroundParts?.inUse ?? (async () => []),
-    }),
+    rulesOver: rulesOver(aroundStops),
+    stops: whatStops(aroundStops),
   }
   const kinds = kindsFor(settings, parts, partsAround)
   const isLocked = (area: string, name: string): boolean => hasName(byId.get(area)?.locked ?? [], name)
@@ -71,7 +98,7 @@ export async function createAreaSettings({ settings, store, clock, log, serverRu
   const settingsDesk = new SettingsDesk({
     store, keys: settings.encryptionKeys, clock, kinds, live: areaSettings, isLocked,
     isOnlyInFile: (name) => (SETTINGS_OF_THE_FILE as readonly string[]).includes(name),
-    needsTwo: (area, name) => hasName(byId.get(area)?.twoPeople ?? [], name),
+    needsTwo,
   })
 
   return { areaSettings, settingsDesk, newParts: { inFile: parts.inFile, rests: parts.rests, ...partsAround }, part: lookingPart('area-settings', () => areaSettings.look(), everyMs, forget) }

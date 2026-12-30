@@ -10,7 +10,7 @@ Administrators do it on the page **New parts** in the Console, the last one unde
 
 1. **Turn on …** asks for a reason and says before: which parts go on with it, what can leave the network, and what works better with something that is not there yet. A part that needs something that is missing cannot go on. Its row says what, with a link to where that is set up.
 2. Within five seconds the part is on in every running copy of the program. Its pages stand in the navigation, its routes answer, and its work in the background begins. Nothing is restarted, and runs that are open go on.
-3. The **switch** of a part that is on turns it off. The page first counts what works with it: open conversations, schedules, connections, packages. All of that waits. Nothing is deleted, and it goes on when the part is on again.
+3. The **switch** of a part that is on turns it off. The page first counts what works with it: open conversations, schedules, connections, packages. All of that waits. Nothing is deleted, and it goes on when the part is on again. When a rule becomes looser without the part, such as content checks that are stricter in the Console than in the file, a second administrator has to agree.
 4. Below the list stands who turned which part, when and why. The same stands in the [record of the area](record.md) as a change of the setting `parts.<name>`.
 
 | What you see | Why |
@@ -18,7 +18,7 @@ Administrators do it on the page **New parts** in the Console, the last one unde
 | "On, by the settings file" and no switch | The settings file names the part under `features`. Take it out there, and it goes off with the next start |
 | "The settings file lets no page turn it" | `locked: [parts]` or `locked: [parts.<name>]` |
 | "Goes on with …" | The part is turned on, and a part under it is off. It goes on by itself with that one |
-| "Waits for a second administrator" | `twoPeople: [parts]`: somebody else agrees or refuses on the same page |
+| "Waits for a second administrator" | `twoPeople: [parts]`, or a rule that would become looser: somebody else agrees or refuses on the same page |
 | Whoever writes to the bot of a channel hears that it is switched off | `channels` or `chat` is off. Each place hears it once an hour at the most |
 
 A program can do the same: `GET /api/v1/areas/<area>/new-parts` lists the parts and `POST` turns them, for people who administer the area and never for a key ([the API](runtime-openapi.json)). In an older Runtime there is no such page, and only `features` in the settings file turns a part on.
@@ -43,7 +43,7 @@ On a developer's machine: `bun run agents:dev --features=chat,files` switches bo
 | A page of the Console | `feature: 'chat'` in its line of `PAGES` (`apps/agent-console/src/pages/index.ts`). Its `group` says under which heading of the menu it stands, and it stands beside the other pages of that group. While it is off, the page is neither in the navigation nor behind its address. A part of a page looks at `area.features` |
 | A package that needs the part | The Runtime says at the installation which switch is missing, by its name, and does not activate the release |
 | A new part | One entry in `packages/agent-spec/src/parts/area-parts.ts`: its name, one sentence in English and German, what it needs, the parts under it, what leaves the network, how it was tried and its guide. The Runtime, the page **New parts**, the page **Overview** and the table of [runtime.md](runtime.md#new-parts-of-an-area) take it from there. Then `cd packages/agent-spec && bun run docs`. A test says what is missing in it |
-| What stands still without it | A count in `apps/agent-runtime/src/new-parts/stops.ts`, when the part has work of its own, such as open conversations: whoever turns it off reads it first |
+| What stands still without it | A count in `apps/agent-runtime/src/new-parts/stops.ts`, when the part has work of its own, such as open conversations: whoever turns it off reads it first. A rule that holds only with the part belongs into `looser` in `area-settings-part.ts`, so that nobody loosens it alone |
 
 Test each part twice: switched on, and switched off. What was written while it was on stays when it is switched off, and is there again when it is on.
 

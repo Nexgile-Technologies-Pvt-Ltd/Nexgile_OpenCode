@@ -35,8 +35,8 @@ export async function createOrganizationRules({ settings, store, clock, pageKeys
       const all = (): void => areas.forEach((area) => toTell.add(area))
       organizationRules.onChange(all)
       organizationRules.onOffer(all)
-      // a topic needs a model that judges, which an area can get or lose on a page
-      given.onChange(({ areaId, names }) => void (names.some((name) => name.startsWith('models')) && toTell.add(areaId)))
+      // a topic needs a model that judges, and the rule about sources a part: an area can get or lose both on a page
+      given.onChange(({ areaId, names }) => void (names.some((name) => name.startsWith('models') || name === 'parts.answer_sources') && toTell.add(areaId)))
       const tell = async (): Promise<void> => {
         for (const area of [...toTell]) {
           toTell.delete(area)

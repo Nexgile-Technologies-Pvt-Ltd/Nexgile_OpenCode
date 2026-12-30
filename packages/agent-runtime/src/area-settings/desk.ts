@@ -232,7 +232,8 @@ export class SettingsDesk {
     const { unknown, knew } = await this.doubtsOf(tx, areaId, checked.named, users, newest, input.value, input.knows)
     if (unknown) return unknown
     const at = clock.now()
-    const isForTwo = await this.needsSecond(tx, areaId, checked.named, newest, input.value)
+    const change = { key: checked.named.key!, before: this.before(areaId, checked.named, newest), after: this.held(areaId, checked.named, { value: input.value }) }
+    const isForTwo = (await this.needsSecond(tx, areaId, checked.named, newest, input.value)) || (users?.asksTwo?.(change) ?? false)
     if (isTried) return isForTwo ? { kind: 'waits', proposal: '' } : { kind: 'changed', number: place.next }
     if (isForTwo) {
       const id = Bun.randomUUIDv7()

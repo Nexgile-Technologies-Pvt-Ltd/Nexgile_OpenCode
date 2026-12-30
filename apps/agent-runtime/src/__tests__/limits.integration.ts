@@ -4,6 +4,7 @@
  */
 import { afterAll, beforeAll, describe, expect, setDefaultTimeout, test } from 'bun:test'
 import { packageOf, workflow } from '@nexgile/agent-runtime/triggers/testing'
+import { howToTurnOn } from '@nexgile/agent-spec/parts'
 import type { Program } from '../program.ts'
 import { addKey, addPerson, call, type TestCaller } from './callers.ts'
 import { installedRelease } from './installed-release.ts'
@@ -179,6 +180,6 @@ test('a wrong body is refused with a sentence that names the field', async () =>
   expect((await wrong({ ...good, asks: 'sometimes' }))[1]).toStartWith('value.asks: ')
   expect(await wrong({ ...good, says: 'x'.repeat(201) })).toEqual([400, 'value.says: is longer than 200 characters'])
   expect((await wrong({ ...good, limit: 3 }))[1]).toContain('limit')
-  expect(await wrong({ ...good, tell: { roles: ['operator'] } })).toEqual([400, 'value.tell: needs a part that is off in this area. The settings file switches it on: "features: [alerts]"'])
+  expect(await wrong({ ...good, tell: { roles: ['operator'] } })).toEqual([400, `value.tell: needs a part that is off in this area. ${howToTurnOn(['alerts'])}`])
   expect((await call(program, mia, 'PUT', at('/settings/budgets.wrong'), { value: good, replaces: null, reason: 'For a test' })).status).toBe(403)
 })

@@ -80,12 +80,10 @@ export function areaSettingKinds({ areas, checks, models, development, signIn, f
       second: 'never',
       forRuns: 'at_once',
       ofFile: (id) => byId.get(id)?.budgets ?? {},
-      read(id, value) {
-        const reading = readValue<Budget>(budgetSchema, value)
-        const problems = reading.ok ? tellProblems(reading.value, byId.get(id)?.features ?? []) : []
-        return problems.length > 0 ? { ok: false, problems } : reading
-      },
+      read: (_id, value) => readValue<Budget>(budgetSchema, value),
       write: (value) => withoutMissing(value),
+      // asked when somebody writes it down, and not each time it is read: a limit goes on holding when the alerts are turned off after it, only nobody is told
+      look: async (id, value) => tellProblems(value, byId.get(id)?.features ?? []),
     }),
     channels: channelsKind({ areas, signIn }, clock),
     checks: oneKind<AreaChecks>({

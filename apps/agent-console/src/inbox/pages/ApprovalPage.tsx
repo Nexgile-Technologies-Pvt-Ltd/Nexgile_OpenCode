@@ -19,7 +19,8 @@ import { COMES_OF_IT } from '../comes-of-it.ts'
 import { oftenFor } from '../often.ts'
 import { deedOf } from '../own-question.ts'
 import { limitWords, roleName, titleOfFiles, toolName, type Approval } from '../words.ts'
-import { AskedOutside } from './AskedOutside.tsx'
+import { ASKED_OUTSIDE } from '../asked-outside.ts'
+import type { AskedOutsideProps } from './AskedOutside.tsx'
 import { Before as DidBefore } from './Before.tsx'
 import { Changes } from './Changes.tsx'
 import { Decide } from './Decide.tsx'
@@ -58,7 +59,7 @@ export function ApprovalPage({ place, id, onNone }: { place: InboxPlace; id: str
           {view.values === 'shown' && <Basis place={place} view={view} times={times} />}
           <DidBefore place={place} view={view} times={times} />
           <SaidBefore view={view} times={times} />
-          <AskedOutside area={place.area.id} outside={view.outside} times={times} refresh={known.refresh} at={known.at} />
+          {view.outside.length > 0 && <OpenPage<AskedOutsideProps> page={ASKED_OUTSIDE} area={place.area.id} outside={view.outside} times={times} refresh={known.refresh} at={known.at} />}
           <Earlier view={view} times={times} />
           <Decide place={place} view={view} at={known.at} refresh={known.refresh} times={times} />
           <p className="text-label text-secondary">{t('runs.head.zone', { zone: times.timeZone })}</p>
