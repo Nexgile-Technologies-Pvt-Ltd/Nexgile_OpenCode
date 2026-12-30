@@ -1,0 +1,4 @@
+# Nothing of the repository goes to this build but these: infra/.env.local, infra/.data and infra/dev/*.env stay out.
+*
+!infra/hosted/index.ts
+!infra/hosted/dist/egress-gateway.ts

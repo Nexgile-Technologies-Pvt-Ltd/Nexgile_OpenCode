@@ -12,6 +12,7 @@ import { z } from 'zod'
 import { isNamed, overHttpsProxy, overProxy, plainHost } from './addresses.ts'
 
 export { isNamed, type Judgement, judge, type Known, overHttpsProxy, overProxy, type Place, placeOf, placeOfName, plainHost } from './addresses.ts'
+export { encodedPath, encodedQuery, signedForAws } from './aws.ts'
 export * from './inside.ts'
 
 export const networkSettings = z.strictObject({
