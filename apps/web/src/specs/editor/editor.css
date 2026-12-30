@@ -484,6 +484,7 @@
   border-radius: 0.5rem;
   background: var(--accent-solid);
   color: var(--on-accent);
+  forced-color-adjust: none;
   font: 500 0.75rem/1.25 var(--font-sans, sans-serif);
   cursor: pointer;
 }
